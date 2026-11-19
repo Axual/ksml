@@ -516,22 +516,18 @@ The topic pattern also applies to the internal topics of Kafka Streams, such as 
 error that names the pipeline, the step and the topic when one is too long. A shorter `name:` on the step, or a
 shorter store name, fixes it. See [Name Length](state-store-reference.md#name-length).
 
-## Environment Variable Substitution
+## Environment Variables in the Kafka Configuration
 
-KSML supports environment variable substitution in configuration values using `${VARIABLE_NAME}` syntax:
+KSML does not replace `${NAME}` in the runner configuration. In the `kafka` section, use a Kafka config provider:
 
 ```yaml
 kafka:
-  bootstrap.servers: "${KAFKA_BROKERS}"
-  application.id: "${APP_ID:-default-app-id}"  # With default value
-
-ksml:
-  schemaRegistries:
-    confluent:
-      config:
-        schema.registry.url: "${SCHEMA_REGISTRY_URL}"
-        schema.registry.ssl.keystore.password: "${KEYSTORE_PASSWORD}"
+  config.providers: env
+  config.providers.env.class: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+  bootstrap.servers: "${env:KAFKA_BROKERS}"
 ```
+
+The Helm chart sets the two `config.providers` lines for you.
 
 ## Complete Configuration Example
 
