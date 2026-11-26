@@ -30,7 +30,7 @@ Facts that shape the approach:
 - Operations without a store have stable processor names. `OperationParser.operationConfig(...)` builds them from the namespace, the parse path (pipeline and step index) and the type, or takes the step's `name:` (`TopologyResources.getUniqueOperationName`), for example `myapp_pipelines_count_clicks_via_step3_toStream`.
 - Operations with a store (`storeOperationConfig`, `dualStoreOperationConfig`: count, aggregate, reduce, joins, `toTable`, ...) do **not**. Without `name:` they take the short default name, the step index only (`myapp_step2`), and `getUniqueOperationName` adds a counter across the whole topology when another pipeline has a store operation at the same step (`myapp_step2_001`). So their processor names, and the internal topics Kafka Streams derives from them (foreign-key join subscription and response topics, the repartition topic of a stream-table join), move when a pipeline is added above, and they don't show the pipeline. Found in task 1.1.
 - `reduce` on a grouped stream without a store passes no `Named` at all (Kafka Streams has no `reduce(reducer, named)`), so its processor is `KSTREAM-REDUCE-<n>`.
-- `groupBy` already passes the operation name to `Grouped`, so its repartition topic is already stable. `suppress` names its store `<operation name>-store`, and `repartition` its topic after the operation name; both use the long name, so they are stable already.
+- `groupBy` and `groupByKey` pass the operation name to `Grouped`, so their repartition topic is `<operation name>-repartition`. They are store operations (`storeOperationConfig`), so before task 2.2 that was the short name and moved with it; scheme B makes it stable. `suppress` names its store `<operation name>-store`, and `repartition` its topic after the operation name; both use the long name, so they are stable already.
 - `BaseOperation.materializedOf(...)` returns `null` when no store is declared, so for example `CountOperation` calls `count(named)` without a `Materialized`, and Kafka Streams generates the store name.
 - Tables and global tables under `tables:` / `globalTables:` without a store already get a store named after the topic (`TopologyBuildContext.getStreamWrapper`), so their names don't depend on other pipelines.
 - The shared store of a stream-stream left or outer join is named after `thisStore` (`<thisStore>-outer-shared-join-store`, `TopologyGenerator.collectSharedJoinStores`).
@@ -117,6 +117,10 @@ B:       myapp_enrich_orders_join                      -> myapp_enrich_orders_jo
 - *Alternative: A, the long name that other operations get (`<namespace>_pipelines_<pipeline>_via_step<n>_<type>`).* Rejected: the subscription store is state, and with A a `peek` added before the join would reset it, while the join's result store, named with B, survives. One rule for everything that holds state or names a topic keeps the promise of the table above simple.
 
 Trade-off: processors of store operations look different from the others in the topology log (`myapp_enrich_orders_join` next to `myapp_pipelines_enrich_orders_via_step2_toStream`). The processor names of operations without a store don't change. Processors of store operations get new names once in 2.0, together with the stores and topics.
+
+Operations in a branch also get the branch in their name: `myapp_enrich_orders_branch1_join`. The counter for `_2` counts per pipeline and branch. A step added before the `branch` keeps these names; a branch inserted before another one renames the stores of the later branches, like B's ⚠️ case.
+
+The rule covers every operation that uses `storeOperationConfig` or `dualStoreOperationConfig`, also those that only have a store on a table (`filter`, `filterNot`, `transformValue`) and `groupBy` / `groupByKey`. Their processor names change in 2.0 as well.
 
 A processor and a store may have the same name (separate namespaces in Kafka Streams), so a generated store can take the name of its operation.
 

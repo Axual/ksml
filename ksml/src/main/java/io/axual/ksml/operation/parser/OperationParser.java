@@ -49,7 +49,6 @@ import java.util.function.BiFunction;
 
 public abstract class OperationParser<T extends BaseOperation> extends DefinitionParser<T> implements NamedObjectParser {
     private final TopologyResourceFields resourceFields;
-    private String defaultShortName;
     private String defaultLongName;
     protected final String type;
 
@@ -113,13 +112,16 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     }
 
     protected StoreOperationConfig storeOperationConfig(String definedName, MetricTags tags, StateStoreDefinition store) {
-        final var name = FieldParsers.validateName("Store", definedName, defaultShortName, true);
-        return new StoreOperationConfig(name != null ? resources().getUniqueOperationName(name) : resources().getUniqueOperationName(tags), definedName, tags, store);
+        return new StoreOperationConfig(storeOperationName(definedName, tags), definedName, tags, store);
     }
 
     protected DualStoreOperationConfig dualStoreOperationConfig(String definedName, MetricTags tags, StateStoreDefinition store1, StateStoreDefinition store2) {
-        final var name = FieldParsers.validateName("Store", definedName, defaultShortName, true);
-        return new DualStoreOperationConfig(name != null ? resources().getUniqueOperationName(name) : resources().getUniqueOperationName(tags), definedName, tags, store1, store2);
+        return new DualStoreOperationConfig(storeOperationName(definedName, tags), definedName, tags, store1, store2);
+    }
+
+    // Named after the pipeline and the type, not the step, because Kafka Streams names stores and topics after it
+    private String storeOperationName(String name, MetricTags tags) {
+        return name != null ? resources().getUniqueOperationName(name) : resources().getStoreOperationName(tags, type);
     }
 
     protected StructsParser<StateStoreDefinition> storeField(boolean required, String doc, StoreType expectedStoreType) {
@@ -146,11 +148,6 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 return schemas;
             }
         };
-    }
-
-    @Override
-    public void defaultShortName(String name) {
-        this.defaultShortName = name;
     }
 
     @Override

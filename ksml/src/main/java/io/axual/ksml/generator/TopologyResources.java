@@ -43,6 +43,8 @@ public class TopologyResources extends TopologyBaseResources {
     private final Map<String, TopicDefinition> topics = new HashMap<>();
     // All registered operation names
     private final Set<String> operationNames = new HashSet<>();
+    // Number of operations with a store per pipeline and type, for their names
+    private final Map<String, Integer> storeOperationCounts = new HashMap<>();
     // Saved result names ("as" or the name of a pipeline without a sink), mapped to where they are saved
     private final Map<String, String> savedNames = new HashMap<>();
 
@@ -110,6 +112,21 @@ public class TopologyResources extends TopologyBaseResources {
 
     public String getUniqueOperationName(String name) {
         return getUniqueOperationNameInternal(namespace() + "_" + name);
+    }
+
+    // For example: myapp_count_clicks_count, and myapp_count_clicks_count_2 for the second count in the pipeline.
+    // Kafka Streams names stores and internal topics after these operations, so the name leaves out the step and
+    // doesn't move when a step or another pipeline is added.
+    public String getStoreOperationName(MetricTags tags, String type) {
+        final var parts = new ArrayList<String>();
+        parts.add(namespace());
+        for (final var tag : tags) {
+            if (tag.key().equals(KSMLDSL.PIPELINE) || tag.key().equals(KSMLDSL.Operations.BRANCH)) parts.add(tag.value());
+        }
+        parts.add(type);
+        final var basename = String.join("_", parts);
+        final int count = storeOperationCounts.merge(basename, 1, Integer::sum);
+        return getUniqueOperationNameInternal(count == 1 ? basename : basename + "_" + count);
     }
 
     private String getUniqueOperationNameInternal(final String basename) {

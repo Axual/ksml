@@ -20,6 +20,7 @@ package io.axual.ksml.operation;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.NotationContext;
@@ -30,12 +31,14 @@ import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.type.UserType;
+import org.apache.kafka.streams.StreamsBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -140,6 +143,34 @@ class StoreOperationNameTest {
                 """);
 
         assertThat(countNames(definition, "count_clicks")).containsExactly("stable_count_clicks_count", "stable_count_clicks_count_2");
+    }
+
+    @Test
+    @DisplayName("an operation in a branch is named after the pipeline and the branch")
+    void inBranch() throws Exception {
+        final var definition = parse(STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    branch:
+                      - if:
+                          expression: key == 'a'
+                        via:
+                          - type: groupByKey
+                          - type: count
+                          - type: toStream
+                        to: click_counts
+                      - via:
+                          - type: groupByKey
+                          - type: count
+                          - type: toStream
+                        to: page_counts
+                """);
+
+        // Branch operations are built only into the topology
+        try (final var generator = new TopologyGenerator("stable.app")) {
+            final var description = generator.create(new StreamsBuilder(), Map.of("definition", definition)).describe().toString();
+            assertThat(description).contains("Processor: stable_count_clicks_branch1_count ", "Processor: stable_count_clicks_branch2_count ");
+        }
     }
 
     @Test
