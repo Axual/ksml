@@ -27,8 +27,10 @@ How stores and internal topics are named today (Kafka Streams 4.4.0):
 
 Facts that shape the approach:
 
-- Operations already have stable processor names. `OperationParser.operationConfig(...)` builds them from the namespace, the parse path (pipeline and step index) and the type, or takes the step's `name:` (`TopologyResources.getUniqueOperationName`).
-- `groupBy` already passes the operation name to `Grouped`, so its repartition topic is already stable.
+- Operations without a store have stable processor names. `OperationParser.operationConfig(...)` builds them from the namespace, the parse path (pipeline and step index) and the type, or takes the step's `name:` (`TopologyResources.getUniqueOperationName`), for example `myapp_pipelines_count_clicks_via_step3_toStream`.
+- Operations with a store (`storeOperationConfig`, `dualStoreOperationConfig`: count, aggregate, reduce, joins, `toTable`, ...) do **not**. Without `name:` they take the short default name, the step index only (`myapp_step2`), and `getUniqueOperationName` adds a counter across the whole topology when another pipeline has a store operation at the same step (`myapp_step2_001`). So their processor names, and the internal topics Kafka Streams derives from them (foreign-key join subscription and response topics, the repartition topic of a stream-table join), move when a pipeline is added above, and they don't show the pipeline. Found in task 1.1.
+- `reduce` on a grouped stream without a store passes no `Named` at all (Kafka Streams has no `reduce(reducer, named)`), so its processor is `KSTREAM-REDUCE-<n>`.
+- `groupBy` already passes the operation name to `Grouped`, so its repartition topic is already stable. `suppress` names its store `<operation name>-store`, and `repartition` its topic after the operation name; both use the long name, so they are stable already.
 - `BaseOperation.materializedOf(...)` returns `null` when no store is declared, so for example `CountOperation` calls `count(named)` without a `Materialized`, and Kafka Streams generates the store name.
 - Tables and global tables under `tables:` / `globalTables:` without a store already get a store named after the topic (`TopologyBuildContext.getStreamWrapper`), so their names don't depend on other pipelines.
 - The shared store of a stream-stream left or outer join is named after `thisStore` (`<thisStore>-outer-shared-join-store`, `TopologyGenerator.collectSharedJoinStores`).
@@ -36,7 +38,9 @@ Facts that shape the approach:
 ### Kafka Streams background
 
 - Kafka Streams does **not** make stable names itself, and doesn't detect or migrate a renamed store. It only offers manual naming: `Materialized.as`, `Grouped.as`, `Repartitioned.as`, `StreamJoined.withStoreName`, `TableJoined.withName` and `Named.as`.
-- Since Kafka 4.1 (KIP-1111), `ensure.explicit.internal.resource.naming` makes the application fail at startup when an internal topic or store has a generated name. KSML uses Kafka 4.4.0 (`pom.xml`), so it is available.
+- Since Kafka 4.1 (KIP-1111), `ensure.explicit.internal.resource.naming` makes the application fail at startup when an internal topic or store has a generated name. KSML uses Kafka 4.4.0 (`pom.xml`), so it is available. With the setting off, Kafka Streams logs a WARN at build time that lists every unnamed store and changelog topic.
+- One counter (`InternalStreamsBuilder.index`) numbers both processors and stores. Processor names always advance it, also when the operation is named (`NamedInternal.orElseGenerateWithPrefix`, "to keep topology backward compatibility"). Store names advance it only when the store has no name (`MaterializedInternal`); `count`, windowed `count` and table `filter`/`mapValues` advance it once more for an unnamed store ("we used to burn a topology name here"). So naming a store removes numbers from the counter, and the later unnamed stores get other numbers.
+- Processor names and store names are separate namespaces in Kafka Streams (`InternalTopologyBuilder`: `nodeFactories` and `stateFactories`). A table's processor and store are both named after the topic today (`Processor: lookup (stores: [lookup])`).
 - KSML's added value: it knows the pipeline and step names, and can fill in stable names for YAML users automatically.
 
 ## Goals / Non-Goals
@@ -64,7 +68,7 @@ Facts that shape the approach:
 
 Every place where Kafka Streams generates a name is covered:
 
-- Stores: `count`, `aggregate` and `reduce` on grouped streams and tables, time windows and session windows; `toTable`; `suppress`; both window stores of a stream-stream join, and its shared outer-join store.
+- Stores: `count`, `aggregate` and `reduce` on grouped streams and tables, time windows and session windows; `toTable`; the result store of a foreign-key table join (`KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>`); both window stores of a stream-stream join, and its shared outer-join store. `suppress` is named already (Context), and only needs a check.
 - Internal topics: the subscription and response topics of foreign-key table joins (`TableJoined.withName`), and the repartition topics of joins and `repartition`.
 - Tables under `tables:` without a store are named after their topic already (Context); this change only checks that they stay that way.
 
@@ -89,7 +93,32 @@ Example pipeline: `count_clicks` with `groupByKey` (step 1), `count` (step 2), `
 
 Decision: **B**, because it survives the common edits: adding logging, filter or map steps, and adding pipelines. Explicit `name:` / `store.name` always wins. Generated names are checked for collisions, as `getUniqueOperationName` does, and run through `Named.validate`.
 
-Internal topics use the same scheme with their own suffix, so a repartition topic of a join is stable under the same edits as its stores.
+#### Store operations are named with scheme B too
+
+Kafka Streams names some internal topics and stores after the operation, not after a store KSML passes. A foreign-key table join takes one name (`TableJoined.withName`) and builds its processors, its subscription and response topics, and its subscription store (`<name>-subscription-store`, with a changelog) from it. A stream-table join names its repartition topic after the operation (`<name>-repartition`). Today these operations have short, position-based names with a topology-wide counter (Context), so they move when a pipeline is added above.
+
+Decision: an operation with a store (`storeOperationConfig`, `dualStoreOperationConfig`) and without `name:` is named with scheme B, so its processors, topics and stores follow the same rule as its declared or generated store. Example, a foreign-key join at step 1 of pipeline `enrich_orders`:
+
+```
+today:   myapp_step1            -> myapp_step1-subscription-registration-topic, myapp_step1-subscription-store
+A:       myapp_pipelines_enrich_orders_via_step1_join  -> ...-subscription-registration-topic
+B:       myapp_enrich_orders_join                      -> myapp_enrich_orders_join-subscription-registration-topic,
+                                                          myapp_enrich_orders_join-subscription-store
+```
+
+| Change | Today | A (long, position-based) | B |
+|---|---|---|---|
+| Add a pipeline above with a store operation at the same step | ❌ | ✅ | ✅ |
+| Add a `peek` before the join | ❌ | ❌ topics and subscription store renamed | ✅ |
+| Add a second foreign-key join before it in the same pipeline | ❌ | ❌ | ⚠️ takes over the first join's state |
+| Rename the pipeline | ❌ | ❌ | ❌ |
+| Step sets `name:` | ✅ | ✅ | ✅ |
+
+- *Alternative: A, the long name that other operations get (`<namespace>_pipelines_<pipeline>_via_step<n>_<type>`).* Rejected: the subscription store is state, and with A a `peek` added before the join would reset it, while the join's result store, named with B, survives. One rule for everything that holds state or names a topic keeps the promise of the table above simple.
+
+Trade-off: processors of store operations look different from the others in the topology log (`myapp_enrich_orders_join` next to `myapp_pipelines_enrich_orders_via_step2_toStream`). The processor names of operations without a store don't change. Processors of store operations get new names once in 2.0, together with the stores and topics.
+
+A processor and a store may have the same name (separate namespaces in Kafka Streams), so a generated store can take the name of its operation.
 
 #### Is B a best practice? How other systems do it
 
@@ -121,7 +150,9 @@ The migration procedure (D6) pins the old `KSTREAM-...` names, so every place in
 
 - `count`, `aggregate` and `reduce` (grouped, windowed, session) and `tables:` have `store`.
 - Stream-stream join window stores have `thisStore` / `otherStore`. The shared outer-join store is derived from `thisStore`'s name, so it no longer matches the 1.x `KSTREAM-OUTERSHARED-...` name. Either find a way to name it, or document that it resets.
-- The foreign-key join subscription store, `toTable` and `suppress`: check; where there is no field, add one or document the reset.
+- The foreign-key join subscription store: in 1.x it was named after the short operation name (`myapp_step1-subscription-store`, or `myapp_step1_001-...`). Setting `name: step1` (or `step1_001`) on the step should give the operation, and so the subscription store and topics, their 1.x names again, because `name:` goes through the same `getUniqueOperationName`. Check this, and what it means for the join's result store (`KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>` in 1.x).
+- `toTable` and `suppress`: check; where there is no field, add one or document the reset. `suppress` was already named after the long operation name in 1.x, which this change doesn't change.
+- Other operations with a store whose processor name is used for internal topics (the stream-table join repartition topic): the same `name:` approach, so the migration guide covers them with one rule.
 
 ### D4. Log generated names; no strict mode
 
@@ -165,6 +196,31 @@ No. Kafka Streams' advice is "give stores explicit names and then keep them". Ge
 - The rename is avoidable: users who follow the migration guide pin the old `KSTREAM-...` names, so for them no store is renamed. Only users who skip it get a one-time reset (a documented breaking change in 2.0).
 - Honest limits: users who skip the guide lose the state of unnamed stores once (only a `legacyStoreNaming` flag would avoid that, rejected because it keeps the bug). B's names are more stable than Kafka Streams' generated ones but are not explicit names: renaming a pipeline or B's ⚠️ case still changes them. So the change greatly reduces accidental renames, and "name your stores if you need guarantees" stays the advice, in line with Kafka Streams.
 
+### D7. Check the length of generated names; don't shorten or hash them
+
+Limits, from the Kafka Streams and Kafka clients 4.4 source:
+
+- `Named.validate`: a name has at most 249 characters, only ASCII letters and digits, `.`, `_` and `-`, and is not empty, `.` or `..`. Kafka Streams checks it when the topology is built.
+- `Topic.validate`: a topic name has at most 249 characters. Kafka Streams builds internal topic names as `<application.id>-<name><suffix>` and checks them in `InternalTopicConfig`, when it sets up the internal topics, not when the topology is built.
+- The suffixes are Kafka Streams' own, and can't be changed: `-changelog`, `-repartition`, and for a foreign-key join `-subscription-registration-topic` (32 characters, the longest), `-subscription-response-topic` and `-subscription-store-changelog`.
+- With the Axual naming patterns (`axual.topic.pattern`, for example `{tenant}-{instance}-{environment}-{topic}`), `KafkaStreamsRunner` gives Kafka Streams resolving clients (`KSMLClientSupplier`). They add the prefix to every topic, also the internal ones, so on the broker a changelog is `<prefix><application.id>-<store>-changelog`. Kafka Streams checks the name without the prefix; the broker rejects the full name when the topic is created.
+
+So the budget for a generated name is `249 − len(prefix) − len(application.id) − 1 − len(longest suffix of the operation)`. Example, a foreign-key join with a 24-character prefix and a 30-character application id: 162 characters. Typical names (`<namespace>_<pipeline>_<type>[_n]`) have 30–60.
+
+Decision:
+
+- `TopologyBuildContext` checks every generated name with `Named.validate`, and `TopologyGenerator` keeps the generated names with the longest suffix of their operation.
+- `KafkaStreamsRunner`, which has the Kafka config, checks before Kafka Streams starts that every internal topic name, with the application id, the suffix and the resolved Axual prefix, fits in 249 characters. A name that doesn't fit stops the start with an error that names the pipeline, the step and the full topic name, and asks for a shorter `name:` on the step.
+- Names are not shortened or hashed.
+
+- *Alternative: shorter suffixes (`-s-r-t`).* Not possible: Kafka Streams adds them, and changing them means rebuilding the foreign-key join on the Processor API.
+- *Alternative: hash the namespace and pipeline (`myapp_3f9a2c1e`).* Rejected: it saves 10–20 characters, but the topology log, internal topics, consumer lag dashboards and state directories no longer show the pipeline; the migration guide relies on users finding and pinning names; ACLs, retention and monitoring of internal topics need a reverse mapping. The hash is not more stable either, because it changes with the same inputs as the readable name.
+- *Alternative: drop the namespace, because the application id is already in the topic.* Rejected: one runner can load several definitions under the same `application.id`, and the namespace keeps their stores apart.
+- *Alternative: shorten only when too long, with a hash suffix (`myapp_very_long_pipeline_na_3f9a2c1e`, as Kubernetes does).* Not now: the cut depends on the prefix and application id, so the same definition gets different names in environments with different prefix lengths, and users have to understand one more rule to pin a name. It can be added later without changing names that fit.
+- *Alternative: check only the name without the prefix, at build time.* Rejected: users on Axual Platform would still get a late error from the broker that doesn't point to the step.
+
+Kafka also treats topic names that differ only in `.` and `_` as colliding. The uniqueness check compares generated names with `.` and `_` treated as the same character.
+
 ## Risks / Trade-offs
 
 - [Unnamed 1.x stores start empty after the upgrade] → Documented as **BREAKING** in the migration guide and release notes, with the procedure to pin the old names.
@@ -172,7 +228,9 @@ No. Kafka Streams' advice is "give stores explicit names and then keep them". Ge
 - [Old changelog and repartition topics stay behind] → The migration guide says they can be deleted once the upgrade is done.
 - [B's ⚠️ case: a same-type stateful step inserted before an existing one takes over its store] → Generated names are logged at startup, and the state store reference describes the case and advises explicit names.
 - [A place where Kafka Streams still generates a name is missed] → The tests run with `ensure.explicit.internal.resource.naming=true`, and a test builds every example and docs definition and asserts that no `KSTREAM-`/`KTABLE-` store or topic remains.
-- [A generated name collides with a declared store or another generated name] → Names are checked for uniqueness, as operation names are, and validated with `Named.validate`.
+- [A generated name collides with a declared store or another generated name] → Names are checked for uniqueness, as operation names are, and validated with `Named.validate` (D7).
+- [A long namespace or pipeline name makes an internal topic name longer than Kafka allows, also because of the Axual topic prefix] → The runner checks the full names before Kafka Streams starts and names the step (D7).
+- [Processors of store operations get new names in 2.0, also when the user named their store] → Processor names don't hold state; the topics and stores derived from them are covered by the migration guide.
 
 ## Migration Plan
 
@@ -184,8 +242,9 @@ Ships in KSML 2.0. Draft for `docs/migration-to-2.0.0.md`, "Keep the state of un
 >
 > 1. **Find the old names** in the startup log of the 1.x app, running the same definition you will upgrade.
 >    KSML logs the topology with each processor and its stores:
->    `Processor: myapp_pipelines_count_clicks_via_step2_count (stores: [KSTREAM-AGGREGATE-STATE-STORE-0000000003])`.
->    The processor name shows the pipeline and step. The changelog
+>    `Processor: myapp_step2 (stores: [KSTREAM-AGGREGATE-STATE-STORE-0000000003])`.
+>    The processor name shows the step, not the pipeline: find the pipeline by the `Source:` topic and the other
+>    processors of the same sub-topology. (Draft: check this against the 1.3.2 log, see Open Questions.) The changelog
 >    `<application.id>-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog` should exist.
 > 2. **Set the old names in the 2.0 definition**, for all unnamed stores at once:
 >    ```yaml
@@ -202,9 +261,11 @@ Rollback: none needed at runtime. A user who wants the 1.x names keeps them by p
 
 ## Open Questions
 
-- The exact format of the generated names: print `topology.describe()` for the repro definition and compare with the current operation names.
-- Should the names be pinned in the 2.0 definition, not in 1.x? Kafka Streams probably advances its name counter only when it generates a name, so pinning one store in 1.x would renumber the later unnamed stores. Confirm in the Kafka Streams code.
+- ~~The current names in the repro.~~ Answered by task 1.1 (`topology.describe()` of the repro on this branch, namespace `probe`): in v1, `count_clicks` has processor `probe_step2` with store `KSTREAM-AGGREGATE-STATE-STORE-0000000001`; in v2, with `count_pages` above it, `probe_step2_001` with `KSTREAM-AGGREGATE-STATE-STORE-0000000006`, and `count_pages` took `probe_step2` and `...-0000000001`. A broader definition showed the other generated names: `KSTREAM-AGGREGATE-STATE-STORE-<n>` (windowed `count`), `KSTREAM-REDUCE-STATE-STORE-<n>` with processor `KSTREAM-REDUCE-<n>`, `KSTREAM-TOTABLE-STATE-STORE-<n>`, `KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>`, foreign-key join topics `probe_step2_001-subscription-registration-topic` / `-subscription-response-topic`, and the stream-table join repartition topic `probe_step2_002-repartition`. Stable already: `probe_pipelines_windowed_via_step4_suppress-store` and `probe_pipelines_repartitioned_via_step1_repartition-repartition`. See Context.
+- ~~How to name operations with a store, whose names Kafka Streams uses for internal topics and stores?~~ Decided: scheme B, see D2 "Store operations are named with scheme B too". Name length: D7.
+- ~~Should the names be pinned in the 2.0 definition, not in 1.x?~~ Yes. Answered by task 1.2 from the Kafka Streams 4.4 source: a named store doesn't advance the counter, so pinning one store in 1.x renumbers the later unnamed stores (Context, Kafka Streams background). In 2.0 KSML names every store, so pinning there changes nothing else.
+- ~~May a processor and a store have the same name?~~ Yes, they are separate namespaces in Kafka Streams; tables already do this (Context). Changelog (`-changelog`) and repartition (`-repartition`) topics have different suffixes, so a store and an operation with the same base name don't clash on topics either.
 - Does a store with only `name` set match the 1.x store? The Kafka Streams defaults equal the 2.0 defaults since #767; check windowed and session stores (retention, window size).
 - The exact processor name format in the 1.x log (1.3.2 logs `topology.describe()` in `TopologyGenerator`).
 - Can the shared outer-join store, the foreign-key join subscription store, `toTable` and `suppress` be named in YAML (D3)?
-- Precedence when a step sets `name:` and its store has no `store.name`: the store takes the step name, possibly with a suffix. Check that processor and store names may be equal in Kafka Streams.
+- Precedence when a step sets `name:` and its store has no `store.name`: the store takes the step name, possibly with a suffix.

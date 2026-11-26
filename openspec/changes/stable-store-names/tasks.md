@@ -4,21 +4,22 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 
 ## 1. Preparation
 
-- [ ] 1.1 Print `topology.describe()` for the ticket's repro definition (v1 and v2) and record the current operation, store and topic names in design Open Questions. Verify the v2 store of `count_clicks` has a different `KSTREAM-...` name than in v1.
-- [ ] 1.2 Check in the Kafka Streams 4.4 code whether the name counter advances only for generated names, and whether processor and store names may be equal. Record the answers in design Open Questions.
+- [x] 1.1 Print `topology.describe()` for the ticket's repro definition (v1 and v2) and record the current operation, store and topic names in design Open Questions. Verify the v2 store of `count_clicks` has a different `KSTREAM-...` name than in v1.
+- [x] 1.2 Check in the Kafka Streams 4.4 code whether the name counter advances only for generated names, and whether processor and store names may be equal. Record the answers in design Open Questions.
 
 ## 2. Generated store names (design D1, D2)
 
 - [ ] 2.1 Add a failing unit test that builds the repro's v1 and v2 definitions and compares `topology.describe()`: the stores and topics of `count_clicks` must match. Add cases for removing and reordering pipelines, for a `peek` added at the start of the pipeline, and for two `count` operations in one pipeline (`_2`). Verify the tests fail for the right reason.
-- [ ] 2.2 Add the store helper on `TopologyBuildContext`: a store definition with the generated name (scheme B), the operation's key and value types and no other options; unique names as in `getUniqueOperationName`, validated with `Named.validate`; `store.name` and then the step `name:` win. Add unit tests for the naming rules.
-- [ ] 2.3 Use the helper in `BaseOperation.materializedOf(...)` for count, aggregate and reduce on grouped streams and tables, time windows and session windows. Verify the 2.1 tests pass for these operations.
-- [ ] 2.4 Use the helper for `toTable` and `suppress`. Add tests and verify they pass.
-- [ ] 2.5 Add a test that a `count` without a store gets a persistent, timestamped, cached and logged store (spec "Generated stores use the declared store defaults"). Verify it passes.
+- [ ] 2.2 Name operations with a store and without `name:` with scheme B (`storeOperationConfig`, `dualStoreOperationConfig`; design D2 "Store operations are named with scheme B too"). Add parser tests: the name doesn't change when a pipeline is added above or a `peek` is added before the operation, and a second operation of the same type gets `_2`. Verify they pass.
+- [ ] 2.3 Add the store helper on `TopologyBuildContext`: a store definition with the generated name (scheme B), the operation's key and value types and no other options; unique names as in `getUniqueOperationName`, with `.` and `_` treated as the same character, validated with `Named.validate`; `store.name` and then the step `name:` win. Add unit tests for the naming rules.
+- [ ] 2.4 Use the helper in `BaseOperation.materializedOf(...)` for count, aggregate and reduce on grouped streams and tables, time windows and session windows. Verify the 2.1 tests pass for these operations.
+- [ ] 2.5 Use the helper for `toTable` and check that `suppress` keeps its name. Add tests and verify they pass.
+- [ ] 2.6 Add a test that a `count` without a store gets a persistent, timestamped, cached and logged store (spec "Generated stores use the declared store defaults"). Verify it passes.
 
 ## 3. Joins and internal topics (design D1)
 
-- [ ] 3.1 Add failing tests that the stores and repartition topics of stream-stream joins, and the subscription and response topics of foreign-key table joins, keep their names when a pipeline is added above. Verify they fail.
-- [ ] 3.2 Name the join stores (`StreamJoined.withStoreName`), the foreign-key join topics (`TableJoined.withName`) and the repartition topics of joins and `repartition` (`Repartitioned.withName`) with the generated names. Verify the 3.1 tests pass.
+- [ ] 3.1 Add failing tests that the stores and repartition topics of stream-stream joins, and the subscription and response topics, the subscription store and the result store of foreign-key table joins, keep their names when a pipeline is added above and when a `peek` is added before the join. Verify they fail.
+- [ ] 3.2 Name the join stores (`StreamJoined.withStoreName`), the foreign-key join topics and subscription store (`TableJoined.withName`), the foreign-key join result store (`Materialized`) and the repartition topics of joins and `repartition` (`Repartitioned.withName`) with the generated names. Verify the 3.1 tests pass.
 - [ ] 3.3 Check that tables and global tables under `tables:` / `globalTables:` without a store keep the topic as store name. Verify with an existing or new test.
 
 ## 4. Safety net (design D4)
@@ -27,8 +28,14 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 - [ ] 4.2 Add a test that builds every example and docs definition and asserts that no `KSTREAM-`/`KTABLE-` store or topic name remains. Verify it passes.
 - [ ] 4.3 Log every generated store and internal topic name at startup (INFO), with its pipeline and step. Add a test on the log output. Verify it passes.
 
+## 4a. Name length (design D7)
+
+- [ ] 4a.1 Have `TopologyGenerator` keep every generated name with its pipeline, step and the longest Kafka Streams suffix of its operation. Add a generator test with a foreign-key join, a stream-table join and a `count`.
+- [ ] 4a.2 Add failing `KafkaStreamsRunner` tests: with `axual.topic.pattern` set, a name whose full topic (prefix, application id, name, suffix) is longer than 249 characters stops the start with an error naming the pipeline, the step and the full topic name; names that fit start, unchanged. Then add the check before `KafkaStreams` is created, resolving the prefix with the configured pattern. Verify the tests pass.
+
 ## 5. Nameable 1.x stores (design D3)
 
+- [ ] 5.0 Check that `name: step1` (or `step1_001`) on a foreign-key join or stream-table join step gives the 1.x operation name, subscription store and topics again, and record what happens to the join's result store in design D3.
 - [ ] 5.1 For each place in D1, check that YAML can set the store name: `store` on count/aggregate/reduce and `tables:`, `thisStore`/`otherStore` on stream-stream joins, and the shared outer-join store, the foreign-key join subscription store, `toTable` and `suppress`. Record the result in design D3.
 - [ ] 5.2 Where a store can't be named, add a field (with parser, JSON schema and docs) or document that it resets. Verify the parser tests pass.
 
@@ -45,8 +52,9 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 ## 8. Docs
 
 - [ ] 8.1 `docs/reference/state-store-reference.md`: how names are generated, which changes keep state (the table of design D2), why naming stores is still safest, and B's ⚠️ case. Check the references of design D2 before quoting them. Verify the docs build.
-- [ ] 8.2 `docs/migration-to-2.0.0.md`: the procedure of the design Migration Plan, the renamed repartition and foreign-key join topics, and deleting the old topics. Verify the docs build.
-- [ ] 8.3 `docs/release-notes.md`: the breaking rename, the startup log, and `ensure.explicit.internal.resource.naming`. Verify the docs build.
+- [ ] 8.2 `docs/migration-to-2.0.0.md`: the procedure of the design Migration Plan, the renamed repartition and foreign-key join topics and subscription stores (and how `name:` on the step keeps them), the new processor names of store operations, and deleting the old topics. Verify the docs build.
+- [ ] 8.3 `docs/release-notes.md`: the breaking rename, the startup log, the name length check, and `ensure.explicit.internal.resource.naming`. Verify the docs build.
+- [ ] 8.4 `docs/reference/state-store-reference.md` and `docs/reference/configuration-reference.md` (Axual section): the name length budget with the Axual topic prefix, and that a shorter `name:` on the step fixes a too long name. Verify the docs build.
 
 ## 9. Integration verification
 
