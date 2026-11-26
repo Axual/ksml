@@ -1,0 +1,60 @@
+# Tasks
+
+Each implementation task follows TDD: first commit the failing test, then the fix that makes it pass.
+
+## 1. Preparation
+
+- [ ] 1.1 Print `topology.describe()` for the ticket's repro definition (v1 and v2) and record the current operation, store and topic names in design Open Questions. Verify the v2 store of `count_clicks` has a different `KSTREAM-...` name than in v1.
+- [ ] 1.2 Check in the Kafka Streams 4.4 code whether the name counter advances only for generated names, and whether processor and store names may be equal. Record the answers in design Open Questions.
+
+## 2. Generated store names (design D1, D2)
+
+- [ ] 2.1 Add a failing unit test that builds the repro's v1 and v2 definitions and compares `topology.describe()`: the stores and topics of `count_clicks` must match. Add cases for removing and reordering pipelines, for a `peek` added at the start of the pipeline, and for two `count` operations in one pipeline (`_2`). Verify the tests fail for the right reason.
+- [ ] 2.2 Add the store helper on `TopologyBuildContext`: a store definition with the generated name (scheme B), the operation's key and value types and no other options; unique names as in `getUniqueOperationName`, validated with `Named.validate`; `store.name` and then the step `name:` win. Add unit tests for the naming rules.
+- [ ] 2.3 Use the helper in `BaseOperation.materializedOf(...)` for count, aggregate and reduce on grouped streams and tables, time windows and session windows. Verify the 2.1 tests pass for these operations.
+- [ ] 2.4 Use the helper for `toTable` and `suppress`. Add tests and verify they pass.
+- [ ] 2.5 Add a test that a `count` without a store gets a persistent, timestamped, cached and logged store (spec "Generated stores use the declared store defaults"). Verify it passes.
+
+## 3. Joins and internal topics (design D1)
+
+- [ ] 3.1 Add failing tests that the stores and repartition topics of stream-stream joins, and the subscription and response topics of foreign-key table joins, keep their names when a pipeline is added above. Verify they fail.
+- [ ] 3.2 Name the join stores (`StreamJoined.withStoreName`), the foreign-key join topics (`TableJoined.withName`) and the repartition topics of joins and `repartition` (`Repartitioned.withName`) with the generated names. Verify the 3.1 tests pass.
+- [ ] 3.3 Check that tables and global tables under `tables:` / `globalTables:` without a store keep the topic as store name. Verify with an existing or new test.
+
+## 4. Safety net (design D4)
+
+- [ ] 4.1 Set `ensure.explicit.internal.resource.naming=true` in the topology tests (not in the runner). Fix every place it reports. Verify `mvn -pl ksml test` passes.
+- [ ] 4.2 Add a test that builds every example and docs definition and asserts that no `KSTREAM-`/`KTABLE-` store or topic name remains. Verify it passes.
+- [ ] 4.3 Log every generated store and internal topic name at startup (INFO), with its pipeline and step. Add a test on the log output. Verify it passes.
+
+## 5. Nameable 1.x stores (design D3)
+
+- [ ] 5.1 For each place in D1, check that YAML can set the store name: `store` on count/aggregate/reduce and `tables:`, `thisStore`/`otherStore` on stream-stream joins, and the shared outer-join store, the foreign-key join subscription store, `toTable` and `suppress`. Record the result in design D3.
+- [ ] 5.2 Where a store can't be named, add a field (with parser, JSON schema and docs) or document that it resets. Verify the parser tests pass.
+
+## 6. Store upgrade check (design D5)
+
+- [ ] 6.1 Add a failing `TopologyGenerator` test: a generated store is in `kafkaStreamsCreatedStores` and not in `userStateStores` or `upgradeCheckedStores()`; a store pinned to a `KSTREAM-...` name stays in `upgradeCheckedStores()`. Then change the registration. Verify the test passes.
+
+## 7. Integration tests
+
+- [ ] 7.1 Add the ticket's repro as an integration test, based on the `WindowStoreUpgradeIT` setup: run v1, count, stop, add pipeline `count_pages` above, restart, expect `a=4, b=2`. Verify it passes.
+- [ ] 7.2 Add an integration test for the 1.x migration procedure: state that KSML 1.x wrote under a `KSTREAM-...` store name is restored when the 2.0 definition sets `store.name` to that name. Include a windowed and a session store. Verify it passes.
+- [ ] 7.3 Add a parity case to the parity suite (`ksml/src/test/java/io/axual/ksml/parity`, after C47) for adding a pipeline above a stateful one. Verify it passes.
+
+## 8. Docs
+
+- [ ] 8.1 `docs/reference/state-store-reference.md`: how names are generated, which changes keep state (the table of design D2), why naming stores is still safest, and B's ⚠️ case. Check the references of design D2 before quoting them. Verify the docs build.
+- [ ] 8.2 `docs/migration-to-2.0.0.md`: the procedure of the design Migration Plan, the renamed repartition and foreign-key join topics, and deleting the old topics. Verify the docs build.
+- [ ] 8.3 `docs/release-notes.md`: the breaking rename, the startup log, and `ensure.explicit.internal.resource.naming`. Verify the docs build.
+
+## 9. Integration verification
+
+- [ ] 9.1 Run the full Maven build (`mvn clean verify`) for all modules. Verify it passes.
+- [ ] 9.2 Run the ticket's Docker reproduction with the KSML runner. Verify `a=4, b=2`, and the logged generated names.
+- [ ] 9.3 Run `openspec validate stable-store-names --strict`. Verify it reports no issues.
+
+## Workflow follow-up
+
+- Share the change with the ticket reporter for review before or alongside the PR.
+- Archive the change (`/opsx:archive`) in the ticket's PR after review.
