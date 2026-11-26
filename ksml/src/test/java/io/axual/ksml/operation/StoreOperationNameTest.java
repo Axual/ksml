@@ -1,0 +1,173 @@
+package io.axual.ksml.operation;
+
+/*-
+ * ========================LICENSE_START=================================
+ * KSML
+ * %%
+ * Copyright (C) 2021 - 2026 Axual B.V.
+ * %%
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ * =========================LICENSE_END==================================
+ */
+
+import io.axual.ksml.data.mapper.DataObjectFlattener;
+import io.axual.ksml.data.mapper.DataTypeFlattener;
+import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.binary.BinaryNotation;
+import io.axual.ksml.definition.parser.TopologyDefinitionParser;
+import io.axual.ksml.execution.ExecutionContext;
+import io.axual.ksml.generator.TopologyDefinition;
+import io.axual.ksml.generator.YAMLObjectMapper;
+import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.type.UserType;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Operations with a store and without "name:" are named after the pipeline and their type (AXPD-12452, design D2). */
+class StoreOperationNameTest {
+    private static final String STREAMS = """
+            streams:
+              clicks:
+                topic: clicks
+                keyType: string
+                valueType: string
+              pages:
+                topic: pages
+                keyType: string
+                valueType: string
+              click_counts:
+                topic: click_counts
+                keyType: string
+                valueType: long
+              page_counts:
+                topic: page_counts
+                keyType: string
+                valueType: long
+            pipelines:
+            """;
+
+    private static final String COUNT_CLICKS = """
+              count_clicks:
+                from: clicks
+                via:
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream
+                to: click_counts
+            """;
+
+    private static final String COUNT_PAGES = """
+              count_pages:
+                from: pages
+                via:
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream
+                to: page_counts
+            """;
+
+    @BeforeAll
+    static void registerNotations() {
+        final var binaryNotation = new BinaryNotation(new NotationContext(new DataObjectFlattener(), new DataTypeFlattener()), null);
+        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, binaryNotation);
+        ExecutionContext.INSTANCE.notationLibrary().register(BinaryNotation.NOTATION_NAME, binaryNotation);
+    }
+
+    @Test
+    @DisplayName("a count without name: is named after the namespace, the pipeline and the operation type")
+    void namedAfterPipelineAndType() throws Exception {
+        assertThat(countNames(parse(STREAMS + COUNT_CLICKS), "count_clicks")).containsExactly("stable_count_clicks_count");
+    }
+
+    @Test
+    @DisplayName("the name doesn't change when a pipeline with a count at the same step is added above")
+    void pipelineAddedAbove() throws Exception {
+        final var definition = parse(STREAMS + COUNT_PAGES + COUNT_CLICKS);
+
+        assertThat(countNames(definition, "count_clicks")).containsExactly("stable_count_clicks_count");
+        assertThat(countNames(definition, "count_pages")).containsExactly("stable_count_pages_count");
+    }
+
+    @Test
+    @DisplayName("the name doesn't change when a peek is added before the operation")
+    void peekAdded() throws Exception {
+        final var definition = parse(STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: peek
+                        forEach:
+                          code: log.info("click - key={}", key)
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    to: click_counts
+                """);
+
+        assertThat(countNames(definition, "count_clicks")).containsExactly("stable_count_clicks_count");
+    }
+
+    @Test
+    @DisplayName("a second operation of the same type in a pipeline gets the suffix _2")
+    void secondOperationOfSameType() throws Exception {
+        final var definition = parse(STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    to: click_counts
+                """);
+
+        assertThat(countNames(definition, "count_clicks")).containsExactly("stable_count_clicks_count", "stable_count_clicks_count_2");
+    }
+
+    @Test
+    @DisplayName("an operation with name: keeps that name")
+    void explicitName() throws Exception {
+        final var definition = parse(STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        name: clicks_per_user
+                      - type: toStream
+                    to: click_counts
+                """);
+
+        assertThat(countNames(definition, "count_clicks")).containsExactly("stable_clicks_per_user");
+    }
+
+    private static TopologyDefinition parse(String yaml) throws Exception {
+        return new TopologyDefinitionParser("stable")
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
+    }
+
+    private static List<String> countNames(TopologyDefinition definition, String pipeline) {
+        return definition.pipeline(pipeline).chain().stream()
+                .filter(CountOperation.class::isInstance)
+                .map(operation -> ((BaseOperation) operation).name)
+                .toList();
+    }
+}
