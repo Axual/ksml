@@ -26,7 +26,7 @@ import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
-import io.axual.ksml.generator.GeneratedNames;
+import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.testutil.TestStreamsBuilder;
@@ -40,9 +40,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
-/** The generator keeps the generated names with their longest internal topic, for the name length check (AXPD-12452, design D7). */
+/** The generator keeps every internal topic with the step it belongs to, for the name length check of the runner (AXPD-12452, design D7). */
 class TopologyGeneratorGeneratedNamesTest {
     private static final String DEFINITION = """
             streams:
@@ -116,28 +115,29 @@ class TopologyGeneratorGeneratedNamesTest {
     }
 
     @Test
-    @DisplayName("a count, a foreign-key join and a stream-table join are kept with their pipeline, step and longest internal topic")
-    void generatedNamesWithLongestTopic() throws Exception {
-        final var names = generatedNames(DEFINITION);
-        assertThat(names)
-                .extracting(GeneratedNames.Operation::pipeline, GeneratedNames.Operation::step, GeneratedNames.Operation::type,
-                        operation -> operation.longestTopic("stable.app"))
-                .containsExactly(
-                        // A store's changelog topic
-                        tuple("pipeline \"count_clicks\"", "step2", "count", "stable.app-stable_count_clicks_count-changelog"),
-                        tuple("pipeline \"enrich_orders\"", "step1", "toTable", "stable.app-stable_enrich_orders_toTable-changelog"),
-                        // The longest suffix of Kafka Streams
-                        tuple("pipeline \"enrich_orders\"", "step2", "join", "stable.app-stable_enrich_orders_join-subscription-registration-topic"),
-                        // A topic without a store
-                        tuple("pipeline \"enrich_views\"", "step2", "join", "stable.app-stable_enrich_views_join-repartition"));
+    @DisplayName("a count, a foreign-key join and a stream-table join are kept with their internal topics, pipeline and step")
+    void internalTopicsWithPipelineAndStep() throws Exception {
+        assertThat(internalTopics(DEFINITION)).containsExactlyInAnyOrder(
+                // A store's changelog topic
+                new InternalTopics.Topic("stable.app-stable_count_clicks_count-changelog", "pipeline \"count_clicks\", step2 (count)"),
+                new InternalTopics.Topic("stable.app-stable_enrich_orders_toTable-changelog", "pipeline \"enrich_orders\", step1 (toTable)"),
+                // The topics and stores of a foreign-key join, with the longest suffix of Kafka Streams
+                new InternalTopics.Topic("stable.app-stable_enrich_orders_join-changelog", "pipeline \"enrich_orders\", step2 (join)"),
+                new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-store-changelog", "pipeline \"enrich_orders\", step2 (join)"),
+                new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-registration-topic", "pipeline \"enrich_orders\", step2 (join)"),
+                new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-response-topic", "pipeline \"enrich_orders\", step2 (join)"),
+                // A topic without a store
+                new InternalTopics.Topic("stable.app-stable_enrich_views_join-repartition", "pipeline \"enrich_views\", step2 (join)"),
+                // A table's store belongs to no step
+                new InternalTopics.Topic("stable.app-customers-changelog", "store \"customers\""));
     }
 
-    private static List<GeneratedNames.Operation> generatedNames(String yaml) throws Exception {
+    private static List<InternalTopics.Topic> internalTopics(String yaml) throws Exception {
         final var definition = new TopologyDefinitionParser("stable")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
         try (final var generator = new TopologyGenerator("stable.app")) {
             generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));
-            return generator.generatedNames();
+            return generator.internalTopics();
         }
     }
 }

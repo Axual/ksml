@@ -27,6 +27,7 @@ import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.TableDefinition;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.generator.GeneratedNames;
+import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyDefinition;
@@ -149,6 +150,11 @@ public class TopologyGenerator implements AutoCloseable {
     /** The operations of the last created topology whose stores or internal topics have generated names. */
     public List<GeneratedNames.Operation> generatedNames() {
         return generatedNames;
+    }
+
+    /** The internal topics of the last created topology, for the name length check of the runner (design D7). */
+    public List<InternalTopics.Topic> internalTopics() {
+        return List.of();
     }
 
     public Topology create(StreamsBuilder streamsBuilder, Map<String, TopologyDefinition> definitions) {
