@@ -34,8 +34,11 @@ import org.apache.kafka.streams.TopologyDescription;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -176,6 +179,237 @@ class TopologyGeneratorStableStoreNamesTest {
         assertThat(namesOf(describe(twoCounts), "clicks"))
                 .contains("stable_count_clicks_count", "stable_count_clicks_count_2")
                 .noneMatch(name -> name.startsWith("KSTREAM-") || name.startsWith("KTABLE-"));
+    }
+
+    private static final String JOIN_STREAMS = """
+            streams:
+              clicks:
+                topic: clicks
+                keyType: string
+                valueType: string
+              pages:
+                topic: pages
+                keyType: string
+                valueType: string
+              views:
+                topic: views
+                keyType: string
+                valueType: string
+              other_views:
+                topic: other_views
+                keyType: string
+                valueType: string
+              out_clicks:
+                topic: out_clicks
+                keyType: string
+                valueType: string
+              out_pages:
+                topic: out_pages
+                keyType: string
+                valueType: string
+            tables:
+              customers:
+                topic: customers
+                keyType: string
+                valueType: string
+              accounts:
+                topic: accounts
+                keyType: string
+                valueType: string
+              other_customers:
+                topic: other_customers
+                keyType: string
+                valueType: string
+              other_accounts:
+                topic: other_accounts
+                keyType: string
+                valueType: string
+            pipelines:
+            """;
+
+    private static final String PEEK = """
+                  - type: peek
+                    forEach:
+                      code: log.info("key={}", key)
+            """;
+
+    /**
+     * A stream-stream join of the given type with stores declared without a name, after a key change so that Kafka
+     * Streams repartitions the input. The parser requires both stores.
+     */
+    private static String streamJoin(String pipeline, String from, String other, String to, String joinType, boolean peek) {
+        final var stores = """
+                        thisStore:
+                          type: window
+                          windowSize: 2m
+                          retention: 2m
+                          retainDuplicates: true
+                        otherStore:
+                          type: window
+                          windowSize: 2m
+                          retention: 2m
+                          retainDuplicates: true
+                """;
+        return """
+                  %s:
+                    from: %s
+                    via:
+                %s      - type: transformKey
+                        mapper:
+                          resultType: string
+                          expression: value
+                      - type: %s
+                        stream: %s
+                        valueJoiner:
+                          resultType: string
+                          expression: str(value1) + str(value2)
+                        timeDifference: 1m
+                        grace: 0s
+                %s    to: %s
+                """.formatted(pipeline, from, peek ? PEEK : "", joinType, other, stores, to);
+    }
+
+    /** A foreign-key join of the given type of a table made from the stream, with another table. */
+    private static String foreignKeyJoin(String pipeline, String from, String other, String to, String joinType, boolean peek) {
+        return """
+                  %s:
+                    from: %s
+                    via:
+                %s      - type: toTable
+                      - type: %s
+                        table: %s
+                        foreignKeyExtractor:
+                          resultType: string
+                          expression: value
+                        valueJoiner:
+                          resultType: string
+                          expression: str(value1) + str(value2)
+                      - type: toStream
+                    to: %s
+                """.formatted(pipeline, from, peek ? PEEK : "", joinType, other, to);
+    }
+
+    /** A stream-table join with another table, after a key change so that Kafka Streams repartitions the input. */
+    private static String streamTableJoin(String pipeline, String from, String other, String to, boolean peek) {
+        return """
+                  %s:
+                    from: %s
+                    via:
+                %s      - type: transformKey
+                        mapper:
+                          resultType: string
+                          expression: value
+                      - type: join
+                        table: %s
+                        valueJoiner:
+                          resultType: string
+                          expression: str(value1) + str(value2)
+                    to: %s
+                """.formatted(pipeline, from, peek ? PEEK : "", other, to);
+    }
+
+    private static String repartition(String pipeline, String from, String to, boolean peek) {
+        return """
+                  %s:
+                    from: %s
+                    via:
+                %s      - type: repartition
+                    to: %s
+                """.formatted(pipeline, from, peek ? PEEK : "", to);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"join", "leftJoin", "outerJoin"})
+    @DisplayName("adding a pipeline above keeps the store and topic names of a stream-stream join with stores without a name")
+    void streamJoinPipelineAddedAbove(String joinType) throws Exception {
+        assertStableWhenPipelineAddedAbove(
+                streamJoin("join_pages", "pages", "other_views", "out_pages", joinType, false),
+                streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"join", "leftJoin", "outerJoin"})
+    @DisplayName("adding a peek before a stream-stream join keeps the names of its stores without a name and its topics")
+    void streamJoinPeekAdded(String joinType) throws Exception {
+        assertStableWhenPeekAdded(
+                streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, false),
+                streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, true));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"join", "leftJoin"})
+    @DisplayName("adding a pipeline above keeps the topic and store names of a foreign-key join")
+    void foreignKeyJoinPipelineAddedAbove(String joinType) throws Exception {
+        assertStableWhenPipelineAddedAbove(
+                foreignKeyJoin("join_pages", "pages", "other_customers", "out_pages", joinType, false),
+                foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"join", "leftJoin"})
+    @DisplayName("adding a peek before a foreign-key join keeps its topic and store names")
+    void foreignKeyJoinPeekAdded(String joinType) throws Exception {
+        assertStableWhenPeekAdded(
+                foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false),
+                foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, true));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"join", "leftJoin"})
+    @DisplayName("a foreign-key join without a store gets a result store named after the operation")
+    void foreignKeyJoinResultStore(String joinType) throws Exception {
+        assertThat(namesOf(describe(JOIN_STREAMS + foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false)), "clicks"))
+                .contains("stable_join_clicks_" + joinType);
+    }
+
+    @Test
+    @DisplayName("adding a pipeline above keeps the repartition topic of a stream-table join")
+    void streamTableJoinPipelineAddedAbove() throws Exception {
+        assertStableWhenPipelineAddedAbove(
+                streamTableJoin("join_pages", "pages", "other_accounts", "out_pages", false),
+                streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", false));
+    }
+
+    @Test
+    @DisplayName("adding a peek before a stream-table join keeps its repartition topic")
+    void streamTableJoinPeekAdded() throws Exception {
+        assertStableWhenPeekAdded(
+                streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", false),
+                streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", true));
+    }
+
+    @Test
+    @DisplayName("adding a pipeline above keeps the topic of a repartition")
+    void repartitionPipelineAddedAbove() throws Exception {
+        assertStableWhenPipelineAddedAbove(
+                repartition("repartition_pages", "pages", "out_pages", false),
+                repartition("repartition_clicks", "clicks", "out_clicks", false));
+    }
+
+    @Test
+    @DisplayName("adding a peek before a repartition keeps its topic")
+    void repartitionPeekAdded() throws Exception {
+        assertStableWhenPeekAdded(
+                repartition("repartition_clicks", "clicks", "out_clicks", false),
+                repartition("repartition_clicks", "clicks", "out_clicks", true));
+    }
+
+    /** The names of the pipeline that reads {@code clicks} don't change when {@code above} is added before it, and are not generated by Kafka Streams. */
+    private static void assertStableWhenPipelineAddedAbove(String above, String pipeline) throws Exception {
+        final var before = namesOf(describe(JOIN_STREAMS + pipeline), "clicks");
+        assertNotGenerated(before);
+        assertThat(namesOf(describe(JOIN_STREAMS + above + pipeline), "clicks")).isEqualTo(before);
+    }
+
+    /** The names of the pipeline that reads {@code clicks} don't change when a {@code peek} is added, and are not generated by Kafka Streams. */
+    private static void assertStableWhenPeekAdded(String pipeline, String withPeek) throws Exception {
+        final var before = namesOf(describe(JOIN_STREAMS + pipeline), "clicks");
+        assertNotGenerated(before);
+        assertThat(namesOf(describe(JOIN_STREAMS + withPeek), "clicks")).isEqualTo(before);
+    }
+
+    private static void assertNotGenerated(Set<String> names) {
+        assertThat(List.copyOf(names)).noneMatch(name -> name.startsWith("KSTREAM-") || name.startsWith("KTABLE-"));
     }
 
     private static TopologyDescription describe(String yaml) throws Exception {
