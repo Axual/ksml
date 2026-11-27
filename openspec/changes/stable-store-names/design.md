@@ -30,7 +30,7 @@ Facts that shape the approach:
 - Operations without a store have stable processor names. `OperationParser.operationConfig(...)` builds them from the namespace, the parse path (pipeline and step index) and the type, or takes the step's `name:` (`TopologyResources.getUniqueOperationName`), for example `myapp_pipelines_count_clicks_via_step3_toStream`.
 - Operations with a store (`storeOperationConfig`, `dualStoreOperationConfig`: count, aggregate, reduce, joins, `toTable`, ...) do **not**. Without `name:` they take the short default name, the step index only (`myapp_step2`), and `getUniqueOperationName` adds a counter across the whole topology when another pipeline has a store operation at the same step (`myapp_step2_001`). So their processor names, and the internal topics Kafka Streams derives from them (foreign-key join subscription and response topics, the repartition topic of a stream-table join), move when a pipeline is added above, and they don't show the pipeline. Found in task 1.1.
 - `reduce` on a grouped stream without a store passes no `Named` at all (Kafka Streams has no `reduce(reducer, named)`), so its processor is `KSTREAM-REDUCE-<n>`.
-- `groupBy` and `groupByKey` pass the operation name to `Grouped`, so their repartition topic is `<operation name>-repartition`. They are store operations (`storeOperationConfig`), so before task 2.2 that was the short name and moved with it; scheme B makes it stable. `suppress` names its store `<operation name>-store`, and `repartition` its topic after the operation name; both use the long name, so they are stable already.
+- `groupBy` and `groupByKey` pass the operation name to `Grouped`, so their repartition topic is `<operation name>-repartition`. They are store operations (`storeOperationConfig`), so before task 2.2 that was the short name and moved with it; scheme B makes it stable. `suppress` names its buffer store `<operation name>-store`, and `repartition` its topic after the operation name; both use the long name, which doesn't move when a pipeline is added, but does when a step is added before them. Task 2.5 names `suppress` with scheme B, because its buffer is state.
 - `BaseOperation.materializedOf(...)` returns `null` when no store is declared, so for example `CountOperation` calls `count(named)` without a `Materialized`, and Kafka Streams generates the store name.
 - Tables and global tables under `tables:` / `globalTables:` without a store already get a store named after the topic (`TopologyBuildContext.getStreamWrapper`), so their names don't depend on other pipelines.
 - The shared store of a stream-stream left or outer join is named after `thisStore` (`<thisStore>-outer-shared-join-store`, `TopologyGenerator.collectSharedJoinStores`).
@@ -68,7 +68,7 @@ Facts that shape the approach:
 
 Every place where Kafka Streams generates a name is covered:
 
-- Stores: `count` and `reduce` on grouped streams and tables, time windows and session windows (`aggregate` always declares a store); generated window and session stores get the window size and retention Kafka Streams would give them (time windows: size, size + grace; sliding: time difference, 2 × time difference + grace; sessions: inactivity gap + grace); `toTable`; the result store of a foreign-key table join (`KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>`); both window stores of a stream-stream join, and its shared outer-join store. `suppress` is named already (Context), and only needs a check.
+- Stores: `count` and `reduce` on grouped streams and tables, time windows and session windows (`aggregate` always declares a store); generated window and session stores get the window size and retention Kafka Streams would give them (time windows: size, size + grace; sliding: time difference, 2 × time difference + grace; sessions: inactivity gap + grace); `toTable`, which then always has a store: Kafka Streams can only name it by materializing it, and without a store it materializes the table anyway once a later step reads it by key, so only a `toTable` whose table nothing reads gets a store it didn't have; the result store of a foreign-key table join (`KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>`); both window stores of a stream-stream join, and its shared outer-join store. `suppress` holds its buffer without declaring a store, so it is named with scheme B like an operation with a store (`OperationParser.statefulOperationConfig`): `myapp_<pipeline>_suppress-store`.
 - Internal topics: the subscription and response topics of foreign-key table joins (`TableJoined.withName`), and the repartition topics of joins and `repartition`.
 - Tables under `tables:` without a store are named after their topic already (Context); this change only checks that they stay that way.
 
@@ -161,7 +161,7 @@ The migration procedure (D6) pins the old `KSTREAM-...` names, so every place in
 - `count`, `aggregate` and `reduce` (grouped, windowed, session) and `tables:` have `store`.
 - Stream-stream join window stores have `thisStore` / `otherStore`. The shared outer-join store is derived from `thisStore`'s name, so it no longer matches the 1.x `KSTREAM-OUTERSHARED-...` name. Either find a way to name it, or document that it resets.
 - The foreign-key join subscription store: in 1.x it was named after the short operation name (`myapp_step1-subscription-store`, or `myapp_step1_001-...`). Setting `name: step1` (or `step1_001`) on the step should give the operation, and so the subscription store and topics, their 1.x names again, because `name:` goes through the same `getUniqueOperationName`. Check this, and what it means for the join's result store (`KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>` in 1.x).
-- `toTable` and `suppress`: check; where there is no field, add one or document the reset. `suppress` was already named after the long operation name in 1.x, which this change doesn't change.
+- `toTable` has `store`. `suppress` has no store field, but its buffer is named after the operation: setting `name:` to the 1.x long name without namespace (`pipelines_<pipeline>_via_step<n>_suppress`) gives it the 1.x name again (Migration Plan).
 - Other operations with a store whose processor name is used for internal topics (the stream-table join repartition topic): the same `name:` approach, so the migration guide covers them with one rule.
 
 ### D4. Log generated names; no strict mode
@@ -269,6 +269,10 @@ Ships in KSML 2.0. Draft for `docs/migration-to-2.0.0.md`, "Keep the state of un
 >
 > A store declared with options but without `name` was named after its step in 1.x, for example `step2`
 > (`Processor: myapp_step2 (stores: [step2])`). Pin it the same way: `store: { name: step2, ... }`.
+>
+> The buffer of `suppress` was named after the step position in 1.x, for example
+> `myapp_pipelines_windowed_via_step4_suppress-store`. To keep the records it still holds, set `name:` on the step to
+> that name without the namespace and `-store`: `name: pipelines_windowed_via_step4_suppress`.
 
 Rollback: none needed at runtime. A user who wants the 1.x names keeps them by pinning them as above.
 

@@ -111,6 +111,12 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 tags);
     }
 
+    // An operation that holds state without declaring a store, like the buffer of suppress: Kafka Streams names the
+    // state after the operation, so it is named like an operation with a store (design D2)
+    protected OperationConfig statefulOperationConfig(String name, MetricTags tags) {
+        return new OperationConfig(storeOperationName(name, tags), tags);
+    }
+
     protected StoreOperationConfig storeOperationConfig(String name, MetricTags tags, StateStoreDefinition store) {
         final var operationName = storeOperationName(name, tags);
         // A store without a name takes the name of its operation (design D2)

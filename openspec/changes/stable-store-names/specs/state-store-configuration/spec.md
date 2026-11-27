@@ -25,6 +25,10 @@ A stateful operation that does not declare a store SHALL get a store whose name 
 - **WHEN** a store declared elsewhere in the definition has the name generated for a `count` without a store, or a name that differs from it only in `.` and `_`
 - **THEN** the topology does not start, and the error names both stores and asks for a different name
 
+#### Scenario: Buffer of suppress
+- **WHEN** a step is added before a `suppress` in the same pipeline
+- **THEN** the buffer store of the `suppress` and its changelog topic keep their names
+
 #### Scenario: Two operations of the same type
 - **WHEN** a pipeline has two `count` operations without a store
 - **THEN** the second store has the name of the first with the suffix `_2`
