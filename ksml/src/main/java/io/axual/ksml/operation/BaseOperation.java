@@ -453,6 +453,7 @@ public abstract class BaseOperation implements StreamOperation {
         return null;
     }
 
+    // Always given, so that Kafka Streams names the repartition topic after the operation and doesn't generate its name
     protected Repartitioned<Object, Object> repartitionedOf(StreamDataType k, StreamDataType v, Integer numberOfPartitions, StreamPartitioner<Object, Object> partitioner) {
         var repartitioned = Repartitioned.with(k.serde(), v.serde());
         if (numberOfPartitions != null) repartitioned = repartitioned.withNumberOfPartitions(numberOfPartitions);

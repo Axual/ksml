@@ -335,6 +335,13 @@ final class OperationTestSupport {
         return context;
     }
 
+    /** A {@link #mockContext()} that generates a key-value store named after the operation (AXPD-12452). */
+    static TopologyBuildContext mockContextWithGeneratedStores() {
+        final var context = mockContext();
+        when(context.generatedKeyValueStore(any(), any(), any())).thenAnswer(invocation -> keyValueStore(invocation.getArgument(0)));
+        return context;
+    }
+
     // Makes the mocked context return the wrapper as saved with "as: <name>" by an earlier pipeline
     static void saveStream(TopologyBuildContext context, String name, StreamWrapper wrapper) {
         when(context.hasStreamWrapper(name)).thenReturn(true);

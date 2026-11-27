@@ -111,10 +111,11 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 tags);
     }
 
-    // An operation that holds state without declaring a store, like the buffer of suppress: Kafka Streams names the
-    // state after the operation, so it is named like an operation with a store (design D2)
+    // An operation that holds state without declaring a store, like the buffer of suppress, or that has an internal
+    // topic, like repartition: Kafka Streams names them after the operation, so it is named like an operation with a
+    // store (design D2)
     protected OperationConfig statefulOperationConfig(String name, MetricTags tags) {
-        return new OperationConfig(storeOperationName(name, tags), tags);
+        return new OperationConfig(storeOperationName(name, tags), name, tags);
     }
 
     protected StoreOperationConfig storeOperationConfig(String name, MetricTags tags, StateStoreDefinition store) {
@@ -124,8 +125,12 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
         return new StoreOperationConfig(operationName, name, tags, store);
     }
 
-    protected DualStoreOperationConfig dualStoreOperationConfig(String definedName, MetricTags tags, StateStoreDefinition store1, StateStoreDefinition store2) {
-        return new DualStoreOperationConfig(storeOperationName(definedName, tags), definedName, tags, store1, store2);
+    protected DualStoreOperationConfig dualStoreOperationConfig(String name, MetricTags tags, StateStoreDefinition store1, StateStoreDefinition store2) {
+        final var operationName = storeOperationName(name, tags);
+        // Stores without a name take the name of their operation, with a suffix because they need different names
+        if (store1 != null && store1.generatedName()) store1 = store1.withGeneratedName(operationName + "_this");
+        if (store2 != null && store2.generatedName()) store2 = store2.withGeneratedName(operationName + "_other");
+        return new DualStoreOperationConfig(operationName, name, tags, store1, store2);
     }
 
     // Named after the pipeline and the type, not the step, because Kafka Streams names stores and topics after it
@@ -135,15 +140,12 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
 
     // The store of an operation with one store. Without a name, it takes the operation name in storeOperationConfig.
     protected StructsParser<StateStoreDefinition> storeField(boolean required, String doc, StoreType expectedStoreType) {
-        return storeField(KSMLDSL.Operations.STORE_ATTRIBUTE, required, doc, expectedStoreType, true);
+        return storeField(KSMLDSL.Operations.STORE_ATTRIBUTE, required, doc, expectedStoreType);
     }
 
-    // A store of a stream-stream join. Without a name, it still takes the step position, until task 3.2 names them.
+    // A store of an operation. Without a name, it is named after the operation in storeOperationConfig or
+    // dualStoreOperationConfig.
     protected StructsParser<StateStoreDefinition> storeField(String childName, boolean required, String doc, StoreType expectedStoreType) {
-        return storeField(childName, required, doc, expectedStoreType, false);
-    }
-
-    private StructsParser<StateStoreDefinition> storeField(String childName, boolean required, String doc, StoreType expectedStoreType, boolean nameAfterOperation) {
         final var stateStoreParser = new StateStoreDefinitionParser(expectedStoreType, false);
         final var resourceParser = new TopologyResourceParser<>("state store", childName, doc, (name, context) -> resources().stateStore(name), stateStoreParser);
         final var schemas = required ? resourceParser.schemas() : FieldParsers.optional(resourceParser).schemas();
@@ -154,8 +156,8 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 stateStoreParser.defaultLongName(node.longName());
                 final var resource = resourceParser.parse(node);
                 if (resource != null && resource.definition() instanceof StateStoreDefinition def) {
-                    // Marked here, named in storeOperationConfig, because the operation name isn't known yet
-                    return nameAfterOperation && isInlineWithoutName(node.get(childName)) ? def.withGeneratedName(def.name()) : def;
+                    // Marked here, named in storeOperationConfig or dualStoreOperationConfig, because the operation name isn't known yet
+                    return isInlineWithoutName(node.get(childName)) ? def.withGeneratedName(def.name()) : def;
                 }
                 if (!required) return null;
                 throw new ParseException(node, "Missing \"" + childName + "\": this operation needs a state store");

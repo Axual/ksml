@@ -42,6 +42,6 @@ public class RepartitionOperationParser extends OperationParser<RepartitionOpera
                 operationNameField(),
                 FieldParsers.optional(FieldParsers.integerField(KSMLDSL.Operations.Repartition.NUMBER_OF_PARTITIONS, "The target number of partitions")),
                 FieldParsers.optional(functionField(KSMLDSL.Operations.Repartition.PARTITIONER, "A function that partitions stream records", new StreamPartitionerDefinitionParser(false))),
-                (name, numberOfPartitions, partitioner, tags) -> new RepartitionOperation(operationConfig(name, tags), numberOfPartitions, partitioner));
+                (name, numberOfPartitions, partitioner, tags) -> new RepartitionOperation(statefulOperationConfig(name, tags), numberOfPartitions, partitioner));
     }
 }

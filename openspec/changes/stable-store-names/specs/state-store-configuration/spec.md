@@ -55,6 +55,14 @@ The repartition topics of joins and `repartition`, and the subscription and resp
 - **WHEN** a `peek` step is added before a foreign-key table join in the same pipeline
 - **THEN** the subscription and response topics and the subscription store of the join keep their names
 
+#### Scenario: Stream-stream join with stores without a name
+- **WHEN** a stream-stream join at step 1 of pipeline `join_clicks` declares `thisStore` and `otherStore` without a name
+- **THEN** the stores are named `<namespace>_join_clicks_join_this` and `<namespace>_join_clicks_join_other`, and keep their names when a pipeline is added above or a `peek` is added before the join
+
+#### Scenario: Repartition with a stateless step added before it
+- **WHEN** a `peek` step is added before a `repartition` step in the same pipeline
+- **THEN** the repartition topic keeps its name
+
 #### Scenario: Explicit naming enforced by Kafka Streams
 - **WHEN** a definition is built with `ensure.explicit.internal.resource.naming=true` in the Kafka config
 - **THEN** the topology builds and Kafka Streams reports no generated store or topic name

@@ -121,18 +121,10 @@ public class JoinWithTableOperation extends StoreOperation {
         // TableJoined calls the other partitioner with keys of the other table, and no value
         final var userOtherPart = userStreamPartitionerOf(context, otherPartitioner, otherTable.keyType(), v);
         final var tableJoined = tableJoinedOf(userPart, userOtherPart);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        // Kafka Streams generates the name of the result store, also when it doesn't materialize it (design D1)
+        final var kvStore = keyValueStoreOrGenerated(context, k, vr);
         final var mat = materializedOf(context, kvStore);
-        final KTable<Object, Object> output;
-        if (tableJoined != null) {
-            output = mat != null
-                    ? input.table.join(otherTable.table, userFkExtract, userJoiner, tableJoined, mat)
-                    : input.table.join(otherTable.table, userFkExtract, userJoiner, tableJoined);
-        } else {
-            output = mat != null
-                    ? input.table.join(otherTable.table, userFkExtract, userJoiner, mat)
-                    : input.table.join(otherTable.table, userFkExtract, userJoiner);
-        }
+        final KTable<Object, Object> output = input.table.join(otherTable.table, userFkExtract, userJoiner, tableJoined, mat);
         return new KTableWrapper(output, k, vr);
     }
 

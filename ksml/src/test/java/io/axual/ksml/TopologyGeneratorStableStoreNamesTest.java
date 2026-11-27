@@ -336,6 +336,22 @@ class TopologyGeneratorStableStoreNamesTest {
                 streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, true));
     }
 
+    @Test
+    @DisplayName("the stores of a stream-stream join without a name get the operation name with _this and _other")
+    void streamJoinStoreNames() throws Exception {
+        assertThat(namesOf(describe(JOIN_STREAMS + streamJoin("join_clicks", "clicks", "views", "out_clicks", "outerJoin", false)), "clicks"))
+                .contains("stable_join_clicks_outerJoin_this",
+                        "stable_join_clicks_outerJoin_other",
+                        "stable_join_clicks_outerJoin_this-outer-shared-join-store");
+    }
+
+    @Test
+    @DisplayName("the topic of a repartition is named after the pipeline and the type")
+    void repartitionTopicName() throws Exception {
+        assertThat(namesOf(describe(JOIN_STREAMS + repartition("repartition_clicks", "clicks", "out_clicks", false)), "clicks"))
+                .contains("stable_repartition_clicks_repartition-repartition");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"join", "leftJoin"})
     @DisplayName("adding a pipeline above keeps the topic and store names of a foreign-key join")
