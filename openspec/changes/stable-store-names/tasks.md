@@ -22,7 +22,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 - [x] 3.1 Add failing tests that the stores and repartition topics of stream-stream joins, and the subscription and response topics, the subscription store and the result store of foreign-key table joins, keep their names when a pipeline is added above and when a `peek` is added before the join. Verify they fail.
 - [x] 3.2 Name the join stores (`StreamJoined.withStoreName`), also a `thisStore` / `otherStore` declared without a name (they still take the step position, 2.3a), the foreign-key join topics and subscription store (`TableJoined.withName`), the foreign-key join result store (`Materialized`) and the repartition topics of joins and `repartition` (`Repartitioned.withName`) with the generated names. Verify the 3.1 tests pass.
   Found: the foreign-key join topics and subscription store and the stream-table join and stream-stream join repartition topics were already stable since 2.2 (they use the operation name). Stream-stream joins require both stores, so only stores declared without a name were left: they get `<operation>_this` and `<operation>_other` (user decision). `repartition` is named with scheme B and always passes `Repartitioned`. No double count of the per-type counter was seen for joins.
-- [ ] 3.3 Check that tables and global tables under `tables:` / `globalTables:` without a store keep the topic as store name. Verify with an existing or new test.
+- [x] 3.3 Check that tables and global tables under `tables:` / `globalTables:` without a store keep the topic as store name. Verify with an existing or new test.
+  Found: they get an in-memory store named after the topic (`TopologyBuildContext.getStreamWrapper`), so nothing changes. New test `TopologyGeneratorStableStoreNamesTest.tablesWithoutStoreAreNamedAfterTheirTopic`; checked that it fails when the name changes.
 
 ## 4. Safety net (design D4)
 
