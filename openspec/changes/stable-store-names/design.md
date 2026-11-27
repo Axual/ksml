@@ -168,6 +168,16 @@ The migration procedure (D6) pins the old `KSTREAM-...` names, so every place in
 
 KSML logs every generated store and internal topic name at startup (INFO), with the pipeline and step, so users can see them and pin them. This is the answer to B's ⚠️ case: a user who inserts a same-type step sees the names move in the log.
 
+The log has one line per operation, right after the topology summary, from its own logger (`io.axual.ksml.generator.GeneratedNames`), so the tests can check it without logging the whole summary:
+
+```
+Generated store and topic names (set name: on the step, or store.name, to keep them when the definition changes; the changelog topic of a store is myapp-<store>-changelog):
+  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count
+  pipeline "enrich", step2 (join): stores myapp_enrich_join, myapp_enrich_join-subscription-store; topics myapp-myapp_enrich_join-subscription-registration-topic, myapp-myapp_enrich_join-subscription-response-topic
+```
+
+Changelog topics are not in the topology description, so the header explains their names instead of listing them. Operations with `name:` and stores with a name are not listed.
+
 `ensure.explicit.internal.resource.naming=true` is set in the KSML tests only, not by default in the runner, so a missed generated name fails our tests but never stops a user's application from starting. Users can enable it in their own Kafka config.
 
 - *Alternative: a strict mode that requires explicit names for stateful steps* (the KSML counterpart of `ensure.explicit.internal.resource.naming` / Flink's `pipeline.auto-generate-uids=false`). Not now: the docs say "name your stores if you need guarantees", and users who want enforcement can turn on the Kafka Streams setting.

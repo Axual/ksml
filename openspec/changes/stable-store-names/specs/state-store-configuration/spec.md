@@ -67,6 +67,17 @@ The repartition topics of joins and `repartition`, and the subscription and resp
 - **WHEN** a definition is built with `ensure.explicit.internal.resource.naming=true` in the Kafka config
 - **THEN** the topology builds and Kafka Streams reports no generated store or topic name
 
+### Requirement: Generated names are logged at startup
+At startup KSML SHALL log at INFO every store and internal topic whose name it generated, with the pipeline, the step and the operation type, so that users can see the names and pin them.
+
+#### Scenario: Count without a store
+- **WHEN** a `count` at step 2 of pipeline `count_clicks` declares no store
+- **THEN** the startup log names the pipeline, the step, the operation type and the store
+
+#### Scenario: Everything named
+- **WHEN** every stateful step sets `name:` or declares a store with a name
+- **THEN** the startup log lists no generated names
+
 ### Requirement: Too long internal topic names stop the start
 Before Kafka Streams starts, the runner SHALL check that every internal topic name, with the application id, the Kafka Streams suffix and the prefix of the configured Axual topic pattern, has at most 249 characters. When a name is longer, the runner SHALL stop with an error that names the pipeline, the step and the full topic name. KSML SHALL NOT shorten or hash generated names.
 

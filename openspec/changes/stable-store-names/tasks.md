@@ -31,7 +31,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
   Found: nothing to fix, groups 2 and 3 already name every store and internal topic. The tests build KSML topologies with `testutil.TestStreamsBuilder`; the parity reference side (plain Kafka Streams) keeps the default, so its unnamed resources still only log a warning. `TestStreamsBuilderTest` checks that the builder fails on an unnamed `count`.
 - [x] 4.2 Add a test that builds every example and docs definition and asserts that no `KSTREAM-`/`KTABLE-` store or topic name remains. Verify it passes.
   Found: `ExampleDefinitionsNamingTest` builds 253 definitions (`examples/`, `docs/`, both `docs-examples` directories) with the 4.1 test builder, schema names replaced by stand-ins. All pass; checked that a store named `KSTREAM-...` fails it. Only `introduction/example-pipeline-definition.yaml` is left out: it is a pipeline without its streams. Three docs definitions that did not build were fixed in a separate commit.
-- [ ] 4.3 Log every generated store and internal topic name at startup (INFO), with its pipeline and step. Add a test on the log output. Verify it passes.
+- [x] 4.3 Log every generated store and internal topic name at startup (INFO), with its pipeline and step. Add a test on the log output. Verify it passes.
+  Done: `GeneratedNames` logs one line per operation without `name:` that has generated stores or internal topics (user decision: per operation, changelogs explained once in the header). `TopologyResources` records the generated operation names (and the `_this` / `_other` store names made from them); the names in the built topology are matched to them. Test: `TopologyGeneratorGeneratedNamesLogTest`.
 
 ## 4a. Name length (design D7)
 

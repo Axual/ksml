@@ -128,9 +128,16 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     protected DualStoreOperationConfig dualStoreOperationConfig(String name, MetricTags tags, StateStoreDefinition store1, StateStoreDefinition store2) {
         final var operationName = storeOperationName(name, tags);
         // Stores without a name take the name of their operation, with a suffix because they need different names
-        if (store1 != null && store1.generatedName()) store1 = store1.withGeneratedName(operationName + "_this");
-        if (store2 != null && store2.generatedName()) store2 = store2.withGeneratedName(operationName + "_other");
+        if (store1 != null && store1.generatedName()) store1 = withDerivedName(store1, name, operationName, "_this");
+        if (store2 != null && store2.generatedName()) store2 = withDerivedName(store2, name, operationName, "_other");
         return new DualStoreOperationConfig(operationName, name, tags, store1, store2);
+    }
+
+    private StateStoreDefinition withDerivedName(StateStoreDefinition store, String name, String operationName, String suffix) {
+        final var result = store.withGeneratedName(operationName + suffix);
+        // Without name: the operation name is generated, and so is the store name made from it
+        if (name == null) resources().registerDerivedStoreName(result.name(), operationName);
+        return result;
     }
 
     // Named after the pipeline and the type, not the step, because Kafka Streams names stores and topics after it

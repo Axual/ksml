@@ -26,6 +26,7 @@ import io.axual.ksml.definition.GlobalTableDefinition;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.TableDefinition;
 import io.axual.ksml.exception.TopologyException;
+import io.axual.ksml.generator.GeneratedNames;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyDefinition;
@@ -189,6 +190,7 @@ public class TopologyGenerator implements AutoCloseable {
         appendStores(summary, "Registered state stores", stores);
 
         log.info("\n{}", summary);
+        GeneratedNames.log(GeneratedNames.of(topology, applicationId, definitions.values()), applicationId);
 
         return topology;
     }

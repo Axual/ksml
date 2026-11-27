@@ -48,6 +48,10 @@ public class TopologyResources extends TopologyBaseResources {
     private final Map<List<String>, Integer> storeOperationCounts = new HashMap<>();
     // Names generated for operations with a store, which may not get a suffix to make them unique
     private final Set<String> storeOperationNames = new HashSet<>();
+    // The operations with a store and without name:, in the order of the definition, to log the names generated from them
+    private final List<GeneratedOperation> generatedOperations = new ArrayList<>();
+    // Store names made from the name of a generated operation with a suffix, mapped to that operation name
+    private final Map<String, String> derivedStoreNames = new HashMap<>();
     // Saved result names ("as" or the name of a pipeline without a sink), mapped to where they are saved
     private final Map<String, String> savedNames = new HashMap<>();
 
@@ -135,7 +139,31 @@ public class TopologyResources extends TopologyBaseResources {
         if (operationNames.contains(name)) throw storeOperationNameCollision(name);
         operationNames.add(name);
         storeOperationNames.add(name);
+        generatedOperations.add(new GeneratedOperation(name, type, tags));
         return name;
+    }
+
+    /** An operation with a store whose name KSML generated. Kafka Streams names its stores and internal topics after it. */
+    public record GeneratedOperation(String name, String type, MetricTags tags) {
+    }
+
+    public List<GeneratedOperation> generatedOperations() {
+        return List.copyOf(generatedOperations);
+    }
+
+    // For example the store "myapp_joins_join_this" of the generated operation "myapp_joins_join"
+    public void registerDerivedStoreName(String storeName, String operationName) {
+        derivedStoreNames.put(storeName, operationName);
+    }
+
+    public Map<String, String> derivedStoreNames() {
+        return Map.copyOf(derivedStoreNames);
+    }
+
+    // The parser names the operations on its own resources, the definition keeps the generated names for the startup log
+    public void addGeneratedNames(TopologyResources other) {
+        generatedOperations.addAll(other.generatedOperations);
+        derivedStoreNames.putAll(other.derivedStoreNames);
     }
 
     private static TopologyException storeOperationNameCollision(String name) {
