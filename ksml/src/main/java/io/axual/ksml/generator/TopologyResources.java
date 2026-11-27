@@ -48,10 +48,11 @@ public class TopologyResources extends TopologyBaseResources {
     private final Map<List<String>, Integer> storeOperationCounts = new HashMap<>();
     // Names generated for operations with a store, which may not get a suffix to make them unique
     private final Set<String> storeOperationNames = new HashSet<>();
-    // The operations with a store and without name:, in the order of the definition, to log the names generated from them
-    private final List<GeneratedOperation> generatedOperations = new ArrayList<>();
-    // Store names made from the name of a generated operation with a suffix, mapped to that operation name
-    private final Map<String, String> derivedStoreNames = new HashMap<>();
+    // The operations with a store or an internal topic, in the order of the definition, for the names logged at
+    // startup and the name length check (design D4, D7)
+    private final List<StoreOperation> storeOperations = new ArrayList<>();
+    // Store names that are not the operation name, mapped to their operation
+    private final Map<String, OperationStore> operationStores = new HashMap<>();
     // Saved result names ("as" or the name of a pipeline without a sink), mapped to where they are saved
     private final Map<String, String> savedNames = new HashMap<>();
 
@@ -139,31 +140,68 @@ public class TopologyResources extends TopologyBaseResources {
         if (operationNames.contains(name)) throw storeOperationNameCollision(name);
         operationNames.add(name);
         storeOperationNames.add(name);
-        generatedOperations.add(new GeneratedOperation(name, type, tags));
+        storeOperations.add(new StoreOperation(name, type, tags, true));
         return name;
     }
 
-    /** An operation with a store whose name KSML generated. Kafka Streams names its stores and internal topics after it. */
-    public record GeneratedOperation(String name, String type, MetricTags tags) {
+    /**
+     * An operation with a store or an internal topic. Kafka Streams names its stores and internal topics after it.
+     *
+     * @param generated whether KSML generated the name, because the step has no {@code name:}
+     */
+    public record StoreOperation(String name, String type, MetricTags tags, boolean generated) {
+        // The tag key of the steps of a pipeline (PipelineDefinitionParser)
+        private static final String STEP_TAG = "step";
+
+        // For example: pipeline "orders", or pipeline "orders" (branch2)
+        public String pipeline() {
+            return pipelineOf(tags);
+        }
+
+        // For example: step2, or null when the operation is not a step
+        public String step() {
+            String step = null;
+            for (final var tag : tags) {
+                if (tag.key().equals(STEP_TAG)) step = tag.value();
+            }
+            return step;
+        }
+
+        // For example: pipeline "orders", step2 (join)
+        public String origin() {
+            return pipeline() + (step() != null ? ", " + step() : "") + " (" + type + ")";
+        }
     }
 
-    public List<GeneratedOperation> generatedOperations() {
-        return List.copyOf(generatedOperations);
+    /**
+     * A store of an operation whose name is not the operation name.
+     *
+     * @param generated whether KSML generated the store name, for example {@code myapp_joins_join_this}
+     */
+    public record OperationStore(String operationName, boolean generated) {
     }
 
-    // For example the store "myapp_joins_join_this" of the generated operation "myapp_joins_join"
-    public void registerDerivedStoreName(String storeName, String operationName) {
-        derivedStoreNames.put(storeName, operationName);
+    // An operation with a store that the step names with name:
+    public void registerNamedStoreOperation(String name, String type, MetricTags tags) {
+        storeOperations.add(new StoreOperation(name, type, tags, false));
     }
 
-    public Map<String, String> derivedStoreNames() {
-        return Map.copyOf(derivedStoreNames);
+    public List<StoreOperation> storeOperations() {
+        return List.copyOf(storeOperations);
     }
 
-    // The parser names the operations on its own resources, the definition keeps the generated names for the startup log
-    public void addGeneratedNames(TopologyResources other) {
-        generatedOperations.addAll(other.generatedOperations);
-        derivedStoreNames.putAll(other.derivedStoreNames);
+    public void registerOperationStore(String storeName, String operationName, boolean generated) {
+        operationStores.put(storeName, new OperationStore(operationName, generated));
+    }
+
+    public Map<String, OperationStore> operationStores() {
+        return Map.copyOf(operationStores);
+    }
+
+    // The parser names the operations on its own resources, the definition keeps them for the startup log and checks
+    public void addStoreOperations(TopologyResources other) {
+        storeOperations.addAll(other.storeOperations);
+        operationStores.putAll(other.operationStores);
     }
 
     private static TopologyException storeOperationNameCollision(String name) {

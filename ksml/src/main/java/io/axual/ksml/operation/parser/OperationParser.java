@@ -122,27 +122,36 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
         final var operationName = storeOperationName(name, tags);
         // A store without a name takes the name of its operation (design D2)
         if (store != null && store.generatedName()) store = store.withGeneratedName(operationName);
+        else if (store != null) resources().registerOperationStore(store.name(), operationName, false);
         return new StoreOperationConfig(operationName, name, tags, store);
     }
 
     protected DualStoreOperationConfig dualStoreOperationConfig(String name, MetricTags tags, StateStoreDefinition store1, StateStoreDefinition store2) {
         final var operationName = storeOperationName(name, tags);
         // Stores without a name take the name of their operation, with a suffix because they need different names
-        if (store1 != null && store1.generatedName()) store1 = withDerivedName(store1, name, operationName, "_this");
-        if (store2 != null && store2.generatedName()) store2 = withDerivedName(store2, name, operationName, "_other");
+        store1 = operationStore(store1, name, operationName, "_this");
+        store2 = operationStore(store2, name, operationName, "_other");
         return new DualStoreOperationConfig(operationName, name, tags, store1, store2);
     }
 
-    private StateStoreDefinition withDerivedName(StateStoreDefinition store, String name, String operationName, String suffix) {
+    private StateStoreDefinition operationStore(StateStoreDefinition store, String name, String operationName, String suffix) {
+        if (store == null) return null;
+        if (!store.generatedName()) {
+            resources().registerOperationStore(store.name(), operationName, false);
+            return store;
+        }
         final var result = store.withGeneratedName(operationName + suffix);
         // Without name: the operation name is generated, and so is the store name made from it
-        if (name == null) resources().registerDerivedStoreName(result.name(), operationName);
+        resources().registerOperationStore(result.name(), operationName, name == null);
         return result;
     }
 
     // Named after the pipeline and the type, not the step, because Kafka Streams names stores and topics after it
     private String storeOperationName(String name, MetricTags tags) {
-        return name != null ? resources().getUniqueOperationName(name) : resources().getStoreOperationName(tags, type);
+        if (name == null) return resources().getStoreOperationName(tags, type);
+        final var result = resources().getUniqueOperationName(name);
+        resources().registerNamedStoreOperation(result, type, tags);
+        return result;
     }
 
     // The store of an operation with one store. Without a name, it takes the operation name in storeOperationConfig.

@@ -20,22 +20,19 @@ package io.axual.ksml.generator;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.metric.MetricTag;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Stream;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 
 /**
  * The store and internal topic names that KSML generated for operations without {@code name:} (design D4). They
@@ -43,9 +40,6 @@ import java.util.TreeSet;
  */
 @Slf4j
 public final class GeneratedNames {
-    // The tag key of the steps of a pipeline (PipelineDefinitionParser)
-    private static final String STEP_TAG = "step";
-
     /**
      * The stores and internal topics of one operation, with the pipeline and step it is in.
      *
@@ -56,16 +50,6 @@ public final class GeneratedNames {
      * @param topics   the full names of the internal topics, with the application id
      */
     public record Operation(String pipeline, String step, String type, SortedSet<String> stores, SortedSet<String> topics) {
-        /**
-         * The longest internal topic of the operation, without the prefix of an Axual topic pattern: one of its topics,
-         * or the changelog topic of one of its stores.
-         */
-        public String longestTopic(String applicationId) {
-            // Counts every store as logged, so a store without a changelog is checked as if it had one
-            return Stream.concat(topics.stream(), stores.stream().map(store -> applicationId + "-" + store + "-changelog"))
-                    .max(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()))
-                    .orElse(null);
-        }
     }
 
     private GeneratedNames() {
@@ -77,35 +61,27 @@ public final class GeneratedNames {
      */
     public static List<Operation> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions) {
         final var operations = new LinkedHashMap<String, Operation>();
-        // Each name that stores and topics can be named after, mapped to its operation
+        // Each generated name that stores and topics can be named after, mapped to its operation
         final var owners = new HashMap<String, String>();
         for (final var definition : definitions) {
-            for (final var operation : definition.generatedOperations()) {
-                operations.put(operation.name(), new Operation(TopologyResources.pipelineOf(operation.tags()), stepOf(operation),
-                        operation.type(), new TreeSet<>(), new TreeSet<>()));
+            for (final var operation : definition.storeOperations()) {
+                if (!operation.generated()) continue;
+                operations.put(operation.name(), new Operation(operation.pipeline(), operation.step(), operation.type(), new TreeSet<>(), new TreeSet<>()));
                 owners.put(operation.name(), operation.name());
             }
-            owners.putAll(definition.derivedStoreNames());
+            definition.operationStores().forEach((store, owner) -> {
+                if (owner.generated()) owners.put(store, owner.operationName());
+            });
         }
         if (operations.isEmpty()) return List.of();
 
-        final var description = topology.describe();
-        for (final var subtopology : description.subtopologies()) {
-            for (final var node : subtopology.nodes()) {
-                if (node instanceof TopologyDescription.Processor processor) {
-                    processor.stores().forEach(store -> add(operations, owners, store, Operation::stores, store));
-                }
-                if (node instanceof TopologyDescription.Source source && source.topicSet() != null) {
-                    source.topicSet().forEach(topic -> add(operations, owners, topic, Operation::topics, applicationId + "-" + topic));
-                }
-                if (node instanceof TopologyDescription.Sink sink && sink.topic() != null) {
-                    add(operations, owners, sink.topic(), Operation::topics, applicationId + "-" + sink.topic());
-                }
-            }
-        }
-        for (final var globalStore : description.globalStores()) {
-            globalStore.processor().stores().forEach(store -> add(operations, owners, store, Operation::stores, store));
-        }
+        forEachStoreAndTopic(topology, (name, isStore) -> {
+            final var owner = ownerOf(name, owners);
+            if (owner == null) return;
+            final var operation = operations.get(owner);
+            if (isStore) operation.stores().add(name);
+            else operation.topics().add(applicationId + "-" + name);
+        });
         return operations.values().stream().filter(op -> !op.stores().isEmpty() || !op.topics().isEmpty()).toList();
     }
 
@@ -126,26 +102,32 @@ public final class GeneratedNames {
         log.info("{}", message);
     }
 
+    // Calls the action with each store (true) and each source and sink topic (false) of the topology
+    static void forEachStoreAndTopic(Topology topology, BiConsumer<String, Boolean> action) {
+        final var description = topology.describe();
+        for (final var subtopology : description.subtopologies()) {
+            for (final var node : subtopology.nodes()) {
+                if (node instanceof TopologyDescription.Processor processor) processor.stores().forEach(store -> action.accept(store, true));
+                if (node instanceof TopologyDescription.Source source && source.topicSet() != null) source.topicSet().forEach(topic -> action.accept(topic, false));
+                if (node instanceof TopologyDescription.Sink sink && sink.topic() != null) action.accept(sink.topic(), false);
+            }
+        }
+        for (final var globalStore : description.globalStores()) {
+            globalStore.processor().stores().forEach(store -> action.accept(store, true));
+        }
+    }
+
     // Kafka Streams names stores and topics after the operation, or after a store, with a suffix that starts with "-"
     // (for example "-repartition" or "-subscription-store"). The longest matching name wins, so "x_this-..." belongs
-    // to the store "x_this" and not to the operation "x".
-    private static void add(Map<String, Operation> operations, Map<String, String> owners, String name,
-                            Function<Operation, SortedSet<String>> kind, String shownName) {
+    // to the store "x_this" and not to the operation "x". Returns the operation name, or null.
+    static String ownerOf(String name, Map<String, String> owners) {
         String match = null;
         for (final var candidate : owners.keySet()) {
             if ((name.equals(candidate) || name.startsWith(candidate + "-")) && (match == null || candidate.length() > match.length())) {
                 match = candidate;
             }
         }
-        if (match != null) kind.apply(operations.get(owners.get(match))).add(shownName);
-    }
-
-    private static String stepOf(TopologyResources.GeneratedOperation operation) {
-        String step = null;
-        for (final MetricTag tag : operation.tags()) {
-            if (tag.key().equals(STEP_TAG)) step = tag.value();
-        }
-        return step;
+        return match != null ? owners.get(match) : null;
     }
 
     private static String listOf(String kind, SortedSet<String> names) {

@@ -68,8 +68,8 @@ public class TopologyGenerator implements AutoCloseable {
     private final List<StateStoreDefinition> upgradeCheckedStores = new ArrayList<>();
     private final List<SharedJoinStore> sharedJoinStores = new ArrayList<>();
     private final List<GeneratedTableStore> generatedTableStores = new ArrayList<>();
-    // Stores and internal topics with generated names, for the name length check of the runner (design D7)
-    private List<GeneratedNames.Operation> generatedNames = List.of();
+    // The internal topics of the last created topology, for the name length check of the runner (design D7)
+    private List<InternalTopics.Topic> internalTopics = List.of();
     // The contexts of all topologies that this generator created, closed by close()
     private final List<TopologyBuildContext> buildContexts = new ArrayList<>();
 
@@ -147,14 +147,9 @@ public class TopologyGenerator implements AutoCloseable {
         buildContexts.clear();
     }
 
-    /** The operations of the last created topology whose stores or internal topics have generated names. */
-    public List<GeneratedNames.Operation> generatedNames() {
-        return generatedNames;
-    }
-
     /** The internal topics of the last created topology, for the name length check of the runner (design D7). */
     public List<InternalTopics.Topic> internalTopics() {
-        return List.of();
+        return internalTopics;
     }
 
     public Topology create(StreamsBuilder streamsBuilder, Map<String, TopologyDefinition> definitions) {
@@ -162,7 +157,7 @@ public class TopologyGenerator implements AutoCloseable {
         upgradeCheckedStores.clear();
         sharedJoinStores.clear();
         generatedTableStores.clear();
-        generatedNames = List.of();
+        internalTopics = List.of();
         if (definitions.isEmpty()) return null;
 
         final var stores = new TreeMap<String, StateStoreDefinition>();
@@ -204,8 +199,8 @@ public class TopologyGenerator implements AutoCloseable {
         appendStores(summary, "Registered state stores", stores);
 
         log.info("\n{}", summary);
-        generatedNames = GeneratedNames.of(topology, applicationId, definitions.values());
-        GeneratedNames.log(generatedNames, applicationId);
+        GeneratedNames.log(GeneratedNames.of(topology, applicationId, definitions.values()), applicationId);
+        internalTopics = InternalTopics.of(topology, applicationId, definitions.values());
 
         return topology;
     }

@@ -28,6 +28,7 @@ import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.ExecutionErrorHandler;
+import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.metric.KsmlMetricsReporter;
 import io.axual.ksml.metric.KsmlTagEnricher;
@@ -53,6 +54,7 @@ import org.apache.kafka.streams.TopologyConfig;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -163,6 +165,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         try {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
             checkGeneratedTableStores(topologyGenerator.generatedTableStores());
+            checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
             checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores());
         } catch (RuntimeException e) {
             topologyGenerator.close();
@@ -194,6 +197,34 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         throw new TopologyException("The tables on topics " + topics + " need a store for a join or groupBy. "
                 + "With topology.optimization: none, Kafka Streams gives them a store with a generated name " + names
                 + " and its own changelog, and this name can change. Add store: {type: keyValue} to each of these tables.");
+    }
+
+    // The limit of Kafka's own topic name check (org.apache.kafka.common.internals.Topic)
+    private static final int MAX_TOPIC_NAME_LENGTH = 249;
+
+    /**
+     * Checks that every internal topic name fits in a Kafka topic name, with the prefix that the Axual topic pattern
+     * adds (design D7). Kafka Streams checks the names without the prefix, and only when it sets up the topics; the
+     * broker rejects a name that is too long with the prefix, without pointing to the step.
+     *
+     * @param topics      the internal topics of the topology, see {@link TopologyGenerator#internalTopics()}
+     * @param kafkaConfig the Kafka configuration, with the topic pattern if there is one
+     */
+    static void checkInternalTopicNames(Collection<InternalTopics.Topic> topics, Map<String, String> kafkaConfig) {
+        final var resolvingConfig = new HashMap<String, Object>(kafkaConfig);
+        ResolvingClientConfig.replaceDeprecatedConfigKeys(resolvingConfig);
+        final var resolver = new ResolvingClientConfig(resolvingConfig).topicResolver();
+        final var tooLong = new ArrayList<String>();
+        for (final var topic : topics) {
+            final var resolved = resolver.resolve(topic.name());
+            if (resolved.length() > MAX_TOPIC_NAME_LENGTH) {
+                tooLong.add(resolved + " (" + resolved.length() + " characters) of " + topic.origin());
+            }
+        }
+        if (!tooLong.isEmpty()) {
+            throw new TopologyException("Internal topic names may have at most " + MAX_TOPIC_NAME_LENGTH + " characters."
+                    + " Set a shorter name: on the step, or a shorter store name: " + String.join(", ", tooLong));
+        }
     }
 
     /**

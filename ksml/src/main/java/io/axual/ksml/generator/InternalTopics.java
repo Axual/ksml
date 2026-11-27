@@ -23,7 +23,9 @@ package io.axual.ksml.generator;
 import org.apache.kafka.streams.Topology;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.TreeMap;
 
 /**
  * The internal topics of a topology, changelog, repartition and foreign-key join topics, each with the step or store
@@ -42,7 +44,32 @@ public final class InternalTopics {
     private InternalTopics() {
     }
 
+    /**
+     * Finds the internal topics of the built topology: the changelog topic of every store, and the topics that Kafka
+     * Streams named after an operation, like repartition and foreign-key join topics. Every store counts as logged, so
+     * a store without a changelog is checked as if it had one.
+     */
     public static List<Topic> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions) {
-        return List.of();
+        // Each name that stores and topics can be named after, mapped to the operation, and where the operation is
+        final var owners = new HashMap<String, String>();
+        final var origins = new HashMap<String, String>();
+        for (final var definition : definitions) {
+            for (final var operation : definition.storeOperations()) {
+                owners.put(operation.name(), operation.name());
+                origins.put(operation.name(), operation.origin());
+            }
+            definition.operationStores().forEach((store, owner) -> owners.put(store, owner.operationName()));
+        }
+
+        final var result = new TreeMap<String, String>();
+        GeneratedNames.forEachStoreAndTopic(topology, (name, isStore) -> {
+            final var owner = GeneratedNames.ownerOf(name, owners);
+            if (isStore) {
+                result.put(applicationId + "-" + name + "-changelog", owner != null ? origins.get(owner) : "store \"" + name + "\"");
+            } else if (owner != null) {
+                result.put(applicationId + "-" + name, origins.get(owner));
+            }
+        });
+        return result.entrySet().stream().map(entry -> new Topic(entry.getKey(), entry.getValue())).toList();
     }
 }
