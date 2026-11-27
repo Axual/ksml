@@ -34,6 +34,8 @@ import org.apache.kafka.streams.kstream.TimeWindowedKStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
 import static io.axual.ksml.operation.OperationTestSupport.groupedStream;
 import static io.axual.ksml.operation.OperationTestSupport.groupedTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
@@ -94,7 +96,7 @@ class ReduceOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToSessionWindowedCallsReduce() {
         final SessionWindowedKStream<Object, Object> windowed = mock(SessionWindowedKStream.class);
-        final var input = new SessionWindowedKStreamWrapper(windowed, key(), value());
+        final var input = new SessionWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), key(), value());
         final var operation = new ReduceOperation(storeConfig("reduce"), reducer());
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
@@ -106,7 +108,7 @@ class ReduceOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCallsReduce() {
         final TimeWindowedKStream<Object, Object> windowed = mock(TimeWindowedKStream.class);
-        final var input = new TimeWindowedKStreamWrapper(windowed, key(), value());
+        final var input = new TimeWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
         final var operation = new ReduceOperation(storeConfig("reduce"), reducer());
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);

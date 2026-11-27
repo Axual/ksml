@@ -50,6 +50,17 @@ class WindowBySessionOperationTest extends OperationTestBase {
     }
 
     @Test
+    @DisplayName("session windows give a generated store the retention of Kafka Streams: inactivity gap + grace")
+    void sessionWindowsStoreDefaults() {
+        final var windows = SessionWindows.ofInactivityGapAndGrace(Duration.ofMinutes(5), Duration.ofSeconds(30));
+        final var operation = new WindowBySessionOperation(operationConfig("windowBySession"), windows);
+
+        final var result = (SessionWindowedKStreamWrapper) operation.apply(groupedStream(), mockContext());
+
+        assertThat(result.retention).isEqualTo(Duration.ofMinutes(5).plusSeconds(30));
+    }
+
+    @Test
     @DisplayName("windowing a cogrouped stream by session produces a session-windowed cogrouped stream")
     void applyToCogroupedStreamReturnsSessionWindowedCogrouped() {
         final var operation = new WindowBySessionOperation(operationConfig("windowBySession"), sessionWindows());

@@ -26,12 +26,19 @@ import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.operation.StreamOperation;
 import org.apache.kafka.streams.kstream.TimeWindowedKStream;
 
+import java.time.Duration;
+
 public class TimeWindowedKStreamWrapper extends BaseStreamWrapper {
     public final TimeWindowedKStream<Object, Object> timeWindowedKStream;
+    // The window size and retention of the store that Kafka Streams builds for these windows, for a generated store
+    public final Duration windowSize;
+    public final Duration retention;
 
-    public TimeWindowedKStreamWrapper(TimeWindowedKStream<Object, Object> timeWindowedKStream, StreamDataType key, StreamDataType value) {
+    public TimeWindowedKStreamWrapper(TimeWindowedKStream<Object, Object> timeWindowedKStream, Duration windowSize, Duration retention, StreamDataType key, StreamDataType value) {
         super("TimeWindowedStream", key, value);
         this.timeWindowedKStream = timeWindowedKStream;
+        this.windowSize = windowSize;
+        this.retention = retention;
     }
 
     @Override

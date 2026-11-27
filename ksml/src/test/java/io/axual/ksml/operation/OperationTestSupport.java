@@ -355,12 +355,12 @@ final class OperationTestSupport {
 
     @SuppressWarnings("unchecked")
     static SessionWindowedKStreamWrapper sessionWindowed() {
-        return new SessionWindowedKStreamWrapper(mock(SessionWindowedKStream.class), key(), value());
+        return new SessionWindowedKStreamWrapper(mock(SessionWindowedKStream.class), Duration.ofMinutes(1), key(), value());
     }
 
     @SuppressWarnings("unchecked")
     static TimeWindowedKStreamWrapper timeWindowed() {
-        return new TimeWindowedKStreamWrapper(mock(TimeWindowedKStream.class), key(), value());
+        return new TimeWindowedKStreamWrapper(mock(TimeWindowedKStream.class), Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
     }
 
     @SuppressWarnings("unchecked")

@@ -58,7 +58,7 @@ public class WindowByTimeOperation extends BaseOperation {
              *          final SlidingWindows windows)
              */
 
-            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(slidingWindows), k, v);
+            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(slidingWindows), null, null, k, v);
         }
 
         if (timeWindows != null) {
@@ -67,7 +67,7 @@ public class WindowByTimeOperation extends BaseOperation {
              *          final Windows<W> windows)
              */
 
-            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(timeWindows), k, v);
+            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(timeWindows), null, null, k, v);
         }
 
         throw new TopologyException("Operation " + name + ". Error applying WINDOW BY to " + input);

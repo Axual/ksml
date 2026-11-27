@@ -36,6 +36,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.time.Duration;
+
 import static io.axual.ksml.operation.OperationTestSupport.groupedStream;
 import static io.axual.ksml.operation.OperationTestSupport.groupedTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
@@ -85,7 +87,7 @@ class CountOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToSessionWindowedCallsCount() {
         final SessionWindowedKStream<Object, Object> windowed = mock(SessionWindowedKStream.class);
-        final var input = new SessionWindowedKStreamWrapper(windowed, key(), value());
+        final var input = new SessionWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), key(), value());
 
         assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
         verify(windowed).count(any(Named.class));
@@ -96,7 +98,7 @@ class CountOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCallsCount() {
         final TimeWindowedKStream<Object, Object> windowed = mock(TimeWindowedKStream.class);
-        final var input = new TimeWindowedKStreamWrapper(windowed, key(), value());
+        final var input = new TimeWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
 
         assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
         verify(windowed).count(any(Named.class));

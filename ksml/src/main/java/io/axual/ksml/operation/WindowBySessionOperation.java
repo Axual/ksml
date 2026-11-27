@@ -47,7 +47,7 @@ public class WindowBySessionOperation extends BaseOperation {
          *          final SessionWindows windows)
          */
 
-        return new SessionWindowedKStreamWrapper(input.groupedStream.windowedBy(sessionWindows), k, v);
+        return new SessionWindowedKStreamWrapper(input.groupedStream.windowedBy(sessionWindows), null, k, v);
     }
 
     @Override

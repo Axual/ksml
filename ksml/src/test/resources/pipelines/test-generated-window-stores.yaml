@@ -1,0 +1,49 @@
+# count in time windows and session windows without a store: KSML generates the stores (AXPD-12452, task 2.4).
+streams:
+  clicks:
+    topic: input_topic
+    keyType: string
+    valueType: long
+  tumbling_counts:
+    topic: tumbling_output_topic
+    keyType: string
+    valueType: long
+  session_counts:
+    topic: session_output_topic
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_tumbling:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: windowByTime
+        windowType: tumbling
+        duration: 1m
+        grace: 10s
+      - type: count
+      - type: toStream
+      - type: mapKey
+        mapper:
+          expression: key["key"] + "@" + str(key["start"])
+          resultType: string
+    to: tumbling_counts
+
+  count_sessions:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: windowBySession
+        inactivityGap: 1m
+        grace: 10s
+      - type: count
+      - type: toStream
+      - type: filter
+        if:
+          expression: value is not None
+      - type: mapKey
+        mapper:
+          expression: key["key"] + "@" + str(key["start"])
+          resultType: string
+    to: session_counts
