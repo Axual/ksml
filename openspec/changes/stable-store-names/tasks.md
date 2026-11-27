@@ -73,9 +73,9 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 
 ## 9. Integration verification
 
-- [ ] 9.1 Run the full Maven build (`mvn clean verify`) for all modules. Verify it passes.
-- [ ] 9.2 Run the ticket's Docker reproduction with the KSML runner. Verify `a=4, b=2`, and the logged generated names.
-- [ ] 9.3 Run `openspec validate stable-store-names --strict`. Verify it reports no issues.
+- [x] 9.1 Run the full Maven build (`mvn clean verify`) for all modules. Verify it passes.
+- [x] 9.2 Run the ticket's Docker reproduction with the KSML runner. Verify `a=4, b=2`, and the logged generated names.
+- [x] 9.3 Run `openspec validate stable-store-names --strict`. Verify it reports no issues.
 
 ## Workflow follow-up
 
