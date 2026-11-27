@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Unnamed stores get stable names
-A stateful operation that does not declare a store SHALL get a store whose name KSML builds from the namespace, the pipeline name and the operation type. When a pipeline has more than one such operation of the same type, the second and later ones SHALL get a counter suffix (`_2`, `_3`, ...) that counts only operations of that type within the pipeline. Generated names SHALL be unique within the topology.
+A stateful operation that does not declare a store SHALL get a store whose name KSML builds from the namespace, the pipeline name and the operation type. When a pipeline has more than one such operation of the same type, the second and later ones SHALL get a counter suffix (`_2`, `_3`, ...) that counts only operations of that type within the pipeline. A declared store without a name SHALL be named in the same way. Generated names SHALL be unique within the topology: a generated name that collides with another store, also when they differ only in `.` and `_`, SHALL stop the topology with an error instead of getting a suffix.
 
 #### Scenario: Pipeline added above
 - **WHEN** a definition has pipeline `count_clicks` with a `count` without a store, and a pipeline `count_pages` is added before it
@@ -16,6 +16,14 @@ A stateful operation that does not declare a store SHALL get a store whose name 
 #### Scenario: Stateless step added in the same pipeline
 - **WHEN** a `peek` step is added at the start of a pipeline with a `count` without a store
 - **THEN** the store of the `count` keeps its name
+
+#### Scenario: Declared store without a name
+- **WHEN** a `count` declares a store with options but without `name`, and a pipeline is added above or a `peek` is added before it
+- **THEN** the store keeps its name
+
+#### Scenario: Generated name collides with a declared store
+- **WHEN** a store declared elsewhere in the definition has the name generated for a `count` without a store, or a name that differs from it only in `.` and `_`
+- **THEN** the topology does not start, and the error names both stores and asks for a different name
 
 #### Scenario: Two operations of the same type
 - **WHEN** a pipeline has two `count` operations without a store

@@ -24,6 +24,7 @@ import com.google.common.collect.ImmutableMap;
 import io.axual.ksml.definition.FunctionDefinition;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.exception.TopologyException;
+import io.axual.ksml.util.KafkaNames;
 import lombok.Getter;
 
 import java.util.HashMap;
@@ -36,6 +37,8 @@ public class TopologyBaseResources {
     private final Map<String, FunctionDefinition> functions = new HashMap<>();
     // All registered state stores
     private final Map<String, StateStoreDefinition> stateStores = new HashMap<>();
+    // Names of the stores KSML generated for operations, by their collision key (KafkaNames.collisionKey)
+    private final Map<String, String> generatedStoreNames = new HashMap<>();
 
     public TopologyBaseResources(String namespace) {
         this.namespace = namespace;
@@ -72,6 +75,11 @@ public class TopologyBaseResources {
         if (!store.name().equals(name)) {
             throw new TopologyException("StateStore name mistmatch: this is a parsing error: " + store);
         }
+        // A generated store may only be registered again as itself, for example when it is materialized
+        final var generated = generatedStoreNames.get(KafkaNames.collisionKey(name));
+        if (generated != null && !(generated.equals(name) && store.equals(stateStores.get(name)))) {
+            throw generatedStoreCollision(generated, name);
+        }
         // State stores can only be registered once. Duplicate names are a sign of faulty KSML definitions
         if (stateStores.containsKey(store.name())) {
             if (!canBeDuplicate) {
@@ -83,6 +91,28 @@ public class TopologyBaseResources {
         } else {
             stateStores.put(store.name(), store);
         }
+    }
+
+    // Registers a store that KSML generated for an operation. Its name may not collide with any other store, also not
+    // when they differ only in '.' and '_': a suffix would depend on the order of the pipelines, and the store would
+    // lose its state when that order changes.
+    public void registerGenerated(StateStoreDefinition store) {
+        final var name = store.name();
+        final var key = KafkaNames.collisionKey(name);
+        // The same operation may ask for its store again
+        if (name.equals(generatedStoreNames.get(key)) && store.equals(stateStores.get(name))) return;
+        for (final var other : stateStores.keySet()) {
+            if (KafkaNames.collisionKey(other).equals(key)) throw generatedStoreCollision(name, other);
+        }
+        stateStores.put(name, store);
+        generatedStoreNames.put(key, name);
+    }
+
+    private static TopologyException generatedStoreCollision(String generated, String other) {
+        final var sameName = generated.equals(other);
+        return new TopologyException("State store name \"" + generated + "\" is generated for an operation, but "
+                + (sameName ? "another store has the same name." : "collides with store \"" + other + "\", because Kafka treats '.' and '_' in topic names as the same.")
+                + " Set a different store name, or a name: on the step.");
     }
 
     public StateStoreDefinition stateStore(String name) {

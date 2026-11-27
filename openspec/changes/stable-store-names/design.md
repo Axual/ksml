@@ -91,7 +91,7 @@ Example pipeline: `count_clicks` with `groupByKey` (step 1), `count` (step 2), `
 | Rename the pipeline | ❌ | ❌ | ❌ |
 | Name the step or store explicitly | ✅ | ✅ | ✅ |
 
-Decision: **B**, because it survives the common edits: adding logging, filter or map steps, and adding pipelines. Explicit `name:` / `store.name` always wins. Generated names are checked for collisions, as `getUniqueOperationName` does, and run through `Named.validate`.
+Decision: **B**, because it survives the common edits: adding logging, filter or map steps, and adding pipelines. Explicit `name:` / `store.name` always wins. Generated names are run through `Named.validate`, and a collision fails instead of getting a suffix (see "Collisions fail" below).
 
 #### Store operations are named with scheme B too
 
@@ -116,7 +116,11 @@ B:       myapp_enrich_orders_join                      -> myapp_enrich_orders_jo
 
 - *Alternative: A, the long name that other operations get (`<namespace>_pipelines_<pipeline>_via_step<n>_<type>`).* Rejected: the subscription store is state, and with A a `peek` added before the join would reset it, while the join's result store, named with B, survives. One rule for everything that holds state or names a topic keeps the promise of the table above simple.
 
-Collisions fail instead of getting a suffix. A generated name that is already used, or a later `name:` equal to it, stops the topology with an error that asks for a different `name:`. The `_001` suffix of `getUniqueOperationName` depends on the order of the pipelines, so it would move the stores and topics again. The per-type counter counts by the parts of the name, not by the joined name, so pipeline `a_branch1` and the first branch of pipeline `a` collide (`myapp_a_branch1_count`) instead of one of them silently getting `_2`.
+#### Collisions fail
+
+A store without a name takes the name of its operation, so it follows the same rule: scheme B, or the step `name:`. A declared store without `store.name` is unnamed too: today the store parser falls back to the step position without namespace (`step2`), so it moves like the 1.x operation names (task 2.3a).
+
+Collisions fail instead of getting a suffix. A generated name that is already used, or a later `name:` equal to it, stops the topology with an error that asks for a different `name:`. The `_001` suffix of `getUniqueOperationName` depends on the order of the pipelines, so it would move the stores and topics again. The per-type counter counts by the parts of the name, not by the joined name, so pipeline `a_branch1` and the first branch of pipeline `a` collide (`myapp_a_branch1_count`) instead of one of them silently getting `_2`. The same holds for generated stores: a declared or generated store with the same name, or one that differs only in `.` and `_` (D7), stops the topology in either order. Declared stores are not compared with each other, as before.
 
 Trade-off: processors of store operations look different from the others in the topology log (`myapp_enrich_orders_join` next to `myapp_pipelines_enrich_orders_via_step2_toStream`). The processor names of operations without a store don't change. Processors of store operations get new names once in 2.0, together with the stores and topics.
 
@@ -234,7 +238,7 @@ Kafka also treats topic names that differ only in `.` and `_` as colliding. The 
 - [Old changelog and repartition topics stay behind] → The migration guide says they can be deleted once the upgrade is done.
 - [B's ⚠️ case: a same-type stateful step inserted before an existing one takes over its store] → Generated names are logged at startup, and the state store reference describes the case and advises explicit names.
 - [A place where Kafka Streams still generates a name is missed] → The tests run with `ensure.explicit.internal.resource.naming=true`, and a test builds every example and docs definition and asserts that no `KSTREAM-`/`KTABLE-` store or topic remains.
-- [A generated name collides with a declared store or another generated name] → Names are checked for uniqueness, as operation names are, and validated with `Named.validate` (D7).
+- [A generated name collides with a declared store or another generated name] → The collision stops the topology with an error that asks for a different name (D2 "Collisions fail"), and names are validated with `Named.validate` (D7).
 - [A long namespace or pipeline name makes an internal topic name longer than Kafka allows, also because of the Axual topic prefix] → The runner checks the full names before Kafka Streams starts and names the step (D7).
 - [Processors of store operations get new names in 2.0, also when the user named their store] → Processor names don't hold state; the topics and stores derived from them are covered by the migration guide.
 
@@ -262,6 +266,9 @@ Ships in KSML 2.0. Draft for `docs/migration-to-2.0.0.md`, "Keep the state of un
 >    the 1.x app once it has no lag, because repartition topics also get new names. KSML 2.0 restores the store from
 >    the existing changelog.
 > 4. The pinned names are fixed strings and stay stable from now on.
+>
+> A store declared with options but without `name` was named after its step in 1.x, for example `step2`
+> (`Processor: myapp_step2 (stores: [step2])`). Pin it the same way: `store: { name: step2, ... }`.
 
 Rollback: none needed at runtime. A user who wants the 1.x names keeps them by pinning them as above.
 
@@ -274,4 +281,4 @@ Rollback: none needed at runtime. A user who wants the 1.x names keeps them by p
 - Does a store with only `name` set match the 1.x store? The Kafka Streams defaults equal the 2.0 defaults since #767; check windowed and session stores (retention, window size).
 - The exact processor name format in the 1.x log (1.3.2 logs `topology.describe()` in `TopologyGenerator`).
 - Can the shared outer-join store, the foreign-key join subscription store, `toTable` and `suppress` be named in YAML (D3)?
-- Precedence when a step sets `name:` and its store has no `store.name`: the store takes the step name, possibly with a suffix.
+- ~~Precedence when a step sets `name:` and its store has no `store.name`?~~ The store takes the operation name, so the step name, without a suffix (task 2.3).

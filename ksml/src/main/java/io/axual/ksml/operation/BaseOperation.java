@@ -52,6 +52,7 @@ import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserFunction;
 import io.axual.ksml.user.UserStreamPartitioner;
 import io.axual.ksml.user.UserValueJoiner;
+import io.axual.ksml.util.KafkaNames;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -89,23 +90,6 @@ public abstract class BaseOperation implements StreamOperation {
     private static final String ERROR_IN_TOPOLOGY = "Error in topology";
     private static final String PARTITIONER_NAME = "Partitioner";
 
-    private static class NameValidator extends Named {
-        // Satisfy compiler with dummy constructor
-        private NameValidator() {
-            super("nonsense");
-        }
-
-        // Define a static method that calls the protected validate method in Named
-        public static String validateNameAndReturnError(String name) {
-            try {
-                if (name != null) Named.validate(name);
-                return null;
-            } catch (org.apache.kafka.streams.errors.TopologyException e) {
-                return e.getMessage();
-            }
-        }
-    }
-
     private static final DataObjectFlattener DATA_OBJECT_FLATTENER = new DataObjectFlattener();
     protected final String name;
     // The name as written in the definition, or null when it was generated
@@ -113,7 +97,7 @@ public abstract class BaseOperation implements StreamOperation {
     protected final MetricTags tags;
 
     protected BaseOperation(OperationConfig config) {
-        var error = NameValidator.validateNameAndReturnError(config.name());
+        var error = KafkaNames.validationError(config.name());
         if (error != null) {
             log.warn("Ignoring name with error '" + config.name() + "': " + error);
             name = null;
