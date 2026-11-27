@@ -250,7 +250,8 @@ Two stores can't have the same name. When a generated name is equal to the name 
 differ only in `.` and `_`, the definition doesn't start. The same holds for the name of an operation: a `name:` on a
 step that is equal to a generated operation name stops the definition too.
 
-For stores of KSML 1.x without a name, see [Upgrading to 2.0.0](../migration-to-2.0.0.md).
+For stores of KSML 1.x without a name, see
+[Upgrading to 2.0.0](../migration-to-2.0.0.md#stores-and-internal-topics-without-a-name-get-new-names).
 
 ## Usage in Operations
 
