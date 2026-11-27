@@ -16,4 +16,5 @@ pipelines:
       - type: selectKey
         mapper:
           expression: value.get("user_id")
+          resultType: string
     to: user_keyed_events

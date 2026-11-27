@@ -68,14 +68,9 @@ class ExampleDefinitionsNamingTest {
     // "avro:windowed(SensorKey)" becomes "avro:windowed(string)"
     private static final Pattern WINDOWED_SCHEMA_NAME = Pattern.compile("\\b(" + String.join("|", SCHEMA_NOTATIONS) + "):windowed\\(\\w+\\)");
 
-    // Docs definitions that do not build, whatever their names
+    // A pipeline without its streams, which the introduction shows on its own
     private static final List<String> NOT_BUILDABLE = List.of(
-            // A fragment without streams
-            "ksml/src/test/resources/docs-examples/introduction/example-pipeline-definition.yaml",
-            // The selectKey mapper is an expression without resultType
-            "ksml/src/test/resources/docs-examples/reference/operations/selectkey-processor.yaml",
-            // Uses a function explode_order_items that it does not define
-            "docs/local-docker-compose-setup/examples/processor.yaml");
+            "ksml/src/test/resources/docs-examples/introduction/example-pipeline-definition.yaml");
 
     @BeforeAll
     static void registerNotations() {

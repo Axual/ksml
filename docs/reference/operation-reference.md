@@ -209,7 +209,7 @@ The `mapper` can be defined using:
 #### Example
 
 ```yaml
---8<-- "docs-examples/reference/operations/selectkey-processor.yaml:16:18"
+--8<-- "docs-examples/reference/operations/selectkey-processor.yaml:16:19"
 ```
 
 This example demonstrates changing the key from session_id to user_id for better data organization:

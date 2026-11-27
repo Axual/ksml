@@ -68,6 +68,6 @@ pipelines:
   circuit_breaker_processor:
     from: service_requests
     via:
-      - type: transformKeyValueToValueList
-        mapper: explode_order_items
-    to: items_output
+      - type: transformValue
+        mapper: circuit_breaker_handler
+    to: service_responses
