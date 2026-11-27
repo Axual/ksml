@@ -27,11 +27,13 @@ import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
@@ -59,7 +61,10 @@ public final class GeneratedNames {
          * or the changelog topic of one of its stores.
          */
         public String longestTopic(String applicationId) {
-            return null;
+            // Counts every store as logged, so a store without a changelog is checked as if it had one
+            return Stream.concat(topics.stream(), stores.stream().map(store -> applicationId + "-" + store + "-changelog"))
+                    .max(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()))
+                    .orElse(null);
         }
     }
 

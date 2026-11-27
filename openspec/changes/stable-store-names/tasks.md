@@ -36,7 +36,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 
 ## 4a. Name length (design D7)
 
-- [ ] 4a.1 Have `TopologyGenerator` keep every generated name with its pipeline, step and the longest Kafka Streams suffix of its operation. Add a generator test with a foreign-key join, a stream-table join and a `count`.
+- [x] 4a.1 Have `TopologyGenerator` keep every generated name with its pipeline, step and the longest Kafka Streams suffix of its operation. Add a generator test with a foreign-key join, a stream-table join and a `count`.
+  Done: `TopologyGenerator.generatedNames()` returns the `GeneratedNames.Operation`s of 4.3; `longestTopic(applicationId)` is the longest of the operation's internal topics from the built topology and its stores' changelog topics, so no suffix table is needed. Test: `TopologyGeneratorGeneratedNamesTest`. Open for 4a.2: names set with `name:` are not in the list, so their topics are not checked against the Axual prefix.
 - [ ] 4a.2 Add failing `KafkaStreamsRunner` tests: with `axual.topic.pattern` set, a name whose full topic (prefix, application id, name, suffix) is longer than 249 characters stops the start with an error naming the pipeline, the step and the full topic name; names that fit start, unchanged. Then add the check before `KafkaStreams` is created, resolving the prefix with the configured pattern. Verify the tests pass.
 
 ## 5. Nameable 1.x stores (design D3)

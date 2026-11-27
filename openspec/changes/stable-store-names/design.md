@@ -229,7 +229,7 @@ So the budget for a generated name is `249 − len(prefix) − len(application.i
 
 Decision:
 
-- `TopologyBuildContext` checks every generated name with `Named.validate`, and `TopologyGenerator` keeps the generated names with the longest suffix of their operation.
+- `TopologyBuildContext` checks every generated name with `Named.validate`, and `TopologyGenerator` keeps the generated names with the longest internal topic of their operation (`GeneratedNames.Operation.longestTopic`). The topics come from the built topology, so they have Kafka Streams' real suffixes; a store counts with its changelog topic, also when it is not logged.
 - `KafkaStreamsRunner`, which has the Kafka config, checks before Kafka Streams starts that every internal topic name, with the application id, the suffix and the resolved Axual prefix, fits in 249 characters. A name that doesn't fit stops the start with an error that names the pipeline, the step and the full topic name, and asks for a shorter `name:` on the step.
 - Names are not shortened or hashed.
 
