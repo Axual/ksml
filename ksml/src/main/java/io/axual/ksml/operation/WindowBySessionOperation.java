@@ -49,9 +49,7 @@ public class WindowBySessionOperation extends BaseOperation {
          *          final SessionWindows windows)
          */
 
-        // Kafka Streams: retention = inactivity gap + grace (SessionStoreMaterializer)
-        final var retention = Duration.ofMillis(sessionWindows.inactivityGap() + sessionWindows.gracePeriodMs());
-        return new SessionWindowedKStreamWrapper(input.groupedStream.windowedBy(sessionWindows), retention, k, v);
+        return new SessionWindowedKStreamWrapper(input.groupedStream.windowedBy(sessionWindows), retention(), k, v);
     }
 
     @Override
@@ -65,6 +63,11 @@ public class WindowBySessionOperation extends BaseOperation {
          *          final SessionWindows windows)
          */
 
-        return new SessionWindowedCogroupedKStreamWrapper(input.cogroupedStream.windowedBy(sessionWindows), input, k, v);
+        return new SessionWindowedCogroupedKStreamWrapper(input.cogroupedStream.windowedBy(sessionWindows), input, retention(), k, v);
+    }
+
+    // Kafka Streams: retention = inactivity gap + grace (SessionStoreMaterializer)
+    private Duration retention() {
+        return Duration.ofMillis(sessionWindows.inactivityGap() + sessionWindows.gracePeriodMs());
     }
 }

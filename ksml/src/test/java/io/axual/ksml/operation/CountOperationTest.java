@@ -135,7 +135,7 @@ class CountOperationTest extends OperationTestBase {
 
         assertThat(operation.apply(sessionWindowed(), context)).isInstanceOf(KTableWrapper.class);
         final var materialized = ArgumentCaptor.forClass(SessionStateStoreDefinition.class);
-        verify(context).materialize(materialized.capture());
+        verify(context).materialize(materialized.capture(), any(SessionStateStoreDefinition.class));
         assertThat(materialized.getValue().name()).isEqualTo("store");
     }
 
@@ -148,7 +148,7 @@ class CountOperationTest extends OperationTestBase {
 
         assertThat(operation.apply(timeWindowed(), context)).isInstanceOf(KTableWrapper.class);
         final var materialized = ArgumentCaptor.forClass(WindowStateStoreDefinition.class);
-        verify(context).materialize(materialized.capture());
+        verify(context).materialize(materialized.capture(), any(WindowStateStoreDefinition.class));
         assertThat(materialized.getValue().name()).isEqualTo("store");
     }
 }

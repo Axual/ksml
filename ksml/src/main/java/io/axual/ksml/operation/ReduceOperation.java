@@ -119,7 +119,7 @@ public class ReduceOperation extends StoreOperation {
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
         final var userRed = new UserReducer(red, tags);
         final var sessionStore = sessionStoreOrGenerated(context, k, v, input.retention);
-        final var mat = materializedOf(context, sessionStore);
+        final var mat = materializedOf(context, sessionStore, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
         if (named != null) {
@@ -148,7 +148,7 @@ public class ReduceOperation extends StoreOperation {
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
         final var userRed = new UserReducer(red, tags);
         final var windowStore = windowStoreOrGenerated(context, k, v, input.windowSize, input.retention);
-        final var mat = materializedOf(context, windowStore);
+        final var mat = materializedOf(context, windowStore, input.windowSize, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
         if (named != null) {

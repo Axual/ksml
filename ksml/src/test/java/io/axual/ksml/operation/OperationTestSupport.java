@@ -332,6 +332,8 @@ final class OperationTestSupport {
         when(context.materialize(any(KeyValueStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
         when(context.materialize(any(SessionStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
         when(context.materialize(any(WindowStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
+        when(context.materialize(any(SessionStateStoreDefinition.class), any(SessionStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
+        when(context.materialize(any(WindowStateStoreDefinition.class), any(WindowStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
         return context;
     }
 
@@ -397,11 +399,11 @@ final class OperationTestSupport {
 
     @SuppressWarnings("unchecked")
     static SessionWindowedCogroupedKStreamWrapper sessionWindowedCogrouped() {
-        return new SessionWindowedCogroupedKStreamWrapper(mock(SessionWindowedCogroupedKStream.class), cogroupedStream(), key(), value());
+        return new SessionWindowedCogroupedKStreamWrapper(mock(SessionWindowedCogroupedKStream.class), cogroupedStream(), Duration.ofMinutes(1), key(), value());
     }
 
     @SuppressWarnings("unchecked")
     static TimeWindowedCogroupedKStreamWrapper timeWindowedCogrouped() {
-        return new TimeWindowedCogroupedKStreamWrapper(mock(TimeWindowedCogroupedKStream.class), cogroupedStream(), key(), value());
+        return new TimeWindowedCogroupedKStreamWrapper(mock(TimeWindowedCogroupedKStream.class), cogroupedStream(), Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
     }
 }

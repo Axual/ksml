@@ -41,6 +41,12 @@ public class SessionStateStoreDefinition extends StateStoreDefinition {
         this.retention = retention != null ? retention : Duration.ZERO;
     }
 
+    // This store with the given retention where it declares none
+    public SessionStateStoreDefinition withDefaults(Duration defaultRetention) {
+        return new SessionStateStoreDefinition(name(), persistent(), declaredTimestamped(),
+                retention.isZero() ? defaultRetention : retention, keyType(), valueType(), caching(), declaredLogging(), generatedName());
+    }
+
     @Override
     public SessionStateStoreDefinition withGeneratedName(String name) {
         return new SessionStateStoreDefinition(name, persistent(), declaredTimestamped(), retention, keyType(), valueType(), caching(), declaredLogging(), true);

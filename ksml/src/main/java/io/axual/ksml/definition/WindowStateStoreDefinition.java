@@ -45,6 +45,13 @@ public final class WindowStateStoreDefinition extends StateStoreDefinition {
         this.retainDuplicates = retainDuplicates != null && retainDuplicates;
     }
 
+    // This store with the given retention and window size where it declares none
+    public WindowStateStoreDefinition withDefaults(Duration defaultRetention, Duration defaultWindowSize) {
+        return new WindowStateStoreDefinition(name(), persistent(), declaredTimestamped(),
+                retention.isZero() ? defaultRetention : retention, windowSize.isZero() ? defaultWindowSize : windowSize,
+                retainDuplicates, keyType(), valueType(), caching(), declaredLogging(), generatedName());
+    }
+
     @Override
     public WindowStateStoreDefinition withGeneratedName(String name) {
         return new WindowStateStoreDefinition(name, persistent(), declaredTimestamped(), retention, windowSize, retainDuplicates, keyType(), valueType(), caching(), declaredLogging(), true);

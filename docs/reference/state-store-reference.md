@@ -113,8 +113,8 @@ application or give it a new `application.id`. Switching back from `HEADERS` to 
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `windowSize` | Duration | Yes | - | Size of the time window (must match operation's window duration) |
-| `retention` | Duration | No | - | How long to retain window data (should be > windowSize + grace period) |
+| `windowSize` | Duration | No | See below | Size of the time window (must match operation's window duration) |
+| `retention` | Duration | No | See below | How long to retain window data (at least windowSize + grace period) |
 | `retainDuplicates` | Boolean | No | `false` | Whether to keep duplicate entries in windows |
 
 ### KeyValue Store Specific Parameters
@@ -136,7 +136,14 @@ it becomes an in-memory store without versions.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `retention` | Duration | No | - | How long to retain session data |
+| `retention` | Duration | No | See below | How long to retain session data (at least inactivity gap + grace period) |
+
+**Defaults on windowed operations:** a window or session store that a windowed `count`, `reduce` or `aggregate`
+declares without `retention` gets the retention that Kafka Streams gives a store it builds for those windows: window
+size + grace for tumbling and hopping windows, 2 × time difference + grace for sliding windows, inactivity gap + grace
+for session windows. A window store without `windowSize` gets the window size of the windows (the time difference for
+sliding windows). A window store that Python functions use, declared under `stores:`, has no windows to take these
+from, so it sets both.
 
 ## Usage in Operations
 

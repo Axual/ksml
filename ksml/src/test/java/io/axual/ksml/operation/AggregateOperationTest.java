@@ -170,7 +170,7 @@ class AggregateOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCogroupedCallsAggregate() {
         final TimeWindowedCogroupedKStream<Object, Object> cogrouped = mock(TimeWindowedCogroupedKStream.class);
-        final var input = new TimeWindowedCogroupedKStreamWrapper(cogrouped, cogroupedStream(), key(), value());
+        final var input = new TimeWindowedCogroupedKStreamWrapper(cogrouped, cogroupedStream(), Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
 
         assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
         verify(cogrouped).aggregate(any(Initializer.class), any(Named.class));
@@ -229,7 +229,7 @@ class AggregateOperationTest extends OperationTestBase {
         final var context = mockContext();
 
         assertThat(operation(store).apply(sessionWindowed(), context)).isInstanceOf(KTableWrapper.class);
-        verify(context).materialize(store);
+        verify(context).materialize(store, store);
     }
 
     @Test
@@ -239,6 +239,6 @@ class AggregateOperationTest extends OperationTestBase {
         final var context = mockContext();
 
         assertThat(operation(store).apply(timeWindowed(), context)).isInstanceOf(KTableWrapper.class);
-        verify(context).materialize(store);
+        verify(context).materialize(store, store);
     }
 }

@@ -156,12 +156,21 @@ public class TopologyBuildContext implements AutoCloseable {
     }
 
     public <V> Materialized<Object, V, SessionStore<Bytes, byte[]>> materialize(SessionStateStoreDefinition store) {
-        register(store);
+        return materialize(store, store);
+    }
+
+    // Registers the store as declared, and builds it with the defaults of its windows (StoreOperation.materializedOf)
+    public <V> Materialized<Object, V, SessionStore<Bytes, byte[]>> materialize(SessionStateStoreDefinition declared, SessionStateStoreDefinition store) {
+        register(declared);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 
     public <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materialize(WindowStateStoreDefinition store) {
-        register(store);
+        return materialize(store, store);
+    }
+
+    public <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materialize(WindowStateStoreDefinition declared, WindowStateStoreDefinition store) {
+        register(declared);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 

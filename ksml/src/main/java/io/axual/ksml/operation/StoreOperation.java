@@ -28,6 +28,10 @@ import io.axual.ksml.definition.WindowStateStoreDefinition;
 import io.axual.ksml.generator.StreamDataType;
 import io.axual.ksml.generator.TopologyBuildContext;
 import lombok.Getter;
+import org.apache.kafka.common.utils.Bytes;
+import org.apache.kafka.streams.kstream.Materialized;
+import org.apache.kafka.streams.state.SessionStore;
+import org.apache.kafka.streams.state.WindowStore;
 
 import java.time.Duration;
 
@@ -55,6 +59,17 @@ public class StoreOperation extends BaseOperation {
     protected SessionStateStoreDefinition sessionStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType, Duration retention) {
         final var result = validateSessionStore(store, keyType, valueType);
         return result != null ? result : context.generatedSessionStore(name, keyType.userType(), valueType.userType(), retention);
+    }
+
+    // A window or session store without retention or window size is built with those of the windows, as a generated
+    // store is, so that a store can be declared with only a name (task 5.3). It stays registered as declared, because
+    // a store under stores: may be registered again by each operation that uses it.
+    protected <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materializedOf(TopologyBuildContext context, WindowStateStoreDefinition store, Duration windowSize, Duration retention) {
+        return store != null ? context.materialize(store, store.withDefaults(retention, windowSize)) : null;
+    }
+
+    protected <V> Materialized<Object, V, SessionStore<Bytes, byte[]>> materializedOf(TopologyBuildContext context, SessionStateStoreDefinition store, Duration retention) {
+        return store != null ? context.materialize(store, store.withDefaults(retention)) : null;
     }
 
     @Override

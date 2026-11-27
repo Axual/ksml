@@ -151,7 +151,7 @@ class ReduceOperationTest extends OperationTestBase {
         final var result = operation.apply(sessionWindowed(), context);
 
         assertThat(result).isInstanceOf(KTableWrapper.class);
-        verify(context).materialize(store);
+        verify(context).materialize(store, store);
     }
 
     @Test
@@ -164,6 +164,6 @@ class ReduceOperationTest extends OperationTestBase {
         final var result = operation.apply(timeWindowed(), context);
 
         assertThat(result).isInstanceOf(KTableWrapper.class);
-        verify(context).materialize(store);
+        verify(context).materialize(store, store);
     }
 }

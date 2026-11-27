@@ -110,6 +110,17 @@ A store that KSML 1.x left unnamed SHALL be nameable in the definition, so the u
 - **WHEN** a KSML 1.x application counted into an unnamed store `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, and this version starts with the same application id and a definition that sets `store.name` to that name
 - **THEN** the store is restored from the existing changelog topic and the counts continue
 
+### Requirement: Declared window and session stores default to their windows
+A window or session store declared on a windowed `count`, `reduce` or `aggregate` (also cogrouped) without `retention` SHALL get the retention that Kafka Streams gives a store it builds for those windows. A window store without `windowSize` SHALL get the window size of the windows.
+
+#### Scenario: Windowed store pinned with a name and a type only
+- **WHEN** a `count` in tumbling windows of 1 minute with a grace of 10 seconds declares `store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000005, type: window }`
+- **THEN** the store gets a retention of 70 seconds and a window size of 1 minute, and the topology starts
+
+#### Scenario: Session store pinned with a name and a type only
+- **WHEN** a `count` in session windows with an inactivity gap of 1 minute and a grace of 10 seconds declares `store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000009, type: session }`
+- **THEN** the store gets a retention of 70 seconds, and the topology starts
+
 ### Requirement: Generated stores are left out of the upgrade check
 The check of KSML 1.x local state on the first start SHALL leave out stores that KSML generated, because they did not exist in KSML 1.x.
 
