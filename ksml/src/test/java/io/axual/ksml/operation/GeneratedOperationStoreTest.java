@@ -40,7 +40,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** count and reduce without a store get a store named after the operation (AXPD-12452, task 2.4). aggregate requires a store. */
+/** count, reduce and toTable without a store get a store named after the operation (AXPD-12452, tasks 2.4 and 2.5), and so does the buffer of suppress. aggregate requires a store. */
 class GeneratedOperationStoreTest {
     private static final String STREAMS = """
             streams:
@@ -155,6 +155,62 @@ class GeneratedOperationStoreTest {
                 .contains("Processor: stable_sums_reduce (stores: [stable_sums_reduce])")
                 .contains("Processor: stable_users_per_region_count (stores: [stable_users_per_region_count])")
                 .contains("Processor: stable_visits_per_region_reduce (stores: [stable_visits_per_region_reduce])");
+    }
+
+    @Test
+    @DisplayName("toTable without a store")
+    void toTable() throws Exception {
+        assertThat(describe(STREAMS + """
+                  latest_clicks:
+                    from: clicks
+                    via:
+                      - type: toTable
+                      - type: toStream
+                    forEach:
+                      code: log.info("latest - key={}", key)
+                """))
+                .contains("Processor: stable_latest_clicks_toTable (stores: [stable_latest_clicks_toTable])");
+    }
+
+    @Test
+    @DisplayName("suppress names its buffer after the pipeline, so a step added before it doesn't move it")
+    void suppress() throws Exception {
+        assertThat(describe(STREAMS + """
+                  limited_visits:
+                    from: visits
+                    via:
+                      - type: filter
+                        if:
+                          expression: value > 0
+                      - type: suppress
+                        until: timeLimit
+                        duration: 10s
+                      - type: toStream
+                    forEach:
+                      code: log.info("visits - key={}", key)
+                """))
+                .contains("Processor: stable_limited_visits_suppress (stores: [stable_limited_visits_suppress-store])");
+    }
+
+    @Test
+    @DisplayName("name: on a suppress can pin the 1.x name of its buffer (migration guide)")
+    void suppressPinnedTo1xName() throws Exception {
+        assertThat(describe(STREAMS + """
+                  limited_visits:
+                    from: visits
+                    via:
+                      - type: filter
+                        if:
+                          expression: value > 0
+                      - type: suppress
+                        name: pipelines_limited_visits_via_step2_suppress
+                        until: timeLimit
+                        duration: 10s
+                      - type: toStream
+                    forEach:
+                      code: log.info("visits - key={}", key)
+                """))
+                .contains("(stores: [stable_pipelines_limited_visits_via_step2_suppress-store])");
     }
 
     private static String describe(String yaml) throws Exception {
