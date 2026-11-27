@@ -134,6 +134,22 @@ public class TopologyBuildContext implements AutoCloseable {
         return store;
     }
 
+    // A window store for an operation in time windows that declares none, with the window size and retention that
+    // Kafka Streams would give it, and otherwise the defaults of a declared store without options
+    public WindowStateStoreDefinition generatedWindowStore(String operationName, UserType keyType, UserType valueType, Duration windowSize, Duration retention) {
+        final var store = new WindowStateStoreDefinition(generatedStoreName(operationName), null, null, retention, windowSize, false, keyType, valueType, null, null, true);
+        resources.registerGenerated(store);
+        return store;
+    }
+
+    // A session store for an operation in session windows that declares none, with the retention that Kafka Streams
+    // would give it, and otherwise the defaults of a declared store without options
+    public SessionStateStoreDefinition generatedSessionStore(String operationName, UserType keyType, UserType valueType, Duration retention) {
+        final var store = new SessionStateStoreDefinition(generatedStoreName(operationName), null, null, retention, keyType, valueType, null, null, true);
+        resources.registerGenerated(store);
+        return store;
+    }
+
     public <V> Materialized<Object, V, KeyValueStore<Bytes, byte[]>> materialize(KeyValueStateStoreDefinition store) {
         register(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();

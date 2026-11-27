@@ -53,7 +53,7 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        final var kvStore = keyValueStoreOrGenerated(context, k, vr);
         final Materialized<Object, Long, KeyValueStore<Bytes, byte[]>> mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Long> output;
@@ -79,7 +79,7 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        final var kvStore = keyValueStoreOrGenerated(context, k, vr);
         final Materialized<Object, Long, KeyValueStore<Bytes, byte[]>> mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Long> output;
@@ -105,7 +105,7 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var sessionStore = validateSessionStore(store(), k, vr);
+        final var sessionStore = sessionStoreOrGenerated(context, k, vr, input.retention);
         final Materialized<Object, Long, SessionStore<Bytes, byte[]>> mat = materializedOf(context, sessionStore);
         final var named = namedOf();
         final KTable<Windowed<Object>, Long> output;
@@ -131,7 +131,7 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var windowStore = validateWindowStore(store(), k, vr);
+        final var windowStore = windowStoreOrGenerated(context, k, vr, input.windowSize, input.retention);
         final Materialized<Object, Long, WindowStore<Bytes, byte[]>> mat = materializedOf(context, windowStore);
         final var named = namedOf();
         final KTable<Windowed<Object>, Long> output;

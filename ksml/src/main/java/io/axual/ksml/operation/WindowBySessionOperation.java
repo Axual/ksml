@@ -29,6 +29,8 @@ import io.axual.ksml.stream.SessionWindowedKStreamWrapper;
 import io.axual.ksml.stream.StreamWrapper;
 import org.apache.kafka.streams.kstream.SessionWindows;
 
+import java.time.Duration;
+
 public class WindowBySessionOperation extends BaseOperation {
     private final SessionWindows sessionWindows;
 
@@ -47,7 +49,9 @@ public class WindowBySessionOperation extends BaseOperation {
          *          final SessionWindows windows)
          */
 
-        return new SessionWindowedKStreamWrapper(input.groupedStream.windowedBy(sessionWindows), null, k, v);
+        // Kafka Streams: retention = inactivity gap + grace (SessionStoreMaterializer)
+        final var retention = Duration.ofMillis(sessionWindows.inactivityGap() + sessionWindows.gracePeriodMs());
+        return new SessionWindowedKStreamWrapper(input.groupedStream.windowedBy(sessionWindows), retention, k, v);
     }
 
     @Override

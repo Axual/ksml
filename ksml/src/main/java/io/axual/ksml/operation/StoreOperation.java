@@ -21,8 +21,15 @@ package io.axual.ksml.operation;
  */
 
 
+import io.axual.ksml.definition.KeyValueStateStoreDefinition;
+import io.axual.ksml.definition.SessionStateStoreDefinition;
 import io.axual.ksml.definition.StateStoreDefinition;
+import io.axual.ksml.definition.WindowStateStoreDefinition;
+import io.axual.ksml.generator.StreamDataType;
+import io.axual.ksml.generator.TopologyBuildContext;
 import lombok.Getter;
+
+import java.time.Duration;
 
 @Getter
 public class StoreOperation extends BaseOperation {
@@ -31,6 +38,23 @@ public class StoreOperation extends BaseOperation {
     public StoreOperation(StoreOperationConfig config) {
         super(config);
         this.store = config.store;
+    }
+
+    // The declared store with the operation's types, or a generated one when the step declares none (design D1).
+    // For operations that always have a store in Kafka Streams, so that Kafka Streams doesn't generate its name.
+    protected KeyValueStateStoreDefinition keyValueStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType) {
+        final var result = validateKeyValueStore(store, keyType, valueType);
+        return result != null ? result : context.generatedKeyValueStore(name, keyType.userType(), valueType.userType());
+    }
+
+    protected WindowStateStoreDefinition windowStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType, Duration windowSize, Duration retention) {
+        final var result = validateWindowStore(store, keyType, valueType);
+        return result != null ? result : context.generatedWindowStore(name, keyType.userType(), valueType.userType(), windowSize, retention);
+    }
+
+    protected SessionStateStoreDefinition sessionStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType, Duration retention) {
+        final var result = validateSessionStore(store, keyType, valueType);
+        return result != null ? result : context.generatedSessionStore(name, keyType.userType(), valueType.userType(), retention);
     }
 
     @Override

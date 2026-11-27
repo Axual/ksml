@@ -68,7 +68,7 @@ Facts that shape the approach:
 
 Every place where Kafka Streams generates a name is covered:
 
-- Stores: `count`, `aggregate` and `reduce` on grouped streams and tables, time windows and session windows; `toTable`; the result store of a foreign-key table join (`KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>`); both window stores of a stream-stream join, and its shared outer-join store. `suppress` is named already (Context), and only needs a check.
+- Stores: `count` and `reduce` on grouped streams and tables, time windows and session windows (`aggregate` always declares a store); generated window and session stores get the window size and retention Kafka Streams would give them (time windows: size, size + grace; sliding: time difference, 2 × time difference + grace; sessions: inactivity gap + grace); `toTable`; the result store of a foreign-key table join (`KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>`); both window stores of a stream-stream join, and its shared outer-join store. `suppress` is named already (Context), and only needs a check.
 - Internal topics: the subscription and response topics of foreign-key table joins (`TableJoined.withName`), and the repartition topics of joins and `repartition`.
 - Tables under `tables:` without a store are named after their topic already (Context); this change only checks that they stay that way.
 

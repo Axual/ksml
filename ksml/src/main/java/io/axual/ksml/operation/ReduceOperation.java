@@ -61,7 +61,7 @@ public class ReduceOperation extends StoreOperation {
         final var v = input.valueType();
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
         final var userRed = new UserReducer(red, tags);
-        final var kvStore = validateKeyValueStore(store(), k, v);
+        final var kvStore = keyValueStoreOrGenerated(context, k, v);
         final var mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Object> output;
@@ -91,7 +91,7 @@ public class ReduceOperation extends StoreOperation {
         final var userAdd = new UserReducer(add, tags);
         final var sub = userFunctionOf(context, SUBTRACTOR_NAME, subtractor, v, equalTo(v), equalTo(v));
         final var userSub = new UserReducer(sub, tags);
-        final var kvStore = validateKeyValueStore(store(), k, v);
+        final var kvStore = keyValueStoreOrGenerated(context, k, v);
         final var mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Object> output;
@@ -118,7 +118,7 @@ public class ReduceOperation extends StoreOperation {
         final var v = input.valueType();
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
         final var userRed = new UserReducer(red, tags);
-        final var sessionStore = validateSessionStore(store(), k, v);
+        final var sessionStore = sessionStoreOrGenerated(context, k, v, input.retention);
         final var mat = materializedOf(context, sessionStore);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
@@ -147,7 +147,7 @@ public class ReduceOperation extends StoreOperation {
         final var v = input.valueType();
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
         final var userRed = new UserReducer(red, tags);
-        final var windowStore = validateWindowStore(store(), k, v);
+        final var windowStore = windowStoreOrGenerated(context, k, v, input.windowSize, input.retention);
         final var mat = materializedOf(context, windowStore);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
