@@ -60,7 +60,7 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 ## 7. Integration tests
 
 - [x] 7.1 Add the ticket's repro as an integration test, based on the `WindowStoreUpgradeIT` setup: run v1, count, stop, add pipeline `count_pages` above, restart, expect `a=4, b=2`. Verify it passes.
-- [ ] 7.2 Add an integration test for the 1.x migration procedure: state that KSML 1.x wrote under a `KSTREAM-...` store name is restored when the 2.0 definition sets `store.name` to that name. Include a windowed and a session store. Verify it passes.
+- [x] 7.2 Add an integration test for the 1.x migration procedure: state that KSML 1.x wrote under a `KSTREAM-...` store name is restored when the 2.0 definition sets `store.name` to that name. Include a windowed and a session store. Verify it passes.
 - [ ] 7.3 Add a parity case to the parity suite (`ksml/src/test/java/io/axual/ksml/parity`, after C47) for adding a pipeline above a stateful one. Verify it passes.
 
 ## 8. Docs

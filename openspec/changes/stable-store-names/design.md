@@ -267,7 +267,8 @@ Ships in KSML 2.0. Draft for `docs/migration-to-2.0.0.md`, "Keep the state of un
 >    KSML logs the topology with each processor and its stores:
 >    `Processor: myapp_step2 (stores: [KSTREAM-AGGREGATE-STATE-STORE-0000000003])`.
 >    The processor name shows the step, not the pipeline: find the pipeline by the `Source:` topic and the other
->    processors of the same sub-topology. (Draft: check this against the 1.3.2 log, see Open Questions.) The changelog
+>    processors of the same sub-topology. A second store operation at the same step gets `_001`, and so on
+>    (`myapp_step3_001`). The changelog
 >    `<application.id>-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog` should exist.
 > 2. **Set the old names in the 2.0 definition**, for all unnamed stores at once:
 >    ```yaml
@@ -296,6 +297,6 @@ Rollback: none needed at runtime. A user who wants the 1.x names keeps them by p
 - ~~Should the names be pinned in the 2.0 definition, not in 1.x?~~ Yes. Answered by task 1.2 from the Kafka Streams 4.4 source: a named store doesn't advance the counter, so pinning one store in 1.x renumbers the later unnamed stores (Context, Kafka Streams background). In 2.0 KSML names every store, so pinning there changes nothing else.
 - ~~May a processor and a store have the same name?~~ Yes, they are separate namespaces in Kafka Streams; tables already do this (Context). Changelog (`-changelog`) and repartition (`-repartition`) topics have different suffixes, so a store and an operation with the same base name don't clash on topics either.
 - ~~Does a store with only `name` set match the 1.x store?~~ Key-value stores do: the Kafka Streams defaults equal the 2.0 defaults since #767. Window and session stores did not: they had retention 0 and window size 0 (found in task 7.2). Since task 5.3 they get the retention and window size that Kafka Streams gave the 1.x store, see D3.
-- The exact processor name format in the 1.x log (1.3.2 logs `topology.describe()` in `TopologyGenerator`).
+- ~~The exact processor name format in the 1.x log?~~ Checked in task 7.2 (`UnnamedStoreMigrationUpgradeIT`): KSML 1.3.2 logs `Processor: processor_step2 (stores: [KSTREAM-AGGREGATE-STATE-STORE-0000000001])`, and a second store operation at the same step in another pipeline `processor_step3_001`, as the Migration Plan says.
 - ~~Can the shared outer-join store, the foreign-key join subscription store, `toTable` and `suppress` be named in YAML (D3)?~~ Yes, every store 1.x generated can get its 1.x name back (tasks 5.0, 5.1); see D3.
 - ~~Precedence when a step sets `name:` and its store has no `store.name`?~~ The store takes the operation name, so the step name, without a suffix (task 2.3).

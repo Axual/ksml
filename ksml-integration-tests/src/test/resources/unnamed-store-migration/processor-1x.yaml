@@ -1,0 +1,60 @@
+# Counts without a store, which KSML 1.x and this version both run (AXPD-12452). KSML 1.x names the stores with the
+# counter of Kafka Streams (KSTREAM-AGGREGATE-STATE-STORE-<n>). Every count goes to the output topic, with the
+# pipeline in the key.
+streams:
+  clicks:
+    topic: unnamed_migration_clicks
+    keyType: string
+    valueType: string
+  counts:
+    topic: unnamed_migration_counts
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_clicks:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: count
+      - type: toStream
+      - type: mapKey
+        mapper:
+          expression: '"count:" + key'
+          resultType: string
+    to: counts
+
+  count_tumbling:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: windowByTime
+        windowType: tumbling
+        duration: 1m
+        grace: 10s
+      - type: count
+      - type: toStream
+      - type: mapKey
+        mapper:
+          expression: '"tumbling:" + key["key"]'
+          resultType: string
+    to: counts
+
+  count_sessions:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: windowBySession
+        inactivityGap: 1m
+        grace: 10s
+      - type: count
+      - type: toStream
+      # A session that grows replaces the earlier one with a tombstone
+      - type: filter
+        if:
+          expression: value is not None
+      - type: mapKey
+        mapper:
+          expression: '"session:" + key["key"]'
+          resultType: string
+    to: counts

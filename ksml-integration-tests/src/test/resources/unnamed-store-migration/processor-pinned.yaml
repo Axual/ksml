@@ -1,0 +1,68 @@
+# processor-1x.yaml after the migration procedure (AXPD-12452): every count has a store with the name that KSML 1.3.2
+# gave it, as its startup log shows, so this version restores the state from the changelogs that KSML 1.x wrote.
+streams:
+  clicks:
+    topic: unnamed_migration_clicks
+    keyType: string
+    valueType: string
+  counts:
+    topic: unnamed_migration_counts
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_clicks:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: count
+        store:
+          name: KSTREAM-AGGREGATE-STATE-STORE-0000000001
+          type: keyValue
+      - type: toStream
+      - type: mapKey
+        mapper:
+          expression: '"count:" + key'
+          resultType: string
+    to: counts
+
+  count_tumbling:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: windowByTime
+        windowType: tumbling
+        duration: 1m
+        grace: 10s
+      - type: count
+        store:
+          name: KSTREAM-AGGREGATE-STATE-STORE-0000000005
+          type: window
+      - type: toStream
+      - type: mapKey
+        mapper:
+          expression: '"tumbling:" + key["key"]'
+          resultType: string
+    to: counts
+
+  count_sessions:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: windowBySession
+        inactivityGap: 1m
+        grace: 10s
+      - type: count
+        store:
+          name: KSTREAM-AGGREGATE-STATE-STORE-0000000009
+          type: session
+      - type: toStream
+      # A session that grows replaces the earlier one with a tombstone
+      - type: filter
+        if:
+          expression: value is not None
+      - type: mapKey
+        mapper:
+          expression: '"session:" + key["key"]'
+          resultType: string
+    to: counts
