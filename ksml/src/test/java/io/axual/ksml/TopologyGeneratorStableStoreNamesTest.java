@@ -35,6 +35,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
@@ -42,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -517,6 +520,173 @@ class TopologyGeneratorStableStoreNamesTest {
 
         assertThat(storeNamesOf(describe(definition + joinClicks))).contains("customers", "regions");
         assertThat(storeNamesOf(describe(definition + joinPages + joinClicks))).contains("customers", "regions", "other_customers");
+    }
+
+    private static final String LOG_SINK = """
+                forEach:
+                  code: log.info("key={}", key)
+            """;
+
+    /**
+     * Pipelines that declare the store that 1.x generated, with its 1.x name. Users pin the names of their 1.x
+     * stores this way to keep their state (design D3, Migration Plan).
+     */
+    static Stream<Arguments> storesPinnedToOneDotXNames() {
+        return Stream.of(
+                Arguments.of("count", """
+                          count_clicks:
+                            from: clicks
+                            via:
+                              - type: groupByKey
+                              - type: count
+                                store:
+                                  name: KSTREAM-AGGREGATE-STATE-STORE-0000000001
+                                  type: keyValue
+                              - type: toStream
+                        """ + LOG_SINK, List.of("KSTREAM-AGGREGATE-STATE-STORE-0000000001")),
+                Arguments.of("count in time windows", """
+                          count_clicks:
+                            from: clicks
+                            via:
+                              - type: groupByKey
+                              - type: windowByTime
+                                windowType: tumbling
+                                duration: 1m
+                                grace: 10s
+                              - type: count
+                                store:
+                                  name: KSTREAM-AGGREGATE-STATE-STORE-0000000002
+                                  type: window
+                                  windowSize: 1m
+                                  retention: 70s
+                              - type: toStream
+                        """ + LOG_SINK, List.of("KSTREAM-AGGREGATE-STATE-STORE-0000000002")),
+                Arguments.of("count in session windows", """
+                          count_clicks:
+                            from: clicks
+                            via:
+                              - type: groupByKey
+                              - type: windowBySession
+                                inactivityGap: 1m
+                                grace: 10s
+                              - type: count
+                                store:
+                                  name: KSTREAM-AGGREGATE-STATE-STORE-0000000002
+                                  type: session
+                                  retention: 70s
+                              - type: toStream
+                        """ + LOG_SINK, List.of("KSTREAM-AGGREGATE-STATE-STORE-0000000002")),
+                Arguments.of("reduce", """
+                          reduce_clicks:
+                            from: clicks
+                            via:
+                              - type: groupByKey
+                              - type: reduce
+                                reducer:
+                                  resultType: string
+                                  expression: value1 + value2
+                                store:
+                                  name: KSTREAM-REDUCE-STATE-STORE-0000000002
+                                  type: keyValue
+                              - type: toStream
+                        """ + LOG_SINK, List.of("KSTREAM-REDUCE-STATE-STORE-0000000002")),
+                Arguments.of("aggregate", """
+                          aggregate_clicks:
+                            from: clicks
+                            via:
+                              - type: groupByKey
+                              - type: aggregate
+                                initializer:
+                                  resultType: string
+                                  expression: '""'
+                                aggregator:
+                                  resultType: string
+                                  expression: aggregatedValue + value
+                                store:
+                                  name: KSTREAM-AGGREGATE-STATE-STORE-0000000002
+                                  type: keyValue
+                              - type: toStream
+                        """ + LOG_SINK, List.of("KSTREAM-AGGREGATE-STATE-STORE-0000000002")),
+                Arguments.of("toTable", """
+                          table_clicks:
+                            from: clicks
+                            via:
+                              - type: toTable
+                                store:
+                                  name: KSTREAM-TOTABLE-STATE-STORE-0000000001
+                                  type: keyValue
+                              - type: toStream
+                        """ + LOG_SINK, List.of("KSTREAM-TOTABLE-STATE-STORE-0000000001")),
+                Arguments.of("foreign-key join result store", """
+                          join_clicks:
+                            from: clicks
+                            via:
+                              - type: toTable
+                                store:
+                                  name: KSTREAM-TOTABLE-STATE-STORE-0000000001
+                                  type: keyValue
+                              - type: join
+                                name: step2
+                                table: customers
+                                foreignKeyExtractor:
+                                  resultType: string
+                                  expression: value
+                                valueJoiner:
+                                  resultType: string
+                                  expression: str(value1) + str(value2)
+                                store:
+                                  name: KTABLE-FK-JOIN-OUTPUT-STATE-STORE-0000000012
+                                  type: keyValue
+                              - type: toStream
+                        """ + LOG_SINK, List.of("KTABLE-FK-JOIN-OUTPUT-STATE-STORE-0000000012", "stable_step2-subscription-store")),
+                Arguments.of("left stream-stream join", streamJoinWithStores("leftJoin"),
+                        List.of("join_this", "join_other", "join_this-left-shared-join-store")),
+                Arguments.of("outer stream-stream join", streamJoinWithStores("outerJoin"),
+                        List.of("join_this", "join_other", "join_this-outer-shared-join-store")));
+    }
+
+    private static String streamJoinWithStores(String joinType) {
+        return streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, false)
+                .replaceFirst("(thisStore:\n)( +)", "$1$2name: join_this\n$2")
+                .replaceFirst("(otherStore:\n)( +)", "$1$2name: join_other\n$2");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("storesPinnedToOneDotXNames")
+    @DisplayName("a store that 1.x generated can be declared in YAML with its 1.x name")
+    void storePinnedToOneDotXName(String operation, String pipeline, List<String> storeNames) throws Exception {
+        assertThat(storeNamesOf(describe(JOIN_STREAMS + pipeline))).containsAll(storeNames);
+    }
+
+    @Test
+    @DisplayName("a table under tables: with a store is named after its topic, not its store name, as in 1.x")
+    void tableWithStoreIsNamedAfterItsTopic() throws Exception {
+        // TableDefinitionParser renames the store to the topic, so 1.x never generated a name for it
+        final var definition = """
+                streams:
+                  clicks:
+                    topic: clicks
+                    keyType: string
+                    valueType: string
+                tables:
+                  customers:
+                    topic: customers
+                    keyType: string
+                    valueType: string
+                    store:
+                      name: customer_store
+                      type: keyValue
+                pipelines:
+                  join_clicks:
+                    from: clicks
+                    via:
+                      - type: join
+                        table: customers
+                        valueJoiner:
+                          resultType: string
+                          expression: str(value1) + str(value2)
+                """ + LOG_SINK;
+        assertThat(storeNamesOf(describe(definition))).contains("customers").doesNotContain("customer_store");
     }
 
     /** Sets {@code name:} on the step of the given type in a pipeline made by the helpers above. */
