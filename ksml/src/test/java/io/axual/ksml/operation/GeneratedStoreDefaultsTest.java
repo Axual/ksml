@@ -29,8 +29,8 @@ import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
-import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.apache.kafka.streams.processor.StateStore;
 import org.apache.kafka.streams.state.SessionStore;
@@ -141,7 +141,7 @@ class GeneratedStoreDefaultsTest {
             final var definition = new TopologyDefinitionParser("stable")
                     .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(DEFINITION, JsonNode.class), "stable"));
             generator = new TopologyGenerator("stable.app");
-            driver = new TopologyTestDriver(generator.create(new StreamsBuilder(), Map.of("definition", definition)));
+            driver = new TopologyTestDriver(generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)));
         }
         final var store = driver.getAllStateStores().get(name);
         assertThat(store).as("store " + name).isNotNull();

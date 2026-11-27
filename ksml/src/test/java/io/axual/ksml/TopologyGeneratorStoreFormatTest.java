@@ -28,8 +28,8 @@ import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
-import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.apache.kafka.streams.state.TimestampedKeyValueStoreWithHeaders;
 import org.junit.jupiter.api.AfterEach;
@@ -69,7 +69,7 @@ class TopologyGeneratorStoreFormatTest {
         final var definition = new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(yaml, "store_format"));
         final var generator = new TopologyGenerator("store_format.app", null, null, headersStoreFormat);
         generators.add(generator);
-        return new TopologyTestDriver(generator.create(new StreamsBuilder(), Map.of("definition", definition)));
+        return new TopologyTestDriver(generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)));
     }
 
     @Test

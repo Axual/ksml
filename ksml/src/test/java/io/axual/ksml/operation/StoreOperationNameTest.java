@@ -31,8 +31,8 @@ import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
-import org.apache.kafka.streams.StreamsBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -170,7 +170,7 @@ class StoreOperationNameTest {
 
         // Branch operations are built only into the topology
         try (final var generator = new TopologyGenerator("stable.app")) {
-            final var description = generator.create(new StreamsBuilder(), Map.of("definition", definition)).describe().toString();
+            final var description = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)).describe().toString();
             assertThat(description).contains("Processor: stable_count_clicks_branch1_count ", "Processor: stable_count_clicks_branch2_count ");
         }
     }

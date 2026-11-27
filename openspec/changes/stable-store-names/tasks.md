@@ -27,7 +27,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 
 ## 4. Safety net (design D4)
 
-- [ ] 4.1 Set `ensure.explicit.internal.resource.naming=true` in the topology tests (not in the runner). Fix every place it reports. Verify `mvn -pl ksml test` passes.
+- [x] 4.1 Set `ensure.explicit.internal.resource.naming=true` in the topology tests (not in the runner). Fix every place it reports. Verify `mvn -pl ksml test` passes.
+  Found: nothing to fix, groups 2 and 3 already name every store and internal topic. The tests build KSML topologies with `testutil.TestStreamsBuilder`; the parity reference side (plain Kafka Streams) keeps the default, so its unnamed resources still only log a warning. `TestStreamsBuilderTest` checks that the builder fails on an unnamed `count`.
 - [ ] 4.2 Add a test that builds every example and docs definition and asserts that no `KSTREAM-`/`KTABLE-` store or topic name remains. Verify it passes.
 - [ ] 4.3 Log every generated store and internal topic name at startup (INFO), with its pipeline and step. Add a test on the log output. Verify it passes.
 

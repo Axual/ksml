@@ -137,7 +137,7 @@ public class KSMLTopologyTestExtension implements ExecutionCondition, BeforeEach
     @Override
     public void beforeEach(final ExtensionContext extensionContext) throws Exception {
         String modulesDirectoryAbsolute = "";
-        final var streamsBuilder = new StreamsBuilder();
+        final var streamsBuilder = TestStreamsBuilder.create();
         if (extensionContext.getTestMethod().isEmpty()) {
             return;
         }

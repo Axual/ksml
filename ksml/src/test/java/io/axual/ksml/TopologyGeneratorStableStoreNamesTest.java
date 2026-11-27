@@ -28,8 +28,8 @@ import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
-import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.TopologyDescription;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -521,7 +521,7 @@ class TopologyGeneratorStableStoreNamesTest {
         final var definition = new TopologyDefinitionParser("stable")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
         try (final var generator = new TopologyGenerator("stable.app")) {
-            return generator.create(new StreamsBuilder(), Map.of("definition", definition)).describe();
+            return generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)).describe();
         }
     }
 

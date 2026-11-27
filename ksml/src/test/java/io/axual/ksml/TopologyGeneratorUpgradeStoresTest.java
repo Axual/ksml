@@ -32,8 +32,8 @@ import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade.SharedJoinStore;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
-import org.apache.kafka.streams.StreamsBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,7 +65,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("without reuse of table input topics, the upgrade check gets the declared stores, also of a table, but not the window stores of stream-stream joins or a global table")
     void upgradeCheckedStores(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("upgrade_stores.app", optimization, null)) {
-            generator.create(new StreamsBuilder(), Map.of("definition", definition()));
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
 
             assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name)
                     .containsExactlyInAnyOrder("python_store", "count_store", "table_input");
@@ -83,7 +83,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("when Kafka Streams reuses table input topics as changelogs, the upgrade check leaves out the table store")
     void upgradeCheckedStoresWithTableSourceTopicReuse(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("upgrade_stores.app", optimization, null)) {
-            generator.create(new StreamsBuilder(), Map.of("definition", definition()));
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
 
             assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name)
                     .containsExactlyInAnyOrder("python_store", "count_store");
@@ -94,7 +94,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("the upgrade check gets the shared stores of left and outer joins, with the names that Kafka Streams gives them")
     void sharedJoinStores() throws Exception {
         try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
-            final var topology = generator.create(new StreamsBuilder(), Map.of("definition", definition()));
+            final var topology = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
 
             assertThat(generator.sharedJoinStores())
                     .extracting(SharedJoinStore::name, store -> store.thisStore().name(), store -> store.otherStore().name())

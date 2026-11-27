@@ -29,7 +29,7 @@ import io.axual.ksml.testutil.KSMLDriver;
 import io.axual.ksml.testutil.KSMLTest;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import io.axual.ksml.testutil.KSMLTopic;
-import org.apache.kafka.streams.StreamsBuilder;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.Topology;
@@ -172,7 +172,7 @@ public class KSMLStreamJoinLoggingTest {
         final var definition = new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(yaml, "join_logging"));
         final var generator = new TopologyGenerator("join_logging.app", null, PythonContextConfig.builder().build());
         generators.add(generator);
-        return generator.create(new StreamsBuilder(), Map.of("definition", definition));
+        return generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));
     }
 
     /** The warning for a store of an inner join with logging: false, which changes nothing. */
