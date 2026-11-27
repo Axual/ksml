@@ -1,0 +1,34 @@
+# The definition of the ticket (AXPD-12452) after the change: pipeline count_pages added above count_clicks
+streams:
+  clicks:
+    topic: pipeline_added_clicks
+    keyType: string
+    valueType: string
+  pages:
+    topic: pipeline_added_pages
+    keyType: string
+    valueType: string
+  click_counts:
+    topic: pipeline_added_click_counts
+    keyType: string
+    valueType: long
+  page_counts:
+    topic: pipeline_added_page_counts
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_pages:
+    from: pages
+    via:
+      - type: groupByKey
+      - type: count
+      - type: toStream
+    to: page_counts
+  count_clicks:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: count
+      - type: toStream
+    to: click_counts
