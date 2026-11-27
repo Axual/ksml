@@ -43,7 +43,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 
 ## 5. Nameable 1.x stores (design D3)
 
-- [ ] 5.0 Check that `name: step1` (or `step1_001`) on a foreign-key join or stream-table join step gives the 1.x operation name, subscription store and topics again, and record what happens to the join's result store in design D3.
+- [x] 5.0 Check that `name: step1` (or `step1_001`) on a foreign-key join or stream-table join step gives the 1.x operation name, subscription store and topics again, and record what happens to the join's result store in design D3.
+  Found: it does, for both joins, also with `_001` for a second pipeline (`TopologyGeneratorStableStoreNamesTest.foreignKeyJoinNamedAsInOneDotX`, `streamTableJoinNamedAsInOneDotX`). The foreign-key join's result store then takes the operation name (`myapp_step2`), not its 1.x `KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>` name; the join's `store` field can name it (checked in 5.1).
 - [ ] 5.1 For each place in D1, check that YAML can set the store name: `store` on count/aggregate/reduce and `tables:`, `thisStore`/`otherStore` on stream-stream joins, and the shared outer-join store, the foreign-key join subscription store, `toTable` and `suppress`. Record the result in design D3.
 - [ ] 5.2 Where a store can't be named, add a field (with parser, JSON schema and docs) or document that it resets. Verify the parser tests pass.
 

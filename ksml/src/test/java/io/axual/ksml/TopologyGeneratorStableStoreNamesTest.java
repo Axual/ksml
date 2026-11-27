@@ -378,6 +378,36 @@ class TopologyGeneratorStableStoreNamesTest {
                 .contains("stable_join_clicks_" + joinType);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"join", "leftJoin"})
+    @DisplayName("name: on a foreign-key join step gives its topics and subscription store their 1.x names again")
+    void foreignKeyJoinNamedAsInOneDotX(String joinType) throws Exception {
+        // 1.x named the join after its step (stable_step2), with _001 for the second pipeline with a store at that step
+        final var joinClicks = withStepName(foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false), joinType, "step2");
+        final var joinPages = withStepName(foreignKeyJoin("join_pages", "pages", "other_customers", "out_pages", joinType, false), joinType, "step2_001");
+        final var description = describe(JOIN_STREAMS + joinClicks + joinPages);
+        assertThat(namesOf(description, "clicks"))
+                .contains("stable_step2-subscription-registration-topic",
+                        "stable_step2-subscription-response-topic",
+                        "stable_step2-subscription-store",
+                        "stable_step2");
+        assertThat(namesOf(description, "pages"))
+                .contains("stable_step2_001-subscription-registration-topic",
+                        "stable_step2_001-subscription-response-topic",
+                        "stable_step2_001-subscription-store",
+                        "stable_step2_001");
+    }
+
+    @Test
+    @DisplayName("name: on a stream-table join step gives its repartition topic its 1.x name again")
+    void streamTableJoinNamedAsInOneDotX() throws Exception {
+        final var joinClicks = withStepName(streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", false), "join", "step2");
+        final var joinPages = withStepName(streamTableJoin("join_pages", "pages", "other_accounts", "out_pages", false), "join", "step2_001");
+        final var description = describe(JOIN_STREAMS + joinClicks + joinPages);
+        assertThat(namesOf(description, "clicks")).contains("stable_step2-repartition");
+        assertThat(namesOf(description, "pages")).contains("stable_step2_001-repartition");
+    }
+
     @Test
     @DisplayName("adding a pipeline above keeps the repartition topic of a stream-table join")
     void streamTableJoinPipelineAddedAbove() throws Exception {
@@ -487,6 +517,13 @@ class TopologyGeneratorStableStoreNamesTest {
 
         assertThat(storeNamesOf(describe(definition + joinClicks))).contains("customers", "regions");
         assertThat(storeNamesOf(describe(definition + joinPages + joinClicks))).contains("customers", "regions", "other_customers");
+    }
+
+    /** Sets {@code name:} on the step of the given type in a pipeline made by the helpers above. */
+    private static String withStepName(String pipeline, String type, String name) {
+        final var step = "      - type: " + type + "\n";
+        assertThat(pipeline).containsOnlyOnce(step);
+        return pipeline.replace(step, step + "        name: " + name + "\n");
     }
 
     /** The names of all stores of a topology, global stores included. */
