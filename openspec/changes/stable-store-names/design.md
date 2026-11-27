@@ -189,6 +189,8 @@ Changelog topics are not in the topology description, so the header explains the
 
 Done in task 6.1 with the `StateStoreDefinition.generatedName` flag, so a declared store without `store.name`, which takes the operation name (task 2.3a), is left out too: its 1.x state was under the step position (`step2`). The generated stores were never in `userStateStores` (that list is made before the pipelines build them), so only `upgradeCheckedStores()` changed. The shared store of a join whose `thisStore` has a generated name stays in `sharedJoinStores()`: the check only reports it when there is local state under its name, and such a join failed in 1.x.
 
+A store pinned to its 1.x name is declared, so the check treats it like a declared 1.x store: when it leaves out `logging` and has local state, the check stops, because a declared 1.x store had no changelog. That is wrong for a name that Kafka Streams generated: Kafka Streams gave those stores a changelog, which the procedure restores from. So the check for stores without a 1.x changelog leaves out stores whose name has Kafka Streams' generated form, `KSTREAM-` or `KTABLE-`, then the processor type, then `-STATE-STORE-` and 10 digits (task 6.2, user decision), and the procedure needs only `name` and `type`. A store declared in 1.x without a name (`step2`) had no changelog, so it stays in the check.
+
 ### D6. 1.x compatibility: document only
 
 The rename happens once, on the upgrade to 2.0. KSML documents a migration procedure that pins the old names (Migration Plan), and does nothing at runtime:

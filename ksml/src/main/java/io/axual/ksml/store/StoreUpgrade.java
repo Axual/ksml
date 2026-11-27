@@ -56,6 +56,9 @@ public final class StoreUpgrade {
     private static final String KEY_VALUE_STORE_DIRECTORY = "rocksdb";
     // Kafka Streams names task directories <subtopology>_<partition>
     private static final Pattern TASK_DIRECTORY = Pattern.compile("\\d+_\\d+");
+    // Kafka Streams names a store it generates <processor type>-STATE-STORE-<10 digits>, for example
+    // KSTREAM-AGGREGATE-STATE-STORE-0000000001, and gives it a changelog
+    private static final Pattern GENERATED_STORE_NAME = Pattern.compile("(KSTREAM|KTABLE)-[A-Z-]+-STATE-STORE-\\d{10}");
 
     private StoreUpgrade() {
     }
@@ -116,6 +119,8 @@ public final class StoreUpgrade {
         final var unreadableNames = unreadableStores.stream().map(StateStoreDefinition::name).collect(Collectors.toSet());
         final var unloggedStores = stores.stream()
                 .filter(store -> store.persistent() && store.declaredLogging() == null)
+                // A store pinned to the name that Kafka Streams generated for it in 1.x had a changelog then
+                .filter(store -> !GENERATED_STORE_NAME.matcher(store.name()).matches())
                 .filter(store -> !unreadableNames.contains(store.name()))
                 .toList();
         final var unloggedSharedJoinStores = sharedJoinStores.stream()
