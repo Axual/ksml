@@ -52,7 +52,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 
 ## 6. Store upgrade check (design D5)
 
-- [ ] 6.1 Add a failing `TopologyGenerator` test: a generated store is in `kafkaStreamsCreatedStores` and not in `userStateStores` or `upgradeCheckedStores()`; a store pinned to a `KSTREAM-...` name stays in `upgradeCheckedStores()`. Then change the registration. Verify the test passes.
+- [x] 6.1 Add a failing `TopologyGenerator` test: a generated store is in `kafkaStreamsCreatedStores` and not in `userStateStores` or `upgradeCheckedStores()`; a store pinned to a `KSTREAM-...` name stays in `upgradeCheckedStores()`. Then change the registration. Verify the test passes.
+  Done: `TopologyGenerator.create` leaves stores with a generated name (`StateStoreDefinition.generatedName`) out of `upgradeCheckedStores()`, also a declared store without `store.name`. They were already not in `userStateStores`. Test: `TopologyGeneratorUpgradeStoresTest.generatedStoresAreNotUpgradeChecked` (a `count` without a store, one with an unnamed store, one pinned to `KSTREAM-AGGREGATE-STATE-STORE-0000000001`).
 
 ## 7. Integration tests
 

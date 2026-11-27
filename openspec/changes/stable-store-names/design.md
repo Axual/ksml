@@ -187,6 +187,8 @@ Changelog topics are not in the topology description, so the header explains the
 
 `TopologyGenerator` registers stores in `kafkaStreamsCreatedStores`, `userStateStores` and `upgradeCheckedStores`, and `StoreUpgrade` relies on them. A generated store is new in 2.0, so it has no 1.x local state to check: it is registered as created by Kafka Streams, and left out of `upgradeCheckedStores()`. A store that the user pins to its 1.x name is declared, so it stays in the check as before.
 
+Done in task 6.1 with the `StateStoreDefinition.generatedName` flag, so a declared store without `store.name`, which takes the operation name (task 2.3a), is left out too: its 1.x state was under the step position (`step2`). The generated stores were never in `userStateStores` (that list is made before the pipelines build them), so only `upgradeCheckedStores()` changed. The shared store of a join whose `thisStore` has a generated name stays in `sharedJoinStores()`: the check only reports it when there is local state under its name, and such a join failed in 1.x.
+
 ### D6. 1.x compatibility: document only
 
 The rename happens once, on the upgrade to 2.0. KSML documents a migration procedure that pins the old names (Migration Plan), and does nothing at runtime:
