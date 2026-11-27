@@ -65,7 +65,7 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 
 ## 8. Docs
 
-- [ ] 8.1 `docs/reference/state-store-reference.md`: how names are generated, which changes keep state (the table of design D2), why naming stores is still safest, and B's ⚠️ case. Check the references of design D2 before quoting them. Verify the docs build.
+- [x] 8.1 `docs/reference/state-store-reference.md`: how names are generated, which changes keep state (the table of design D2), why naming stores is still safest, and B's ⚠️ case. Check the references of design D2 before quoting them. Verify the docs build.
 - [ ] 8.2 `docs/migration-to-2.0.0.md`: the procedure of the design Migration Plan, the renamed repartition and foreign-key join topics and subscription stores (and how `name:` on the step keeps them), the new processor names of store operations, and deleting the old topics. Verify the docs build.
 - [ ] 8.3 `docs/release-notes.md`: the breaking rename, the startup log, the name length check, and `ensure.explicit.internal.resource.naming`. Verify the docs build.
 - [ ] 8.4 `docs/reference/state-store-reference.md` and `docs/reference/configuration-reference.md` (Axual section): the name length budget with the Axual topic prefix, and that a shorter `name:` on the step fixes a too long name. Verify the docs build.

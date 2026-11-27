@@ -65,7 +65,7 @@ Define directly within operations for custom configurations:
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `name` | String | No | Operation name | Unique identifier for the state store |
+| `name` | String | No | Operation name | Unique identifier for the state store, see [Store Names](#store-names) |
 | `type` | String | Yes | - | Store type: `keyValue`, `window`, or `session` |
 | `keyType` | String | Yes | - | Data type for keys (see [Data Types Reference](data-and-formats-reference.md)) |
 | `valueType` | String | Yes | - | Data type for values |
@@ -101,8 +101,8 @@ headers-aware when they are persistent. With the default value
 [Headers-Aware Stores](#headers-aware-stores). The [KSML test runner](../getting-started/testing-your-pipeline.md)
 always uses `DEFAULT`.
 
-Operations without a `store` are not declared stores: Kafka Streams creates their stores and picks the format itself,
-also from `dsl.store.format`. Tables and globalTables without a `store` keep an in-memory store, which is not
+Operations without a `store` get a store that KSML builds like a declared store without options, so
+`dsl.store.format` applies to them in the same way. Tables and globalTables without a `store` keep an in-memory store, which is not
 headers-aware.
 
 **Changing the format of a running application:** a store keeps its data on disk and in its changelog topic in the
@@ -144,6 +144,113 @@ size + grace for tumbling and hopping windows, 2 × time difference + grace for 
 for session windows. A window store without `windowSize` gets the window size of the windows (the time difference for
 sliding windows). A window store that Python functions use, declared under `stores:`, has no windows to take these
 from, so it sets both.
+
+## Store Names
+
+The name of a store is its identity: Kafka Streams keeps the data of a store in a changelog topic
+`<application.id>-<store name>-changelog` and in a local directory with the store name. When a new version of a
+definition gives a store another name, the store starts empty, and the old changelog topic is no longer read.
+
+### How KSML Names Stores
+
+A store gets its name from the first of these that applies:
+
+1. `store.name` (or the `name` of a store under `stores:`).
+2. The step's `name:`, prefixed with the namespace: `name: click_counter` gives `myapp_click_counter`.
+3. A generated name: `<namespace>_<pipeline>_<operation type>`.
+
+The namespace is the key of the definition under `definitions:` in the runner config. When a pipeline has more than
+one stateful operation of the same type without a name, the second gets `_2`, the third `_3`, and so on. The counter
+counts only operations of that type in that pipeline. Operations in a branch also get the branch in their name.
+
+For example, in the definition `myapp`:
+
+```yaml
+pipelines:
+  count_clicks:
+    from: user_clicks
+    via:
+      - type: groupByKey
+      - type: count                   # store myapp_count_clicks_count
+      - type: toStream
+      - type: peek
+        forEach:
+          code: log.info("{}", key)
+      - type: groupByKey
+      - type: count                   # store myapp_count_clicks_count_2
+      - type: toStream
+    to: click_counts
+```
+
+The changelog topic of the first store is `<application.id>-myapp_count_clicks_count-changelog`.
+
+Some stores and internal topics are named after their operation, with a suffix of Kafka Streams. Those follow the
+same rule, so a `name:` on the step names them too:
+
+| Operation | Stores and internal topics |
+|-----------|----------------------------|
+| `groupBy`, `groupByKey` | Repartition topic `<operation>-repartition` (when needed) |
+| `join` / `leftJoin` / `outerJoin` of two streams | Window stores `<operation>_this` and `<operation>_other` when `thisStore` and `otherStore` have no name; shared store `<thisStore>-outer-shared-join-store` or `<thisStore>-left-shared-join-store` |
+| `join` / `leftJoin` of a stream with a table | Repartition topic `<operation>-repartition` (when needed) |
+| `join` / `leftJoin` of two tables on a foreign key | Result store `<operation>`; subscription store `<operation>-subscription-store`; topics `<operation>-subscription-registration-topic` and `<operation>-subscription-response-topic` |
+| `suppress` | Buffer store `<operation>-store` |
+| `repartition` | Repartition topic `<operation>-repartition` |
+
+Here `<operation>` is the name of the operation: `myapp_<pipeline>_<type>`, or `myapp_<name>` with a `name:` on the
+step. Kafka Streams prefixes every internal topic with the `application.id`, like changelog topics.
+
+Tables and globalTables under `tables:` and `globalTables:` are named after their topic.
+
+### Which Changes Keep the State
+
+| Change to the definition | Generated name | Explicit name |
+|--------------------------|----------------|---------------|
+| Add, remove or reorder other pipelines | ✅ kept | ✅ kept |
+| Add a stateless step (`peek`, `filter`, `mapValues`, ...) to the pipeline | ✅ kept | ✅ kept |
+| Add a stateful step after this one | ✅ kept | ✅ kept |
+| Add a stateful step of the same type before this one | ⚠️ takes over the other store's data | ✅ kept |
+| Rename the pipeline | ❌ starts empty | ✅ kept |
+| Add a branch before this one in a `branch` step | ⚠️ takes over the other store's data | ✅ kept |
+
+**Taking over another store's data:** a generated name doesn't follow the step, it follows the count of operations of
+that type in the pipeline. When you add a `count` before the existing `count` in the example above, the new `count`
+gets `myapp_count_clicks_count`, and with it the data of the old one. The old `count` becomes
+`myapp_count_clicks_count_2` and starts empty. The application starts without an error, and the counts are wrong. The
+same happens to the branches after a branch that you add, and to a join when you add another join before it.
+
+### Name Your Stores
+
+Generated names keep the state through the common changes, but only explicit names keep it through every change. Give
+a stateful step a `name:`, or its store a `name`, when you need to keep its state:
+
+```yaml
+      - type: count
+        name: click_counter             # store myapp_click_counter
+```
+
+This is also the advice of Kafka Streams, see
+[Naming Operators in a Kafka Streams DSL Application](https://kafka.apache.org/documentation/streams/developer-guide/dsl-topology-naming/).
+Names are fixed strings: keep them once the application runs. A `name:` on the step also names the internal topics
+of the operation, and `store.name` names only the store.
+
+To find the names to keep, look at the startup log. KSML logs every store and internal topic name it generated, with
+the pipeline and the step:
+
+```
+Generated store and topic names (set name: on the step, or store.name, to keep them when the definition changes; the changelog topic of a store is myapp-<store>-changelog):
+  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count
+```
+
+Steps and stores with a name are not in this log. To keep a generated name when you change the definition, set it as
+`store.name`, for example `name: myapp_count_clicks_count`, in the same deploy as the change. When you add a stateful
+step of the same type before it, give the new step a name too: its generated name would be the one you kept, and the
+definition doesn't start.
+
+Two stores can't have the same name. When a generated name is equal to the name of another store, also when they
+differ only in `.` and `_`, the definition doesn't start. The same holds for the name of an operation: a `name:` on a
+step that is equal to a generated operation name stops the definition too.
+
+For stores of KSML 1.x without a name, see [Upgrading to 2.0.0](../migration-to-2.0.0.md).
 
 ## Usage in Operations
 
