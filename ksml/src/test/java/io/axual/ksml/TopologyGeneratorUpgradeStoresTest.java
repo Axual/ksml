@@ -136,6 +136,68 @@ class TopologyGeneratorUpgradeStoresTest {
         }
     }
 
+    @Test
+    @DisplayName("stores with a generated name are new in 2.0, so the upgrade check leaves them out, but a store pinned to its 1.x name stays in (AXPD-12452)")
+    void generatedStoresAreNotUpgradeChecked() throws Exception {
+        final var yaml = """
+                streams:
+                  clicks:
+                    topic: clicks
+                    keyType: string
+                    valueType: string
+                  pages:
+                    topic: pages
+                    keyType: string
+                    valueType: string
+                  views:
+                    topic: views
+                    keyType: string
+                    valueType: string
+                pipelines:
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    forEach:
+                      code: log.info("key={}", key)
+                  count_pages:
+                    from: pages
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        store:
+                          type: keyValue
+                          persistent: true
+                      - type: toStream
+                    forEach:
+                      code: log.info("key={}", key)
+                  count_views:
+                    from: views
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        store:
+                          name: KSTREAM-AGGREGATE-STATE-STORE-0000000001
+                          type: keyValue
+                      - type: toStream
+                    forEach:
+                      code: log.info("key={}", key)
+                """;
+        final var definition = new TopologyDefinitionParser("test")
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "upgrade_stores"));
+        try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
+            final var topology = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));
+
+            // The topology has the generated stores, so the names below are the ones the check would have seen
+            assertThat(topology.describe().toString()).contains("test_count_clicks_count", "test_count_pages_count");
+            assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name)
+                    .containsExactly("KSTREAM-AGGREGATE-STATE-STORE-0000000001");
+            assertThat(generator.userStateStores()).isEmpty();
+        }
+    }
+
     private static TopologyDefinition definition() throws Exception {
         return definition("pipelines/test-upgrade-checked-stores.yaml");
     }
