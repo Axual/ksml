@@ -299,6 +299,34 @@ class StoreUpgradeTest {
     }
 
     @Test
+    @DisplayName("keeps the local state of a store pinned to a name that Kafka Streams generated in KSML 1.x, which had a changelog")
+    void keepsStateOfStorePinnedToGeneratedName() throws IOException {
+        final var count = createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000001");
+        final var tableCount = createKeyValueStore("0_0", "KTABLE-AGGREGATE-STATE-STORE-0000000004");
+        final var windowedCount = createWindowStore("1_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000005");
+
+        prepare(List.of(
+                keyValueStore("KSTREAM-AGGREGATE-STATE-STORE-0000000001", true, null),
+                keyValueStore("KTABLE-AGGREGATE-STATE-STORE-0000000004", true, null),
+                windowStore("KSTREAM-AGGREGATE-STATE-STORE-0000000005", true, null, null)));
+
+        assertThat(count).exists();
+        assertThat(tableCount).exists();
+        assertThat(windowedCount).exists();
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("stops for a store with local state whose name only looks like one that Kafka Streams generated")
+    void stopsForUnloggedStateWithNameLikeGenerated() throws IOException {
+        createKeyValueStore("0_0", "KSTREAM-my-store");
+
+        assertThatThrownBy(() -> prepare(List.of(keyValueStore("KSTREAM-my-store", true, null))))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'KSTREAM-my-store' has local state in task 0_0");
+    }
+
+    @Test
     @DisplayName("stops for a timestamped window store without a changelog, whatever logging says, and names the files to delete")
     void stopsForUnreadableState() throws IOException {
         final var unset = createWindowStore("0_0", "window_unset");
