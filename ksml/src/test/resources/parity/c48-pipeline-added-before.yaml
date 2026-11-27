@@ -1,0 +1,19 @@
+# Counts clicks without a store (AXPD-12452); c48-pipeline-added-after.yaml adds a pipeline above it
+streams:
+  clicks:
+    topic: in
+    keyType: string
+    valueType: json
+  click_counts:
+    topic: out
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_clicks:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: count
+      - type: toStream
+    to: click_counts

@@ -83,6 +83,8 @@ public final class ParityCase {
     final Map<String, Integer> partitions = new LinkedHashMap<>();
     final Map<String, String> config = new LinkedHashMap<>();
     int restartAfterStep = -1;
+    String ksmlAfterRestartResource;
+    Consumer<StreamsBuilder> referenceAfterRestart;
     boolean dockerOnly = false;
     String dockerSkipReason;
 
@@ -232,6 +234,19 @@ public final class ParityCase {
      */
     public ParityCase restartAfter(int steps) {
         this.restartAfterStep = steps;
+        return this;
+    }
+
+    /**
+     * Docker mode only: after the restart of {@link #restartAfter(int)}, KSML runs this definition and Kafka Streams
+     * this topology, with the same application id and state folders, as in a deploy of a changed app.
+     */
+    public ParityCase changeAtRestart(String ksmlResource, Consumer<StreamsBuilder> reference) {
+        if (ClassLoader.getSystemResource(ksmlResource) == null) {
+            throw new IllegalArgumentException("No KSML definition found at " + ksmlResource);
+        }
+        this.ksmlAfterRestartResource = ksmlResource;
+        this.referenceAfterRestart = reference;
         return this;
     }
 

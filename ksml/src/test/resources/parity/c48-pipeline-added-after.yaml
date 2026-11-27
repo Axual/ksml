@@ -1,0 +1,34 @@
+# c48-pipeline-added-before.yaml with pipeline count_pages added above count_clicks (AXPD-12452)
+streams:
+  pages:
+    topic: pages
+    keyType: string
+    valueType: json
+  clicks:
+    topic: in
+    keyType: string
+    valueType: json
+  page_counts:
+    topic: out_pages
+    keyType: string
+    valueType: long
+  click_counts:
+    topic: out
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_pages:
+    from: pages
+    via:
+      - type: groupByKey
+      - type: count
+      - type: toStream
+    to: page_counts
+  count_clicks:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: count
+      - type: toStream
+    to: click_counts

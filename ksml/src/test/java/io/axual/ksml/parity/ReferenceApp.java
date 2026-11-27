@@ -26,6 +26,8 @@ import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TopologyConfig;
 import org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 
@@ -37,6 +39,9 @@ import java.util.concurrent.CountDownLatch;
  * then only stores the case, so the reference topology is the exact same code as in the test.
  */
 public final class ReferenceApp {
+    // Written next to the state folder when the case changes the app at its restart (ParityCase.changeAtRestart)
+    static final String CHANGED_MARKER = "changed";
+
     private ReferenceApp() {
     }
 
@@ -55,7 +60,9 @@ public final class ReferenceApp {
 
         final var props = DockerParity.streamsConfig(System.getenv("APP_ID"), System.getenv("BOOTSTRAP"), System.getenv("STATE_DIR"), parityCase.config);
         final var builder = new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)));
-        parityCase.reference.accept(builder);
+        final var changed = parityCase.referenceAfterRestart != null
+                && Files.exists(Path.of(System.getenv("STATE_DIR")).resolveSibling(CHANGED_MARKER));
+        (changed ? parityCase.referenceAfterRestart : parityCase.reference).accept(builder);
         final var topology = builder.build(props);
         System.out.println("REFERENCE " + parityCase.id + " topology:\n" + topology.describe());
 

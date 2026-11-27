@@ -231,6 +231,8 @@ Useful options on `ParityCase`:
 - `partitions(topic, n)` and `restartAfter(step)` for Docker mode.
 - `pipeToPartition(topic, partition, ...)` writes an input record to a given partition in
   Docker mode, for input topics with their own partitioning.
+- `changeAtRestart(ksmlFile, reference)` for Docker mode: after the restart, both sides run a
+  changed app with the same application id and state, as in a deploy (C48).
 - `dockerOnly()` and `skipInDocker(reason)`.
 - `global(topic)` for a global table topic.
 - `compareFinalValues()` for topics with several partitions.

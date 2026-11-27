@@ -226,4 +226,42 @@ class DockerOnlyParityTest {
                 .pipeToPartition("t_orders", 0, "o3", null, 6000)
                 .check();
     }
+
+    // A Kafka Streams app that names its stores keeps them when a part is added to its topology. KSML gives a store
+    // without a name a name from its pipeline, so it does the same (AXPD-12452). Without names Kafka Streams would
+    // number the store in topology order, and the added part would rename it.
+    private static void countClicksReference(StreamsBuilder builder) {
+        builder.stream("in", CONSUMED)
+                .groupByKey(GROUPED)
+                .count(Materialized.<String, Long, KeyValueStore<Bytes, byte[]>>as("click_counts")
+                        .withKeySerde(Serdes.String()).withValueSerde(Serdes.Long()))
+                .toStream()
+                .to("out", PRODUCED_LONG);
+    }
+
+    @Test
+    void c48PipelineAddedAboveKeepsState() {
+        ParityCase.of("C48", "a pipeline added above a count without a store, at a restart: the count goes on")
+                .input("in").input("pages").output("out", Format.STRING, Format.LONG).output("out_pages", Format.STRING, Format.LONG)
+                .dockerOnly()
+                .reference(DockerOnlyParityTest::countClicksReference)
+                .ksml("parity/c48-pipeline-added-before.yaml")
+                .pipe("in", "a", "{\"n\":1}", 1000)
+                .pipe("in", "b", "{\"n\":2}", 2000)
+                .pipe("in", "a", "{\"n\":3}", 3000)
+                .restartAfter(3)
+                .changeAtRestart("parity/c48-pipeline-added-after.yaml", builder -> {
+                    builder.stream("pages", CONSUMED)
+                            .groupByKey(GROUPED)
+                            .count(Materialized.<String, Long, KeyValueStore<Bytes, byte[]>>as("page_counts")
+                                    .withKeySerde(Serdes.String()).withValueSerde(Serdes.Long()))
+                            .toStream()
+                            .to("out_pages", PRODUCED_LONG);
+                    countClicksReference(builder);
+                })
+                .pipe("pages", "home", "{\"n\":4}", 4000)
+                .pipe("in", "a", "{\"n\":5}", 5000)
+                .pipe("in", "b", "{\"n\":6}", 6000)
+                .check();
+    }
 }
