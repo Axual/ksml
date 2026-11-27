@@ -497,6 +497,12 @@ kafka:
   environment: "dev"
 ```
 
+The topic pattern also applies to the internal topics of Kafka Streams, such as changelog and repartition topics:
+`<tenant>-<instance>-<environment>-<application.id>-<store name>-changelog`. The prefix counts towards the limit of
+249 characters for a topic name. KSML checks every internal topic name with the prefix at startup, and stops with an
+error that names the pipeline, the step and the topic when one is too long. A shorter `name:` on the step, or a
+shorter store name, fixes it. See [Name Length](state-store-reference.md#name-length).
+
 ## Environment Variable Substitution
 
 KSML supports environment variable substitution in configuration values using `${VARIABLE_NAME}` syntax:

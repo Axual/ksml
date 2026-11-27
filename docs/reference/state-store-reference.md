@@ -250,6 +250,32 @@ Two stores can't have the same name. When a generated name is equal to the name 
 differ only in `.` and `_`, the definition doesn't start. The same holds for the name of an operation: a `name:` on a
 step that is equal to a generated operation name stops the definition too.
 
+### Name Length
+
+Kafka allows topic names of at most 249 characters. Kafka Streams names the internal topics of a store or operation
+`<application.id>-<name><suffix>`, with one of these suffixes:
+
+| Suffix | Characters | Topic |
+|--------|-----------:|-------|
+| `-changelog` | 10 | Changelog topic of a store |
+| `-repartition` | 12 | Repartition topic |
+| `-subscription-registration-topic` | 32 | Foreign-key join |
+| `-subscription-store-changelog` | 29 | Foreign-key join |
+| `-subscription-response-topic` | 28 | Foreign-key join |
+
+On Axual Platform, the topic pattern (`axual.topic.pattern`) adds a prefix to every topic, also to internal topics:
+with `{tenant}-{instance}-{environment}-{topic}`, a changelog topic is
+`<tenant>-<instance>-<environment>-<application.id>-<store name>-changelog`. So a store or operation name has
+`249 - length of the prefix - length of the application.id - 1 - length of the suffix` characters. For example,
+with the prefix `mytenant-myinstance-dev-` (24 characters) and an `application.id` of 30 characters, the name of a
+foreign-key join has 162 characters. Generated names, such as `myapp_count_clicks_count`, usually have 30 to 60.
+
+KSML checks every internal topic name, with the prefix, at startup. A name that is too long stops KSML with an error
+that names the pipeline and the step (or the store) and the full topic name. To fix it, set a shorter `name:` on the
+step: it replaces the pipeline and the operation type in the name. For a store, a shorter `name` in `store` also
+works, and it is used without the namespace. Changing a name starts the store empty, see
+[Which Changes Keep the State](#which-changes-keep-the-state).
+
 For stores of KSML 1.x without a name, see
 [Upgrading to 2.0.0](../migration-to-2.0.0.md#stores-and-internal-topics-without-a-name-get-new-names).
 
