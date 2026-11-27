@@ -116,6 +116,8 @@ B:       myapp_enrich_orders_join                      -> myapp_enrich_orders_jo
 
 - *Alternative: A, the long name that other operations get (`<namespace>_pipelines_<pipeline>_via_step<n>_<type>`).* Rejected: the subscription store is state, and with A a `peek` added before the join would reset it, while the join's result store, named with B, survives. One rule for everything that holds state or names a topic keeps the promise of the table above simple.
 
+Collisions fail instead of getting a suffix. A generated name that is already used, or a later `name:` equal to it, stops the topology with an error that asks for a different `name:`. The `_001` suffix of `getUniqueOperationName` depends on the order of the pipelines, so it would move the stores and topics again. The per-type counter counts by the parts of the name, not by the joined name, so pipeline `a_branch1` and the first branch of pipeline `a` collide (`myapp_a_branch1_count`) instead of one of them silently getting `_2`.
+
 Trade-off: processors of store operations look different from the others in the topology log (`myapp_enrich_orders_join` next to `myapp_pipelines_enrich_orders_via_step2_toStream`). The processor names of operations without a store don't change. Processors of store operations get new names once in 2.0, together with the stores and topics.
 
 Operations in a branch also get the branch in their name: `myapp_enrich_orders_branch1_join`. The counter for `_2` counts per pipeline and branch. A step added before the `branch` keeps these names; a branch inserted before another one renames the stores of the later branches, like B's ⚠️ case.

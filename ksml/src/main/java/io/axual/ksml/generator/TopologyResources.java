@@ -32,6 +32,7 @@ import io.axual.ksml.metric.MetricTags;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -43,8 +44,10 @@ public class TopologyResources extends TopologyBaseResources {
     private final Map<String, TopicDefinition> topics = new HashMap<>();
     // All registered operation names
     private final Set<String> operationNames = new HashSet<>();
-    // Number of operations with a store per pipeline and type, for their names
-    private final Map<String, Integer> storeOperationCounts = new HashMap<>();
+    // Number of operations with a store per pipeline, branches and type, for their names
+    private final Map<List<String>, Integer> storeOperationCounts = new HashMap<>();
+    // Names generated for operations with a store, which may not get a suffix to make them unique
+    private final Set<String> storeOperationNames = new HashSet<>();
     // Saved result names ("as" or the name of a pipeline without a sink), mapped to where they are saved
     private final Map<String, String> savedNames = new HashMap<>();
 
@@ -124,12 +127,24 @@ public class TopologyResources extends TopologyBaseResources {
             if (tag.key().equals(KSMLDSL.PIPELINE) || tag.key().equals(KSMLDSL.Operations.BRANCH)) parts.add(tag.value());
         }
         parts.add(type);
+        // Count by the parts, so pipeline "a_branch1" and branch1 of pipeline "a" collide instead of counting on
+        final int count = storeOperationCounts.merge(List.copyOf(parts), 1, Integer::sum);
         final var basename = String.join("_", parts);
-        final int count = storeOperationCounts.merge(basename, 1, Integer::sum);
-        return getUniqueOperationNameInternal(count == 1 ? basename : basename + "_" + count);
+        final var name = count == 1 ? basename : basename + "_" + count;
+        // A suffix would make the name depend on the order of the pipelines again
+        if (operationNames.contains(name)) throw storeOperationNameCollision(name);
+        operationNames.add(name);
+        storeOperationNames.add(name);
+        return name;
+    }
+
+    private static TopologyException storeOperationNameCollision(String name) {
+        return new TopologyException("Operation name \"" + name + "\" is already used, but it is the generated name of an operation with a store."
+                + " Kafka Streams names stores and internal topics after it. Set a different name: on one of the operations.");
     }
 
     private String getUniqueOperationNameInternal(final String basename) {
+        if (storeOperationNames.contains(basename)) throw storeOperationNameCollision(basename);
         if (!operationNames.contains(basename)) {
             operationNames.add(basename);
             return basename;
