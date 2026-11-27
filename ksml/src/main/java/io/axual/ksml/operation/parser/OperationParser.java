@@ -111,8 +111,11 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 tags);
     }
 
-    protected StoreOperationConfig storeOperationConfig(String definedName, MetricTags tags, StateStoreDefinition store) {
-        return new StoreOperationConfig(storeOperationName(definedName, tags), definedName, tags, store);
+    protected StoreOperationConfig storeOperationConfig(String name, MetricTags tags, StateStoreDefinition store) {
+        final var operationName = storeOperationName(name, tags);
+        // A store without a name takes the name of its operation (design D2)
+        if (store != null && store.generatedName()) store = store.withGeneratedName(operationName);
+        return new StoreOperationConfig(operationName, name, tags, store);
     }
 
     protected DualStoreOperationConfig dualStoreOperationConfig(String definedName, MetricTags tags, StateStoreDefinition store1, StateStoreDefinition store2) {
@@ -124,11 +127,17 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
         return name != null ? resources().getUniqueOperationName(name) : resources().getStoreOperationName(tags, type);
     }
 
+    // The store of an operation with one store. Without a name, it takes the operation name in storeOperationConfig.
     protected StructsParser<StateStoreDefinition> storeField(boolean required, String doc, StoreType expectedStoreType) {
-        return storeField(KSMLDSL.Operations.STORE_ATTRIBUTE, required, doc, expectedStoreType);
+        return storeField(KSMLDSL.Operations.STORE_ATTRIBUTE, required, doc, expectedStoreType, true);
     }
 
+    // A store of a stream-stream join. Without a name, it still takes the step position, until task 3.2 names them.
     protected StructsParser<StateStoreDefinition> storeField(String childName, boolean required, String doc, StoreType expectedStoreType) {
+        return storeField(childName, required, doc, expectedStoreType, false);
+    }
+
+    private StructsParser<StateStoreDefinition> storeField(String childName, boolean required, String doc, StoreType expectedStoreType, boolean nameAfterOperation) {
         final var stateStoreParser = new StateStoreDefinitionParser(expectedStoreType, false);
         final var resourceParser = new TopologyResourceParser<>("state store", childName, doc, (name, context) -> resources().stateStore(name), stateStoreParser);
         final var schemas = required ? resourceParser.schemas() : FieldParsers.optional(resourceParser).schemas();
@@ -138,7 +147,10 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 stateStoreParser.defaultShortName(node.name());
                 stateStoreParser.defaultLongName(node.longName());
                 final var resource = resourceParser.parse(node);
-                if (resource != null && resource.definition() instanceof StateStoreDefinition def) return def;
+                if (resource != null && resource.definition() instanceof StateStoreDefinition def) {
+                    // Marked here, named in storeOperationConfig, because the operation name isn't known yet
+                    return nameAfterOperation && isInlineWithoutName(node.get(childName)) ? def.withGeneratedName(def.name()) : def;
+                }
                 if (!required) return null;
                 throw new ParseException(node, "Missing \"" + childName + "\": this operation needs a state store");
             }
@@ -148,6 +160,11 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 return schemas;
             }
         };
+    }
+
+    // A store defined in the step without a name, not a reference to a store under stores:
+    private static boolean isInlineWithoutName(ParseNode storeNode) {
+        return storeNode != null && storeNode.isObject() && storeNode.get(KSMLDSL.Stores.NAME) == null;
     }
 
     @Override

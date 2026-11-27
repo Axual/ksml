@@ -45,8 +45,15 @@ public abstract class StateStoreDefinition extends AbstractDefinition {
     private final Boolean declaredTimestamped;
     @EqualsAndHashCode.Exclude
     private final Boolean declaredLogging;
+    // True when KSML generated the name because the definition left it out (design D2). Not part of equals
+    @EqualsAndHashCode.Exclude
+    private final boolean generatedName;
 
     protected StateStoreDefinition(StoreType type, String name, Boolean persistent, Boolean timestamped, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
+        this(type, name, persistent, timestamped, keyType, valueType, caching, logging, false);
+    }
+
+    protected StateStoreDefinition(StoreType type, String name, Boolean persistent, Boolean timestamped, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
         Objects.requireNonNull(type, "State stores must have a defined type");
         Objects.requireNonNull(name, "State stores must have a defined name");
         this.type = type;
@@ -60,7 +67,11 @@ public abstract class StateStoreDefinition extends AbstractDefinition {
         this.logging = logging == null || logging;
         this.declaredTimestamped = timestamped;
         this.declaredLogging = logging;
+        this.generatedName = generatedName;
     }
+
+    // A copy with a name that KSML generated, for a definition that left the name out
+    public abstract StateStoreDefinition withGeneratedName(String name);
 
     @Override
     public String toString() {

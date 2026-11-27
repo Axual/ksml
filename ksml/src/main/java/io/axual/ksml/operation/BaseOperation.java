@@ -588,7 +588,8 @@ public abstract class BaseOperation implements StreamOperation {
                     storeKeyType,
                     storeValueType,
                     keyValueStore.caching(),
-                    keyValueStore.declaredLogging());
+                    keyValueStore.declaredLogging(),
+                    keyValueStore.generatedName());
         }
         throw new ExecutionException(this + " requires a  state store of type 'keyValue'");
     }
@@ -611,7 +612,8 @@ public abstract class BaseOperation implements StreamOperation {
                     storeKeyType,
                     storeValueType,
                     sessionStore.caching(),
-                    sessionStore.declaredLogging());
+                    sessionStore.declaredLogging(),
+                    sessionStore.generatedName());
         }
         throw new ExecutionException(this + " requires a  state store of type 'session'");
     }
@@ -636,7 +638,8 @@ public abstract class BaseOperation implements StreamOperation {
                     storeKeyType,
                     storeValueType,
                     windowStore.caching(),
-                    windowStore.declaredLogging());
+                    windowStore.declaredLogging(),
+                    windowStore.generatedName());
         }
         throw new ExecutionException(this + " requires a  state store of type 'window'");
     }

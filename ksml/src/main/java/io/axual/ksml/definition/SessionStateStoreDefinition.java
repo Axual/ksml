@@ -33,7 +33,16 @@ public class SessionStateStoreDefinition extends StateStoreDefinition {
     private final Duration retention;
 
     public SessionStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
-        super(StoreType.SESSION_STORE, name, persistent, timestamped, keyType, valueType, caching, logging);
+        this(name, persistent, timestamped, retention, keyType, valueType, caching, logging, false);
+    }
+
+    public SessionStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
+        super(StoreType.SESSION_STORE, name, persistent, timestamped, keyType, valueType, caching, logging, generatedName);
         this.retention = retention != null ? retention : Duration.ZERO;
+    }
+
+    @Override
+    public SessionStateStoreDefinition withGeneratedName(String name) {
+        return new SessionStateStoreDefinition(name, persistent(), declaredTimestamped(), retention, keyType(), valueType(), caching(), declaredLogging(), true);
     }
 }

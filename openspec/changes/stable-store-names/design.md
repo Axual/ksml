@@ -118,7 +118,7 @@ B:       myapp_enrich_orders_join                      -> myapp_enrich_orders_jo
 
 #### Collisions fail
 
-A store without a name takes the name of its operation, so it follows the same rule: scheme B, or the step `name:`. A declared store without `store.name` is unnamed too: today the store parser falls back to the step position without namespace (`step2`), so it moves like the 1.x operation names (task 2.3a).
+A store without a name takes the name of its operation, so it follows the same rule: scheme B, or the step `name:`. A declared store without `store.name` is unnamed too: today the store parser falls back to the step position without namespace (`step2`), so it moves like the 1.x operation names. The store parser marks such a store (`StateStoreDefinition.generatedName`), and `OperationParser.storeOperationConfig` gives it the operation name, because the operation name is only known there (task 2.3a). The mark also makes it register with the collision check below.
 
 Collisions fail instead of getting a suffix. A generated name that is already used, or a later `name:` equal to it, stops the topology with an error that asks for a different `name:`. The `_001` suffix of `getUniqueOperationName` depends on the order of the pipelines, so it would move the stores and topics again. The per-type counter counts by the parts of the name, not by the joined name, so pipeline `a_branch1` and the first branch of pipeline `a` collide (`myapp_a_branch1_count`) instead of one of them silently getting `_2`. The same holds for generated stores: a declared or generated store with the same name, or one that differs only in `.` and `_` (D7), stops the topology in either order. Declared stores are not compared with each other, as before.
 

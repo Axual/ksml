@@ -129,24 +129,33 @@ public class TopologyBuildContext implements AutoCloseable {
     // A store for an operation that declares none: only the name and the types, so it gets the same defaults as a
     // declared store without options (persistent, timestamped, logged, and cached because the operation materializes it)
     public KeyValueStateStoreDefinition generatedKeyValueStore(String operationName, UserType keyType, UserType valueType) {
-        final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, null, null);
+        final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, null, null, true);
         resources.registerGenerated(store);
         return store;
     }
 
     public <V> Materialized<Object, V, KeyValueStore<Bytes, byte[]>> materialize(KeyValueStateStoreDefinition store) {
-        resources.register(store.name(), store);
+        register(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 
     public <V> Materialized<Object, V, SessionStore<Bytes, byte[]>> materialize(SessionStateStoreDefinition store) {
-        resources.register(store.name(), store);
+        register(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 
     public <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materialize(WindowStateStoreDefinition store) {
-        resources.register(store.name(), store);
+        register(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
+    }
+
+    // A store with a generated name may not collide with any other store (TopologyBaseResources.registerGenerated)
+    private void register(StateStoreDefinition store) {
+        if (store.generatedName()) {
+            resources.registerGenerated(store);
+        } else {
+            resources.register(store.name(), store);
+        }
     }
 
     public void createUserStateStore(StateStoreDefinition store) {

@@ -35,9 +35,18 @@ public final class WindowStateStoreDefinition extends StateStoreDefinition {
     private final boolean retainDuplicates;
 
     public WindowStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, Duration windowSize, Boolean retainDuplicates, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
-        super(StoreType.WINDOW_STORE, name, persistent, timestamped, keyType, valueType, caching, logging);
+        this(name, persistent, timestamped, retention, windowSize, retainDuplicates, keyType, valueType, caching, logging, false);
+    }
+
+    public WindowStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, Duration windowSize, Boolean retainDuplicates, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
+        super(StoreType.WINDOW_STORE, name, persistent, timestamped, keyType, valueType, caching, logging, generatedName);
         this.retention = retention != null ? retention : Duration.ZERO;
         this.windowSize = windowSize != null ? windowSize : Duration.ZERO;
         this.retainDuplicates = retainDuplicates != null && retainDuplicates;
+    }
+
+    @Override
+    public WindowStateStoreDefinition withGeneratedName(String name) {
+        return new WindowStateStoreDefinition(name, persistent(), declaredTimestamped(), retention, windowSize, retainDuplicates, keyType(), valueType(), caching(), declaredLogging(), true);
     }
 }
