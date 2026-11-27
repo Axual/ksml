@@ -42,6 +42,7 @@ import io.axual.ksml.stream.GlobalKTableWrapper;
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.KTableWrapper;
 import io.axual.ksml.stream.StreamWrapper;
+import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserFunction;
 import io.axual.ksml.user.UserTimestampExtractor;
 import lombok.Getter;
@@ -109,6 +110,14 @@ public class TopologyBuildContext implements AutoCloseable {
 
     public boolean isTopicDefinition(String name) {
         return resources.topic(name) != null;
+    }
+
+    public String generatedStoreName(String operationName) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    public KeyValueStateStoreDefinition generatedKeyValueStore(String operationName, UserType keyType, UserType valueType) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     public <V> Materialized<Object, V, KeyValueStore<Bytes, byte[]>> materialize(KeyValueStateStoreDefinition store) {
