@@ -26,6 +26,7 @@ import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
+import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Operations with a store and without "name:" are named after the pipeline and their type (AXPD-12452, design D2). */
 class StoreOperationNameTest {
@@ -188,6 +190,73 @@ class StoreOperationNameTest {
                 """);
 
         assertThat(countNames(definition, "count_clicks")).containsExactly("stable_clicks_per_user");
+    }
+
+    @Test
+    @DisplayName("a name: equal to a generated name defined before it fails instead of renaming the generated one")
+    void explicitNameBeforeGeneratedName() {
+        final var yaml = STREAMS + """
+                  count_pages:
+                    from: pages
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        name: count_clicks_count
+                      - type: toStream
+                    to: page_counts
+                """ + COUNT_CLICKS;
+
+        assertThatThrownBy(() -> parse(yaml))
+                .rootCause()
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("stable_count_clicks_count");
+    }
+
+    @Test
+    @DisplayName("a name: equal to a generated name defined after it fails instead of being renamed")
+    void explicitNameAfterGeneratedName() {
+        final var yaml = STREAMS + COUNT_CLICKS + """
+                  count_pages:
+                    from: pages
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        name: count_clicks_count
+                      - type: toStream
+                    to: page_counts
+                """;
+
+        assertThatThrownBy(() -> parse(yaml))
+                .rootCause()
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("stable_count_clicks_count");
+    }
+
+    @Test
+    @DisplayName("two pipelines that generate the same name fail instead of one getting a suffix")
+    void generatedNamesCollide() {
+        final var yaml = STREAMS + """
+                  count_clicks_branch1:
+                    from: pages
+                    via:
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    to: page_counts
+                  count_clicks:
+                    from: clicks
+                    branch:
+                      - via:
+                          - type: groupByKey
+                          - type: count
+                          - type: toStream
+                        to: click_counts
+                """;
+
+        assertThatThrownBy(() -> parse(yaml))
+                .rootCause()
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("stable_count_clicks_branch1_groupByKey");
     }
 
     private static TopologyDefinition parse(String yaml) throws Exception {
