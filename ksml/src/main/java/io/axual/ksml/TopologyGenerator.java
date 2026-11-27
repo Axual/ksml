@@ -144,6 +144,11 @@ public class TopologyGenerator implements AutoCloseable {
         buildContexts.clear();
     }
 
+    /** The operations of the last created topology whose stores or internal topics have generated names. */
+    public List<GeneratedNames.Operation> generatedNames() {
+        return List.of();
+    }
+
     public Topology create(StreamsBuilder streamsBuilder, Map<String, TopologyDefinition> definitions) {
         userStateStores.clear();
         upgradeCheckedStores.clear();

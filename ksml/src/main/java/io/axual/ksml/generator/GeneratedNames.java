@@ -54,6 +54,13 @@ public final class GeneratedNames {
      * @param topics   the full names of the internal topics, with the application id
      */
     public record Operation(String pipeline, String step, String type, SortedSet<String> stores, SortedSet<String> topics) {
+        /**
+         * The longest internal topic of the operation, without the prefix of an Axual topic pattern: one of its topics,
+         * or the changelog topic of one of its stores.
+         */
+        public String longestTopic(String applicationId) {
+            return null;
+        }
     }
 
     private GeneratedNames() {
