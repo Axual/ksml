@@ -191,9 +191,21 @@ ksml:
       handler: continueOnFail
 ```
 
+#### Records that KSML can not write
+
+The `produce` handler also decides what happens to a record that KSML can not serialize, in a pipeline (`to`, `toTopicNameExtractor`) and in a producer (`producers:`). This happens, for example, when a value does not match the Avro schema of the topic.
+
+| Handler          | A record that can not be serialized                                                                                                                             |
+|------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `stopOnFail`     | KSML logs the error and stops.                                                                                                                                  |
+| `continueOnFail` | KSML logs the error, skips the record and goes on with the next one. In a producer, a skipped record does not count for `count`.                               |
+| `retryOnFail`    | KSML logs the error and stops, like `stopOnFail`. A retry would give the same error. `retryOnFail` still retries a record that the broker did not accept.     |
+
+The log line names the topic and the reason. It shows the key and the value only when `logPayload` is `true`.
+
 ### Stopping KSML
 
-When an error stops processing, KSML closes Kafka Streams and exits with code 1, so Docker or Kubernetes can restart it. This happens with the `stopOnFail` handler, and with errors KSML cannot handle, for example in a producer. Errors handled with `continueOnFail` or `retryOnFail` do not stop KSML.
+When an error stops processing, KSML closes Kafka Streams and exits with code 1, so Docker or Kubernetes can restart it. This happens with the `stopOnFail` handler, with `retryOnFail` for a record that can not be serialized, and with errors KSML cannot handle. Errors handled with `continueOnFail` do not stop KSML.
 
 On SIGTERM (for example `docker stop` or a Kubernetes pod stop), KSML commits the offsets of processed records and closes Kafka Streams before it exits. This can take up to 25 seconds, so give the container enough time:
 

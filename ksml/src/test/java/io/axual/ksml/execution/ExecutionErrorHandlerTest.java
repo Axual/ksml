@@ -97,6 +97,14 @@ class ExecutionErrorHandlerTest {
     }
 
     @Test
+    @DisplayName("serialization error handling is delegated to the shared error handling")
+    void delegatesSerializationErrorHandling() {
+        final var rec = new ProducerRecord<>("topic", "k", "v");
+        assertThat(handler.handleSerializationError(context, rec, new RuntimeException("boom"), ProductionExceptionHandler.SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL);
+    }
+
+    @Test
     @DisplayName("configure is a no-op and does not throw")
     void configureIsANoOp() {
         assertThatCode(() -> handler.configure(java.util.Map.of())).doesNotThrowAnyException();

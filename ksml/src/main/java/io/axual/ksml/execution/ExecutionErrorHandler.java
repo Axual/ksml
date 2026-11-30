@@ -46,6 +46,13 @@ public class ExecutionErrorHandler implements DeserializationExceptionHandler, P
         return ExecutionContext.INSTANCE.errorHandling().handle(context, rec, exception);
     }
 
+    // Kafka Streams calls this method, not handleError, when a serializer fails
+    @Override
+    @SuppressWarnings("rawtypes")
+    public ProductionExceptionHandler.Response handleSerializationError(final ErrorHandlerContext context, ProducerRecord rec, Exception exception, SerializationExceptionOrigin origin) {
+        return ExecutionContext.INSTANCE.errorHandling().handleSerializationError(context, rec, exception, origin);
+    }
+
     @Override
     public void configure(Map<String, ?> map) {
         // Nothing to do

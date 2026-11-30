@@ -27,6 +27,7 @@ import org.apache.kafka.streams.errors.DeserializationExceptionHandler;
 import org.apache.kafka.streams.errors.ErrorHandlerContext;
 import org.apache.kafka.streams.errors.ProcessingExceptionHandler;
 import org.apache.kafka.streams.errors.ProductionExceptionHandler;
+import org.apache.kafka.streams.errors.ProductionExceptionHandler.SerializationExceptionOrigin;
 import org.apache.kafka.streams.errors.StreamsException;
 import org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler.StreamThreadExceptionResponse;
 import org.apache.kafka.streams.processor.api.Record;
@@ -198,6 +199,83 @@ class ErrorHandlingTest {
         errorHandling.setProduceHandler(handler(true, true, RETRY_ON_FAIL));
         assertThat(errorHandling.handle(context, producerRecord(), new RuntimeException("boom")).result())
                 .isEqualTo(ProductionExceptionHandler.Result.RETRY);
+    }
+
+    // --- serialization ---------------------------------------------------------------------------
+
+    private static ProducerRecord<Object, Object> unserializedRecord() {
+        return new ProducerRecord<>("target-topic", "the-key", "the-value");
+    }
+
+    private static Exception serializationError() {
+        return new RuntimeException("could not serialize", new IllegalArgumentException("not a valid enum symbol"));
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail produce handler resumes after a serialization error")
+    void serializationContinueOnFail() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.RESUME);
+    }
+
+    @Test
+    @DisplayName("a stop-on-fail produce handler fails after a serialization error")
+    void serializationStopOnFail() {
+        errorHandling.setProduceHandler(handler(true, false, STOP_ON_FAIL));
+        assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL);
+    }
+
+    @Test
+    @DisplayName("a retry-on-fail produce handler fails after a serialization error, because a retry gives the same error")
+    void serializationRetryOnFailStops() {
+        errorHandling.setProduceHandler(handler(false, false, RETRY_ON_FAIL));
+        assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL);
+    }
+
+    @Test
+    @DisplayName("the serialization error log names the target topic and the reason, and masks the payload")
+    void serializationLogWithoutPayload() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE));
+        assertThat(log)
+                .contains("could not serialize the record value for topic target-topic: not a valid enum symbol")
+                .contains("key=*****", "value=*****")
+                .doesNotContain("the-key", "the-value");
+    }
+
+    @Test
+    @DisplayName("the serialization error log shows the payload when logPayload is true")
+    void serializationLogWithPayload() {
+        errorHandling.setProduceHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.KEY));
+        assertThat(log)
+                .contains("could not serialize the record key for topic target-topic")
+                .contains("key=(string)the-key", "value=(string)the-value");
+    }
+
+    @Test
+    @DisplayName("a KSML producer skips a record that can not be serialized only with continue-on-fail")
+    void producerSerializationError() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", serializationError(), SerializationExceptionOrigin.VALUE)).isTrue();
+        errorHandling.setProduceHandler(handler(true, false, STOP_ON_FAIL));
+        assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", serializationError(), SerializationExceptionOrigin.VALUE)).isFalse();
+        errorHandling.setProduceHandler(handler(true, false, RETRY_ON_FAIL));
+        assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", serializationError(), SerializationExceptionOrigin.VALUE)).isFalse();
+    }
+
+    @Test
+    @DisplayName("the KSML producer serialization error log names the producer, the topic and the reason")
+    void producerSerializationErrorLog() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.skipUnserializableRecord("my_producer", "target-topic", "the-key", "the-value", serializationError(), SerializationExceptionOrigin.VALUE));
+        assertThat(log)
+                .contains("could not serialize the record value for topic target-topic: not a valid enum symbol")
+                .contains("producer=my_producer")
+                .doesNotContain("the-key", "the-value");
     }
 
     // --- uncaught exceptions ---------------------------------------------------------------------

@@ -1,0 +1,9 @@
+{
+  "namespace": "io.axual.ksml.test",
+  "name": "Reading",
+  "type": "record",
+  "fields": [
+    {"name": "name", "type": "string"},
+    {"name": "type", "type": {"name": "ReadingType", "type": "enum", "symbols": ["HUMIDITY", "TEMPERATURE"]}}
+  ]
+}

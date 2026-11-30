@@ -35,6 +35,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Base64;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -149,5 +150,72 @@ public class ErrorHandling {
             case STOP_ON_FAIL -> ProductionExceptionHandler.Response.fail();
             case RETRY_ON_FAIL -> ProductionExceptionHandler.Response.retry();
         };
+    }
+
+    /**
+     * Handles a record that Kafka Streams could not serialize before it writes the record to a topic.
+     *
+     * @param context   the context of the record that caused the error
+     * @param rec       the record with the key and value before serialization
+     * @param exception the error of the serializer
+     * @param origin    whether the key or the value could not be serialized
+     * @return resume for {@code continueOnFail}, fail for {@code stopOnFail} and {@code retryOnFail}
+     */
+    public ProductionExceptionHandler.Response handleSerializationError(ErrorHandlerContext context, ProducerRecord<?, ?> rec, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
+        final var details = String.format("  sourceTopic=%s%n  partition=%d%n  offset=%d%n  processorNodeId=%s%n  taskId=%s%n  timestamp=%d%n",
+                context.topic() != null ? context.topic() : "<null>",
+                context.partition(),
+                context.offset(),
+                context.processorNodeId() != null ? context.processorNodeId() : "<null>",
+                context.taskId(),
+                context.timestamp());
+        return logAndDecideToSkip(rec.topic(), rec.key(), rec.value(), exception, origin, details)
+                ? ProductionExceptionHandler.Response.resume()
+                : ProductionExceptionHandler.Response.fail();
+    }
+
+    /**
+     * Handles a record that a KSML producer could not serialize.
+     *
+     * @param producerName the name of the producer
+     * @param topic        the topic the record was meant for
+     * @param key          the key before serialization
+     * @param value        the value before serialization
+     * @param exception    the error of the serializer
+     * @param origin       whether the key or the value could not be serialized
+     * @return true when the record must be skipped, false when KSML must stop
+     */
+    public boolean skipUnserializableRecord(String producerName, String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
+        return logAndDecideToSkip(topic, key, value, exception, origin, String.format("  producer=%s%n", producerName));
+    }
+
+    private boolean logAndDecideToSkip(String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin, String details) {
+        if (produceHandler.log()) {
+            produceExceptionLogger.error("Serialization error: could not serialize the record {} for topic {}: {}\n{}  key={}\n  value={}\n",
+                    origin.name().toLowerCase(Locale.ROOT),
+                    topic,
+                    rootCauseMessage(exception),
+                    details,
+                    produceHandler.logPayload() ? objectToString(key) : DATA_MASK,
+                    produceHandler.logPayload() ? objectToString(value) : DATA_MASK,
+                    exception);
+        }
+        return switch (produceHandler.handlerType()) {
+            case CONTINUE_ON_FAIL -> true;
+            case STOP_ON_FAIL -> false;
+            case RETRY_ON_FAIL -> {
+                // A retry gives the same error, so do not skip the record silently
+                produceExceptionLogger.error("A record that can not be serialized can not be retried, stopping KSML");
+                yield false;
+            }
+        };
+    }
+
+    private static String rootCauseMessage(Throwable throwable) {
+        var cause = throwable;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        return cause.getMessage() != null ? cause.getMessage() : cause.getClass().getName();
     }
 }
