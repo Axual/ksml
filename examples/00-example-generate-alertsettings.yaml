@@ -68,7 +68,6 @@ functions:
   
         result["city"] = city
         result["alertSettings"] = settings
-        result["@type"] = "SensorAlertSettings"
     expression: (city,result)
     resultType: (string,json)
 

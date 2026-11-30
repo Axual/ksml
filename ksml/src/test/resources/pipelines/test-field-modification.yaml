@@ -24,21 +24,12 @@ functions:
     expression: value
     resultType: avro:SensorData
 
-  # This function removes the "color" field from the schema. It leaves the value field intact, but
-  # since the field is not defined in the schema anymore, it will no longer be written to the output
-  # topic. If you want it deleted explicitly for further pipeline processing, you can uncomment the
-  # last code line below.
+  # This function removes the "color" field. The resultType SensorDataNoColor has no "color" field, so
+  # the records on the output topic have no "color" either.
   remove_color:
     type: valueTransformer
     code: |
       if value is not None:
-        del value["@type"] # Remove preloaded type information from the value, so KSML does not associate it with an internally cached schema
-        schema = value["@schema"]
-        schema["name"] = schema["name"] + "NoColor"
-        for index, field in reversed(list(enumerate(schema["fields"]))):
-          if field["name"] == "color":
-            del schema["fields"][index]
-        value["@schema"] = schema
         del value["color"]
     expression: value
     resultType: avro:SensorDataNoColor

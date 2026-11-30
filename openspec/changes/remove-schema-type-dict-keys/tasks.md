@@ -14,10 +14,10 @@
 
 ## 3. Definitions that use the keys
 
-- [ ] 3.1 `test-field-modification.yaml`: let `remove_color` only delete the `color` field
-- [ ] 3.2 `test-joining.yaml`: remove the `del` lines
-- [ ] 3.3 `examples/00-example-dump-messages.yaml` and `examples/13-example-join.yaml`: remove the `del` lines
-- [ ] 3.4 `examples/00-example-generate-alertsettings.yaml`: remove the line that sets `@type`
+- [x] 3.1 `test-field-modification.yaml`: let `remove_color` only delete the `color` field
+- [x] 3.2 `test-joining.yaml`: remove the `del` lines
+- [x] 3.3 `examples/00-example-dump-messages.yaml` and `examples/13-example-join.yaml`: remove the `del` lines
+- [x] 3.4 `examples/00-example-generate-alertsettings.yaml`: remove the line that sets `@type`
 
 ## 4. Docs
 

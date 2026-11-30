@@ -33,9 +33,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Test for field modification example that modifies schema fields at runtime.
- * This test verifies that Python code can delete elements from schema field lists
- * using 'del schema["fields"][index]'.
+ * Test for the field modification example. Python code changes a field and deletes another one, and the
+ * resultType of the function decides the schema of the output.
  */
 @Slf4j
 @ExtendWith({KSMLTestExtension.class})
@@ -49,7 +48,7 @@ class KSMLFieldModificationTest {
     protected TestOutputTopic<String, GenericRecord> outputTopic;
 
     @KSMLTest(topology = "pipelines/test-field-modification.yaml", schemaDirectory = "schemas")
-    @DisplayName("Schema fields can be modified and removed at runtime")
+    @DisplayName("Fields can be modified and removed, and the output has the schema of the resultType")
     void testFieldModification() {
         log.debug("testFieldModification()");
 

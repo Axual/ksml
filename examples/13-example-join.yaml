@@ -30,8 +30,6 @@ functions:
     code: |
       log.debug('JOINING\n\t value1={}\n\t value2={}', value1, value2)
       sensordata=value1
-      del sensordata["@type"]
-      del sensordata["@schema"]
 
       triggeredAlertSettings=[]
 
