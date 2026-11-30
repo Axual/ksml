@@ -45,7 +45,7 @@ import java.util.Set;
  */
 public abstract class AbstractStateStoreProxy<T extends StateStore> implements StateStore, AbstractProxy {
     protected static final PythonNativeMapper NATIVE_MAPPER = new PythonNativeMapper();
-    protected static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper(true);
+    protected static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper();
     protected static final NativeDataObjectMapper DATA_OBJECT_TO_JAVA = new NativeDataObjectMapper();
     private static final Set<Class<?>> INTEGER_CONTAINERS = Set.of(Byte.class, Short.class, Integer.class, Long.class);
     private static final Set<Class<?>> FLOAT_CONTAINERS = Set.of(Float.class, Double.class);

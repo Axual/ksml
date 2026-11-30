@@ -7,10 +7,10 @@
 
 ## 2. Remove the mapper
 
-- [ ] 2.1 Delete `NativeDataObjectMapperWithSchema`
-- [ ] 2.2 Make `PythonDataObjectMapper` extend `NativeDataObjectMapper`, and remove the `includeSchemaInfo` parameter and the second mapper instance
-- [ ] 2.3 Update `PythonFunction`, `ProcessorContextProxy`, `AbstractStateStoreProxy` and `ProxyUtil`
-- [ ] 2.4 Replace the old `@type` tests in `PythonDataObjectMapperTest`
+- [x] 2.1 Delete `NativeDataObjectMapperWithSchema`
+- [x] 2.2 Make `PythonDataObjectMapper` extend `NativeDataObjectMapper`, and remove the `includeSchemaInfo` parameter and the second mapper instance
+- [x] 2.3 Update `PythonFunction`, `ProcessorContextProxy`, `AbstractStateStoreProxy` and `ProxyUtil`
+- [x] 2.4 Replace the old `@type` tests in `PythonDataObjectMapperTest`
 
 ## 3. Definitions that use the keys
 

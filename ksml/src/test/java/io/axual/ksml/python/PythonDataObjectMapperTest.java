@@ -114,7 +114,7 @@ class PythonDataObjectMapperTest {
         context = Context.newBuilder("python")
                 .allowHostAccess(HostAccess.EXPLICIT)
                 .build();
-        mapper = new PythonDataObjectMapper(true, context);
+        mapper = new PythonDataObjectMapper(context);
     }
 
     @AfterEach
@@ -340,8 +340,8 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
-    @DisplayName("toDataObject - Struct with @type")
-    void toDataObjectStructWithType() throws IOException, SchemaException {
+    @DisplayName("toDataObject - Struct with a schema from a notation")
+    void toDataObjectStructWithNotationSchema() throws IOException, SchemaException {
         final var schemaName = "MyAvroSchema";
         final var schemaContent = "{\"type\":\"record\",\"name\":\"MyAvroSchema\",\"fields\":[]}";
         Files.writeString(tempDir.resolve(schemaName + ".avsc"), schemaContent);
@@ -355,9 +355,8 @@ class PythonDataObjectMapperTest {
 
         ExecutionContext.INSTANCE.notationLibrary().register("avro", new MockNotation("avro", Notation.SchemaUsage.SCHEMA_REQUIRED, ".avsc", mockParser));
 
-        // Test a dict with @type, should preserve field1
         final var structType = new UserTypeParser().parse("avro:" + schemaName).result().dataType();
-        final var val = context.eval("python", "{'field1': 10, '@type': 'MyAvroSchema'}");
+        final var val = context.eval("python", "{'field1': 10}");
         final var result = mapper.toDataObject(structType, val);
         assertThat(result).isInstanceOf(DataStruct.class);
         final var struct = (DataStruct) result;
@@ -365,20 +364,11 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
-    @DisplayName("toDataObject - Struct with @type and additional keys")
-    void toDataObjectStructWithTypeAndAdditionalKeys() {
-        // Setup schema in library
+    @DisplayName("toDataObject - Struct with a schema keeps keys that are not in the schema")
+    void toDataObjectStructWithAdditionalKeys() {
         final var schema = new StructSchema("ns", "MyStruct", "doc", Collections.singletonList(
                 new StructSchema.Field("field1", DataSchema.INTEGER_SCHEMA)
         ));
-        // We need to inject the schema into the ExecutionContext's SchemaLibrary
-        // Since SchemaLibrary uses TreeMap<String, Map<String, NamedSchema>>, we need to know the notation name.
-        // But getSchema(schemaName, false) iterates over all notations.
-
-        // Let's use a simpler approach for testing: bypass ExecutionContext if possible,
-        // but it's hard-coded in PythonDataObjectMapper.
-
-        // For now, let's test a Struct without @type (plain map to struct)
         final var structType = new StructType(schema);
         final var val = context.eval("python", "{'field1': 10, 'field2': 'test'}");
         final var result = mapper.toDataObject(structType, val);

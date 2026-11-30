@@ -64,7 +64,7 @@ public class ProxyUtil {
     private static final String VALUE_FIELD = "value";
     private static final DataObjectFlattener FLATTENER = new DataObjectFlattener();
     private static final PythonNativeMapper NATIVE_MAPPER = new PythonNativeMapper();
-    private static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper(true);
+    private static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper();
     /** Serializes {@code prefixScan} prefixes as UTF-8. */
     static final Serializer<String> PREFIX_SERIALIZER = new StringSerializer();
 

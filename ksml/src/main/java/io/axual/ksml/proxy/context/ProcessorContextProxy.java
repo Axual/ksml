@@ -55,7 +55,7 @@ import static io.axual.ksml.type.UserType.DEFAULT_NOTATION;
  */
 public class ProcessorContextProxy implements AbstractProxy {
     private static final PythonNativeMapper NATIVE_MAPPER = new PythonNativeMapper();
-    private static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper(true);
+    private static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper();
     private static final DataObjectConverter CONVERTER = new DataObjectConverter();
     private static final HeaderDataObjectMapper HEADER_MAPPER = new HeaderDataObjectMapper();
 

@@ -76,7 +76,7 @@ public class PythonFunction extends UserFunction {
         converter = context.converter();
         this.pythonContext = context;
         this.context = context.context();
-        dataObjectMapper = new PythonDataObjectMapper(true, this.context);
+        dataObjectMapper = new PythonDataObjectMapper(this.context);
         final var pyCode = generatePythonCode(definition);
         function = context.registerFunction(pyCode, definition.name() + "_caller");
         if (function == null) {
