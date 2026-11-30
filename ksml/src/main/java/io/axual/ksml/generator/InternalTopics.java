@@ -24,6 +24,7 @@ import org.apache.kafka.streams.Topology;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -44,16 +45,19 @@ public final class InternalTopics {
     }
 
     /**
-     * Finds the internal topics of the built topology: the changelog topic of every store, and the topics that Kafka
-     * Streams named after an operation, like repartition and foreign-key join topics. Every store counts as logged, so
-     * a store without a changelog is checked as if it had one.
+     * Finds the internal topics of the built topology: the changelog topic of every store that has one, and the topics
+     * that Kafka Streams named after an operation, like repartition and foreign-key join topics.
+     *
+     * @param storesWithoutChangelog the stores that Kafka Streams builds without a changelog topic, like the store of
+     *                               a global table, so no topic is checked for them
      */
-    public static List<Topic> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions) {
+    public static List<Topic> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions, Set<String> storesWithoutChangelog) {
         final var index = StoreOperationIndex.of(definitions);
         final var result = new TreeMap<String, String>();
         GeneratedNames.forEachStoreAndTopic(topology, (name, isStore) -> {
             final var owner = index.ownerOf(name);
             if (isStore) {
+                if (storesWithoutChangelog.contains(name)) return;
                 result.put(applicationId + "-" + name + "-changelog", owner != null ? owner.operation().origin() : "store \"" + name + "\"");
             } else if (owner != null) {
                 result.put(applicationId + "-" + name, owner.operation().origin());

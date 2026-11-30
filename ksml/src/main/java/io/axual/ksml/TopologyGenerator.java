@@ -162,6 +162,7 @@ public class TopologyGenerator implements AutoCloseable {
         if (definitions.isEmpty()) return null;
 
         final var stores = new TreeMap<String, StateStoreDefinition>();
+        final var storesWithoutChangelog = new HashSet<String>();
 
         definitions.forEach((_, definition) -> {
             // Log the start of the processor
@@ -183,6 +184,7 @@ public class TopologyGenerator implements AutoCloseable {
                 if (!restorableStores.contains(name) && !store.generatedName()) upgradeCheckedStores.add(store);
             });
             collectSharedJoinStores(definition, sharedJoinStores);
+            collectStoresWithoutChangelog(definition, context, storesWithoutChangelog);
         });
 
         final var topology = build(streamsBuilder);
@@ -202,7 +204,7 @@ public class TopologyGenerator implements AutoCloseable {
 
         log.info("\n{}", summary);
         GeneratedNames.log(GeneratedNames.of(topology, applicationId, definitions.values()), applicationId);
-        internalTopics = InternalTopics.of(topology, applicationId, definitions.values());
+        internalTopics = InternalTopics.of(topology, applicationId, definitions.values(), storesWithoutChangelog);
 
         return topology;
     }
@@ -400,6 +402,20 @@ public class TopologyGenerator implements AutoCloseable {
     private static boolean isGeneratedStoreName(String store, String topic) {
         final var prefix = topic + "-STATE-STORE-";
         return store.startsWith(prefix) && store.substring(prefix.length()).matches("\\d+");
+    }
+
+    // The stores that Kafka Streams builds without a changelog topic: a global table, a table when Kafka Streams reuses
+    // its topic, and a store with logging off. Kafka Streams always logs the window stores of stream-stream joins
+    private void collectStoresWithoutChangelog(TopologyDefinition definition, TopologyBuildContext context, Set<String> storesWithoutChangelog) {
+        final var reuseTableSourceTopics = reusesTableSourceTopics();
+        context.tableStores().forEach((name, logged) -> {
+            if (reuseTableSourceTopics || !logged) storesWithoutChangelog.add(name);
+        });
+        final var streamJoinStores = new HashSet<String>();
+        collectStreamJoinStores(definition, streamJoinStores);
+        definition.stateStores().forEach((name, store) -> {
+            if (!store.logging() && !streamJoinStores.contains(name)) storesWithoutChangelog.add(name);
+        });
     }
 
     // Parsed as Kafka Streams does when it builds the topology

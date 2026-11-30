@@ -31,6 +31,7 @@ import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
+import org.apache.kafka.streams.StreamsConfig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -127,15 +128,139 @@ class TopologyGeneratorGeneratedNamesTest {
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-registration-topic", "pipeline \"enrich_orders\", step2 (join)"),
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-response-topic", "pipeline \"enrich_orders\", step2 (join)"),
                 // A topic without a store
-                new InternalTopics.Topic("stable.app-stable_enrich_views_join-repartition", "pipeline \"enrich_views\", step2 (join)"),
-                // A table's store belongs to no step
-                new InternalTopics.Topic("stable.app-customers-changelog", "store \"customers\""));
+                new InternalTopics.Topic("stable.app-stable_enrich_views_join-repartition", "pipeline \"enrich_views\", step2 (join)"));
     }
 
+    @Test
+    @DisplayName("stores without a changelog topic are left out: global tables, tables and stores with logging: false")
+    void storesWithoutChangelogAreLeftOut() throws Exception {
+        assertThat(internalTopics(WITHOUT_CHANGELOG, null)).containsExactlyInAnyOrder(
+                // A declared table store with logging has a changelog when Kafka Streams doesn't reuse the topic
+                new InternalTopics.Topic("stable.app-logged_customers-changelog", "store \"logged_customers\""),
+                // Kafka Streams always logs the window stores of a stream-stream join, also with logging: false
+                new InternalTopics.Topic("stable.app-this_store-changelog", "pipeline \"join_streams\", step1 (join)"),
+                new InternalTopics.Topic("stable.app-other_store-changelog", "pipeline \"join_streams\", step1 (join)"));
+    }
+
+    @Test
+    @DisplayName("with topology optimization, tables reuse their topic, so their stores have no changelog topic")
+    void tablesReuseTheirTopicWithOptimization() throws Exception {
+        assertThat(internalTopics(WITHOUT_CHANGELOG, StreamsConfig.OPTIMIZE)).containsExactlyInAnyOrder(
+                new InternalTopics.Topic("stable.app-this_store-changelog", "pipeline \"join_streams\", step1 (join)"),
+                new InternalTopics.Topic("stable.app-other_store-changelog", "pipeline \"join_streams\", step1 (join)"));
+    }
+
+    private static final String WITHOUT_CHANGELOG = """
+            streams:
+              orders:
+                topic: orders
+                keyType: string
+                valueType: string
+              payments:
+                topic: payments
+                keyType: string
+                valueType: string
+              out:
+                topic: out
+                keyType: string
+                valueType: string
+              counts:
+                topic: counts
+                keyType: string
+                valueType: long
+            tables:
+              customers:
+                topic: customers
+                keyType: string
+                valueType: string
+              logged_customers:
+                topic: logged_customers
+                keyType: string
+                valueType: string
+                store:
+                  type: keyValue
+                  logging: true
+            globalTables:
+              products:
+                topic: products
+                keyType: string
+                valueType: string
+                store:
+                  type: keyValue
+                  logging: true
+            stores:
+              this_store:
+                type: window
+                keyType: string
+                valueType: string
+                retainDuplicates: true
+                windowSize: 2s
+                retention: 3s
+                logging: false
+              other_store:
+                type: window
+                keyType: string
+                valueType: string
+                retainDuplicates: true
+                windowSize: 2s
+                retention: 3s
+                logging: false
+            pipelines:
+              enrich_orders:
+                from: orders
+                via:
+                  - type: join
+                    table: customers
+                    valueJoiner:
+                      resultType: string
+                      expression: str(value1) + str(value2)
+                  - type: join
+                    table: logged_customers
+                    valueJoiner:
+                      resultType: string
+                      expression: str(value1) + str(value2)
+                  - type: join
+                    globalTable: products
+                    mapper:
+                      resultType: string
+                      expression: value
+                    valueJoiner:
+                      resultType: string
+                      expression: str(value1) + str(value2)
+                to: out
+              count_orders:
+                from: orders
+                via:
+                  - type: groupByKey
+                  - type: count
+                    store:
+                      type: keyValue
+                      logging: false
+                  - type: toStream
+                to: counts
+              join_streams:
+                from: orders
+                via:
+                  - type: join
+                    stream: payments
+                    valueJoiner:
+                      resultType: string
+                      expression: str(value1) + str(value2)
+                    timeDifference: 1s
+                    grace: 1s
+                    thisStore: this_store
+                    otherStore: other_store
+                to: out
+            """;
+
     private static List<InternalTopics.Topic> internalTopics(String yaml) throws Exception {
+        return internalTopics(yaml, null);
+    }
+
+    private static List<InternalTopics.Topic> internalTopics(String yaml, String optimization) throws Exception {
         final var definition = new TopologyDefinitionParser("stable")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
-        try (final var generator = new TopologyGenerator("stable.app")) {
+        try (final var generator = new TopologyGenerator("stable.app", optimization, null)) {
             generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));
             return generator.internalTopics();
         }

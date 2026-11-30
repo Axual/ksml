@@ -270,7 +270,9 @@ with `{tenant}-{instance}-{environment}-{topic}`, a changelog topic is
 with the prefix `mytenant-myinstance-dev-` (24 characters) and an `application.id` of 30 characters, the name of a
 foreign-key join has 162 characters. Generated names, such as `myapp_count_clicks_count`, usually have 30 to 60.
 
-KSML checks every internal topic name, with the prefix, at startup. A name that is too long stops KSML with an error
+KSML checks every internal topic name, with the prefix, at startup. Stores without a changelog topic are not checked:
+the stores of global tables, of tables without a `store`, of tables when `topology.optimization` reuses their topic
+(the default of the runner), and stores with `logging: false`. A name that is too long stops KSML with an error
 that names the pipeline and the step (or the store) and the full topic name. To fix it, set a shorter `name:` on the
 step: it replaces the pipeline and the operation type in the name. For a store, a shorter `name` in `store` also
 works, and it is used without the namespace. Changing a name starts the store empty, see

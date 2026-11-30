@@ -79,6 +79,8 @@ public class TopologyBuildContext implements AutoCloseable {
     // All wrapped KStreams, KTables and KGlobalTables
     private final Map<String, StreamWrapper> streamWrappersByName = new HashMap<>();
     private final Map<String, StreamWrapper> streamWrappersByTopic = new HashMap<>();
+    // The stores of the tables and global tables, with whether they are logged. A global table is never logged
+    private final Map<String, Boolean> tableStores = new HashMap<>();
 
     public TopologyBuildContext(StreamsBuilder builder,
                                 TopologyResources resources,
@@ -102,6 +104,14 @@ public class TopologyBuildContext implements AutoCloseable {
 
     public boolean hasStreamWrapper(String name) {
         return streamWrappersByName.containsKey(name);
+    }
+
+    /**
+     * The stores of the tables and global tables built so far, with whether Kafka Streams gives them a changelog
+     * topic when it doesn't reuse the table's topic. A global table restores from its topic, so it has none.
+     */
+    public Map<String, Boolean> tableStores() {
+        return Map.copyOf(tableStores);
     }
 
     /** The definition of a state store, or {@code null} when there is none with this name. */
@@ -320,6 +330,7 @@ public class TopologyBuildContext implements AutoCloseable {
             if (tableDefinition.store() != null) {
                 final var store = tableDefinition.store().with(tableDefinition.keyType(), tableDefinition.valueType());
                 final var mat = StoreUtil.materialize(store, headersStoreFormat);
+                tableStores.put(store.name(), store.logging());
                 final var consumed = consumedOf(name, mat.keySerde(), mat.valueSerde(), def.tsExtractor(), def.resetPolicy());
                 return new KTableWrapper(builder.table(tableDefinition.topic(), consumed, mat.materialized()), streamKey, streamValue);
             }
@@ -335,6 +346,7 @@ public class TopologyBuildContext implements AutoCloseable {
                     // Set up a store for globalTables, mapping to the topic itself, so we don't require an extra state store topic
                     : new KeyValueStateStoreDefinition(globalTableDefinition.topic(), false, false, false, Duration.ofSeconds(900), Duration.ofSeconds(60), streamKey.userType(), streamValue.userType(), false, false);
             final var mat = StoreUtil.materialize(store, headersStoreFormat);
+            tableStores.put(store.name(), false);
             final var consumed = consumedOf(name, mat.keySerde(), mat.valueSerde(), def.tsExtractor(), def.resetPolicy());
             return new GlobalKTableWrapper(builder.globalTable(globalTableDefinition.topic(), consumed, mat.materialized()), streamKey, streamValue);
         }

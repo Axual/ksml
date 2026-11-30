@@ -173,6 +173,56 @@ class KafkaStreamsRunnerTopicNameLengthTest {
                 .hasMessageContaining(LONG_PREFIX + "-test-id-" + store + "-changelog");
     }
 
+    @Test
+    @DisplayName("tables and global tables with a long topic start: their stores have no changelog topic")
+    void tableStoresWithoutChangelogStart() throws Exception {
+        // <prefix>-<topic> has 241 characters and fits, <prefix>-test-id-<topic>-changelog would have 259
+        final var tableTopic = "t".repeat(90);
+        final var globalTableTopic = "g".repeat(90);
+        final var definition = """
+                streams:
+                  orders:
+                    topic: orders
+                    keyType: string
+                    valueType: string
+                  out:
+                    topic: out
+                    keyType: string
+                    valueType: string
+                tables:
+                  customers:
+                    topic: %s
+                    keyType: string
+                    valueType: string
+                globalTables:
+                  products:
+                    topic: %s
+                    keyType: string
+                    valueType: string
+                pipelines:
+                  enrich_orders:
+                    from: orders
+                    via:
+                      - type: join
+                        table: customers
+                        valueJoiner:
+                          resultType: string
+                          expression: str(value1) + str(value2)
+                      - type: join
+                        globalTable: products
+                        mapper:
+                          resultType: string
+                          expression: value
+                        valueJoiner:
+                          resultType: string
+                          expression: str(value1) + str(value2)
+                    to: out
+                """.formatted(tableTopic, globalTableTopic);
+        final var topologies = new ArrayList<Topology>();
+        start(definition, LONG_PREFIX, topologies);
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+    }
+
     // Creates a runner with the topic pattern {tenant}-{topic}, and collects the topologies that Kafka Streams gets
     private void start(String yaml, String tenant, List<Topology> topologies) throws Exception {
         final var definition = new TopologyDefinitionParser("test")
