@@ -27,7 +27,7 @@ curl -s -u "$TOKEN:" "https://sonarcloud.io/api/authentication/validate"
 # -> {"valid":true}
 ```
 
-If no file is found and `SONAR_TOKEN` is not set, stop and ask the user to create the file. Do not look for a token anywhere else.
+If `validate` does not return `{"valid":true}`, stop and ask the user for a valid token in `.sonar-token`. Do not look for a token anywhere else.
 
 Never print the token, and never commit it.
 
@@ -112,7 +112,7 @@ curl -s -u "$TOKEN:" "https://sonarcloud.io/api/hotspots/search?projectKey=ksml&
   | python3 -m json.tool
 ```
 
-`status=TO_REVIEW` leaves out the hotspots that a person already marked as reviewed. If the answer is "Project 'ksml' doesn't exist", SonarCloud has no analysis for that PR (old PRs are removed). Check Step 1.
+This endpoint needs `projectKey=ksml`. With `project=ksml`, as in the other endpoints, it returns an error. `status=TO_REVIEW` leaves out the hotspots that a person already marked as reviewed. If the answer is "Project 'ksml' doesn't exist", SonarCloud has no analysis for that PR (old PRs are removed). Check Step 1.
 
 ## Step 4: read the flagged code
 
@@ -151,8 +151,3 @@ Give the user:
 A passing quality gate does not mean 0 issues. The gate (and the green `SonarCloud Code Analysis` check on GitHub) can pass while minor code smells are still open on new code. When the user wants the PR clean, report the number of open issues next to the gate result.
 
 Do not report resolved or closed issues as if they still need work.
-
-## History
-
-- 2026-11-28 (#790): The hotspots call needs `projectKey=ksml` and `status=TO_REVIEW`.
-- 2026-11-28 (#790): Read `.sonar-token` from the checkout, then from the main checkout, so worktrees can share one file.
