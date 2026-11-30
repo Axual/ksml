@@ -16,7 +16,7 @@ Issues, pull requests and the reports name cases and findings by short codes:
 
 | Code | Meaning | List |
 |---|---|---|
-| `C01` to `C53` | A parity case. The code is the first argument of `ParityCase.of("C53", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
+| `C01` to `C53` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
 | `F01` to `F27` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
 | `u01` to `u13` | A usability probe: a definition with a typical mistake, to see what KSML reports | `UsabilityProbeParityTest.java` |
 | Marker | `.knownDifference("Fxx", ...)` on a case: the case is known to differ because of finding `Fxx` | [Known differences](#known-differences) |
@@ -106,7 +106,8 @@ is kept as the build artifact `parity-report-docker-<run number>` for 30 days.
 When the job fails, read the case file and both app logs in the artifact. A difference
 where only the order of records with different keys changed is timing, not a bug: give
 the case `anyOrderInDocker()`. A case that is not stable on real Kafka for another
-reason gets `skipInDocker(reason)`.
+reason gets `skipInDocker(reason)`. Such a case does not run in Docker mode, so it is not
+in the job summary.
 
 ## Read the results
 
@@ -137,7 +138,8 @@ The test fails as soon as the number changes:
 
 - When KSML is fixed, it fails with "known difference Fxx is gone, KSML now behaves like
   Kafka Streams. Remove the marker." Remove the marker in the same pull request as the
-  fix. From then on the case guards the fix.
+  fix, and set the finding to `Fixed` in the [Findings](#findings) table. From then on
+  the case guards the fix.
 - When a fix changes the difference, or a new problem adds to it, it fails with "known
   difference Fxx changed". Read the report of the case. If the change is right, update
   the number, and the marker text if the reason changed.
@@ -151,15 +153,15 @@ mode does not fail a test. When that difference is gone, the report shows
 
 ### Findings
 
-An open finding has a marker on its cases. A fixed finding is guarded by the cases or
-tests in the last column.
+An open finding that has a case has a marker on that case. A fixed finding is guarded by
+the cases or tests in the last column.
 
 | Finding | What is or was different | Status | Cases or tests |
 |---|---|---|---|
 | F01 | A tombstone was not a real `null` inside Kafka Streams | Fixed (#751) | C12, C14, C15, C15b, C21c, C33, C35, C36e |
 | F02 | The table-table foreign-key join had its types swapped | Fixed (#734) | C36b, C36d |
 | F03 | A foreign-key join needed the same key type on both tables | Fixed (#734) | C36b, C36d |
-| F04 | `foreignKeyExtractor` was ignored on a stream-table join | Fixed (#734): rejected at startup | u13, `JoinWithTableOperationTest`, `LeftJoinWithTableOperationTest`; C36c checks the documented way, `toTable` before the join |
+| F04 | `foreignKeyExtractor` was ignored on a stream-table join | Fixed (#734): rejected at startup | `JoinWithTableOperationTest`, `LeftJoinWithTableOperationTest` |
 | F05 | The KTable `aggregate` subtractor has the wrong parameter type | Open | C21, C21b |
 | F06 | A store with default options lost its state on a restart | Fixed (#767) | C44a (Docker) |
 | F07 | A global table join threw when the key mapper returned `None` | Fixed (#751) | C34 |
@@ -168,16 +170,16 @@ tests in the last column.
 | F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | Open | C22b |
 | F11 | `cogroup` took only one grouped stream | Fixed (#733) | C17 |
 | F12 | `optimization: all` does not merge repartition topics after a KSML `selectKey` | Open | C41 |
-| F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, C50b (Docker) |
+| F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
 | F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result | Open | C27 |
 | F15 | Error messages hide the real reason of a mistake | Open | u01, u02 |
 | F16 | KSML always materializes a source table (by design) | Open | C18 |
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
 | F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
-| F19 | Windows have no `emitStrategy` | Open | C28 compares the `suppress` workaround |
+| F19 | Windows have no `emitStrategy` | Open | No case (C28 compares the `suppress` workaround) |
 | F20 | The Kafka Streams exception handlers and dead letter queue cannot be set | Open | No case |
 | F21 | The foreign-key extractor could not read the key | Fixed (#787) | C38 |
-| F22 | Unknown fields in a definition were ignored without a message | Fixed (#766) | u03, u11, u12 |
+| F22 | Unknown fields in a definition were ignored without a message | Fixed (#766) | `UnknownFieldsTest` |
 | F23 | Gaps in the docs | Open | No case |
 | F24 | A Python error points at a line of generated code, not at the definition | Open | u04 |
 | F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
@@ -217,7 +219,8 @@ A new operation, or a change to how an operation behaves, needs a parity case.
    [Findings](#findings) table, and open an issue for it. Keep the inputs that differ in a
    small case of their own, so the rest of the scenario stays in a case without a marker.
 
-`ParityCodesDocTest` fails when a case or an open finding is missing from these tables.
+`DocTablesParityTest` fails when the [Cases](#cases) table does not match the cases in the
+code, or when the open findings with a case do not match the markers.
 
 Useful options on `ParityCase`:
 
