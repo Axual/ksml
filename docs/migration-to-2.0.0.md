@@ -466,6 +466,12 @@ step in another pipeline had `_001` in 1.x (`myapp_step2_001`), and so on. In a 
 Not renamed: stores with a name, steps with a `name:` (`myapp_<name>`, as in 1.x), and tables and globalTables under
 `tables:` and `globalTables:`.
 
+A `toTable` and a foreign-key join without `store` now always have a store, with a changelog topic. In 1.x Kafka
+Streams only made one when a later step read the table, for example a join. Kafka Streams can only name a store that
+it makes, so this is needed for the stable name. Make sure the application can create these changelog topics. The
+store has no cache, so the step still sends every update at once. In 1.x a store that a later step needed was cached:
+to keep that, declare a store with `caching: true`.
+
 ### Keep the state of unnamed stores
 
 To keep the data, give the stores and operations their 1.x names in the 2.0.0 definition. Do it for all of them at

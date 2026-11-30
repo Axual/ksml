@@ -341,6 +341,7 @@ final class OperationTestSupport {
     static TopologyBuildContext mockContextWithGeneratedStores() {
         final var context = mockContext();
         when(context.generatedKeyValueStore(any(), any(), any())).thenAnswer(invocation -> keyValueStore(invocation.getArgument(0)));
+        when(context.generatedKeyValueStore(any(), any(), any(), any())).thenAnswer(invocation -> keyValueStore(invocation.getArgument(0)));
         return context;
     }
 

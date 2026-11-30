@@ -51,6 +51,13 @@ public class StoreOperation extends BaseOperation {
         return result != null ? result : context.generatedKeyValueStore(name, keyType.userType(), valueType.userType());
     }
 
+    // Like keyValueStoreOrGenerated, but a generated store has no cache. For toTable and foreign-key joins: without a
+    // store Kafka Streams sent every update at once, and a cache would hold the updates back until the next commit
+    protected KeyValueStateStoreDefinition uncachedKeyValueStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType) {
+        final var result = validateKeyValueStore(store, keyType, valueType);
+        return result != null ? result : context.generatedKeyValueStore(name, keyType.userType(), valueType.userType(), false);
+    }
+
     protected WindowStateStoreDefinition windowStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType, Duration windowSize, Duration retention) {
         final var result = validateWindowStore(store, keyType, valueType);
         return result != null ? result : context.generatedWindowStore(name, keyType.userType(), valueType.userType(), windowSize, retention);

@@ -139,7 +139,12 @@ public class TopologyBuildContext implements AutoCloseable {
     // A store for an operation that declares none: only the name and the types, so it gets the same defaults as a
     // declared store without options (persistent, timestamped, logged, and cached because the operation materializes it)
     public KeyValueStateStoreDefinition generatedKeyValueStore(String operationName, UserType keyType, UserType valueType) {
-        final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, null, null, true);
+        return generatedKeyValueStore(operationName, keyType, valueType, null);
+    }
+
+    // A generated key-value store with the given caching, or the default when it is null
+    public KeyValueStateStoreDefinition generatedKeyValueStore(String operationName, UserType keyType, UserType valueType, Boolean caching) {
+        final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, caching, null, true);
         resources.registerGenerated(store);
         return store;
     }

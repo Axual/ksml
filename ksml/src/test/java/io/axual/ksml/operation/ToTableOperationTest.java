@@ -30,6 +30,7 @@ import static io.axual.ksml.operation.OperationTestSupport.mockContext;
 import static io.axual.ksml.operation.OperationTestSupport.storeConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,7 +61,7 @@ class ToTableOperationTest extends OperationTestBase {
         final var generated = keyValueStore("generated");
         final var operation = new ToTableOperation(storeConfig("toTable"));
         final var context = mockContext();
-        when(context.generatedKeyValueStore(any(), any(), any())).thenReturn(generated);
+        when(context.generatedKeyValueStore(any(), any(), any(), eq(false))).thenReturn(generated);
 
         assertThat(operation.apply(kStream(), context)).isInstanceOf(KTableWrapper.class);
         verify(context).materialize(generated);

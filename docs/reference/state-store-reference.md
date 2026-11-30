@@ -79,6 +79,8 @@ default depends on how the store is used, again as in Kafka Streams:
 
 - When an operation such as `aggregate`, `count`, `reduce` or a table materializes the store, it is cached.
 - When Python functions use the store (it is listed in their `stores`), it is not cached.
+- The store that KSML adds to a `toTable` or a foreign-key join without `store` is not cached, so every update is
+  sent at once, as in 1.x. To batch the updates, declare a store with `caching: true`.
 
 Tables and globalTables without a `store` are not affected: their stores stay in memory without a changelog topic.
 

@@ -64,7 +64,7 @@ Facts that shape the approach:
 
 ### D1. Generate a store definition when none is declared
 
-`BaseOperation.materializedOf(...)` and the join, `toTable` and `suppress` paths no longer return `null`. When the definition has no store, they get a store definition from a new helper on `TopologyBuildContext`: the generated name (D2), the operation's key and value types, and no other options. The store is then built like a declared store without options, so it gets the defaults of `store-kafka-streams-defaults` (#767): persistent, logged, timestamped, and cached because a DSL operation materializes it. That matches what Kafka Streams builds without a `Materialized`, so only the name changes.
+`BaseOperation.materializedOf(...)` and the join, `toTable` and `suppress` paths no longer return `null`. When the definition has no store, they get a store definition from a new helper on `TopologyBuildContext`: the generated name (D2), the operation's key and value types, and no other options. The store is then built like a declared store without options, so it gets the defaults of `store-kafka-streams-defaults` (#767): persistent, logged, timestamped, and cached because a DSL operation materializes it. That matches what Kafka Streams builds without a `Materialized`, so only the name changes. Except for `toTable` and the result store of a foreign-key join: Kafka Streams makes these only when a later step reads the table, and without a store every update is sent at once. A cache would hold the updates back until the next commit, so their generated store has `caching: false` (user decision). A store that a later step needed was cached in 1.x; a declared store with `caching: true` keeps that.
 
 Every place where Kafka Streams generates a name is covered:
 

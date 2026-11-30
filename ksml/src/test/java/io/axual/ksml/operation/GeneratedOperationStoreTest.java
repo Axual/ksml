@@ -25,6 +25,7 @@ import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
+import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.YAMLObjectMapper;
@@ -173,6 +174,68 @@ class GeneratedOperationStoreTest {
     }
 
     @Test
+    @DisplayName("the generated stores of toTable and a foreign-key join have no cache, so every update is sent at once")
+    void toTableAndForeignKeyJoinStoresHaveNoCache() throws Exception {
+        final var stores = stateStores(STREAMS + """
+                  latest_clicks:
+                    from: clicks
+                    via:
+                      - type: toTable
+                      - type: join
+                        table: visits
+                        foreignKeyExtractor:
+                          resultType: string
+                          expression: key
+                        valueJoiner:
+                          resultType: long
+                          expression: value1 + value2
+                      - type: leftJoin
+                        table: visits
+                        foreignKeyExtractor:
+                          resultType: string
+                          expression: key
+                        valueJoiner:
+                          resultType: long
+                          expression: value1
+                      - type: toStream
+                    forEach:
+                      code: log.info("latest - key={}", key)
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    forEach:
+                      code: log.info("count - key={}", key)
+                """);
+        assertThat(stores.get("stable_latest_clicks_toTable").caching()).isFalse();
+        assertThat(stores.get("stable_latest_clicks_join").caching()).isFalse();
+        assertThat(stores.get("stable_latest_clicks_leftJoin").caching()).isFalse();
+        // Kafka Streams always materializes the store of a count, with a cache
+        assertThat(stores.get("stable_count_clicks_count").caching()).isNull();
+    }
+
+    @Test
+    @DisplayName("a store declared on toTable keeps its caching, so it can turn the cache on")
+    void declaredToTableStoreKeepsItsCaching() throws Exception {
+        final var stores = stateStores(STREAMS + """
+                  latest_clicks:
+                    from: clicks
+                    via:
+                      - type: toTable
+                        store:
+                          name: latest_clicks_store
+                          type: keyValue
+                          caching: true
+                      - type: toStream
+                    forEach:
+                      code: log.info("latest - key={}", key)
+                """);
+        assertThat(stores.get("latest_clicks_store").caching()).isTrue();
+    }
+
+    @Test
     @DisplayName("suppress names its buffer after the pipeline, so a step added before it doesn't move it")
     void suppress() throws Exception {
         assertThat(describe(STREAMS + """
@@ -211,6 +274,15 @@ class GeneratedOperationStoreTest {
                       code: log.info("visits - key={}", key)
                 """))
                 .contains("(stores: [stable_pipelines_limited_visits_via_step2_suppress-store])");
+    }
+
+    private static Map<String, StateStoreDefinition> stateStores(String yaml) throws Exception {
+        final var definition = new TopologyDefinitionParser("stable")
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
+        try (final var generator = new TopologyGenerator("stable.app")) {
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));
+            return definition.stateStores();
+        }
     }
 
     private static String describe(String yaml) throws Exception {
