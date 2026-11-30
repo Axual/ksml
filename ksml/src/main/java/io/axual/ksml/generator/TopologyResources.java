@@ -28,6 +28,7 @@ import io.axual.ksml.dsl.KSMLDSL;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.metric.MetricTag;
 import io.axual.ksml.metric.MetricTags;
+import lombok.Getter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -48,11 +49,9 @@ public class TopologyResources extends TopologyBaseResources {
     private final Map<List<String>, Integer> storeOperationCounts = new HashMap<>();
     // Names generated for operations with a store, which may not get a suffix to make them unique
     private final Set<String> storeOperationNames = new HashSet<>();
-    // The operations with a store or an internal topic, in the order of the definition, for the names logged at
-    // startup and the name length check (design D4, D7)
-    private final List<StoreOperation> storeOperations = new ArrayList<>();
-    // Store names that are not the operation name, mapped to their operation
-    private final Map<String, OperationStore> operationStores = new HashMap<>();
+    // The operations with a store or an internal topic, for the names logged at startup and the name length check
+    @Getter
+    private final StoreOperationIndex storeOperationIndex = new StoreOperationIndex();
     // Saved result names ("as" or the name of a pipeline without a sink), mapped to where they are saved
     private final Map<String, String> savedNames = new HashMap<>();
 
@@ -140,68 +139,8 @@ public class TopologyResources extends TopologyBaseResources {
         if (operationNames.contains(name)) throw storeOperationNameCollision(name);
         operationNames.add(name);
         storeOperationNames.add(name);
-        storeOperations.add(new StoreOperation(name, type, tags, true));
+        storeOperationIndex.addOperation(name, type, tags, true);
         return name;
-    }
-
-    /**
-     * An operation with a store or an internal topic. Kafka Streams names its stores and internal topics after it.
-     *
-     * @param generated whether KSML generated the name, because the step has no {@code name:}
-     */
-    public record StoreOperation(String name, String type, MetricTags tags, boolean generated) {
-        // The tag key of the steps of a pipeline (PipelineDefinitionParser)
-        private static final String STEP_TAG = "step";
-
-        // For example: pipeline "orders", or pipeline "orders" (branch2)
-        public String pipeline() {
-            return pipelineOf(tags);
-        }
-
-        // For example: step2, or null when the operation is not a step
-        public String step() {
-            String step = null;
-            for (final var tag : tags) {
-                if (tag.key().equals(STEP_TAG)) step = tag.value();
-            }
-            return step;
-        }
-
-        // For example: pipeline "orders", step2 (join)
-        public String origin() {
-            return pipeline() + (step() != null ? ", " + step() : "") + " (" + type + ")";
-        }
-    }
-
-    /**
-     * A store of an operation whose name is not the operation name.
-     *
-     * @param generated whether KSML generated the store name, for example {@code myapp_joins_join_this}
-     */
-    public record OperationStore(String operationName, boolean generated) {
-    }
-
-    // An operation with a store that the step names with name:
-    public void registerNamedStoreOperation(String name, String type, MetricTags tags) {
-        storeOperations.add(new StoreOperation(name, type, tags, false));
-    }
-
-    public List<StoreOperation> storeOperations() {
-        return List.copyOf(storeOperations);
-    }
-
-    public void registerOperationStore(String storeName, String operationName, boolean generated) {
-        operationStores.put(storeName, new OperationStore(operationName, generated));
-    }
-
-    public Map<String, OperationStore> operationStores() {
-        return Map.copyOf(operationStores);
-    }
-
-    // The parser names the operations on its own resources, the definition keeps them for the startup log and checks
-    public void addStoreOperations(TopologyResources other) {
-        storeOperations.addAll(other.storeOperations);
-        operationStores.putAll(other.operationStores);
     }
 
     private static TopologyException storeOperationNameCollision(String name) {

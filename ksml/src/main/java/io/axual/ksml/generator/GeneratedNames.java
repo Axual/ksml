@@ -26,10 +26,8 @@ import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
@@ -60,25 +58,21 @@ public final class GeneratedNames {
      * name. Operations without any are left out, for example a count whose store has a name.
      */
     public static List<Operation> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions) {
+        final var index = StoreOperationIndex.of(definitions);
         final var operations = new LinkedHashMap<String, Operation>();
-        // Each generated name that stores and topics can be named after, mapped to its operation
-        final var owners = new HashMap<String, String>();
-        for (final var definition : definitions) {
-            for (final var operation : definition.storeOperations()) {
-                if (!operation.generated()) continue;
+        for (final var operation : index.operations()) {
+            if (operation.generated()) {
                 operations.put(operation.name(), new Operation(operation.pipeline(), operation.step(), operation.type(), new TreeSet<>(), new TreeSet<>()));
-                owners.put(operation.name(), operation.name());
             }
-            definition.operationStores().forEach((store, owner) -> {
-                if (owner.generated()) owners.put(store, owner.operationName());
-            });
         }
         if (operations.isEmpty()) return List.of();
 
         forEachStoreAndTopic(topology, (name, isStore) -> {
-            final var owner = ownerOf(name, owners);
-            if (owner == null) return;
-            final var operation = operations.get(owner);
+            // Only names that KSML generated, not those of a store with a declared name or of a step with name:
+            final var owner = index.ownerOf(name);
+            if (owner == null || !owner.generated()) return;
+            final var operation = operations.get(owner.operation().name());
+            if (operation == null) return;
             if (isStore) operation.stores().add(name);
             else operation.topics().add(applicationId + "-" + name);
         });
@@ -115,19 +109,6 @@ public final class GeneratedNames {
         for (final var globalStore : description.globalStores()) {
             globalStore.processor().stores().forEach(store -> action.accept(store, true));
         }
-    }
-
-    // Kafka Streams names stores and topics after the operation, or after a store, with a suffix that starts with "-"
-    // (for example "-repartition" or "-subscription-store"). The longest matching name wins, so "x_this-..." belongs
-    // to the store "x_this" and not to the operation "x". Returns the operation name, or null.
-    static String ownerOf(String name, Map<String, String> owners) {
-        String match = null;
-        for (final var candidate : owners.keySet()) {
-            if ((name.equals(candidate) || name.startsWith(candidate + "-")) && (match == null || candidate.length() > match.length())) {
-                match = candidate;
-            }
-        }
-        return match != null ? owners.get(match) : null;
     }
 
     private static String listOf(String kind, SortedSet<String> names) {

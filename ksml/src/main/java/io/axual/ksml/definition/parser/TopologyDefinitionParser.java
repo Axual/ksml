@@ -83,7 +83,8 @@ public class TopologyDefinitionParser extends DefinitionParser<TopologyDefinitio
                 new MapParser<>(PIPELINE, "pipeline definition", new PipelineDefinitionParser(resources)).parse(node.get(PIPELINES)).forEach(result::register);
                 // Parse all defined producers, using this topology's name as operation prefix
                 new MapParser<>(PRODUCER, "producer definition", new ProducerDefinitionParser(resources)).parse(node.get(PRODUCERS)).forEach(result::register);
-                result.addStoreOperations(resources);
+                // The parser names the operations on its own resources, the definition keeps them for the startup log and checks
+                result.storeOperationIndex().addAll(resources.storeOperationIndex());
                 return result;
             }
 

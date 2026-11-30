@@ -122,7 +122,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
         final var operationName = storeOperationName(name, tags);
         // A store without a name takes the name of its operation (design D2)
         if (store != null && store.generatedName()) store = store.withGeneratedName(operationName);
-        else if (store != null) resources().registerOperationStore(store.name(), operationName, false);
+        else if (store != null) resources().storeOperationIndex().addStore(store.name(), operationName, false);
         return new StoreOperationConfig(operationName, name, tags, store);
     }
 
@@ -137,12 +137,12 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     private StateStoreDefinition operationStore(StateStoreDefinition store, String name, String operationName, String suffix) {
         if (store == null) return null;
         if (!store.generatedName()) {
-            resources().registerOperationStore(store.name(), operationName, false);
+            resources().storeOperationIndex().addStore(store.name(), operationName, false);
             return store;
         }
         final var result = store.withGeneratedName(operationName + suffix);
         // Without name: the operation name is generated, and so is the store name made from it
-        resources().registerOperationStore(result.name(), operationName, name == null);
+        resources().storeOperationIndex().addStore(result.name(), operationName, name == null);
         return result;
     }
 
@@ -150,7 +150,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     private String storeOperationName(String name, MetricTags tags) {
         if (name == null) return resources().getStoreOperationName(tags, type);
         final var result = resources().getUniqueOperationName(name);
-        resources().registerNamedStoreOperation(result, type, tags);
+        resources().storeOperationIndex().addOperation(result, type, tags, false);
         return result;
     }
 

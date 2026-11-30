@@ -23,7 +23,6 @@ package io.axual.ksml.generator;
 import org.apache.kafka.streams.Topology;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.TreeMap;
 
@@ -50,24 +49,14 @@ public final class InternalTopics {
      * a store without a changelog is checked as if it had one.
      */
     public static List<Topic> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions) {
-        // Each name that stores and topics can be named after, mapped to the operation, and where the operation is
-        final var owners = new HashMap<String, String>();
-        final var origins = new HashMap<String, String>();
-        for (final var definition : definitions) {
-            for (final var operation : definition.storeOperations()) {
-                owners.put(operation.name(), operation.name());
-                origins.put(operation.name(), operation.origin());
-            }
-            definition.operationStores().forEach((store, owner) -> owners.put(store, owner.operationName()));
-        }
-
+        final var index = StoreOperationIndex.of(definitions);
         final var result = new TreeMap<String, String>();
         GeneratedNames.forEachStoreAndTopic(topology, (name, isStore) -> {
-            final var owner = GeneratedNames.ownerOf(name, owners);
+            final var owner = index.ownerOf(name);
             if (isStore) {
-                result.put(applicationId + "-" + name + "-changelog", owner != null ? origins.get(owner) : "store \"" + name + "\"");
+                result.put(applicationId + "-" + name + "-changelog", owner != null ? owner.operation().origin() : "store \"" + name + "\"");
             } else if (owner != null) {
-                result.put(applicationId + "-" + name, origins.get(owner));
+                result.put(applicationId + "-" + name, owner.operation().origin());
             }
         });
         return result.entrySet().stream().map(entry -> new Topic(entry.getKey(), entry.getValue())).toList();
