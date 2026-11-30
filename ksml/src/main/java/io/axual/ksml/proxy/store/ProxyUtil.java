@@ -78,15 +78,29 @@ public class ProxyUtil {
      * @return a proxy object, a genuine Python value, or another wrapper that Python can directly use
      */
     public static Object toPython(Object object) {
-        if (object == null) return null;
-        if (object instanceof ValueAndTimestamp<?> vat) return resultFrom(vat);
-        if (object instanceof VersionedRecord<?> vr) return resultFrom(vr);
-        if (object instanceof KeyValue<?, ?> kv) return resultFrom(kv);
-        if (object instanceof KeyValueIterator<?, ?> kvi) return StoreIteratorProxy.toPython(new StoreIteratorProxy(kvi));
+        switch (object) {
+            case null -> {
+                return null;
+            }
+            case ValueAndTimestamp<?> vat -> {
+                return resultFrom(vat);
+            }
+            case VersionedRecord<?> vr -> {
+                return resultFrom(vr);
+            }
+            case KeyValue<?, ?> kv -> {
+                return resultFrom(kv);
+            }
+            case KeyValueIterator<?, ?> kvi -> {
+                return StoreIteratorProxy.toPython(new StoreIteratorProxy(kvi));
+            }
 
-        // Normal processing, ensuring flattened data structures
-        if (object instanceof Windowed<?> windowed)
-            object = FLATTENER.toDataObject(windowed);
+            // Normal processing, ensuring flattened data structures
+            case Windowed<?> windowed -> object = FLATTENER.toDataObject(windowed);
+            default -> {
+            }
+        }
+
         if (object instanceof DataObject dataObject)
             return DATA_OBJECT_MAPPER.fromDataObject(dataObject);
         return NATIVE_MAPPER.toRealPythonValue(object);
@@ -243,7 +257,7 @@ public class ProxyUtil {
      * Python {@code ValueError}, because there is no record timestamp to use.
      */
     public static StateStore wrapStateStore(StateStore store) {
-        return wrapStateStore(store, (StateStoreDefinition) null);
+        return wrapStateStore(store, null);
     }
 
     /** Like {@link #wrapStateStore(StateStore)}, and converts keys and values to the types the definition declares. */
