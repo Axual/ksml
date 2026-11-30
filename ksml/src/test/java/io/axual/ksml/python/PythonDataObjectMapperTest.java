@@ -610,6 +610,6 @@ class PythonDataObjectMapperTest {
         assertThat(type.isAssignableFrom(result).isAssignable()).isTrue();
         assertThat(converted).isEqualTo(result);
         ((DataStruct) result).forEach((field, value) ->
-                assertThat(((DataStruct) converted).get(field).type()).as(field).isEqualTo(((DataObject) value).type()));
+                assertThat(((DataStruct) converted).get(field).type()).as(field).isEqualTo(value.type()));
     }
 }
