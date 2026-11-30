@@ -542,6 +542,38 @@ class PythonDataObjectMapperTest {
         assertThat(context.eval("python", "data['new_key']").asString()).isEqualTo("new_value");
     }
 
+    private static final StructSchema INNER_SCHEMA = new StructSchema("ns", "Inner", null,
+            List.of(new StructSchema.Field("x", DataSchema.LONG_SCHEMA)));
+    private static final StructSchema OUTER_SCHEMA = new StructSchema("ns", "Outer", null,
+            List.of(new StructSchema.Field("name", DataSchema.STRING_SCHEMA), new StructSchema.Field("inner", INNER_SCHEMA)));
+
+    @Test
+    @DisplayName("a struct with a schema handed to Python holds only its fields, also when nested")
+    void structWithSchemaHoldsOnlyItsFields() {
+        final var inner = new DataStruct(INNER_SCHEMA);
+        inner.put("x", new DataLong(1L));
+        final var outer = new DataStruct(OUTER_SCHEMA);
+        outer.put("name", new DataString("a"));
+        outer.put("inner", inner);
+
+        context.getBindings("python").putMember("data", mapper.fromDataObject(outer));
+
+        assertThat(context.eval("python", "sorted(data.keys())")).hasToString("['inner', 'name']");
+        assertThat(context.eval("python", "sorted(data['inner'].keys())")).hasToString("['x']");
+    }
+
+    @Test
+    @DisplayName("toDataObject - a dict with an @type key keeps that key as a field")
+    void dictWithTypeKeyKeepsTheKey() {
+        final var val = context.eval("python", "{'city': 'Leiden', '@type': 'Settings', '@schema': 'S'}");
+
+        final var result = (DataStruct) mapper.toDataObject(new StructType(), val);
+
+        assertThat(result.get("city")).isEqualTo(new DataString("Leiden"));
+        assertThat(result.get("@type")).isEqualTo(new DataString("Settings"));
+        assertThat(result.get("@schema")).isEqualTo(new DataString("S"));
+    }
+
     private static final String CONVERSION_SCHEMA = """
             {"type": "record", "name": "R", "namespace": "x", "fields": [
               {"name": "e", "type": {"type": "enum", "name": "E", "symbols": ["A", "B"]}},
@@ -578,6 +610,6 @@ class PythonDataObjectMapperTest {
         assertThat(type.isAssignableFrom(result).isAssignable()).isTrue();
         assertThat(converted).isEqualTo(result);
         ((DataStruct) result).forEach((field, value) ->
-                assertThat(((DataObject) ((DataStruct) converted).get(field)).type()).as(field).isEqualTo(((DataObject) value).type()));
+                assertThat(((DataStruct) converted).get(field).type()).as(field).isEqualTo(((DataObject) value).type()));
     }
 }

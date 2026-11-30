@@ -1,9 +1,9 @@
 ## 1. Failing tests first
 
-- [ ] 1.1 In `PythonDataObjectMapperTest`, add a test that converts a struct with a schema to Python and asserts the dict has no `@type` or `@schema` keys, also for a nested struct
-- [ ] 1.2 Add a test that a returned dict with an `@type` key keeps that key as a field
-- [ ] 1.3 Add a `@KSMLTest` pipeline test that asserts from Python that an Avro value and a window store key have no `@type` or `@schema` keys
-- [ ] 1.4 Run the new tests and show that they fail
+- [x] 1.1 In `PythonDataObjectMapperTest`, add a test that converts a struct with a schema to Python and asserts the dict has no `@type` or `@schema` keys, also for a nested struct
+- [x] 1.2 Add a test that a returned dict with an `@type` key keeps that key as a field
+- [x] 1.3 Add a `@KSMLTest` pipeline test that asserts from Python that an Avro value and a window store key have no `@type` or `@schema` keys
+- [x] 1.4 Run the new tests and show that they fail
 
 ## 2. Remove the mapper
 
