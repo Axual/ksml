@@ -17,6 +17,7 @@ Before you upgrade, check each item below:
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
+* Remove Python code that deletes, reads or sets the `@type` or `@schema` keys of a dict. See [Python dicts no longer have `@type` and `@schema`](#python-dicts-no-longer-have-type-and-schema).
 * If a `streamPartitioner`, `valueJoiner` or `foreignKeyExtractor` function uses a global variable called `headers`, `mappedKey` or `key`, rename it.
 * If a `foreignKeyExtractor` declares its own parameter called `key`, rename it. KSML now fills it with the record key.
 * If Python code calls a `streamPartitioner` function by position, pass `headers` before `numPartitions`, or call it by name.
@@ -418,6 +419,28 @@ What you need to do:
 * If a pipeline passes on empty `json` or union keys or values to a topic, check that the consumers accept them. They got `null` keys or tombstones before.
 * If a `json` or union table can get empty values, check that functions that read the table, like a `valueJoiner`, accept `None`.
 * State built by 1.x is not recomputed: counts that include tombstones and joined rows that were not deleted stay as they are. If they must be correct, reset the application and process the input again.
+
+## Python dicts no longer have `@type` and `@schema`
+
+On the 1.x line, a struct that KSML gave to Python as a dict, such as an Avro record, had two extra keys: `@type` with the schema name and `@schema` with the full schema. KSML removed both keys again when the dict came back, and never used them. Release 1.2.0 deprecated them.
+
+In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and keys and values read from state stores, such as the windowed keys of a window store. Python code that deletes the keys now raises `KeyError: '@type'`.
+
+What you need to do: remove the code that deletes, reads or sets `@type` or `@schema`.
+
+```python
+# Before (KSML 1.x)
+sensordata = value1
+del sensordata["@type"]
+del sensordata["@schema"]
+
+# After (KSML 2.0.0)
+sensordata = value1
+```
+
+If the same code must also run on 1.x, use `value.pop("@type", None)` and `value.pop("@schema", None)`, which do not fail when the key is missing.
+
+A key called `@type` or `@schema` that your code adds to a dict is now an ordinary field, so for example a `json` value gets it on the topic. To change the type of the output, set the `resultType` of the function. Editing `@schema` never changed the output, because KSML always used the `resultType`.
 
 ## Avro logical types
 

@@ -96,6 +96,7 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * The language schema now lists the optional top-level fields `name`, `version` and `description` of a definition.
 * The Helm chart has a new `env` value to add environment variables to the KSML container, in both the StatefulSet and the Job.
 * Fixed: a `branch` inside a branch, as shown in the [branching tutorial](tutorials/intermediate/branching.md#nested-branching), now works at any depth. Before, KSML failed at startup with a `NullPointerException`.
+* Breaking change: Python dicts made from structs, such as Avro records and window store keys, no longer have the `@type` and `@schema` keys that 1.2.0 deprecated. Code that deletes them raises `KeyError`, and a `@type` or `@schema` key that a function returns is now an ordinary field. See [Upgrading to 2.0.0](migration-to-2.0.0.md#python-dicts-no-longer-have-type-and-schema).
 
 ## 1.3.0 (2026-06-23)
 

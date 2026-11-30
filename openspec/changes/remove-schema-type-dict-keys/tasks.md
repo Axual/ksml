@@ -21,8 +21,8 @@
 
 ## 4. Docs
 
-- [ ] 4.1 Add a section with a before/after example to `docs/migration-to-2.0.0.md`, and add it to the quick checklist
-- [ ] 4.2 Add the change to the 2.0 section of `docs/release-notes.md`
+- [x] 4.1 Add a section with a before/after example to `docs/migration-to-2.0.0.md`, and add it to the quick checklist
+- [x] 4.2 Add the change to the 2.0 section of `docs/release-notes.md`
 
 ## 5. Verify
 
