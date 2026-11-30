@@ -26,6 +26,6 @@
 
 ## 5. Verify
 
-- [ ] 5.1 Run the new and changed tests, `KSMLFieldModificationTest` and `KSMLJoinTest`
-- [ ] 5.2 Run the parity tests
-- [ ] 5.3 Run `mvn clean verify` with a GraalVM JDK and check the Skipped count
+- [x] 5.1 Run the new and changed tests, `KSMLFieldModificationTest` and `KSMLJoinTest`
+- [x] 5.2 Run the parity tests
+- [x] 5.3 Run `mvn clean verify` with a GraalVM JDK and check the Skipped count
