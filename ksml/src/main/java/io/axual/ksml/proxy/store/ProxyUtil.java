@@ -78,32 +78,17 @@ public class ProxyUtil {
      * @return a proxy object, a genuine Python value, or another wrapper that Python can directly use
      */
     public static Object toPython(Object object) {
-        switch (object) {
-            case null -> {
-                return null;
-            }
-            case ValueAndTimestamp<?> vat -> {
-                return resultFrom(vat);
-            }
-            case VersionedRecord<?> vr -> {
-                return resultFrom(vr);
-            }
-            case KeyValue<?, ?> kv -> {
-                return resultFrom(kv);
-            }
-            case KeyValueIterator<?, ?> kvi -> {
-                return StoreIteratorProxy.toPython(new StoreIteratorProxy(kvi));
-            }
-
-            // Normal processing, ensuring flattened data structures
-            case Windowed<?> windowed -> object = FLATTENER.toDataObject(windowed);
-            default -> {
-            }
-        }
-
-        if (object instanceof DataObject dataObject)
-            return DATA_OBJECT_MAPPER.fromDataObject(dataObject);
-        return NATIVE_MAPPER.toRealPythonValue(object);
+        return switch (object) {
+            case null -> null;
+            case ValueAndTimestamp<?> vat -> resultFrom(vat);
+            case VersionedRecord<?> vr -> resultFrom(vr);
+            case KeyValue<?, ?> kv -> resultFrom(kv);
+            case KeyValueIterator<?, ?> kvi -> StoreIteratorProxy.toPython(new StoreIteratorProxy(kvi));
+            // Windowed keys are flattened to a struct first
+            case Windowed<?> windowed -> DATA_OBJECT_MAPPER.fromDataObject(FLATTENER.toDataObject(windowed));
+            case DataObject dataObject -> DATA_OBJECT_MAPPER.fromDataObject(dataObject);
+            default -> NATIVE_MAPPER.toRealPythonValue(object);
+        };
     }
 
     /** Converts a ValueAndTimestamp to a Python value. */
