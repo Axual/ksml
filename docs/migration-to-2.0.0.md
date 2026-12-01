@@ -415,7 +415,7 @@ tables:
 ```
 
 * If a pipeline relied on a table without a `store` sending a tombstone for every input tombstone, note that it now sends only the tombstones Kafka Streams sends. This is the correct Kafka Streams behaviour. Add a `store` to the table if you want it materialized as before.
-* An operation that needs the table's data, such as a join with the table, keeps working without a `store`: Kafka Streams materializes the table itself. Only direct queries through `ksml-query` need the `store`.
+* An operation that needs the table's data, such as a join with the table, keeps working without a `store`: Kafka Streams materializes the table itself. Only direct queries through `ksml-query` need the `store`. Note that Kafka Streams materializes such a table in its own persistent store with a changelog topic, where KSML 1.x gave the table an in-memory store without a changelog. So after the upgrade a table without a `store` that is used in a join creates a changelog topic that did not exist before. Make sure the application can create it, the same as for any other changelog topic (see [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults)). Add `store` with `logging: false` to the table if you do not want the changelog.
 * A running 1.x application has local state folders for the automatic table stores. After the upgrade KSML no longer creates those stores, so the old folders stay unused on disk until you clean up the state directory. No topic or record is deleted. Global tables are not affected: Kafka Streams always materializes a `GlobalKTable`.
 
 ## Tombstones are handled like in Kafka Streams
