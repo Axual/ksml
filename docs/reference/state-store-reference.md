@@ -214,6 +214,7 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 | Add a stateful step of the same type before this one | ⚠️ takes over the other store's data | ✅ kept |
 | Rename the pipeline | ❌ starts empty | ✅ kept |
 | Add a branch before this one in a `branch` step | ⚠️ takes over the other store's data | ✅ kept |
+| Rename the definition (its key under `definitions:`) | ❌ starts empty | ✅ kept with `store.name`, ❌ starts empty with `name:` on the step |
 
 **Taking over another store's data:** a generated name doesn't follow the step, it follows the count of operations of
 that type in the pipeline. When you add a `count` before the existing `count` in the example above, the new `count`
@@ -221,10 +222,14 @@ gets `myapp_count_clicks_count`, and with it the data of the old one. The old `c
 `myapp_count_clicks_count_2` and starts empty. The application starts without an error, and the counts are wrong. The
 same happens to the branches after a branch that you add, and to a join when you add another join before it.
 
+**Renaming the definition:** the namespace is part of generated names and of names from `name:` on the step, but not
+of `store.name`. The subscription store of a foreign-key join and the buffer of `suppress` are named after the
+operation, so they always start empty when the namespace changes.
+
 ### Name Your Stores
 
-Generated names keep the state through the common changes, but only explicit names keep it through every change. Give
-a stateful step a `name:`, or its store a `name`, when you need to keep its state:
+Generated names keep the state through the common changes, and explicit names through more. Give a stateful step a
+`name:`, or its store a `name`, when you need to keep its state:
 
 ```yaml
       - type: count
@@ -234,7 +239,8 @@ a stateful step a `name:`, or its store a `name`, when you need to keep its stat
 This is also the advice of Kafka Streams, see
 [Naming Operators in a Kafka Streams DSL Application](https://kafka.apache.org/documentation/streams/developer-guide/dsl-topology-naming/).
 Names are fixed strings: keep them once the application runs. A `name:` on the step also names the internal topics
-of the operation, and `store.name` names only the store.
+of the operation, and `store.name` names only the store. Only `store.name` is used without the namespace, so it is the
+only name that stays the same when you rename the definition.
 
 To find the names to keep, look at the startup log. KSML logs every store and internal topic name it generated, with
 the pipeline and the step:
