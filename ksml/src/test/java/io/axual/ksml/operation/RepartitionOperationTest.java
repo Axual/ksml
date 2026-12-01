@@ -52,20 +52,31 @@ class RepartitionOperationTest extends OperationTestBase {
     }
 
     @Test
-    @DisplayName("repartition without numberOfPartitions and partitioner passes the serdes and the name of the step")
-    @SuppressWarnings("unchecked")
-    void applyWithoutOptionsPassesSerdesAndName() {
-        final KStream<Object, Object> stream = mock(KStream.class);
-        final var input = new KStreamWrapper(stream, key(), value());
-        final var operation = new RepartitionOperation(operationConfig("my_repartition"), null, null);
+    @DisplayName("repartition without numberOfPartitions and partitioner passes the serdes, and keeps the generated name")
+    void applyWithoutOptionsPassesSerdes() {
+        final var repartitioned = repartitionedFor(new RepartitionOperation(operationConfig("my_repartition"), null, null));
+        assertThat(repartitioned.keySerde()).isNotNull();
+        assertThat(repartitioned.valueSerde()).isNotNull();
+        // A name would change the topic and store names of applications that ran this step with default serdes
+        assertThat(repartitioned.name()).isNull();
+    }
 
-        operation.apply(input, mockContext());
-
-        final ArgumentCaptor<Repartitioned<Object, Object>> captor = ArgumentCaptor.forClass(Repartitioned.class);
-        verify(stream).repartition(captor.capture());
-        final var repartitioned = new RepartitionedInternal<>(captor.getValue());
+    @Test
+    @DisplayName("repartition with numberOfPartitions passes the serdes and the name of the step")
+    void applyWithNumberOfPartitionsPassesSerdesAndName() {
+        final var repartitioned = repartitionedFor(new RepartitionOperation(operationConfig("my_repartition"), 3, null));
         assertThat(repartitioned.keySerde()).isNotNull();
         assertThat(repartitioned.valueSerde()).isNotNull();
         assertThat(repartitioned.name()).isEqualTo("my_repartition");
+        assertThat(repartitioned.numberOfPartitions()).isEqualTo(3);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static RepartitionedInternal<Object, Object> repartitionedFor(RepartitionOperation operation) {
+        final KStream<Object, Object> stream = mock(KStream.class);
+        operation.apply(new KStreamWrapper(stream, key(), value()), mockContext());
+        final ArgumentCaptor<Repartitioned<Object, Object>> captor = ArgumentCaptor.forClass(Repartitioned.class);
+        verify(stream).repartition(captor.capture());
+        return new RepartitionedInternal<>(captor.getValue());
     }
 }
