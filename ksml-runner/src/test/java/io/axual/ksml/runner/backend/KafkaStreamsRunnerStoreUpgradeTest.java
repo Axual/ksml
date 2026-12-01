@@ -63,7 +63,8 @@ class KafkaStreamsRunnerStoreUpgradeTest {
     // The store that Kafka Streams gave the count in KSML 1.x
     private static final String KSML1_STORE = "KSTREAM-AGGREGATE-STATE-STORE-0000000001";
 
-    private static final String DEFINITION = """
+    // The count, with the given store lines
+    private static final String COUNT = """
             streams:
               clicks:
                 topic: clicks
@@ -82,6 +83,40 @@ class KafkaStreamsRunnerStoreUpgradeTest {
             %s
                   - type: toStream
                 to: counts
+            """;
+
+    // A foreign-key join at step2, with the given name line
+    private static final String FOREIGN_KEY_JOIN = """
+            streams:
+              orders:
+                topic: orders
+                keyType: string
+                valueType: string
+              out:
+                topic: out
+                keyType: string
+                valueType: string
+            tables:
+              customers:
+                topic: customers
+                keyType: string
+                valueType: string
+            pipelines:
+              enrich_orders:
+                from: orders
+                via:
+                  - type: toTable
+                  - type: join
+            %s
+                    table: customers
+                    foreignKeyExtractor:
+                      resultType: string
+                      expression: value
+                    valueJoiner:
+                      resultType: string
+                      expression: str(value1) + str(value2)
+                  - type: toStream
+                to: out
             """;
 
     @TempDir
@@ -104,7 +139,7 @@ class KafkaStreamsRunnerStoreUpgradeTest {
         final var store = createKeyValueStore(KSML1_STORE);
         final var topologies = new ArrayList<Topology>();
 
-        assertThatThrownBy(() -> start("", topologies))
+        assertThatThrownBy(() -> start(COUNT.formatted(""), topologies))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("Store '" + KSML1_STORE + "' has local state in task 0_0, but no step uses it.");
         assertThat(topologies).as("Kafka Streams is not created").isEmpty();
@@ -119,11 +154,11 @@ class KafkaStreamsRunnerStoreUpgradeTest {
 
         final var topologies = new ArrayList<Topology>();
 
-        start("""
+        start(COUNT.formatted("""
                         store:
                           name: %s
                           type: keyValue
-                """.formatted(KSML1_STORE), topologies);
+                """.formatted(KSML1_STORE).stripTrailing()), topologies);
 
         assertThat(topologies).as("Kafka Streams is created").hasSize(1);
         assertThat(store).exists();
@@ -136,10 +171,10 @@ class KafkaStreamsRunnerStoreUpgradeTest {
         final var store = createKeyValueStore("step2");
         final var topologies = new ArrayList<Topology>();
 
-        assertThatThrownBy(() -> start("""
+        assertThatThrownBy(() -> start(COUNT.formatted("""
                         store:
                           type: keyValue
-                """, topologies))
+                """.stripTrailing()), topologies))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("Store 'test_count_clicks_count' is declared without a name. KSML 1.x named it 'step2', which has local state in task 0_0");
         assertThat(topologies).as("Kafka Streams is not created").isEmpty();
@@ -147,10 +182,34 @@ class KafkaStreamsRunnerStoreUpgradeTest {
         assertThat(marker()).doesNotExist();
     }
 
-    // Creates a runner for the definition with the given store lines on the count, and collects the topologies that
-    // Kafka Streams gets
-    private void start(String countStore, List<Topology> topologies) throws Exception {
-        final var yaml = DEFINITION.formatted(countStore.stripTrailing());
+    @Test
+    @DisplayName("stops the start when the subscription store that KSML 1.x named after the step of a foreign-key join has local state that no step uses")
+    void stopsForUnusedKsml1SubscriptionStore() throws Exception {
+        final var store = createKeyValueStore("test_step2-subscription-store");
+        final var topologies = new ArrayList<Topology>();
+
+        assertThatThrownBy(() -> start(FOREIGN_KEY_JOIN.formatted(""), topologies))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'test_step2-subscription-store' has local state in task 0_0, but no step uses it.")
+                .hasMessageContaining("Set 'name: step2' on the join to keep the data");
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
+        assertThat(store).exists();
+    }
+
+    @Test
+    @DisplayName("starts when the foreign-key join has the name: that keeps the subscription store of 1.x")
+    void startsForForeignKeyJoinWithKsml1Name() throws Exception {
+        final var store = createKeyValueStore("test_step2-subscription-store");
+        final var topologies = new ArrayList<Topology>();
+
+        start(FOREIGN_KEY_JOIN.formatted("        name: step2"), topologies);
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThat(store).exists();
+    }
+
+    // Creates a runner for the definition, and collects the topologies that Kafka Streams gets
+    private void start(String yaml, List<Topology> topologies) throws Exception {
         final var definition = new TopologyDefinitionParser("test")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "test"));
         final var config = KafkaStreamsRunner.Config.builder()

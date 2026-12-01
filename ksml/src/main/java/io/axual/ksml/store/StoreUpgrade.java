@@ -60,6 +60,9 @@ public final class StoreUpgrade {
     // Kafka Streams names a store it generates <processor type>-STATE-STORE-<10 digits>, for example
     // KSTREAM-AGGREGATE-STATE-STORE-0000000001, and gives it a changelog
     private static final Pattern GENERATED_STORE_NAME = Pattern.compile("(KSTREAM|KTABLE)-[A-Z-]+-STATE-STORE-\\d{10}");
+    // KSML 1.x named a foreign-key join without a name: after its step, with a suffix for the same step in another
+    // pipeline, and Kafka Streams named its subscription store after it: myapp_step2_001-subscription-store
+    private static final Pattern KSML1_SUBSCRIPTION_STORE_NAME = Pattern.compile(".+_(step\\d+(?:_\\d{3,})?)-subscription-store");
 
     private StoreUpgrade() {
     }
@@ -99,7 +102,8 @@ public final class StoreUpgrade {
      * @param pythonStores         the stores among them that are built for Python functions
      * @param sharedJoinStores     the shared stores of stream-stream left and outer joins
      * @param topologyStores       the names of all stores of the topology, see {@code TopologyGenerator.storeNames()}:
-     *                             state of a store that Kafka Streams named in 1.x and that is not among them is lost
+     *                             state of a store that Kafka Streams named in 1.x, or of the subscription store of a
+     *                             foreign-key join without a name:, that is not among them is lost
      * @param wipesTasks           whether Kafka Streams deletes a whole task when a logged store in it has local
      *                             state but no changelog offset: with exactly-once processing, without transactional
      *                             state stores
@@ -116,7 +120,7 @@ public final class StoreUpgrade {
         final Map<String, List<Path>> unusedStores;
         try {
             tasks = taskDirectories(applicationDirectory);
-            unusedStores = unusedGeneratedStores(tasks, topologyStores);
+            unusedStores = unusedKsml1Stores(tasks, topologyStores);
         } catch (IOException e) {
             throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
         }
@@ -178,18 +182,19 @@ public final class StoreUpgrade {
     }
 
     /**
-     * The stores with local state in the tasks that Kafka Streams named (KSTREAM-AGGREGATE-STATE-STORE-0000000003) and
-     * that the topology no longer has, with their tasks. KSML 1.x let Kafka Streams name the stores of operations
-     * without a store, also of steps with a name:. KSML now names them after the pipeline or the step.
+     * The stores with local state in the tasks that KSML 1.x named after the topology and that the topology no longer
+     * has, with their tasks: the stores that Kafka Streams named (KSTREAM-AGGREGATE-STATE-STORE-0000000003), which
+     * KSML 1.x let it name for operations without a store, also of steps with a name:, and the subscription stores
+     * of foreign-key joins without a name:. KSML now names them after the pipeline or the step.
      */
-    private static Map<String, List<Path>> unusedGeneratedStores(List<Path> tasks, Collection<String> topologyStores) throws IOException {
+    private static Map<String, List<Path>> unusedKsml1Stores(List<Path> tasks, Collection<String> topologyStores) throws IOException {
         final var result = new TreeMap<String, List<Path>>();
         for (final var task : tasks) {
             for (final var directory : List.of(task, task.resolve(KEY_VALUE_STORE_DIRECTORY))) {
                 if (!Files.isDirectory(directory)) continue;
                 try (var paths = Files.list(directory)) {
                     paths.map(path -> path.getFileName().toString())
-                            .filter(name -> GENERATED_STORE_NAME.matcher(name).matches() && !topologyStores.contains(name))
+                            .filter(name -> isKsml1Name(name) && !topologyStores.contains(name))
                             .filter(name -> hasLocalState(task, name))
                             .forEach(name -> result.computeIfAbsent(name, _ -> new ArrayList<>()).add(task));
                 }
@@ -197,6 +202,10 @@ public final class StoreUpgrade {
         }
         result.replaceAll((_, storeTasks) -> storeTasks.stream().distinct().toList());
         return result;
+    }
+
+    private static boolean isKsml1Name(String store) {
+        return GENERATED_STORE_NAME.matcher(store).matches() || KSML1_SUBSCRIPTION_STORE_NAME.matcher(store).matches();
     }
 
     private static boolean isTaskDirectory(Path path) {
@@ -337,6 +346,14 @@ public final class StoreUpgrade {
     }
 
     private static String unusedProblem(String store, List<Path> tasks) {
+        final var subscriptionStore = KSML1_SUBSCRIPTION_STORE_NAME.matcher(store);
+        if (subscriptionStore.matches()) {
+            final var ksml1Name = subscriptionStore.group(1);
+            return "- Store '" + store + "'" + hasLocalStateIn(tasks) + ", but no step uses it."
+                    + " KSML 1.x gave this name to the subscription store of the foreign-key join at " + ksml1Name + " without a 'name:'."
+                    + " KSML now names it after the pipeline, so it would start empty, and updates of the other table would miss the records that joined before."
+                    + " Set 'name: " + ksml1Name + "' on the join to keep the data, or delete " + storePaths(store, tasks) + " to start it empty.";
+        }
         return "- Store '" + store + "'" + hasLocalStateIn(tasks) + ", but no step uses it."
                 + " Kafka Streams gave this name in KSML 1.x to the store of a step without 'store', also when the step has a 'name:'."
                 + " KSML now names the store after the pipeline or the step, so it would start empty."

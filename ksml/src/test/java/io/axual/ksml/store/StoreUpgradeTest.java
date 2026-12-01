@@ -427,6 +427,38 @@ class StoreUpgradeTest {
     }
 
     @Test
+    @DisplayName("stops when the subscription store of a foreign-key join that KSML 1.x named after its step has local state that no store of the topology uses, and changes nothing (AXPD-12452)")
+    void stopsForStateOfUnusedKsml1SubscriptionStore() throws IOException {
+        final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
+        final var suffixed = createKeyValueStore("1_0", "myapp_step2_001-subscription-store");
+
+        // As for a foreign-key join without name:, whose subscription store KSML now names after the pipeline
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_orders_join-subscription-store"), false))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'myapp_step2-subscription-store' has local state in task 1_0, but no step uses it.")
+                .hasMessageContaining("Set 'name: step2' on the join to keep the data, or delete " + subscription + " to start it empty.")
+                .hasMessageContaining("Store 'myapp_step2_001-subscription-store' has local state in task 1_0, but no step uses it.")
+                .hasMessageContaining("Set 'name: step2_001' on the join to keep the data, or delete " + suffixed + " to start it empty.");
+        assertThat(subscription).exists();
+        assertThat(suffixed).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when the subscription store that KSML 1.x named is still in the topology, and doesn't check subscription stores that KSML 1.x didn't name (AXPD-12452)")
+    void startsForKsml1SubscriptionStoreInTopology() throws IOException {
+        createKeyValueStore("1_0", "myapp_step2-subscription-store");
+        // Named after a name: in 1.x, or after the pipeline in 2.0, so a missing one is a change of the definition
+        createKeyValueStore("1_0", "myapp_enrich-subscription-store");
+        createKeyValueStore("1_0", "myapp_orders_join-subscription-store");
+
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false);
+
+        // Without persistent stores to check, it changes nothing, also no marker
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
     @DisplayName("starts once the user has deleted the state that the check named")
     void startsAfterTheStateIsDeleted() throws IOException {
         createWindowStore("0_0", "window_unlogged");
