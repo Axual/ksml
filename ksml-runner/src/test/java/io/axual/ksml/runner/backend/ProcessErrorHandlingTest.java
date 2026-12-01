@@ -229,7 +229,8 @@ class ProcessErrorHandlingTest {
         try (var driver = driver(PUNCTUATE_DEFINITION)) {
             final var input = driver.createInputTopic("handler_in", new StringSerializer(), new StringSerializer());
             input.pipeInput("k1", "{\"n\":1}");
-            assertThatThrownBy(() -> driver.advanceWallClockTime(Duration.ofSeconds(2)))
+            final var twoSeconds = Duration.ofSeconds(2);
+            assertThatThrownBy(() -> driver.advanceWallClockTime(twoSeconds))
                     .isInstanceOf(StreamsException.class)
                     .hasStackTraceContaining("punctuator failed");
             assertThat(processErrorLogLines()).isEqualTo(1);
