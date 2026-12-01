@@ -29,6 +29,7 @@ import io.axual.ksml.stream.SessionWindowedKStreamWrapper;
 import io.axual.ksml.stream.TimeWindowedKStreamWrapper;
 import org.apache.kafka.streams.kstream.KGroupedStream;
 import org.apache.kafka.streams.kstream.KGroupedTable;
+import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Named;
 import org.apache.kafka.streams.kstream.SessionWindowedKStream;
 import org.apache.kafka.streams.kstream.TimeWindowedKStream;
@@ -43,6 +44,7 @@ import static io.axual.ksml.operation.OperationTestSupport.groupedTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueStore;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
+import static io.axual.ksml.operation.OperationTestSupport.mockContextWithGeneratedStores;
 import static io.axual.ksml.operation.OperationTestSupport.sessionStore;
 import static io.axual.ksml.operation.OperationTestSupport.sessionWindowed;
 import static io.axual.ksml.operation.OperationTestSupport.storeConfig;
@@ -51,6 +53,7 @@ import static io.axual.ksml.operation.OperationTestSupport.value;
 import static io.axual.ksml.operation.OperationTestSupport.windowStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -61,47 +64,55 @@ class CountOperationTest extends OperationTestBase {
     }
 
     @Test
-    @DisplayName("count on a grouped stream delegates to KGroupedStream.count and returns a table")
+    @DisplayName("count on a grouped stream without a store generates a store named after the operation and materializes it")
     @SuppressWarnings("unchecked")
     void applyToGroupedStreamCallsCount() {
         final KGroupedStream<Object, Object> grouped = mock(KGroupedStream.class);
         final var input = new KGroupedStreamWrapper(grouped, key(), value());
+        final var context = mockContextWithGeneratedStores();
 
-        assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
-        verify(grouped).count(any(Named.class));
+        assertThat(operation().apply(input, context)).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedKeyValueStore(eq("count"), any(), any());
+        verify(grouped).count(any(Named.class), any(Materialized.class));
     }
 
     @Test
-    @DisplayName("count on a grouped table delegates to KGroupedTable.count and returns a table")
+    @DisplayName("count on a grouped table without a store generates a store named after the operation and materializes it")
     @SuppressWarnings("unchecked")
     void applyToGroupedTableCallsCount() {
         final KGroupedTable<Object, Object> grouped = mock(KGroupedTable.class);
         final var input = new KGroupedTableWrapper(grouped, key(), value());
+        final var context = mockContextWithGeneratedStores();
 
-        assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
-        verify(grouped).count(any(Named.class));
+        assertThat(operation().apply(input, context)).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedKeyValueStore(eq("count"), any(), any());
+        verify(grouped).count(any(Named.class), any(Materialized.class));
     }
 
     @Test
-    @DisplayName("count on a session-windowed stream delegates to SessionWindowedKStream.count and returns a table")
+    @DisplayName("count on a session-windowed stream without a store generates a session store with the retention of the windows")
     @SuppressWarnings("unchecked")
     void applyToSessionWindowedCallsCount() {
         final SessionWindowedKStream<Object, Object> windowed = mock(SessionWindowedKStream.class);
-        final var input = new SessionWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), key(), value());
+        final var input = new SessionWindowedKStreamWrapper(windowed, Duration.ofMinutes(5), key(), value());
+        final var context = mockContextWithGeneratedStores();
 
-        assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
-        verify(windowed).count(any(Named.class));
+        assertThat(operation().apply(input, context)).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedSessionStore(eq("count"), any(), any(), eq(Duration.ofMinutes(5)));
+        verify(windowed).count(any(Named.class), any(Materialized.class));
     }
 
     @Test
-    @DisplayName("count on a time-windowed stream delegates to TimeWindowedKStream.count and returns a table")
+    @DisplayName("count on a time-windowed stream without a store generates a window store with the size and retention of the windows")
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCallsCount() {
         final TimeWindowedKStream<Object, Object> windowed = mock(TimeWindowedKStream.class);
-        final var input = new TimeWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
+        final var input = new TimeWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), Duration.ofMinutes(5), key(), value());
+        final var context = mockContextWithGeneratedStores();
 
-        assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
-        verify(windowed).count(any(Named.class));
+        assertThat(operation().apply(input, context)).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedWindowStore(eq("count"), any(), any(), eq(Duration.ofMinutes(1)), eq(Duration.ofMinutes(5)));
+        verify(windowed).count(any(Named.class), any(Materialized.class));
     }
 
     @Test

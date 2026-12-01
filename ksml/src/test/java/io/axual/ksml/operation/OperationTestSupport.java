@@ -337,11 +337,13 @@ final class OperationTestSupport {
         return context;
     }
 
-    /** A {@link #mockContext()} that generates a key-value store named after the operation (AXPD-12452). */
+    /** A {@link #mockContext()} that generates a key-value, window or session store named after the operation (AXPD-12452). */
     static TopologyBuildContext mockContextWithGeneratedStores() {
         final var context = mockContext();
         when(context.generatedKeyValueStore(any(), any(), any())).thenAnswer(invocation -> keyValueStore(invocation.getArgument(0)));
         when(context.generatedKeyValueStore(any(), any(), any(), any())).thenAnswer(invocation -> keyValueStore(invocation.getArgument(0)));
+        when(context.generatedWindowStore(any(), any(), any(), any(), any())).thenAnswer(invocation -> windowStore(invocation.getArgument(0)));
+        when(context.generatedSessionStore(any(), any(), any(), any())).thenAnswer(invocation -> sessionStore(invocation.getArgument(0)));
         return context;
     }
 

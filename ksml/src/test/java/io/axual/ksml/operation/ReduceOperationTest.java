@@ -27,6 +27,7 @@ import io.axual.ksml.stream.SessionWindowedKStreamWrapper;
 import io.axual.ksml.stream.TimeWindowedKStreamWrapper;
 import org.apache.kafka.streams.kstream.KGroupedStream;
 import org.apache.kafka.streams.kstream.KGroupedTable;
+import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Named;
 import org.apache.kafka.streams.kstream.Reducer;
 import org.apache.kafka.streams.kstream.SessionWindowedKStream;
@@ -41,6 +42,7 @@ import static io.axual.ksml.operation.OperationTestSupport.groupedTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueStore;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
+import static io.axual.ksml.operation.OperationTestSupport.mockContextWithGeneratedStores;
 import static io.axual.ksml.operation.OperationTestSupport.reducer;
 import static io.axual.ksml.operation.OperationTestSupport.sessionStore;
 import static io.axual.ksml.operation.OperationTestSupport.sessionWindowed;
@@ -50,6 +52,7 @@ import static io.axual.ksml.operation.OperationTestSupport.value;
 import static io.axual.ksml.operation.OperationTestSupport.windowStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -62,57 +65,66 @@ class ReduceOperationTest extends OperationTestBase {
         final KGroupedStream<Object, Object> grouped = mock(KGroupedStream.class);
         final var input = new KGroupedStreamWrapper(grouped, key(), value());
         final var operation = new ReduceOperation(storeConfig("reduce"), reducer());
-        final var context = mockContext();
+        final var context = mockContextWithGeneratedStores();
 
         assertThat(operation.apply(input, context)).isInstanceOf(KTableWrapper.class);
-        verify(grouped).reduce(any(Reducer.class));
+        verify(context).generatedKeyValueStore(eq("reduce"), any(), any());
+        verify(grouped).reduce(any(Reducer.class), any(Named.class), any(Materialized.class));
         verify(context).createUserFunction(any());
     }
 
     @Test
-    @DisplayName("reduce on a named grouped stream returns a KTable")
+    @DisplayName("reduce on a named grouped stream generates a store with the name of the step")
     void applyToGroupedStreamWithNameUsesNamed() {
         final var operation = new ReduceOperation(storeConfig("myReduce"), reducer());
+        final var context = mockContextWithGeneratedStores();
 
-        final var result = operation.apply(groupedStream(), mockContext());
+        final var result = operation.apply(groupedStream(), context);
 
         assertThat(result).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedKeyValueStore(eq("myReduce"), any(), any());
     }
 
     @Test
-    @DisplayName("reduce on a grouped table returns a KTable using the adder and subtractor reducers")
+    @DisplayName("reduce on a grouped table without a store generates a store and reduces with the adder and subtractor")
     @SuppressWarnings("unchecked")
     void applyToGroupedTableCallsReduce() {
         final KGroupedTable<Object, Object> grouped = mock(KGroupedTable.class);
         final var input = new KGroupedTableWrapper(grouped, key(), value());
         final var operation = new ReduceOperation(storeConfig("reduce"), reducer(), reducer());
+        final var context = mockContextWithGeneratedStores();
 
-        assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
-        verify(grouped).reduce(any(Reducer.class), any(Reducer.class));
+        assertThat(operation.apply(input, context)).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedKeyValueStore(eq("reduce"), any(), any());
+        verify(grouped).reduce(any(Reducer.class), any(Reducer.class), any(Named.class), any(Materialized.class));
     }
 
     @Test
-    @DisplayName("reduce on a session-windowed stream delegates to SessionWindowedKStream.reduce and returns a KTable")
+    @DisplayName("reduce on a session-windowed stream without a store generates a session store with the retention of the windows")
     @SuppressWarnings("unchecked")
     void applyToSessionWindowedCallsReduce() {
         final SessionWindowedKStream<Object, Object> windowed = mock(SessionWindowedKStream.class);
-        final var input = new SessionWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), key(), value());
+        final var input = new SessionWindowedKStreamWrapper(windowed, Duration.ofMinutes(5), key(), value());
         final var operation = new ReduceOperation(storeConfig("reduce"), reducer());
+        final var context = mockContextWithGeneratedStores();
 
-        assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
-        verify(windowed).reduce(any(Reducer.class), any(Named.class));
+        assertThat(operation.apply(input, context)).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedSessionStore(eq("reduce"), any(), any(), eq(Duration.ofMinutes(5)));
+        verify(windowed).reduce(any(Reducer.class), any(Named.class), any(Materialized.class));
     }
 
     @Test
-    @DisplayName("reduce on a time-windowed stream delegates to TimeWindowedKStream.reduce and returns a KTable")
+    @DisplayName("reduce on a time-windowed stream without a store generates a window store with the size and retention of the windows")
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCallsReduce() {
         final TimeWindowedKStream<Object, Object> windowed = mock(TimeWindowedKStream.class);
-        final var input = new TimeWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
+        final var input = new TimeWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), Duration.ofMinutes(5), key(), value());
         final var operation = new ReduceOperation(storeConfig("reduce"), reducer());
+        final var context = mockContextWithGeneratedStores();
 
-        assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
-        verify(windowed).reduce(any(Reducer.class), any(Named.class));
+        assertThat(operation.apply(input, context)).isInstanceOf(KTableWrapper.class);
+        verify(context).generatedWindowStore(eq("reduce"), any(), any(), eq(Duration.ofMinutes(1)), eq(Duration.ofMinutes(5)));
+        verify(windowed).reduce(any(Reducer.class), any(Named.class), any(Materialized.class));
     }
 
     @Test
