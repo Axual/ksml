@@ -29,7 +29,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Finds the operation of a store or internal topic by its name (AXPD-12452, design D4 and D7). */
+/** Finds the operation of a store or internal topic by its name (AXPD-12452). */
 class StoreOperationIndexTest {
     private static MetricTags tags(String pipeline, String step) {
         return new MetricTags().append(KSMLDSL.PIPELINE, pipeline).append("step", step);

@@ -33,7 +33,7 @@ import java.util.TreeSet;
 import java.util.function.BiConsumer;
 
 /**
- * The store and internal topic names that KSML generated for operations without {@code name:} (design D4). They
+ * The store and internal topic names that KSML generated for operations without {@code name:}. They
  * survive most changes to the definition, but not all, so KSML logs them at startup for users to see and pin.
  */
 @Slf4j

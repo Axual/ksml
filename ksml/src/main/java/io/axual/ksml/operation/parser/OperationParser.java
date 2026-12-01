@@ -111,16 +111,15 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 tags);
     }
 
-    // An operation that holds state without declaring a store, like the buffer of suppress, or that has an internal
-    // topic, like repartition: Kafka Streams names them after the operation, so it is named like an operation with a
-    // store (design D2)
+    // An operation with state but no declared store (like the buffer of suppress), or with an internal topic (like
+    // repartition): Kafka Streams names them after the operation, so it is named like an operation with a store
     protected OperationConfig statefulOperationConfig(String name, MetricTags tags) {
         return new OperationConfig(storeOperationName(name, tags), name, tags);
     }
 
     protected StoreOperationConfig storeOperationConfig(String name, MetricTags tags, StateStoreDefinition store) {
         final var operationName = storeOperationName(name, tags);
-        // A store without a name takes the name of its operation (design D2)
+        // A store without a name takes the name of its operation
         if (store != null && store.generatedName()) store = store.withGeneratedName(operationName);
         else if (store != null) resources().storeOperationIndex().addStore(store.name(), operationName, false);
         return new StoreOperationConfig(operationName, name, tags, store);

@@ -93,9 +93,8 @@ public class TopologyBaseResources {
         }
     }
 
-    // Registers a store that KSML generated for an operation. Its name may not collide with any other store, also not
-    // when they differ only in '.' and '_': a suffix would depend on the order of the pipelines, and the store would
-    // lose its state when that order changes.
+    // A generated store name may not collide with another store, also not when they differ only in '.' and '_': a
+    // suffix would depend on the order of the pipelines, so the store would lose its state when that order changes.
     public void registerGenerated(StateStoreDefinition store) {
         final var name = store.name();
         final var key = KafkaNames.collisionKey(name);

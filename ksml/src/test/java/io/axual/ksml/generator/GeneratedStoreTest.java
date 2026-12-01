@@ -40,7 +40,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Stores without a name get the name of their operation (AXPD-12452, design D1, D2 and D7). */
+/** Stores without a name get the name of their operation (AXPD-12452). */
 class GeneratedStoreTest {
     private static UserType stringType;
     private static UserType longType;

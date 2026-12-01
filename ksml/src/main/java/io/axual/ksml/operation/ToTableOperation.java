@@ -44,9 +44,8 @@ public class ToTableOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var v = input.valueType();
-        // Always a store, also when none is declared: Kafka Streams can only name a toTable store by materializing it,
-        // and it materializes the table anyway when a later step needs it (design D1). The store also sets the serdes,
-        // which KSML has no defaults for and a stream can lose (e.g. after filter).
+        // Always materialized, because Kafka Streams only names a toTable store that it materializes. The store also
+        // sets the serdes, which KSML has no defaults for and a stream can lose (e.g. after filter).
         final var kvStore = uncachedKeyValueStoreOrGenerated(context, k, v);
         final Materialized<Object, Object, KeyValueStore<Bytes, byte[]>> mat = materializedOf(context, kvStore);
         final var named = namedOf();

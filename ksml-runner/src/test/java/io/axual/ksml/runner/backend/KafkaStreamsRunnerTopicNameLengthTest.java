@@ -51,7 +51,7 @@ import static org.mockito.Mockito.mock;
 
 /**
  * With an Axual topic pattern, the runner checks before Kafka Streams starts that every internal topic name, with the
- * prefix, fits in 249 characters (AXPD-12452, design D7). The Python functions of the definitions need GraalVM.
+ * prefix, fits in 249 characters (AXPD-12452). The Python functions of the definitions need GraalVM.
  */
 @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
 class KafkaStreamsRunnerTopicNameLengthTest {

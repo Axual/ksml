@@ -68,7 +68,7 @@ public class TopologyGenerator implements AutoCloseable {
     private final List<StateStoreDefinition> upgradeCheckedStores = new ArrayList<>();
     private final List<SharedJoinStore> sharedJoinStores = new ArrayList<>();
     private final List<GeneratedTableStore> generatedTableStores = new ArrayList<>();
-    // The internal topics of the last created topology, for the name length check of the runner (design D7)
+    // The internal topics of the last created topology, for the name length check of the runner
     private List<InternalTopics.Topic> internalTopics = List.of();
     // The contexts of all topologies that this generator created, closed by close()
     private final List<TopologyBuildContext> buildContexts = new ArrayList<>();
@@ -150,7 +150,7 @@ public class TopologyGenerator implements AutoCloseable {
         buildContexts.clear();
     }
 
-    /** The internal topics of the last created topology, for the name length check of the runner (design D7). */
+    /** The internal topics of the last created topology, for the name length check of the runner. */
     public List<InternalTopics.Topic> internalTopics() {
         return internalTopics;
     }
@@ -182,7 +182,7 @@ public class TopologyGenerator implements AutoCloseable {
             collectStreamJoinStores(definition, restorableStores);
             collectSourceTopicStores(definition, restorableStores);
             definition.stateStores().forEach((name, store) -> {
-                // A store with a generated name is new in 2.0, so it has no KSML 1.x state (design D5), unless it was
+                // A store with a generated name is new in 2.0, so it has no KSML 1.x state, unless it was
                 // declared without a name: KSML 1.x named it after the step, and the check looks for state under that name
                 if (!restorableStores.contains(name) && (!store.generatedName() || store.ksml1Name() != null)) upgradeCheckedStores.add(store);
             });

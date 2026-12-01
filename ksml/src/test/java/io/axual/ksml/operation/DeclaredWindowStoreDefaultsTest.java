@@ -58,7 +58,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A window or session store declared on a windowed count, reduce or aggregate without {@code retention} (and, for a
  * window store, without {@code windowSize}) gets those that Kafka Streams gives a store it builds itself, as a
  * generated store does. So a store that KSML 1.x left unnamed can be pinned with {@code name} and {@code type} only
- * (AXPD-12452, task 5.3). Before, the store had retention 0, which Kafka Streams rejects.
+ * (AXPD-12452). Before, the store had retention 0, which Kafka Streams rejects.
  */
 @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "The reduce and aggregate functions need GraalVM")
 class DeclaredWindowStoreDefaultsTest {

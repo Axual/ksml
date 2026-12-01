@@ -42,7 +42,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The generator keeps every internal topic with the step it belongs to, for the name length check of the runner (AXPD-12452, design D7). */
+/** The generator keeps every internal topic with the step it belongs to, for the name length check of the runner (AXPD-12452). */
 class TopologyGeneratorGeneratedNamesTest {
     private static final String DEFINITION = """
             streams:

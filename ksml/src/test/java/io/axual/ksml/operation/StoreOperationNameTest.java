@@ -44,7 +44,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Operations with a store and without "name:" are named after the pipeline and their type (AXPD-12452, design D2). */
+/** Operations with a store and without "name:" are named after the pipeline and their type (AXPD-12452). */
 class StoreOperationNameTest {
     private static final String STREAMS = """
             streams:

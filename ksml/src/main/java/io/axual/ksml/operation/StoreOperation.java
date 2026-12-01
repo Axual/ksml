@@ -44,7 +44,7 @@ public class StoreOperation extends BaseOperation {
         this.store = config.store;
     }
 
-    // The declared store with the operation's types, or a generated one when the step declares none (design D1).
+    // The declared store with the operation's types, or a generated one when the step declares none.
     // For operations that always have a store in Kafka Streams, so that Kafka Streams doesn't generate its name.
     protected KeyValueStateStoreDefinition keyValueStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType) {
         final var result = validateKeyValueStore(store, keyType, valueType);
@@ -68,9 +68,8 @@ public class StoreOperation extends BaseOperation {
         return result != null ? result : context.generatedSessionStore(name, keyType.userType(), valueType.userType(), retention);
     }
 
-    // A window or session store without retention or window size is built with those of the windows, as a generated
-    // store is, so that a store can be declared with only a name (task 5.3). It stays registered as declared, because
-    // a store under stores: may be registered again by each operation that uses it.
+    // A store without retention or window size gets those of the windows, so it can be declared with only a name.
+    // It stays registered as declared, because each operation that uses a shared store registers it again.
     protected <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materializedOf(TopologyBuildContext context, WindowStateStoreDefinition store, Duration windowSize, Duration retention) {
         return store != null ? context.materialize(store, store.withDefaults(retention, windowSize)) : null;
     }

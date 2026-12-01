@@ -57,7 +57,7 @@ class ToTableOperationTest extends OperationTestBase {
     @Test
     @DisplayName("toTable on a stream without a store materializes a store generated for the operation")
     void applyToStreamWithoutStoreMaterializesGeneratedStore() {
-        // Kafka Streams can only name a toTable store by materializing it (AXPD-12452, task 2.5)
+        // Kafka Streams can only name a toTable store by materializing it (AXPD-12452)
         final var generated = keyValueStore("generated");
         final var operation = new ToTableOperation(storeConfig("toTable"));
         final var context = mockContext();

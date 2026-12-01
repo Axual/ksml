@@ -45,7 +45,7 @@ public abstract class StateStoreDefinition extends AbstractDefinition {
     private final Boolean declaredTimestamped;
     @EqualsAndHashCode.Exclude
     private final Boolean declaredLogging;
-    // True when KSML generated the name because the definition left it out (design D2). Not part of equals
+    // True when KSML generated the name because the definition left it out. Not part of equals
     @EqualsAndHashCode.Exclude
     private final boolean generatedName;
     // The name that KSML 1.x gave a store declared in an operation without a name: the step, like step2. Null for

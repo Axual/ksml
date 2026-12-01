@@ -122,7 +122,7 @@ public class LeftJoinWithTableOperation extends StoreOperation {
         // TableJoined calls the other partitioner with keys of the other table, and no value
         final var userOtherPart = userStreamPartitionerOf(context, otherPartitioner, otherTable.keyType(), v);
         final var tableJoined = tableJoinedOf(userPart, userOtherPart);
-        // Kafka Streams generates the name of the result store, also when it doesn't materialize it (design D1)
+        // Kafka Streams generates the name of the result store, also when it doesn't materialize it
         final var kvStore = uncachedKeyValueStoreOrGenerated(context, k, vr);
         final var mat = materializedOf(context, kvStore);
         final KTable<Object, Object> output = input.table.leftJoin(otherTable.table, userFkExtract, userJoiner, tableJoined, mat);

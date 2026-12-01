@@ -41,7 +41,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** count, reduce and toTable without a store get a store named after the operation (AXPD-12452, tasks 2.4 and 2.5), and so does the buffer of suppress. aggregate requires a store. */
+/** count, reduce and toTable without a store get a store named after the operation (AXPD-12452), and so does the buffer of suppress. aggregate requires a store. */
 class GeneratedOperationStoreTest {
     private static final String STREAMS = """
             streams:

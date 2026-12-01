@@ -87,6 +87,8 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * margin the total is 25 s, which fits the default Kubernetes termination grace period of 30 s.
      */
     public static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(20);
+    // The limit of Kafka's own topic name check (org.apache.kafka.common.internals.Topic)
+    private static final int MAX_TOPIC_NAME_LENGTH = 249;
 
     @Getter
     private final KafkaStreams kafkaStreams;
@@ -199,12 +201,9 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
                 + " and its own changelog, and this name can change. Add store: {type: keyValue} to each of these tables.");
     }
 
-    // The limit of Kafka's own topic name check (org.apache.kafka.common.internals.Topic)
-    private static final int MAX_TOPIC_NAME_LENGTH = 249;
-
     /**
      * Checks that every internal topic name fits in a Kafka topic name, with the prefix that the Axual topic pattern
-     * adds (design D7). Kafka Streams checks the names without the prefix, and only when it sets up the topics; the
+     * adds. Kafka Streams checks the names without the prefix, and only when it sets up the topics; the
      * broker rejects a name that is too long with the prefix, without pointing to the step.
      *
      * @param topics      the internal topics of the topology, see {@link TopologyGenerator#internalTopics()}

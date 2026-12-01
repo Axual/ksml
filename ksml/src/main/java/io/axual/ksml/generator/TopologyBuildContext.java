@@ -123,7 +123,7 @@ public class TopologyBuildContext implements AutoCloseable {
         return resources.topic(name) != null;
     }
 
-    // A store without a name gets the name of its operation (design D2). The operation name already follows the
+    // A store without a name gets the name of its operation. The operation name already follows the
     // pipeline, the branch and the type, or the step's name:, and a processor and a store may have the same name.
     public String generatedStoreName(String operationName) {
         if (operationName == null) {

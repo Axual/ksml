@@ -30,8 +30,8 @@ import java.util.Map;
 
 /**
  * The operations with a store or an internal topic, in the order of the definition, and the names that Kafka Streams
- * names stores and topics after. The startup log of generated names (design D4) and the name length check (design D7)
- * use it to find the operation of a store or topic in the built topology.
+ * names stores and topics after. The startup log of generated names and the name length check use it to find the
+ * operation of a store or topic in the built topology.
  */
 public final class StoreOperationIndex {
     /**
@@ -107,9 +107,8 @@ public final class StoreOperationIndex {
         return List.copyOf(operations.values());
     }
 
-    // Kafka Streams names stores and topics after the operation, or after a store, with a suffix that starts with "-"
-    // (for example "-repartition" or "-subscription-store"). The longest matching name wins, so "x_this-..." belongs
-    // to the store "x_this" and not to the operation "x". Returns null when nothing matches.
+    // Names have a "-" suffix after an operation or store (e.g. "-repartition"). The longest match wins, so
+    // "x_this-..." belongs to the store "x_this", not to the operation "x". Null when nothing matches.
     public Owner ownerOf(String name) {
         String match = null;
         for (final var candidate : owners.keySet()) {

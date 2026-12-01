@@ -1,4 +1,4 @@
-# count in time windows and session windows without a store: KSML generates the stores (AXPD-12452, task 2.4).
+# count in time windows and session windows without a store: KSML generates the stores (AXPD-12452).
 streams:
   clicks:
     topic: input_topic

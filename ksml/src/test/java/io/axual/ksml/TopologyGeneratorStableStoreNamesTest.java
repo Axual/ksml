@@ -529,7 +529,7 @@ class TopologyGeneratorStableStoreNamesTest {
 
     /**
      * Pipelines that declare the store that 1.x generated, with its 1.x name. Users pin the names of their 1.x
-     * stores this way to keep their state (design D3, Migration Plan).
+     * stores this way to keep their state.
      */
     static Stream<Arguments> storesPinnedToOneDotXNames() {
         return Stream.of(

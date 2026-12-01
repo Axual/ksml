@@ -42,7 +42,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** A store declared with options but without a name takes the name of its operation (AXPD-12452, task 2.3a). */
+/** A store declared with options but without a name takes the name of its operation (AXPD-12452). */
 class InlineStoreNameTest {
     private static final String STREAMS = """
             streams:

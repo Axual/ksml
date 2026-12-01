@@ -29,7 +29,7 @@ import java.util.TreeMap;
 
 /**
  * The internal topics of a topology, changelog, repartition and foreign-key join topics, each with the step or store
- * it belongs to, so the runner can check their length with the Axual topic prefix (design D7).
+ * it belongs to, so the runner can check their length with the Axual topic prefix.
  */
 public final class InternalTopics {
     /**

@@ -121,9 +121,8 @@ public class TopologyResources extends TopologyBaseResources {
         return getUniqueOperationNameInternal(namespace() + "_" + name);
     }
 
-    // For example: myapp_count_clicks_count, and myapp_count_clicks_count_2 for the second count in the pipeline.
-    // Kafka Streams names stores and internal topics after these operations, so the name leaves out the step and
-    // doesn't move when a step or another pipeline is added.
+    // For example myapp_count_clicks_count, or myapp_count_clicks_count_2 for the second count. Stores and internal
+    // topics are named after it, so it leaves out the step and stays the same when a step or pipeline is added.
     public String getStoreOperationName(MetricTags tags, String type) {
         final var parts = new ArrayList<String>();
         parts.add(namespace());

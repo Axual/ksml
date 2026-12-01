@@ -47,7 +47,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A generated store is built like a declared store without options (AXPD-12452, task 2.6). */
+/** A generated store is built like a declared store without options (AXPD-12452). */
 class GeneratedStoreDefaultsTest {
     private static final String DEFINITION = """
             streams:
