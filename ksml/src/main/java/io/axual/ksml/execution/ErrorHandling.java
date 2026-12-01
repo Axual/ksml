@@ -46,6 +46,7 @@ public class ErrorHandling {
     private static final String DATA_MASK = "*****";
     private static final String DATA_NULL = "<NULL>";
     private static final String DATA_NO_RECORD = "<no record>";
+    private static final String FIELD_NULL = "<null>";
     private static final String STRING_PREFIX = "(string)";
     private static final int MAX_CAUSE_DEPTH = 50;
     // Errors of the Confluent and the Apicurio (Kiota) schema registry clients
@@ -100,10 +101,10 @@ public class ErrorHandling {
     private void logError(Logger logger, String errorType, ErrorHandlerContext context, String key, String value, Exception exception) {
         logger.error("{} error:\n  topic={}\n  partition={}\n  offset={}\n  processorNodeId={}\n  taskId={}\n  timestamp={}\n  key={}\n  value={}\n",
                 errorType,
-                context.topic() != null ? context.topic() : "<null>",
+                context.topic() != null ? context.topic() : FIELD_NULL,
                 context.partition(),
                 context.offset(),
-                context.processorNodeId() != null ? context.processorNodeId() : "<null>",
+                context.processorNodeId() != null ? context.processorNodeId() : FIELD_NULL,
                 context.taskId(),
                 context.timestamp(),
                 key,
@@ -172,10 +173,10 @@ public class ErrorHandling {
      */
     public ProductionExceptionHandler.Response handleSerializationError(ErrorHandlerContext context, ProducerRecord<?, ?> rec, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
         final var details = String.format("  sourceTopic=%s%n  partition=%d%n  offset=%d%n  processorNodeId=%s%n  taskId=%s%n  timestamp=%d%n",
-                context.topic() != null ? context.topic() : "<null>",
+                context.topic() != null ? context.topic() : FIELD_NULL,
                 context.partition(),
                 context.offset(),
-                context.processorNodeId() != null ? context.processorNodeId() : "<null>",
+                context.processorNodeId() != null ? context.processorNodeId() : FIELD_NULL,
                 context.taskId(),
                 context.timestamp());
         return logAndDecideToSkip(rec.topic(), rec.key(), rec.value(), exception, origin, details)
@@ -199,7 +200,7 @@ public class ErrorHandling {
     }
 
     private boolean logAndDecideToSkip(String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin, String details) {
-        if (produceHandler.log()) {
+        if (produceHandler.log() && produceExceptionLogger.isErrorEnabled()) {
             produceExceptionLogger.error("Serialization error: could not serialize the record {} for topic {}: {}\n{}  key={}\n  value={}\n",
                     origin.name().toLowerCase(Locale.ROOT),
                     topic,
