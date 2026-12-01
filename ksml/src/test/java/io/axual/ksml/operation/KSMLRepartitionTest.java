@@ -39,6 +39,21 @@ public class KSMLRepartitionTest {
     @KSMLTopic(topic = "user_activity_counts")
     TestOutputTopic<String, String> countsOutput;
 
+    @KSMLTopic(topic = "input_topic")
+    TestInputTopic<String, String> noOptionsInput;
+
+    @KSMLTopic(topic = "output_topic")
+    TestOutputTopic<String, String> noOptionsOutput;
+
+    @KSMLTest(topology = "pipelines/test-repartition-no-options.yaml")
+    void testRepartitionWithoutOptions() {
+        noOptionsInput.pipeInput("k1", "{\"n\":1}");
+
+        assertThat(noOptionsOutput.readKeyValuesToList())
+                .extracting(kv -> kv.key)
+                .containsExactly("k1");
+    }
+
     @KSMLTest(topology = "pipelines/test-repartition.yaml")
     void testRepartitionWithOnlyNumberOfPartitions() {
         // This test validates that issue #288 is fixed:

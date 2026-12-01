@@ -97,6 +97,7 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * The Helm chart has a new `env` value to add environment variables to the KSML container, in both the StatefulSet and the Job.
 * Fixed: a `branch` inside a branch, as shown in the [branching tutorial](tutorials/intermediate/branching.md#nested-branching), now works at any depth. Before, KSML failed at startup with a `NullPointerException`.
 * Fixed: a record that KSML can not serialize, in a pipeline or in a producer, now follows `errorHandling.produce`. Before, KSML always stopped on it, also with `continueOnFail`. With `retryOnFail`, KSML stops on such a record, because a retry gives the same error. KSML also stops when the schema registry can not be reached, so it does not skip good records. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
+* Fixed: a `repartition` step without `numberOfPartitions` and without `partitioner` failed at startup with "Please specify a key serde". It now uses the key and value types of the stream, and keeps the `name` of the step.
 
 ## 1.3.0 (2026-06-23)
 

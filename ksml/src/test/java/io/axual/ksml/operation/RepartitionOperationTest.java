@@ -23,8 +23,10 @@ package io.axual.ksml.operation;
 import io.axual.ksml.stream.KStreamWrapper;
 import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Repartitioned;
+import org.apache.kafka.streams.kstream.internals.RepartitionedInternal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import static io.axual.ksml.operation.OperationTestSupport.key;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
@@ -47,5 +49,23 @@ class RepartitionOperationTest extends OperationTestBase {
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
         verify(stream).repartition(any(Repartitioned.class));
+    }
+
+    @Test
+    @DisplayName("repartition without numberOfPartitions and partitioner passes the serdes and the name of the step")
+    @SuppressWarnings("unchecked")
+    void applyWithoutOptionsPassesSerdesAndName() {
+        final KStream<Object, Object> stream = mock(KStream.class);
+        final var input = new KStreamWrapper(stream, key(), value());
+        final var operation = new RepartitionOperation(operationConfig("my_repartition"), null, null);
+
+        operation.apply(input, mockContext());
+
+        final ArgumentCaptor<Repartitioned<Object, Object>> captor = ArgumentCaptor.forClass(Repartitioned.class);
+        verify(stream).repartition(captor.capture());
+        final var repartitioned = new RepartitionedInternal<>(captor.getValue());
+        assertThat(repartitioned.keySerde()).isNotNull();
+        assertThat(repartitioned.valueSerde()).isNotNull();
+        assertThat(repartitioned.name()).isEqualTo("my_repartition");
     }
 }
