@@ -41,6 +41,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static io.axual.ksml.testutil.LogCapture.stderrOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,7 +91,12 @@ class StoreUpgradeTest {
     }
 
     private void prepare(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
-        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, false);
+        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, topologyStores(stores, sharedJoinStores), false);
+    }
+
+    // As in a topology that has only the given stores
+    private static List<String> topologyStores(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
+        return Stream.concat(stores.stream().map(StateStoreDefinition::name), sharedJoinStores.stream().map(SharedJoinStore::name)).toList();
     }
 
     private void prepareWithExactlyOnce(List<? extends StateStoreDefinition> stores) {
@@ -98,7 +104,7 @@ class StoreUpgradeTest {
     }
 
     private void prepareWithExactlyOnce(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
-        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, true);
+        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, topologyStores(stores, sharedJoinStores), true);
     }
 
     private Path createWindowStore(String task, String store) throws IOException {
@@ -387,6 +393,40 @@ class StoreUpgradeTest {
     }
 
     @Test
+    @DisplayName("stops when a store that Kafka Streams named in KSML 1.x has local state that no store of the topology uses, and changes nothing (AXPD-12452)")
+    void stopsForStateOfUnusedGeneratedStore() throws IOException {
+        final var keyValue = createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+        createKeyValueStore("0_1", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+        final var window = createWindowStore("1_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000007");
+
+        // As for a count without store: its generated store is left out of the stores to check
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_click_counter"), false))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000003' has local state in task 0_0, 0_1, but no step uses it.")
+                .hasMessageContaining("set 'store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000003, type: ... }' on it to keep the data, or delete "
+                        + keyValue + ", " + applicationDirectory().resolve("0_1").resolve("rocksdb").resolve("KSTREAM-AGGREGATE-STATE-STORE-0000000003") + " to start it empty.")
+                .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000007' has local state in task 1_0")
+                .hasMessageContaining("delete " + window + ", " + applicationDirectory().resolve("1_0").resolve("KSTREAM-AGGREGATE-STATE-STORE-0000000007.position") + " to start it empty.");
+        assertThat(keyValue).exists();
+        assertThat(window).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when a store that Kafka Streams named in KSML 1.x is still in the topology, or has no data (AXPD-12452)")
+    void startsForGeneratedStoreInTopologyOrWithoutData() throws IOException {
+        createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+        createEmptyRocksDb(applicationDirectory().resolve("0_0").resolve("rocksdb").resolve("KSTREAM-REDUCE-STATE-STORE-0000000005"));
+        // A store whose name only looks like one that Kafka Streams generated
+        createKeyValueStore("0_0", "KSTREAM-my-store");
+        final var stores = List.of(keyValueStore("KSTREAM-AGGREGATE-STATE-STORE-0000000003", true, null));
+
+        prepare(stores);
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
     @DisplayName("starts once the user has deleted the state that the check named")
     void startsAfterTheStateIsDeleted() throws IOException {
         createWindowStore("0_0", "window_unlogged");
@@ -529,7 +569,7 @@ class StoreUpgradeTest {
         final var dslStore = createWindowStore("0_0", "window_dsl");
         final var store = windowStore("window_dsl", true, true, true);
 
-        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(), List.of(), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(), List.of(), List.of(store.name()), false);
 
         assertThat(dslStore).exists();
         assertThat(marker()).exists();

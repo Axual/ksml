@@ -200,6 +200,18 @@ class TopologyGeneratorUpgradeStoresTest {
         }
     }
 
+    @Test
+    @DisplayName("the upgrade check gets the names of all stores of the topology, also generated stores and the stores that Kafka Streams creates (AXPD-12452)")
+    void storeNames() throws Exception {
+        try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
+
+            assertThat(generator.storeNames())
+                    .contains("python_store", "count_store", "this_store", "other_store", "this_store-outer-shared-join-store")
+                    .containsAll(generator.upgradeCheckedStores().stream().map(StateStoreDefinition::name).toList());
+        }
+    }
+
     private static TopologyDefinition definition() throws Exception {
         return definition("pipelines/test-upgrade-checked-stores.yaml");
     }

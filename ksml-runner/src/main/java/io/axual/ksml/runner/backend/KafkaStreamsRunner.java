@@ -168,7 +168,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
             checkGeneratedTableStores(topologyGenerator.generatedTableStores());
             checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
-            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores());
+            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.storeNames());
         } catch (RuntimeException e) {
             topologyGenerator.close();
             throw e;
@@ -236,12 +236,14 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param stores           the stores to check, see {@link TopologyGenerator#upgradeCheckedStores()}
      * @param pythonStores     the stores built for Python functions
      * @param sharedJoinStores the shared stores of stream-stream left and outer joins
+     * @param topologyStores   the names of all stores of the topology, see {@link TopologyGenerator#storeNames()}
      */
     static void checkKsml1StoreState(StreamsConfig streamsConfig, String applicationId,
                                      Collection<? extends StateStoreDefinition> stores,
                                      Collection<? extends StateStoreDefinition> pythonStores,
-                                     Collection<SharedJoinStore> sharedJoinStores) {
-        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, wipesTasks(streamsConfig));
+                                     Collection<SharedJoinStore> sharedJoinStores,
+                                     Collection<String> topologyStores) {
+        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topologyStores, wipesTasks(streamsConfig));
     }
 
     /**

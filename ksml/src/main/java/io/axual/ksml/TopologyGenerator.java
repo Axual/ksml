@@ -69,6 +69,8 @@ public class TopologyGenerator implements AutoCloseable {
     private final List<StateStoreDefinition> upgradeCheckedStores = new ArrayList<>();
     private final List<SharedJoinStore> sharedJoinStores = new ArrayList<>();
     private final List<GeneratedTableStore> generatedTableStores = new ArrayList<>();
+    // All stores of the last created topology, also those that Kafka Streams creates itself
+    private Set<String> storeNames = Set.of();
     // The internal topics of the last created topology, for the name length check of the runner
     private List<InternalTopics.Topic> internalTopics = List.of();
     // The contexts of all topologies that this generator created, closed by close()
@@ -144,6 +146,14 @@ public class TopologyGenerator implements AutoCloseable {
         return List.copyOf(generatedTableStores);
     }
 
+    /**
+     * The names of all stores of the last {@link #create}, also the stores that Kafka Streams creates itself, such as
+     * the shared stores of joins. The upgrade check uses them to find KSML 1.x state that no store uses any more.
+     */
+    public Set<String> storeNames() {
+        return storeNames;
+    }
+
     /** Closes the Python contexts of the topologies that this generator created. */
     @Override
     public void close() {
@@ -161,6 +171,7 @@ public class TopologyGenerator implements AutoCloseable {
         upgradeCheckedStores.clear();
         sharedJoinStores.clear();
         generatedTableStores.clear();
+        storeNames = Set.of();
         internalTopics = List.of();
         if (definitions.isEmpty()) return null;
 
@@ -211,8 +222,18 @@ public class TopologyGenerator implements AutoCloseable {
         final var index = StoreOperationIndex.of(definitions.values());
         GeneratedNames.log(GeneratedNames.of(description, applicationId, index), applicationId);
         internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);
+        storeNames = storeNamesOf(description);
 
         return topology;
+    }
+
+    private static Set<String> storeNamesOf(TopologyDescription description) {
+        final var result = new HashSet<String>();
+        description.subtopologies().forEach(subtopology -> subtopology.nodes().forEach(node -> {
+            if (node instanceof TopologyDescription.Processor processor) result.addAll(processor.stores());
+        }));
+        description.globalStores().forEach(globalStore -> result.addAll(globalStore.processor().stores()));
+        return Set.copyOf(result);
     }
 
     private Topology build(StreamsBuilder streamsBuilder) {
