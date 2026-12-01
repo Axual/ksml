@@ -1,0 +1,180 @@
+package io.axual.ksml.runner.backend;
+
+/*-
+ * ========================LICENSE_START=================================
+ * KSML
+ * %%
+ * Copyright (C) 2021 - 2026 Axual B.V.
+ * %%
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ * =========================LICENSE_END==================================
+ */
+
+import io.axual.ksml.data.notation.binary.BinaryNotation;
+import io.axual.ksml.data.notation.json.JsonNotation;
+import io.axual.ksml.definition.parser.TopologyDefinitionParser;
+import io.axual.ksml.exception.ExecutionException;
+import io.axual.ksml.execution.ExecutionContext;
+import io.axual.ksml.generator.TopologyDefinition;
+import io.axual.ksml.generator.YAMLObjectMapper;
+import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.store.StoreUpgrade;
+import io.axual.ksml.type.UserType;
+import org.apache.kafka.streams.KafkaStreams;
+import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.Topology;
+import org.graalvm.home.Version;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+
+/**
+ * The runner checks the KSML 1.x local state with the stores of the topology that it built, before Kafka Streams
+ * starts (AXPD-12452). {@code StoreUpgradeTest} tests the check with lists made by hand; these tests check that the
+ * runner passes the lists of {@code TopologyGenerator} to it.
+ */
+@EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
+class KafkaStreamsRunnerStoreUpgradeTest {
+    private static final String APPLICATION_ID = "test-id";
+    // The store that Kafka Streams gave the count in KSML 1.x
+    private static final String KSML1_STORE = "KSTREAM-AGGREGATE-STATE-STORE-0000000001";
+
+    private static final String DEFINITION = """
+            streams:
+              clicks:
+                topic: clicks
+                keyType: string
+                valueType: string
+              counts:
+                topic: counts
+                keyType: string
+                valueType: long
+            pipelines:
+              count_clicks:
+                from: clicks
+                via:
+                  - type: groupByKey
+                  - type: count
+            %s
+                  - type: toStream
+                to: counts
+            """;
+
+    @TempDir
+    Path stateDirectory;
+
+    static boolean isRunningOnGraalVM() {
+        return Version.getCurrent().isRelease();
+    }
+
+    @BeforeAll
+    static void registerNotations() {
+        final var jsonNotation = new JsonNotation();
+        ExecutionContext.INSTANCE.notationLibrary().register(JsonNotation.NOTATION_NAME, jsonNotation);
+        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, new BinaryNotation(jsonNotation::serde));
+    }
+
+    @Test
+    @DisplayName("stops the start when a store that Kafka Streams named in 1.x has local state that no step uses")
+    void stopsForUnusedKsml1Store() throws Exception {
+        final var store = createKeyValueStore(KSML1_STORE);
+        final var topologies = new ArrayList<Topology>();
+
+        assertThatThrownBy(() -> start("", topologies))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store '" + KSML1_STORE + "' has local state in task 0_0, but no step uses it.");
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
+        assertThat(store).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when a step pins the store to the name that Kafka Streams gave it in 1.x, and keeps its state")
+    void startsForStorePinnedToKsml1Name() throws Exception {
+        final var store = createKeyValueStore(KSML1_STORE);
+
+        final var topologies = new ArrayList<Topology>();
+
+        start("""
+                        store:
+                          name: %s
+                          type: keyValue
+                """.formatted(KSML1_STORE), topologies);
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThat(store).exists();
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("stops the start when a store declared without a name has local state under the name KSML 1.x gave it")
+    void stopsForStateUnderKsml1NameOfStoreDeclaredWithoutName() throws Exception {
+        final var store = createKeyValueStore("step2");
+        final var topologies = new ArrayList<Topology>();
+
+        assertThatThrownBy(() -> start("""
+                        store:
+                          type: keyValue
+                """, topologies))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'test_count_clicks_count' is declared without a name. KSML 1.x named it 'step2', which has local state in task 0_0");
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
+        assertThat(store).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    // Creates a runner for the definition with the given store lines on the count, and collects the topologies that
+    // Kafka Streams gets
+    private void start(String countStore, List<Topology> topologies) throws Exception {
+        final var yaml = DEFINITION.formatted(countStore.stripTrailing());
+        final var definition = new TopologyDefinitionParser("test")
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "test"));
+        final var config = KafkaStreamsRunner.Config.builder()
+                .definitions(Map.<String, TopologyDefinition>of("definition", definition))
+                .kafkaConfig(Map.of(
+                        StreamsConfig.APPLICATION_ID_CONFIG, APPLICATION_ID,
+                        StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "mock:9092"))
+                .storageDirectory(stateDirectory.toString())
+                .build();
+        new KafkaStreamsRunner(config, (topology, _) -> {
+            topologies.add(topology);
+            return mock(KafkaStreams.class);
+        });
+    }
+
+    // KSML 1.x local state of a key-value store in task 0_0, as RocksDB leaves it with data
+    private Path createKeyValueStore(String store) throws IOException {
+        final var storeDirectory = stateDirectory.resolve(APPLICATION_ID).resolve("0_0").resolve("rocksdb").resolve(store);
+        Files.createDirectories(storeDirectory);
+        Files.writeString(storeDirectory.resolve("000010.sst"), "data");
+        return storeDirectory;
+    }
+
+    private Path marker() {
+        return stateDirectory.resolve(APPLICATION_ID).resolve(StoreUpgrade.MARKER_FILE);
+    }
+}
