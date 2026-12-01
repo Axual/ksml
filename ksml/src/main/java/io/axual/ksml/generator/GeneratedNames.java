@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * The store and internal topic names that KSML generated for operations without {@code name:}. They
@@ -36,6 +37,11 @@ import java.util.function.BiConsumer;
  */
 @Slf4j
 public final class GeneratedNames {
+    // The suffixes that Kafka Streams gives internal topics in a topology: repartition topics (also of stream-stream
+    // joins, -left-repartition and -right-repartition) and the topics of foreign-key joins. Changelog topics are not
+    // in the topology
+    private static final List<String> INTERNAL_TOPIC_SUFFIXES = List.of("-repartition", "-subscription-registration-topic", "-subscription-response-topic");
+
     /**
      * The stores and internal topics of one operation, with the pipeline and step it is in.
      *
@@ -64,7 +70,7 @@ public final class GeneratedNames {
         }
         if (operations.isEmpty()) return List.of();
 
-        forEachStoreAndTopic(description, (name, isStore) -> {
+        forEachStoreAndInternalTopic(description, (name, isStore) -> {
             // Only names that KSML generated, not those of a store with a declared name or of a step with name:
             final var owner = index.ownerOf(name);
             if (owner == null || !owner.generated()) return;
@@ -93,18 +99,26 @@ public final class GeneratedNames {
         log.info("{}", message);
     }
 
-    // Calls the action with each store (true) and each source and sink topic (false) of the topology
-    static void forEachStoreAndTopic(TopologyDescription description, BiConsumer<String, Boolean> action) {
+    // Calls the action with each store (true) and each internal topic (false) of the topology. The description lists
+    // internal topics like user topics, without the application id, so they are told apart by their suffix
+    static void forEachStoreAndInternalTopic(TopologyDescription description, BiConsumer<String, Boolean> action) {
+        final Consumer<String> topicAction = topic -> {
+            if (isInternalTopic(topic)) action.accept(topic, false);
+        };
         for (final var subtopology : description.subtopologies()) {
             for (final var node : subtopology.nodes()) {
                 if (node instanceof TopologyDescription.Processor processor) processor.stores().forEach(store -> action.accept(store, true));
-                if (node instanceof TopologyDescription.Source source && source.topicSet() != null) source.topicSet().forEach(topic -> action.accept(topic, false));
-                if (node instanceof TopologyDescription.Sink sink && sink.topic() != null) action.accept(sink.topic(), false);
+                if (node instanceof TopologyDescription.Source source && source.topicSet() != null) source.topicSet().forEach(topicAction);
+                if (node instanceof TopologyDescription.Sink sink && sink.topic() != null) topicAction.accept(sink.topic());
             }
         }
         for (final var globalStore : description.globalStores()) {
             globalStore.processor().stores().forEach(store -> action.accept(store, true));
         }
+    }
+
+    private static boolean isInternalTopic(String topic) {
+        return INTERNAL_TOPIC_SUFFIXES.stream().anyMatch(topic::endsWith);
     }
 
     private static String listOf(String kind, SortedSet<String> names) {

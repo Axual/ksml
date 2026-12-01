@@ -122,6 +122,32 @@ class TopologyGeneratorGeneratedNamesTest {
     }
 
     @Test
+    @DisplayName("a user topic whose name starts with the name of an operation is not an internal topic (AXPD-12452)")
+    void userTopicNamedLikeOperationIsLeftOut() throws Exception {
+        final var definition = """
+                streams:
+                  clicks:
+                    topic: clicks
+                    keyType: string
+                    valueType: string
+                  counts:
+                    topic: stable_count_clicks_count-out
+                    keyType: string
+                    valueType: long
+                pipelines:
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    to: counts
+                """;
+        assertThat(internalTopics(definition)).containsExactly(
+                new InternalTopics.Topic("stable.app-stable_count_clicks_count-changelog", "pipeline \"count_clicks\", step2 (count)"));
+    }
+
+    @Test
     @DisplayName("stores without a changelog topic are left out: global tables, tables and stores with logging: false")
     void storesWithoutChangelogAreLeftOut() throws Exception {
         assertThat(internalTopics(WITHOUT_CHANGELOG, null)).containsExactlyInAnyOrder(

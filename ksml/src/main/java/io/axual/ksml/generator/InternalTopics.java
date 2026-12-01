@@ -52,7 +52,7 @@ public final class InternalTopics {
      */
     public static List<Topic> of(TopologyDescription description, String applicationId, StoreOperationIndex index, Set<String> storesWithoutChangelog) {
         final var result = new TreeMap<String, String>();
-        GeneratedNames.forEachStoreAndTopic(description, (name, isStore) -> {
+        GeneratedNames.forEachStoreAndInternalTopic(description, (name, isStore) -> {
             final var owner = index.ownerOf(name);
             if (isStore) {
                 if (storesWithoutChangelog.contains(name)) return;

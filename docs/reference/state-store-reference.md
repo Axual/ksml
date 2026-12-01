@@ -103,7 +103,7 @@ headers-aware when they are persistent. With the default value
 [Headers-Aware Stores](#headers-aware-stores). The [KSML test runner](../getting-started/testing-your-pipeline.md)
 always uses `DEFAULT`.
 
-Operations without a `store` get a store that KSML builds like a declared store without options, so
+A `count`, `reduce` (also in windows), `toTable` or foreign-key join without a `store` gets a store that KSML builds like a declared store without options, so
 `dsl.store.format` applies to them in the same way. Tables and globalTables without a `store` keep an in-memory store, which is not
 headers-aware.
 
@@ -212,6 +212,7 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 | Add a stateless step (`peek`, `map`, or `filter` and `mapValues` without a `store`, ...) to the pipeline | ✅ kept | ✅ kept |
 | Add a stateful step after this one | ✅ kept | ✅ kept |
 | Add a stateful step of the same type before this one | ⚠️ takes over the other store's data | ✅ kept |
+| Remove a stateful step of the same type before this one | ⚠️ takes over the data of the removed step | ✅ kept |
 | Rename the pipeline | ❌ starts empty | ✅ kept |
 | Add a branch before this one in a `branch` step | ⚠️ takes over the data of the branch that had its number before, or starts empty when that branch had no operation of this type | ✅ kept |
 | Rename the definition (its key under `definitions:`) | ❌ starts empty | ✅ kept with `store.name`, ❌ starts empty with `name:` on the step |
@@ -220,7 +221,9 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 that type in the pipeline. When you add a `count` before the existing `count` in the example above, the new `count`
 gets `myapp_count_clicks_count`, and with it the data of the old one. The old `count` becomes
 `myapp_count_clicks_count_2` and starts empty. The application starts without an error, and the counts are wrong. The
-same happens to the branches after a branch that you add, and to a join when you add another join before it.
+same happens the other way around: when you remove the first of two `count` steps, the second one gets
+`myapp_count_clicks_count`, and with it the data of the removed one. It also happens to the branches after a branch
+that you add, and to a join when you add another join before it.
 
 **Renaming the definition:** the namespace is part of generated names and of names from `name:` on the step, but not
 of `store.name`. The subscription store of a foreign-key join and the buffer of `suppress` are named after the
