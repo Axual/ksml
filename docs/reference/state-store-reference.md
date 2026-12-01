@@ -192,7 +192,7 @@ same rule, so a `name:` on the step names them too:
 
 | Operation | Stores and internal topics |
 |-----------|----------------------------|
-| `groupBy`, `groupByKey` | Repartition topic `<operation>-repartition` (when needed) |
+| `groupBy`, `groupByKey` | Repartition topic `<operation>-repartition` (when needed), or `<store name>-repartition` when the step declares a `store` with a name |
 | `join` / `leftJoin` / `outerJoin` of two streams | Window stores `<operation>_this` and `<operation>_other` when `thisStore` and `otherStore` have no name; shared store `<thisStore>-outer-shared-join-store` or `<thisStore>-left-shared-join-store` |
 | `join` / `leftJoin` of a stream with a table | Repartition topic `<operation>-repartition` (when needed) |
 | `join` / `leftJoin` of two tables on a foreign key | Result store `<operation>`; subscription store `<operation>-subscription-store`; topics `<operation>-subscription-registration-topic` and `<operation>-subscription-response-topic` |
@@ -213,7 +213,7 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 | Add a stateful step after this one | ✅ kept | ✅ kept |
 | Add a stateful step of the same type before this one | ⚠️ takes over the other store's data | ✅ kept |
 | Rename the pipeline | ❌ starts empty | ✅ kept |
-| Add a branch before this one in a `branch` step | ⚠️ takes over the other store's data | ✅ kept |
+| Add a branch before this one in a `branch` step | ⚠️ takes over the data of the branch that had its number before, or starts empty when that branch had no operation of this type | ✅ kept |
 | Rename the definition (its key under `definitions:`) | ❌ starts empty | ✅ kept with `store.name`, ❌ starts empty with `name:` on the step |
 
 **Taking over another store's data:** a generated name doesn't follow the step, it follows the count of operations of

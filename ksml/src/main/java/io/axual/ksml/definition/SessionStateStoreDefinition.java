@@ -33,11 +33,7 @@ public class SessionStateStoreDefinition extends StateStoreDefinition {
     private final Duration retention;
 
     public SessionStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
-        this(name, persistent, timestamped, retention, keyType, valueType, caching, logging, false);
-    }
-
-    public SessionStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
-        this(name, persistent, timestamped, retention, keyType, valueType, caching, logging, generatedName, null);
+        this(name, persistent, timestamped, retention, keyType, valueType, caching, logging, false, null);
     }
 
     public SessionStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName, String ksml1Name) {

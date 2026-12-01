@@ -54,11 +54,7 @@ public abstract class StateStoreDefinition extends AbstractDefinition {
     private final String ksml1Name;
 
     protected StateStoreDefinition(StoreType type, String name, Boolean persistent, Boolean timestamped, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
-        this(type, name, persistent, timestamped, keyType, valueType, caching, logging, false);
-    }
-
-    protected StateStoreDefinition(StoreType type, String name, Boolean persistent, Boolean timestamped, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
-        this(type, name, persistent, timestamped, keyType, valueType, caching, logging, generatedName, null);
+        this(type, name, persistent, timestamped, keyType, valueType, caching, logging, false, null);
     }
 
     protected StateStoreDefinition(StoreType type, String name, Boolean persistent, Boolean timestamped, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName, String ksml1Name) {

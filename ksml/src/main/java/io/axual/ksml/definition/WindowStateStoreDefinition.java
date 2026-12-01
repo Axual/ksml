@@ -35,11 +35,7 @@ public final class WindowStateStoreDefinition extends StateStoreDefinition {
     private final boolean retainDuplicates;
 
     public WindowStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, Duration windowSize, Boolean retainDuplicates, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
-        this(name, persistent, timestamped, retention, windowSize, retainDuplicates, keyType, valueType, caching, logging, false);
-    }
-
-    public WindowStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, Duration windowSize, Boolean retainDuplicates, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
-        this(name, persistent, timestamped, retention, windowSize, retainDuplicates, keyType, valueType, caching, logging, generatedName, null);
+        this(name, persistent, timestamped, retention, windowSize, retainDuplicates, keyType, valueType, caching, logging, false, null);
     }
 
     public WindowStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, Duration windowSize, Boolean retainDuplicates, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName, String ksml1Name) {

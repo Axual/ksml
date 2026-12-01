@@ -123,11 +123,15 @@ Before Kafka Streams starts, the runner SHALL check that every internal topic na
 - **THEN** the runner starts, and the names are not shortened
 
 ### Requirement: Generated stores use the declared store defaults
-A store that KSML generates for an operation without a declared store SHALL be built like a declared store without options, with the operation's key and value types.
+A store that KSML generates for an operation without a declared store SHALL be built like a declared store without options, with the operation's key and value types. The generated store of `toTable` and the result store of a foreign-key join SHALL have no cache, so every update is sent at once.
 
 #### Scenario: Count without a store
 - **WHEN** a `count` operation declares no store
 - **THEN** its store is persistent, timestamped, cached and logs to a changelog topic
+
+#### Scenario: toTable without a store
+- **WHEN** a `toTable` operation declares no store
+- **THEN** its store is persistent, timestamped and logs to a changelog topic, and has no cache
 
 ### Requirement: KSML 1.x store names can be kept
 A store that KSML 1.x left unnamed SHALL be nameable in the definition, so the user can set its 1.x name and keep its state.

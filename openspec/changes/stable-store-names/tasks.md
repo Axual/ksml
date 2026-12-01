@@ -48,9 +48,10 @@ Each implementation task follows TDD: first commit the failing test, then the fi
 - [x] 5.1 For each place in D1, check that YAML can set the store name: `store` on count/aggregate/reduce and `tables:`, `thisStore`/`otherStore` on stream-stream joins, and the shared outer-join store, the foreign-key join subscription store, `toTable` and `suppress`. Record the result in design D3.
   Found: every store 1.x generated can get its 1.x name back. `store.name` on count, reduce, aggregate (also windowed and session), `toTable` and the foreign-key join result store; `name:` on the step for the foreign-key join subscription store (5.0) and `suppress` (2.5). The shared store of a left or outer stream-stream join is named after `thisStore` by Kafka Streams, in 1.x too, so it keeps its name with `thisStore`. A store under `tables:` is always named after its topic (`store.name` is ignored, as in 1.x), so it has no generated name. Tests: `TopologyGeneratorStableStoreNamesTest.storePinnedToOneDotXName`, `tableWithStoreIsNamedAfterItsTopic`.
 - [x] 5.2 Where a store can't be named, add a field (with parser, JSON schema and docs) or document that it resets. Verify the parser tests pass.
+  Found: nothing to do, 5.1 found a way to name every store, and none resets.
 
 - [x] 5.3 Give a window or session store declared on a windowed `count`, `reduce` or `aggregate` (also cogrouped) without `retention` the retention that Kafka Streams gives a store it builds for those windows, and a window store without `windowSize` the window size of the windows, as generated stores get (2.4). Found in 7.2: a 1.x store pinned with only `name` and `type` stopped the start (retention 0), and without `windowSize` the store fails on the first record. Add failing tests first, then the fix with spec, design D3 and docs. Verify the tests pass.
-  Found: nothing to do, 5.1 found a way to name every store, and none resets.
+  Done: `StoreOperation.materializedOf` builds a declared window or session store with the retention and window size of its windows (`withDefaults`), and registers it as declared. Tests: `DeclaredWindowStoreDefaultsTest`.
 
 ## 6. Store upgrade check (design D5)
 

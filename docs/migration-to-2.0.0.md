@@ -555,7 +555,8 @@ an empty `storageDirectory`, for example on a new pod, it starts without an erro
 
 Kafka Streams doesn't delete the internal topics of the old names. Once KSML 2.0.0 runs and you don't go back to
 1.x, delete the topics of the names you didn't keep: the old changelog topics
-(`<application.id>-KSTREAM-...-changelog`, `<application.id>-step2-changelog`), repartition topics
+(`<application.id>-KSTREAM-...-changelog`, and `<application.id>-step2-changelog` when the store set `logging: true` in
+1.x), repartition topics
 (`<application.id>-myapp_step2-repartition`, `<application.id>-myapp_step2-left-repartition`,
 `<application.id>-KSTREAM-REPARTITION-...-repartition`) and foreign-key join topics
 (`<application.id>-myapp_step2-subscription-...`). Compare the topics that start with the `application.id` with the

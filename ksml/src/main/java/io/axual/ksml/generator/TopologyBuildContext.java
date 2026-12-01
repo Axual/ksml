@@ -139,7 +139,7 @@ public class TopologyBuildContext implements AutoCloseable {
 
     // A generated key-value store with the given caching, or the default when it is null
     public KeyValueStateStoreDefinition generatedKeyValueStore(String operationName, UserType keyType, UserType valueType, Boolean caching) {
-        final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, caching, null, true);
+        final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, caching, null, true, null);
         resources.registerGenerated(store);
         return store;
     }
@@ -147,7 +147,7 @@ public class TopologyBuildContext implements AutoCloseable {
     // A window store for an operation in time windows that declares none, with the window size and retention that
     // Kafka Streams would give it, and otherwise the defaults of a declared store without options
     public WindowStateStoreDefinition generatedWindowStore(String operationName, UserType keyType, UserType valueType, Duration windowSize, Duration retention) {
-        final var store = new WindowStateStoreDefinition(generatedStoreName(operationName), null, null, retention, windowSize, false, keyType, valueType, null, null, true);
+        final var store = new WindowStateStoreDefinition(generatedStoreName(operationName), null, null, retention, windowSize, false, keyType, valueType, null, null, true, null);
         resources.registerGenerated(store);
         return store;
     }
@@ -155,7 +155,7 @@ public class TopologyBuildContext implements AutoCloseable {
     // A session store for an operation in session windows that declares none, with the retention that Kafka Streams
     // would give it, and otherwise the defaults of a declared store without options
     public SessionStateStoreDefinition generatedSessionStore(String operationName, UserType keyType, UserType valueType, Duration retention) {
-        final var store = new SessionStateStoreDefinition(generatedStoreName(operationName), null, null, retention, keyType, valueType, null, null, true);
+        final var store = new SessionStateStoreDefinition(generatedStoreName(operationName), null, null, retention, keyType, valueType, null, null, true, null);
         resources.registerGenerated(store);
         return store;
     }

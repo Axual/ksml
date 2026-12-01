@@ -39,11 +39,7 @@ public class KeyValueStateStoreDefinition extends StateStoreDefinition {
     }
 
     public KeyValueStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Boolean versioned, Duration historyRetention, Duration segmentInterval, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
-        this(name, persistent, timestamped, versioned, historyRetention, segmentInterval, keyType, valueType, caching, logging, false);
-    }
-
-    public KeyValueStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Boolean versioned, Duration historyRetention, Duration segmentInterval, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
-        this(name, persistent, timestamped, versioned, historyRetention, segmentInterval, keyType, valueType, caching, logging, generatedName, null);
+        this(name, persistent, timestamped, versioned, historyRetention, segmentInterval, keyType, valueType, caching, logging, false, null);
     }
 
     public KeyValueStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Boolean versioned, Duration historyRetention, Duration segmentInterval, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName, String ksml1Name) {
