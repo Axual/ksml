@@ -6025,6 +6025,7 @@ in Kafka Streams.</p>
 </ul>
 <h3 id="repartition"><code>repartition</code></h3>
 <p>Redistributes records across partitions, optionally using custom partitioning logic. This operation allows you to control data distribution for performance optimization or to meet specific processing requirements.</p>
+<p>Records with a <code>null</code> key are dropped without a log line, as in Kafka Streams.</p>
 <h4 id="parameters_13">Parameters</h4>
 <table>
 <thead>
