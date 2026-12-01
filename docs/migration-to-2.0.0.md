@@ -30,6 +30,7 @@ Before you upgrade, check each item below:
 * Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`.
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
 * Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds local 1.x state of a store that the definition no longer uses. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
+* Check that no two steps have the same `name:` when one of them has a store, also across pipelines. In 1.x the second step got the suffix `_001`, and now KSML stops. See [Two steps with the same name](#two-steps-with-the-same-name).
 * If you rely on every update of an `aggregate`, `count`, `reduce` or table being emitted, set `caching: false` on its store.
 * If Python code calls `put` or `remove` on a session store, check that each session key is a dict with `key`, `start` and `end`, with `int` times. A session key that is not valid now raises an error instead of being ignored.
 * If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.x stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
@@ -534,6 +535,41 @@ such as `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, and that the definition no l
 its tasks and the files. Find the step of the store in the 1.x topology log and set the name with `store` (step 2
 above), or delete the files to start the store empty. KSML can only find state that is still on the local disk. With
 an empty `storageDirectory`, for example on a new pod, it starts without an error, and the stores start empty.
+
+### Two steps with the same name
+
+In 1.x, two steps could have the same `name:`, also in different pipelines: the second one got the suffix `_001`.
+Which step got the suffix depended on the order of the pipelines. In 2.0.0, the `name:` of a step with a store, such
+as `count`, `reduce`, `aggregate`, `groupBy`, `toTable` or a join, must be unique. Otherwise KSML stops with
+`Operation name "myapp_counter" is already used`. This also holds when one of the two steps has no store, such as a
+`peek`, and when the step sets `store.name`.
+
+Give each step its own name. To keep the 1.x processor name, and with it the `operation_name` metric label, write
+the suffix that 1.x gave in full. You find it in the 1.x startup log, for example `Processor: myapp_counter_001`:
+
+```yaml
+pipelines:
+  clicks:
+    via:
+      - type: groupByKey
+      - type: count
+        name: counter
+        store:
+          name: KSTREAM-AGGREGATE-STATE-STORE-0000000001
+          type: keyValue
+  views:
+    via:
+      - type: groupByKey
+      - type: count
+        name: counter_001
+        store:
+          name: KSTREAM-AGGREGATE-STATE-STORE-0000000005
+          type: keyValue
+```
+
+The `name:` doesn't keep the store of a `count`: set its 1.x name with `store`, as in step 2 above. For a
+foreign-key join, `suppress` or a repartition, the `name:` does keep stores and topics, so write the 1.x name with
+its suffix in full there (step 3 above).
 
 ### Other effects of the new names
 
