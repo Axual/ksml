@@ -54,7 +54,7 @@ Facts that shape the approach:
 
 **Non-Goals:**
 
-- Keeping the state of unnamed 1.x stores automatically. The migration guide describes how to pin the old names (D6).
+- Keeping the state of unnamed 1.x stores automatically. The migration guide describes how to pin the old names, and KSML stops on the first start when it finds local 1.x state that would be lost (D5, D6).
 - Names that survive renaming a pipeline, or inserting a stateful step of the same type before an existing one. Explicit names stay the advice for that (D2).
 - A strict mode that requires explicit names for stateful steps (D4).
 - Copying or migrating changelog topics between names.
@@ -193,14 +193,21 @@ A store pinned to its 1.x name is declared, so the check treats it like a declar
 
 A store that is still declared without a name in 2.0 would lose its 1.x local state without an error, and it can't be restored, because it had no changelog. So the store parser keeps the 1.x name (`StateStoreDefinition.ksml1Name`, the step position that it gets before the operation name replaces it), the store stays in `upgradeCheckedStores()`, and `StoreUpgrade` stops on the first start when there is local state under the 1.x name, asking to set `name: step2` or delete the files (review of AXPD-12452, user decision). Generated stores of operations without a store have no 1.x name: their 1.x names came from Kafka Streams, which logged them.
 
-### D6. 1.x compatibility: document only
+Those stores, and the subscription stores of foreign-key joins, would also lose their 1.x local state without an error when the user doesn't pin their names. The check can't take them from the definition, because their 2.0 names are new. So `StoreUpgrade` also looks at the store directories of every task, and stops on the first start when one has local state, its name is one that KSML 1.x named after the topology, and the topology has no store with that name (`TopologyGenerator.storeNames()`, all stores of the topology, also those that Kafka Streams creates). The error names the store, its tasks and the files, and tells how to keep the data or start empty (review of AXPD-12452, user decision). The names are:
 
-The rename happens once, on the upgrade to 2.0. KSML documents a migration procedure that pins the old names (Migration Plan), and does nothing at runtime:
+- A name that Kafka Streams generated: `KSTREAM-` or `KTABLE-`, the processor type, `-STATE-STORE-` and 10 digits, the same form as above. KSML 1.x let Kafka Streams name the store of every operation without a store, also of a step with a `name:`. The fix is `store: { name: <1.x name>, type: ... }` on the step.
+- The subscription store of a foreign-key join without a `name:`: `<namespace>_step<N>-subscription-store`, with `_001`, `_002`, ... after the step when another pipeline had the same step. KSML 1.x named such an operation after its step, and Kafka Streams named the store after the operation. The store is a RocksDB store with a changelog: without it, an update of the other table misses the records that joined before, without an error. The fix is `name: step<N>` on the join, with the suffix in full.
+
+Other names are left alone: a subscription store named after a 1.x `name:` keeps its name in 2.0, and a missing one is a change of the definition, not of the upgrade. The check only sees the local state directory: on an empty one, for example on a new pod, the stores start empty without an error, and the migration guide says so. The old changelog topics keep the data, so pinning the names restores it there too.
+
+### D6. 1.x compatibility: document, and check local state on the first start
+
+The rename happens once, on the upgrade to 2.0. KSML documents a migration procedure that pins the old names (Migration Plan), and doesn't keep the 1.x state by itself. At runtime it only stops the first start when it finds local 1.x state that would be lost (D5), so the user follows the procedure or deletes the state on purpose:
 
 - No startup warning for old `KSTREAM-*` changelog topics: it can't save the state, only report it lost, and it needs topic listing that ACLs may block.
 - No `legacyStoreNaming` flag: it would keep the bug.
 
-#### Why "document only": renaming in plain Kafka Streams
+#### Why KSML doesn't keep the state by itself: renaming in plain Kafka Streams
 
 Kafka Streams has no store rename: the name is the identity (the changelog is `<application.id>-<store>-changelog`, the local directory `state.dir/<application.id>/<task>/rocksdb/<store>`). A renamed store is new and empty; the old changelog stays. The official guidance is to name stores and keep the names; for incompatible changes, reset (the Application Reset Tool or a new `application.id`) and reprocess.
 

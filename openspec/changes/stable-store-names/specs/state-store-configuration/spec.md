@@ -140,6 +140,10 @@ A store that KSML 1.x left unnamed SHALL be nameable in the definition, so the u
 - **WHEN** a KSML 1.x application counted into an unnamed store `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, and this version starts with the same application id and a definition that sets `store.name` to that name
 - **THEN** the store is restored from the existing changelog topic and the counts continue
 
+#### Scenario: Pinned store with 1.x local state on the first start
+- **WHEN** this version starts for the first time, a `count` sets `store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000003, type: keyValue }` without `logging`, and the state directory has local state of that store
+- **THEN** the start goes on, because Kafka Streams gave the store a changelog in KSML 1.x, and the store keeps its local state
+
 ### Requirement: Declared window and session stores default to their windows
 A window or session store declared on a windowed `count`, `reduce` or `aggregate` (also cogrouped) without `retention` SHALL get the retention that Kafka Streams gives a store it builds for those windows. A window store without `windowSize` SHALL get the window size of the windows.
 
@@ -168,3 +172,22 @@ The check of KSML 1.x local state on the first start SHALL check a store that an
 #### Scenario: No local state under the 1.x name
 - **WHEN** this version starts for the first time, and a `count` declares a store without a name that has no local state under its 1.x name
 - **THEN** the start goes on
+
+### Requirement: KSML 1.x stores that no step uses stop the first start
+The check of KSML 1.x local state on the first start SHALL stop before Kafka Streams starts, and change nothing, when a task has local state of a store that the topology doesn't have, and whose name KSML 1.x built from the topology: a name that Kafka Streams generated, or the subscription store of a foreign-key join without a `name:`. KSML 2.0 renames these stores, so they would start empty without an error.
+
+#### Scenario: Store that Kafka Streams named in 1.x
+- **WHEN** this version starts for the first time, a `count` has no store, and the state directory has local state of a store `KSTREAM-AGGREGATE-STATE-STORE-0000000003` that the topology doesn't have
+- **THEN** KSML stops, and the error names the store, its tasks and the files, and asks to set `store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000003, type: ... }` on the step to keep the data, or to delete the files to start the store empty
+
+#### Scenario: Subscription store of a foreign-key join without a name in 1.x
+- **WHEN** this version starts for the first time, a foreign-key join at step 2 has no `name:`, and the state directory has local state of a store `myapp_step2-subscription-store` (or `myapp_step2_001-subscription-store`, when another pipeline had the same step in 1.x) that the topology doesn't have
+- **THEN** KSML stops, and the error asks to set `name: step2` (or `name: step2_001`) on the join to keep the data, or to delete the files that it names to start the store empty
+
+#### Scenario: 1.x store still in the topology
+- **WHEN** this version starts for the first time, the state directory has local state of `KSTREAM-AGGREGATE-STATE-STORE-0000000003` and of `myapp_step2-subscription-store`, and the definition pins the first with `store.name` and sets `name: step2` on the foreign-key join
+- **THEN** the start goes on, and the stores keep their local state
+
+#### Scenario: Empty state directory
+- **WHEN** this version starts for the first time on an empty state directory, and a `count` that had no store in KSML 1.x still has none
+- **THEN** the start goes on, and the store starts empty
