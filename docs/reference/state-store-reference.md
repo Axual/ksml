@@ -15,6 +15,10 @@ State stores allow KSML applications to:
 - Track historical information for context-aware processing  
 - Build complex business logic that depends on previous events
 
+!!! note "Source tables are materialized only when they have a store"
+
+    A `table` or `globalTable` is materialized in a KSML state store only when its definition has a `store` field. Without a `store`, a `table` is not materialized by KSML: Kafka Streams materializes it itself when a later operation (such as a join) needs the table's data, the same as `builder.table(topic)`. A table without a `store` can not be read through the `ksml-query` REST API. Add a `store` to the table to query it or to keep its state under a fixed name. A `globalTable` is always materialized, because Kafka Streams always gives a `GlobalKTable` a store.
+
 ## State Store Types
 
 KSML supports three types of state stores, each optimized for specific use cases:

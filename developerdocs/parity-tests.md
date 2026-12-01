@@ -173,7 +173,7 @@ the cases or tests in the last column.
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
 | F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result | Open | C27 |
 | F15 | Error messages hide the real reason of a mistake | Open | u01, u02 |
-| F16 | KSML always materializes a source table (by design) | Open | C18 |
+| F16 | KSML always materialized a source table, so a KTable filter sent fewer tombstones | Fixed (#NNN) | C18, C18b |
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
 | F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
 | F19 | Windows have no `emitStrategy` | Open | No case (C28 compares the `suppress` workaround) |
@@ -280,7 +280,7 @@ Docker mode. Add a new case to this table.
 | C16 | `GroupedStreamParityTest` | cogroup with one stream gives the same result as aggregate |
 | C17 | `GroupedStreamParityTest` | cogroup with two streams into one aggregate |
 | C18 | `KTableParityTest` | KTable filter with and without a store: an update that stops matching sends a tombstone |
-| C18b | `KTableParityTest` | KTable filter when the Kafka Streams source table is materialized too (KSML always does this) |
+| C18b | `KTableParityTest` | KTable filter when the source table has a store: KSML materializes it like Kafka Streams |
 | C19 | `KTableParityTest` | KTable mapValues: a tombstone stays a tombstone |
 | C20 | `KTableParityTest` | KTable toStream with a key mapper, also for tombstones |
 | C21 | `KTableParityTest` | KTable groupBy + count and aggregate with subtractor: a value moves to a new key, a delete |
