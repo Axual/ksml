@@ -33,6 +33,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
   Found: `ExampleDefinitionsNamingTest` builds 253 definitions (`examples/`, `docs/`, both `docs-examples` directories) with the 4.1 test builder, schema names replaced by stand-ins. All pass; checked that a store named `KSTREAM-...` fails it. Only `introduction/example-pipeline-definition.yaml` is left out: it is a pipeline without its streams. Three docs definitions that did not build were fixed in a separate commit.
 - [x] 4.3 Log every generated store and internal topic name at startup (INFO), with its pipeline and step. Add a test on the log output. Verify it passes.
   Done: `GeneratedNames` logs one line per operation without `name:` that has generated stores or internal topics (user decision: per operation, changelogs explained once in the header). `TopologyResources` records the generated operation names (and the `_this` / `_other` store names made from them); the names in the built topology are matched to them. Test: `TopologyGeneratorGeneratedNamesLogTest`.
+- [x] 4.4 Log the operations with a number in their generated name (`_2`, `_3`) once more at WARN, because adding or removing an operation of the same type before them moves their state (review of AXPD-12452). Add a test on the log output. Verify it passes.
+  Done: `GeneratedNames.log` warns for the operations whose name ends in `_<type>_<n>`. Tests: `TopologyGeneratorGeneratedNamesLogTest` (two counts warn; no warning when the first count has `name:` or the second has a store name).
 
 ## 4a. Name length (design D7)
 

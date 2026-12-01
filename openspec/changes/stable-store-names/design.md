@@ -150,7 +150,7 @@ Conclusion:
 
 - Use B as the fallback: it handles the common edits and has precedent in ksqlDB and Beam.
 - Keep explicit names as the documented best practice, in line with Kafka Streams, Flink and Beam.
-- Address B's weak spot: inserting a same-type stateful step before an existing one silently inherits the other store's data, which is arguably worse than starting from zero. Beam and Flink warn or fail instead. KSML logs every generated name at startup (D4).
+- Address B's weak spot: inserting a same-type stateful step before an existing one silently inherits the other store's data, which is arguably worse than starting from zero. Beam and Flink warn or fail instead. KSML logs every generated name at startup, and the numbered ones at WARN (D4).
 
 - *Alternative: A (position-based).* Rejected: adding a `peek` for debugging would rename every store after it.
 
@@ -178,6 +178,13 @@ Generated store and topic names (set name: on the step or store.name to keep the
 ```
 
 Changelog topics are not in the topology description, so the header explains their names instead of listing them. Operations with `name:` and stores with a name are not listed.
+
+The operations with a number in their generated name (`_2`, `_3`) are logged once more at WARN, with the same lines (review of AXPD-12452, user decision). Only these names follow the order of operations of the same type, and the INFO log is easy to miss. The WARN replaces the build-time WARN of Kafka Streams for unnamed stores, which KSML 2.0 no longer triggers because it names every store. An operation whose stores have a name and that has no internal topic is not in the log, so it is not warned about either.
+
+```
+These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:. Adding or removing a step of that type before them moves their stores and topics, and the data with them. Set name: on these steps and on the earlier steps of the same type:
+  pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2
+```
 
 `ensure.explicit.internal.resource.naming=true` is set in the KSML tests only, not by default in the runner, so a missed generated name fails our tests but never stops a user's application from starting. Users can enable it in their own Kafka config.
 

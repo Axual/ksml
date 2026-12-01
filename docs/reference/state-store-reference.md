@@ -253,7 +253,16 @@ Generated store and topic names (set name: on the step or store.name to keep the
   pipeline "count_clicks", step2 (count): store myapp_count_clicks_count
 ```
 
-Steps and stores with a name are not in this log. To keep a generated name when you change the definition, set it as
+Steps and stores with a name are not in this log. When a pipeline has more than one step of the same type without a
+`name:`, KSML also logs the numbered ones (`_2`, `_3`) at WARN, because their state moves when you add or remove a step
+of that type before them:
+
+```
+These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:. Adding or removing a step of that type before them moves their stores and topics, and the data with them. Set name: on these steps and on the earlier steps of the same type:
+  pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2
+```
+
+To keep a generated name when you change the definition, set it as
 `store.name`, for example `name: myapp_count_clicks_count`, in the same deploy as the change. When you add a stateful
 step of the same type before it, give the new step a name too: its generated name would be the one you kept, and the
 definition doesn't start.

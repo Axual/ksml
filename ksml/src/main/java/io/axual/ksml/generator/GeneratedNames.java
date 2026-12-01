@@ -30,6 +30,7 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * The store and internal topic names that KSML generated for operations without {@code name:}. They
@@ -45,13 +46,27 @@ public final class GeneratedNames {
     /**
      * The stores and internal topics of one operation, with the pipeline and step it is in.
      *
+     * @param name     the generated operation name, for example {@code myapp_count_clicks_count_2}
      * @param pipeline for example {@code pipeline "orders"}, or {@code pipeline "orders" (branch2)}
      * @param step     for example {@code step2}, or null when the operation is not a step
      * @param type     the operation type, for example {@code count}
      * @param stores   the names of the stores
      * @param topics   the full names of the internal topics, with the application id
      */
-    public record Operation(String pipeline, String step, String type, SortedSet<String> stores, SortedSet<String> topics) {
+    public record Operation(String name, String pipeline, String step, String type, SortedSet<String> stores, SortedSet<String> topics) {
+        // An earlier operation of the same type in the pipeline gave the name a number (_2, _3), so the name follows
+        // the order of these operations, not the step
+        boolean numbered() {
+            return Pattern.matches(".*_" + Pattern.quote(type) + "_\\d+", name);
+        }
+
+        // For example: pipeline "orders", step2 (count): store myapp_orders_count
+        private String line() {
+            final var parts = new ArrayList<String>();
+            if (!stores.isEmpty()) parts.add(listOf("store", stores));
+            if (!topics.isEmpty()) parts.add(listOf("topic", topics));
+            return pipeline + (step != null ? ", " + step : "") + " (" + type + "): " + String.join("; ", parts);
+        }
     }
 
     private GeneratedNames() {
@@ -65,7 +80,7 @@ public final class GeneratedNames {
         final var operations = new LinkedHashMap<String, Operation>();
         for (final var operation : index.operations()) {
             if (operation.generated()) {
-                operations.put(operation.name(), new Operation(operation.pipeline(), operation.step(), operation.type(), new TreeSet<>(), new TreeSet<>()));
+                operations.put(operation.name(), new Operation(operation.name(), operation.pipeline(), operation.step(), operation.type(), new TreeSet<>(), new TreeSet<>()));
             }
         }
         if (operations.isEmpty()) return List.of();
@@ -82,21 +97,24 @@ public final class GeneratedNames {
         return operations.values().stream().filter(op -> !op.stores().isEmpty() || !op.topics().isEmpty()).toList();
     }
 
-    /** Logs the generated names at INFO, one line per operation. Logs nothing when there are none. */
+    /**
+     * Logs the generated names at INFO, one line per operation, and the numbered ones again at WARN, because adding
+     * or removing an operation of the same type before them moves their state. Logs nothing when there are none.
+     */
     public static void log(List<Operation> operations, String applicationId) {
         if (operations.isEmpty()) return;
         final var message = new StringBuilder("Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: ")
                 .append(applicationId).append("-<store>-changelog):");
-        for (final var operation : operations) {
-            message.append("\n  ").append(operation.pipeline());
-            if (operation.step() != null) message.append(", ").append(operation.step());
-            message.append(" (").append(operation.type()).append("): ");
-            final var parts = new ArrayList<String>();
-            if (!operation.stores().isEmpty()) parts.add(listOf("store", operation.stores()));
-            if (!operation.topics().isEmpty()) parts.add(listOf("topic", operation.topics()));
-            message.append(String.join("; ", parts));
-        }
+        operations.forEach(operation -> message.append("\n  ").append(operation.line()));
         log.info("{}", message);
+
+        final var numbered = operations.stream().filter(Operation::numbered).toList();
+        if (numbered.isEmpty()) return;
+        final var warning = new StringBuilder("These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:."
+                + " Adding or removing a step of that type before them moves their stores and topics, and the data with them."
+                + " Set name: on these steps and on the earlier steps of the same type:");
+        numbered.forEach(operation -> warning.append("\n  ").append(operation.line()));
+        log.warn("{}", warning);
     }
 
     // Calls the action with each store (true) and each internal topic (false) of the topology. The description lists

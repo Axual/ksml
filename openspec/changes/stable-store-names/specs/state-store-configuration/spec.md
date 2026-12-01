@@ -111,6 +111,10 @@ At startup KSML SHALL log at INFO every store and internal topic whose name it g
 - **WHEN** every stateful step sets `name:` or declares a store with a name
 - **THEN** the startup log lists no generated names
 
+#### Scenario: Two counts without a name in one pipeline
+- **WHEN** pipeline `count_clicks` has a `count` at step 2 and another at step 5, both without `name:` and without a store name
+- **THEN** the startup log also names the count at step 5 and its store `myapp_count_clicks_count_2` at WARN, and says that adding or removing a `count` before it moves its state
+
 ### Requirement: Too long internal topic names stop the start
 Before Kafka Streams starts, the runner SHALL check that every internal topic name, with the application id, the Kafka Streams suffix and the prefix of the configured Axual topic pattern, has at most 249 characters. When a name is longer, the runner SHALL stop with an error that names the pipeline, the step and the full topic name. KSML SHALL NOT shorten or hash generated names.
 

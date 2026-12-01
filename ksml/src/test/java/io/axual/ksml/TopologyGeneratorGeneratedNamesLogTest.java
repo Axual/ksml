@@ -35,6 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** KSML logs the store and topic names it generates, with their pipeline and step, so users can see and pin them (AXPD-12452). */
 class TopologyGeneratorGeneratedNamesLogTest {
     private static final String HEADER = "Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: stable.app-<store>-changelog):";
+    private static final String NUMBERED_WARNING = "These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:."
+            + " Adding or removing a step of that type before them moves their stores and topics, and the data with them."
+            + " Set name: on these steps and on the earlier steps of the same type:";
 
     private static final String STREAMS = """
             streams:
@@ -62,6 +65,23 @@ class TopologyGeneratorGeneratedNamesLogTest {
             pipelines:
             """;
 
+    // Two counts without a name in one pipeline: the second one gets the number _2
+    private static final String TWO_COUNTS = """
+              count_clicks:
+                from: clicks
+                via:
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream
+                  - type: groupBy
+                    mapper:
+                      resultType: string
+                      expression: key
+                  - type: count
+                  - type: toStream
+                to: counts
+            """;
+
     @BeforeAll
     static void registerNotations() {
         registerBinaryNotation();
@@ -79,7 +99,42 @@ class TopologyGeneratorGeneratedNamesLogTest {
                       - type: toStream
                     to: counts
                 """);
-        assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count\n");
+        assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count\n")
+                .doesNotContain(NUMBERED_WARNING);
+    }
+
+    @Test
+    @DisplayName("a second count without a name in the pipeline is also logged at WARN, because its name follows the order of the counts")
+    void secondCountWarns() throws Exception {
+        final var log = logOf(STREAMS + TWO_COUNTS);
+        assertThat(log).contains(NUMBERED_WARNING + "\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count_2\n");
+    }
+
+    @Test
+    @DisplayName("a second count is not logged at WARN when the first one has a name:, because it then has no number")
+    void secondCountAfterNamedCount() throws Exception {
+        final var log = logOf(STREAMS + TWO_COUNTS.replaceFirst("- type: count", "- type: count\n        name: clicks_per_user"));
+        assertThat(log).contains("\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count\n")
+                .doesNotContain(NUMBERED_WARNING);
+    }
+
+    @Test
+    @DisplayName("a second count is not logged at WARN when its store has a name, because its stores and topics keep their names")
+    void secondCountWithNamedStore() throws Exception {
+        final var log = logOf(STREAMS + TWO_COUNTS.replace("""
+                      - type: count
+                      - type: toStream
+                    to: counts
+                """, """
+                      - type: count
+                        store:
+                          name: page_counts
+                          type: keyValue
+                      - type: toStream
+                    to: counts
+                """));
+        assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count\n")
+                .doesNotContain(NUMBERED_WARNING);
     }
 
     @Test
