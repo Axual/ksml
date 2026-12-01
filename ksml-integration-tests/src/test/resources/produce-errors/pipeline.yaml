@@ -1,0 +1,20 @@
+streams:
+  json_in:
+    topic: produce_errors_in
+    keyType: string
+    valueType: json
+    offsetResetPolicy: earliest
+
+pipelines:
+  json_to_avro:
+    from: json_in
+    via:
+      - type: transformValue
+        mapper:
+          expression: value
+          resultType: avro:Reading
+    # A value with a type that is not in the enum can not be serialized
+    to:
+      topic: produce_errors_pipeline_out
+      keyType: string
+      valueType: avro:Reading

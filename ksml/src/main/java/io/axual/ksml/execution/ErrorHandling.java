@@ -34,7 +34,11 @@ import org.apache.kafka.streams.processor.api.Record;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -42,7 +46,13 @@ public class ErrorHandling {
     private static final String DATA_MASK = "*****";
     private static final String DATA_NULL = "<NULL>";
     private static final String DATA_NO_RECORD = "<no record>";
+    private static final String FIELD_NULL = "<null>";
     private static final String STRING_PREFIX = "(string)";
+    private static final int MAX_CAUSE_DEPTH = 50;
+    // Errors of the Confluent and the Apicurio (Kiota) schema registry clients
+    private static final Set<String> REGISTRY_CLIENT_ERRORS = Set.of(
+            "io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException",
+            "com.microsoft.kiota.ApiException");
 
     private ErrorHandler consumeHandler;
     private ErrorHandler processHandler;
@@ -91,10 +101,10 @@ public class ErrorHandling {
     private void logError(Logger logger, String errorType, ErrorHandlerContext context, String key, String value, Exception exception) {
         logger.error("{} error:\n  topic={}\n  partition={}\n  offset={}\n  processorNodeId={}\n  taskId={}\n  timestamp={}\n  key={}\n  value={}\n",
                 errorType,
-                context.topic() != null ? context.topic() : "<null>",
+                context.topic() != null ? context.topic() : FIELD_NULL,
                 context.partition(),
                 context.offset(),
-                context.processorNodeId() != null ? context.processorNodeId() : "<null>",
+                context.processorNodeId() != null ? context.processorNodeId() : FIELD_NULL,
                 context.taskId(),
                 context.timestamp(),
                 key,
@@ -149,5 +159,102 @@ public class ErrorHandling {
             case STOP_ON_FAIL -> ProductionExceptionHandler.Response.fail();
             case RETRY_ON_FAIL -> ProductionExceptionHandler.Response.retry();
         };
+    }
+
+    /**
+     * Handles a record that Kafka Streams could not serialize before it writes the record to a topic.
+     *
+     * @param context   the context of the record that caused the error
+     * @param rec       the record with the key and value before serialization
+     * @param exception the error of the serializer
+     * @param origin    whether the key or the value could not be serialized
+     * @return resume for {@code continueOnFail}, fail for {@code stopOnFail} and {@code retryOnFail}, and
+     * fail for an error of the schema registry or the network
+     */
+    public ProductionExceptionHandler.Response handleSerializationError(ErrorHandlerContext context, ProducerRecord<?, ?> rec, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
+        final var details = String.format("  sourceTopic=%s%n  partition=%d%n  offset=%d%n  processorNodeId=%s%n  taskId=%s%n  timestamp=%d%n",
+                context.topic() != null ? context.topic() : FIELD_NULL,
+                context.partition(),
+                context.offset(),
+                context.processorNodeId() != null ? context.processorNodeId() : FIELD_NULL,
+                context.taskId(),
+                context.timestamp());
+        return logAndDecideToSkip(rec.topic(), rec.key(), rec.value(), exception, origin, details)
+                ? ProductionExceptionHandler.Response.resume()
+                : ProductionExceptionHandler.Response.fail();
+    }
+
+    /**
+     * Handles a record that a KSML producer could not serialize.
+     *
+     * @param producerName the name of the producer
+     * @param topic        the topic the record was meant for
+     * @param key          the key before serialization
+     * @param value        the value before serialization
+     * @param exception    the error of the serializer
+     * @param origin       whether the key or the value could not be serialized
+     * @return true when the record must be skipped, false when KSML must stop
+     */
+    public boolean skipUnserializableRecord(String producerName, String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
+        return logAndDecideToSkip(topic, key, value, exception, origin, String.format("  producer=%s%n", producerName));
+    }
+
+    private boolean logAndDecideToSkip(String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin, String details) {
+        if (produceHandler.log() && produceExceptionLogger.isErrorEnabled()) {
+            produceExceptionLogger.error("Serialization error: could not serialize the record {} for topic {}: {}\n{}  key={}\n  value={}\n",
+                    origin.name().toLowerCase(Locale.ROOT),
+                    topic,
+                    rootCauseMessage(exception),
+                    details,
+                    produceHandler.logPayload() ? objectToString(key) : DATA_MASK,
+                    produceHandler.logPayload() ? objectToString(value) : DATA_MASK,
+                    exception);
+        }
+        return switch (produceHandler.handlerType()) {
+            case CONTINUE_ON_FAIL -> {
+                // The record may be fine, so skipping it could lose a good record
+                final var skip = !isRegistryOrNetworkError(exception);
+                if (!skip && produceHandler.log()) {
+                    produceExceptionLogger.error("The error comes from the schema registry or the network, not from the record, so KSML stops instead of skipping it");
+                }
+                yield skip;
+            }
+            case STOP_ON_FAIL -> false;
+            case RETRY_ON_FAIL -> {
+                if (produceHandler.log()) {
+                    produceExceptionLogger.error("A record that can not be serialized can not be retried, stopping KSML");
+                }
+                yield false;
+            }
+        };
+    }
+
+    /**
+     * Returns true when a serializer error comes from the network or the schema registry client, for
+     * example when the registry can not be reached or refuses the login. KSML can not depend on the
+     * registry clients here, so their exceptions are matched by class name.
+     */
+    static boolean isRegistryOrNetworkError(Throwable throwable) {
+        var cause = throwable;
+        for (var depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            if (cause instanceof IOException || cause instanceof TimeoutException || isRegistryClientError(cause)) return true;
+            cause = cause.getCause();
+        }
+        return false;
+    }
+
+    private static boolean isRegistryClientError(Throwable throwable) {
+        for (Class<?> type = throwable.getClass(); type != null; type = type.getSuperclass()) {
+            if (REGISTRY_CLIENT_ERRORS.contains(type.getName())) return true;
+        }
+        return false;
+    }
+
+    private static String rootCauseMessage(Throwable throwable) {
+        var cause = throwable;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        return cause.getClass().getSimpleName() + (cause.getMessage() != null ? ": " + cause.getMessage() : "");
     }
 }

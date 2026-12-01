@@ -1,0 +1,21 @@
+functions:
+  generate_reading:
+    type: generator
+    globalCode: |
+      n = 0
+    code: |
+      global n
+      n += 1
+      # The second reading has a type that is not in the enum, so it can not be serialized
+      reading_type = "NOT_IN_ENUM" if n == 2 else "TEMPERATURE"
+    expression: '("p" + str(n), {"name": "p" + str(n), "type": reading_type})'
+    resultType: (string, json)
+
+producers:
+  reading_producer:
+    generator: generate_reading
+    count: 3
+    to:
+      topic: produce_errors_producer_out
+      keyType: string
+      valueType: avro:Reading
