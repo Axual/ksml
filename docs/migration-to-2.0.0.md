@@ -497,7 +497,8 @@ once, in the same deploy as the upgrade:
     declared without `name` in 1.x gets its old name the same way, with its options: `store: { name: step2, ... }`.
 3. **Set the old operation names** with `name:` on the step, without the namespace, to keep the stores and topics
    that Kafka Streams names after the operation:
-    * A foreign-key join: `name: step2` (or `step2_001`) keeps its subscription store and topics. The subscription
+    * A foreign-key join: `name: step2` (or `step2_001`) keeps its subscription store and topics. Write the name with
+      its suffix in full: two steps with `name: step2` stop the definition, they don't get `_001`. The subscription
       store is state: without it, an update of the other table doesn't reach the records that joined it before. Set
       the old name of the result store with `store` too, when the 1.x log lists it.
     * `suppress`: the 1.x name of the buffer store without the namespace and `-store`, for example

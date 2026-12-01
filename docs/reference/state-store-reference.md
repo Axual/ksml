@@ -250,8 +250,10 @@ step of the same type before it, give the new step a name too: its generated nam
 definition doesn't start.
 
 Two stores can't have the same name. When a generated name is equal to the name of another store, also when they
-differ only in `.` and `_`, the definition doesn't start. The same holds for the name of an operation: a `name:` on a
-step that is equal to a generated operation name stops the definition too.
+differ only in `.` and `_`, the definition doesn't start. The same holds for the name of an operation with a store:
+a `name:` that is already used by another step, or that is equal to a generated operation name, stops the definition
+too. KSML doesn't add a suffix like `_001`, because the stores and topics would then depend on the order of the
+pipelines.
 
 ### Name Length
 

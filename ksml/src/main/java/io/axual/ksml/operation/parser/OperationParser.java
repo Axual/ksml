@@ -155,7 +155,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     // Named after the pipeline and the type, not the step, because Kafka Streams names stores and topics after it
     private String storeOperationName(String name, MetricTags tags) {
         if (name == null) return resources().getStoreOperationName(tags, type);
-        final var result = resources().getUniqueOperationName(name);
+        final var result = resources().getExactStoreOperationName(name);
         resources().storeOperationIndex().addOperation(result, type, tags, false);
         return result;
     }

@@ -47,7 +47,7 @@ public class TopologyResources extends TopologyBaseResources {
     private final Set<String> operationNames = new HashSet<>();
     // Number of operations with a store per pipeline, branches and type, for their names
     private final Map<List<String>, Integer> storeOperationCounts = new HashMap<>();
-    // Names generated for operations with a store, which may not get a suffix to make them unique
+    // Names of operations with a store, generated or from name:, which may not get a suffix to make them unique
     private final Set<String> storeOperationNames = new HashSet<>();
     // The operations with a store or an internal topic, for the names logged at startup and the name length check
     @Getter
@@ -147,9 +147,19 @@ public class TopologyResources extends TopologyBaseResources {
         return name;
     }
 
+    // The name: of an operation with a store. A suffix would make its stores and topics depend on the order of the
+    // pipelines, so a name that is already used fails.
+    public String getExactStoreOperationName(String name) {
+        final var result = namespace() + "_" + name;
+        if (operationNames.contains(result)) throw storeOperationNameCollision(result);
+        operationNames.add(result);
+        storeOperationNames.add(result);
+        return result;
+    }
+
     private static TopologyException storeOperationNameCollision(String name) {
-        return new TopologyException("Operation name \"" + name + "\" is already used, but it is the generated name of an operation with a store."
-                + " Kafka Streams names stores and internal topics after it. Set a different name: on one of the operations.");
+        return new TopologyException("Operation name \"" + name + "\" is already used, and it is the name of an operation with a store."
+                + " Kafka Streams names stores and internal topics after it, so it can't get a suffix. Set a different name: on one of the operations.");
     }
 
     private String getUniqueOperationNameInternal(final String basename) {

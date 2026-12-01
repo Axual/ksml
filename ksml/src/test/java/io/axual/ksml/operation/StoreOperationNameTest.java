@@ -354,6 +354,68 @@ class StoreOperationNameTest {
     }
 
     @Test
+    @DisplayName("two operations with a store and the same name: fail instead of the second getting a suffix")
+    void sameExplicitName() {
+        final var yaml = STREAMS + countWithName("count_clicks", "clicks", "click_counts", "clicks_per_user")
+                + countWithName("count_pages", "pages", "page_counts", "clicks_per_user");
+
+        assertThatThrownBy(() -> parse(yaml))
+                .rootCause()
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("stable_clicks_per_user");
+    }
+
+    @Test
+    @DisplayName("a name: of an operation with a store that a stateless operation took before fails")
+    void explicitNameTakenByStatelessOperation() {
+        final var yaml = STREAMS + """
+                  peek_clicks:
+                    from: clicks
+                    via:
+                      - type: peek
+                        name: clicks_per_user
+                        forEach:
+                          code: log.info("click - key={}", key)
+                    to: pages
+                """ + countWithName("count_clicks", "clicks", "click_counts", "clicks_per_user");
+
+        assertThatThrownBy(() -> parse(yaml))
+                .rootCause()
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("stable_clicks_per_user");
+    }
+
+    @Test
+    @DisplayName("a stateless operation can't take the name: of an operation with a store defined before it")
+    void statelessOperationTakesExplicitName() {
+        final var yaml = STREAMS + countWithName("count_clicks", "clicks", "click_counts", "clicks_per_user") + """
+                  peek_clicks:
+                    from: clicks
+                    via:
+                      - type: peek
+                        name: clicks_per_user
+                        forEach:
+                          code: log.info("click - key={}", key)
+                    to: pages
+                """;
+
+        assertThatThrownBy(() -> parse(yaml))
+                .rootCause()
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("stable_clicks_per_user");
+    }
+
+    @Test
+    @DisplayName("a 1.x name with a suffix, written in full, is kept in any order")
+    void explicitNameWithSuffix() throws Exception {
+        final var definition = parse(STREAMS + countWithName("count_pages", "pages", "page_counts", "step2_001")
+                + countWithName("count_clicks", "clicks", "click_counts", "step2"));
+
+        assertThat(countNames(definition, "count_pages")).containsExactly("stable_step2_001");
+        assertThat(countNames(definition, "count_clicks")).containsExactly("stable_step2");
+    }
+
+    @Test
     @DisplayName("two pipelines that generate the same name fail instead of one getting a suffix")
     void generatedNamesCollide() {
         final var yaml = STREAMS + """
@@ -394,6 +456,19 @@ class StoreOperationNameTest {
         try (final var generator = new TopologyGenerator("stable.app")) {
             return generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)).describe().toString();
         }
+    }
+
+    private static String countWithName(String pipeline, String from, String to, String name) {
+        return """
+                  %s:
+                    from: %s
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        name: %s
+                      - type: toStream
+                    to: %s
+                """.formatted(pipeline, from, name, to);
     }
 
     private static List<String> countNames(TopologyDefinition definition, String pipeline) {
