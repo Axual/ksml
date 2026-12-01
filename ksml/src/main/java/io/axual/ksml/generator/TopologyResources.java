@@ -105,11 +105,15 @@ public class TopologyResources extends TopologyBaseResources {
         for (final var tag : tags) {
             // The pipelines map and branches tag their nodes with these keys
             if (tag.key().equals(KSMLDSL.PIPELINE)) pipeline = tag.value();
-            // A nested branch has the key "branch_2", "branch_3" and so on
-            if (tag.key().equals(KSMLDSL.Operations.BRANCH) || tag.key().startsWith(KSMLDSL.Operations.BRANCH + "_")) branches.add(tag.value());
+            if (isBranchTag(tag.key())) branches.add(tag.value());
         }
         if (pipeline == null) return "an earlier pipeline";
         return "pipeline \"" + pipeline + "\"" + (branches.isEmpty() ? "" : " (" + String.join(", ", branches) + ")");
+    }
+
+    // A nested branch has the key "branch_2", "branch_3" and so on
+    private static boolean isBranchTag(String key) {
+        return key.equals(KSMLDSL.Operations.BRANCH) || key.startsWith(KSMLDSL.Operations.BRANCH + "_");
     }
 
     public String getUniqueOperationName(MetricTags tags) {
@@ -121,13 +125,14 @@ public class TopologyResources extends TopologyBaseResources {
         return getUniqueOperationNameInternal(namespace() + "_" + name);
     }
 
-    // For example myapp_count_clicks_count, or myapp_count_clicks_count_2 for the second count. Stores and internal
+    // For example myapp_count_clicks_count, or myapp_count_clicks_count_2 for the second count, and
+    // myapp_count_clicks_branch1_branch2_count in branch 2 inside branch 1. Stores and internal
     // topics are named after it, so it leaves out the step and stays the same when a step or pipeline is added.
     public String getStoreOperationName(MetricTags tags, String type) {
         final var parts = new ArrayList<String>();
         parts.add(namespace());
         for (final var tag : tags) {
-            if (tag.key().equals(KSMLDSL.PIPELINE) || tag.key().equals(KSMLDSL.Operations.BRANCH)) parts.add(tag.value());
+            if (tag.key().equals(KSMLDSL.PIPELINE) || isBranchTag(tag.key())) parts.add(tag.value());
         }
         parts.add(type);
         // Count by the parts, so pipeline "a_branch1" and branch1 of pipeline "a" collide instead of counting on

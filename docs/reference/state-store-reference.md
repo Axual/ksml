@@ -163,7 +163,8 @@ A store gets its name from the first of these that applies:
 
 The namespace is the key of the definition under `definitions:` in the runner config. When a pipeline has more than
 one stateful operation of the same type without a name, the second gets `_2`, the third `_3`, and so on. The counter
-counts only operations of that type in that pipeline. Operations in a branch also get the branch in their name.
+counts only operations of that type in that pipeline and branch. Operations in a branch also get the branch in their
+name, and in a nested branch every level: `myapp_<pipeline>_branch1_branch2_count`.
 
 For example, in the definition `myapp`:
 

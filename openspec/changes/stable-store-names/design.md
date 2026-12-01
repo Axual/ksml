@@ -124,7 +124,7 @@ Collisions fail instead of getting a suffix. A generated name that is already us
 
 Trade-off: processors of store operations look different from the others in the topology log (`myapp_enrich_orders_join` next to `myapp_pipelines_enrich_orders_via_step2_toStream`). The processor names of operations without a store don't change. Processors of store operations get new names once in 2.0, together with the stores and topics.
 
-Operations in a branch also get the branch in their name: `myapp_enrich_orders_branch1_join`. The counter for `_2` counts per pipeline and branch. A step added before the `branch` keeps these names; a branch inserted before another one renames the stores of the later branches, like B's ⚠️ case.
+Operations in a branch also get the branch in their name: `myapp_enrich_orders_branch1_join`, and in a nested branch every level (`myapp_enrich_orders_branch1_branch2_join`, tag keys `branch`, `branch_2`, ...). The counter for `_2` counts per pipeline and branch. A step added before the `branch` keeps these names; a branch inserted before another one renames the stores of the later branches, like B's ⚠️ case.
 
 The rule covers every operation that uses `storeOperationConfig` or `dualStoreOperationConfig`, also those that only have a store on a table (`filter`, `filterNot`, `transformValue`) and `groupBy` / `groupByKey`. Their processor names change in 2.0 as well.
 

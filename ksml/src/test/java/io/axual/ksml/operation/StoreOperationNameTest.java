@@ -168,11 +168,71 @@ class StoreOperationNameTest {
                         to: page_counts
                 """);
 
-        // Branch operations are built only into the topology
-        try (final var generator = new TopologyGenerator("stable.app")) {
-            final var description = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)).describe().toString();
-            assertThat(description).contains("Processor: stable_count_clicks_branch1_count ", "Processor: stable_count_clicks_branch2_count ");
-        }
+        assertThat(describe(definition)).contains("Processor: stable_count_clicks_branch1_count ", "Processor: stable_count_clicks_branch2_count ");
+    }
+
+    @Test
+    @DisplayName("an operation in a nested branch is named after every branch it is in")
+    void inNestedBranch() throws Exception {
+        final var description = describe(STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    branch:
+                      - if:
+                          expression: key.startswith('a')
+                        branch:
+                          - if:
+                              expression: key == 'a1'
+                            via:
+                              - type: groupByKey
+                              - type: count
+                              - type: toStream
+                            to: click_counts
+                          - via:
+                              - type: groupByKey
+                              - type: count
+                              - type: toStream
+                            to: click_counts
+                      - to: pages
+                """);
+
+        assertThat(description).contains(
+                "Processor: stable_count_clicks_branch1_branch1_count ",
+                "Processor: stable_count_clicks_branch1_branch2_count ");
+    }
+
+    @Test
+    @DisplayName("a count added to an inner branch doesn't rename the count of the next inner branch")
+    void countAddedInNestedBranch() throws Exception {
+        final var description = describe(STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    branch:
+                      - if:
+                          expression: key.startswith('a')
+                        branch:
+                          - if:
+                              expression: key == 'a1'
+                            via:
+                              - type: groupByKey
+                              - type: count
+                              - type: toStream
+                              - type: groupByKey
+                              - type: count
+                              - type: toStream
+                            to: click_counts
+                          - via:
+                              - type: groupByKey
+                              - type: count
+                              - type: toStream
+                            to: click_counts
+                      - to: pages
+                """);
+
+        assertThat(description).contains(
+                "Processor: stable_count_clicks_branch1_branch1_count ",
+                "Processor: stable_count_clicks_branch1_branch1_count_2 ",
+                "Processor: stable_count_clicks_branch1_branch2_count ");
     }
 
     @Test
@@ -262,6 +322,17 @@ class StoreOperationNameTest {
     private static TopologyDefinition parse(String yaml) throws Exception {
         return new TopologyDefinitionParser("stable")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
+    }
+
+    // Branch operations are built only into the topology
+    private static String describe(String yaml) throws Exception {
+        return describe(parse(yaml));
+    }
+
+    private static String describe(TopologyDefinition definition) throws Exception {
+        try (final var generator = new TopologyGenerator("stable.app")) {
+            return generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)).describe().toString();
+        }
     }
 
     private static List<String> countNames(TopologyDefinition definition, String pipeline) {

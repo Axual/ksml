@@ -461,7 +461,7 @@ This renames them once, on the upgrade. Without the steps below, these stores st
 
 A store has a changelog topic `<application.id>-<store name>-changelog`. A second operation with a store at the same
 step in another pipeline had `_001` in 1.x (`myapp_step2_001`), and so on. In a branch, 2.0.0 adds the branch:
-`myapp_<pipeline>_branch1_count`.
+`myapp_<pipeline>_branch1_count`, and in a nested branch every level: `myapp_<pipeline>_branch1_branch2_count`.
 
 Not renamed: stores with a name, steps with a `name:` (`myapp_<name>`, as in 1.x), and tables and globalTables under
 `tables:` and `globalTables:`.
