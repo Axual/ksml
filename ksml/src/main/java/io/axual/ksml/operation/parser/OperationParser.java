@@ -125,6 +125,13 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
         return new StoreOperationConfig(operationName, name, tags, store);
     }
 
+    // An operation that has a store only when one is declared, like a filter on a table. Without a store it is
+    // stateless, so it is named after its step like peek, and adding one before another doesn't rename a store.
+    protected StoreOperationConfig optionalStoreOperationConfig(String name, MetricTags tags, StateStoreDefinition store) {
+        if (store != null) return storeOperationConfig(name, tags, store);
+        return new StoreOperationConfig(operationConfig(name, tags).name(), name, tags, null);
+    }
+
     protected DualStoreOperationConfig dualStoreOperationConfig(String name, MetricTags tags, StateStoreDefinition store1, StateStoreDefinition store2) {
         final var operationName = storeOperationName(name, tags);
         // Stores without a name take the name of their operation, with a suffix because they need different names

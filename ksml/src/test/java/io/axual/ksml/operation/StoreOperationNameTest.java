@@ -236,6 +236,67 @@ class StoreOperationNameTest {
     }
 
     @Test
+    @DisplayName("a filter, filterNot and mapValues without a store are named after their step, like a peek")
+    void statelessOperationsNamedAfterStep() throws Exception {
+        final var description = describe(STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: filter
+                        if:
+                          expression: key != 'x'
+                      - type: filterNot
+                        if:
+                          expression: key == 'y'
+                      - type: mapValues
+                        mapper:
+                          expression: value.upper()
+                          resultType: string
+                    to: pages
+                """);
+
+        assertThat(description).contains(
+                "Processor: stable_pipelines_count_clicks_via_step1_filter ",
+                "Processor: stable_pipelines_count_clicks_via_step2_filterNot ",
+                "Processor: stable_pipelines_count_clicks_via_step3_transformValue ");
+    }
+
+    @Test
+    @DisplayName("a filter without a store added before a table filter with a store doesn't rename that store")
+    void statelessFilterAddedBeforeTableFilter() throws Exception {
+        final var description = describe("""
+                tables:
+                  products:
+                    topic: products
+                    keyType: string
+                    valueType: string
+                streams:
+                  active_products:
+                    topic: active_products
+                    keyType: string
+                    valueType: string
+                pipelines:
+                  active:
+                    from: products
+                    via:
+                      - type: filter
+                        if:
+                          expression: value != ''
+                      - type: filter
+                        if:
+                          expression: value != 'inactive'
+                        store:
+                          type: keyValue
+                      - type: toStream
+                    to: active_products
+                """);
+
+        assertThat(description).contains(
+                "Processor: stable_pipelines_active_via_step1_filter ",
+                "Processor: stable_active_filter (stores: [stable_active_filter])");
+    }
+
+    @Test
     @DisplayName("an operation with name: keeps that name")
     void explicitName() throws Exception {
         final var definition = parse(STREAMS + """

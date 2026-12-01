@@ -526,7 +526,13 @@ and the files. Set `name: step2` on the store to keep the data, or delete the fi
 * Processors of operations with a store have new names, for example `myapp_count_clicks_count` instead of
   `myapp_step2`. They show in the topology log, and in the `operation_name` label of the `ksml_execution_time`
   metric of their functions (see [Metrics Reference](reference/metrics-reference.md)). Update dashboards and alerts
-  that use them.
+  that use them. This includes `groupBy` and `groupByKey`, because Kafka Streams names their repartition topic after
+  them.
+* Processors of `filter`, `filterNot` and `mapValues` (also `mapValue` and `transformValue`) have new names too. In
+  1.x they were named like operations with a store (`myapp_step2`). Without a `store` they are now named after their
+  step, like other operations: `myapp_pipelines_<pipeline>_via_step2_filter`. A `mapValues` shows as
+  `transformValue`, like a `map` shows as `transformKeyValue`. With a `store` they are named like operations with a
+  store.
 * If topics are created by hand or need ACLs in your cluster, create the new changelog, repartition and subscription
   topics, or allow the application to create them, before the upgrade. KSML checks at startup that every internal
   topic name fits in 249 characters, also with the topic prefix of Axual Platform.

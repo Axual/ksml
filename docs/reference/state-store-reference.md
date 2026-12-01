@@ -209,7 +209,7 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 | Change to the definition | Generated name | Explicit name |
 |--------------------------|----------------|---------------|
 | Add, remove or reorder other pipelines | ✅ kept | ✅ kept |
-| Add a stateless step (`peek`, `filter`, `mapValues`, ...) to the pipeline | ✅ kept | ✅ kept |
+| Add a stateless step (`peek`, `map`, or `filter` and `mapValues` without a `store`, ...) to the pipeline | ✅ kept | ✅ kept |
 | Add a stateful step after this one | ✅ kept | ✅ kept |
 | Add a stateful step of the same type before this one | ⚠️ takes over the other store's data | ✅ kept |
 | Rename the pipeline | ❌ starts empty | ✅ kept |

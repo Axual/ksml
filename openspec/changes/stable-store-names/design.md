@@ -126,7 +126,7 @@ Trade-off: processors of store operations look different from the others in the 
 
 Operations in a branch also get the branch in their name: `myapp_enrich_orders_branch1_join`, and in a nested branch every level (`myapp_enrich_orders_branch1_branch2_join`, tag keys `branch`, `branch_2`, ...). The counter for `_2` counts per pipeline and branch. A step added before the `branch` keeps these names; a branch inserted before another one renames the stores of the later branches, like B's ⚠️ case.
 
-The rule covers every operation that uses `storeOperationConfig` or `dualStoreOperationConfig`, also those that only have a store on a table (`filter`, `filterNot`, `transformValue`) and `groupBy` / `groupByKey`. Their processor names change in 2.0 as well.
+The rule covers every operation that uses `storeOperationConfig` or `dualStoreOperationConfig`, also `groupBy` / `groupByKey`, which name their repartition topic after it. Their processor names change in 2.0 as well. Operations that have a store only when one is declared (`filter`, `filterNot`, `transformValue`, which also parses `mapValue` and `mapValues`) use `optionalStoreOperationConfig`: only with a `store` they follow the rule. Without one they are stateless and keep the step name like `peek`, so a stateless `filter` added before a table `filter` with a store doesn't rename its store, and their metric labels keep the step.
 
 A processor and a store may have the same name (separate namespaces in Kafka Streams), so a generated store can take the name of its operation.
 
