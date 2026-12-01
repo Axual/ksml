@@ -455,9 +455,11 @@ This renames them once, on the upgrade. Without the steps below, these stores st
 | Store of a `count`, `reduce` or `toTable` without `store`, and the result store of a foreign-key join | `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, `KSTREAM-REDUCE-STATE-STORE-...`, `KSTREAM-TOTABLE-STATE-STORE-...`, `KTABLE-...` | `myapp_<pipeline>_count`, `myapp_<pipeline>_reduce`, ... |
 | Store declared in an operation without `name` | `step2` | `myapp_<pipeline>_<type>` |
 | Repartition topic of `groupBy`, `groupByKey` and stream-table joins | `<application.id>-myapp_step2-repartition` | `<application.id>-myapp_<pipeline>_groupBy-repartition`, ... |
+| Repartition topics of joins between two streams | `<application.id>-myapp_step2-left-repartition`, `...-right-repartition` | `<application.id>-myapp_<pipeline>_join-left-repartition`, ... |
 | Subscription store and topics of foreign-key joins | `myapp_step2-subscription-store`, `<application.id>-myapp_step2-subscription-registration-topic`, `...-subscription-response-topic` | `myapp_<pipeline>_join-subscription-store`, ... |
 | Buffer store of `suppress` | `myapp_pipelines_<pipeline>_via_step4_suppress-store` | `myapp_<pipeline>_suppress-store` |
-| Repartition topic of `repartition` | `<application.id>-myapp_pipelines_<pipeline>_via_step1_repartition-repartition` | `<application.id>-myapp_<pipeline>_repartition-repartition` |
+| Repartition topic of `repartition` with `numberOfPartitions` or `partitioner` | `<application.id>-myapp_pipelines_<pipeline>_via_step1_repartition-repartition` | `<application.id>-myapp_<pipeline>_repartition-repartition` |
+| Repartition topic of `repartition` without these options | `<application.id>-KSTREAM-REPARTITION-0000000003-repartition`, also with a `name:` on the step | `<application.id>-myapp_<pipeline>_repartition-repartition` |
 
 A store has a changelog topic `<application.id>-<store name>-changelog`. A second operation with a store at the same
 step in another pipeline had `_001` in 1.x (`myapp_step2_001`), and so on. In a branch, 2.0.0 adds the branch:
@@ -506,9 +508,11 @@ once, in the same deploy as the upgrade:
       the old name of the result store with `store` too, when the 1.x log lists it.
     * `suppress`: the 1.x name of the buffer store without the namespace and `-store`, for example
       `name: pipelines_windowed_via_step4_suppress`.
-    * `groupBy`, `groupByKey`, a stream-table join and `repartition`: the name keeps their repartition topic, for
-      example `name: step1` or `name: pipelines_repartitioned_via_step1_repartition`. You can also let them get new
-      names: repartition topics only hold records on their way, so stop the 1.x application once it has no lag.
+    * `groupBy`, `groupByKey`, joins and `repartition`: the name keeps their repartition topics, for example
+      `name: step1`, or `name: pipelines_repartitioned_via_step1_repartition` for a `repartition` with
+      `numberOfPartitions` or `partitioner`. A `repartition` without these options had a topic that Kafka Streams
+      named (`KSTREAM-REPARTITION-...`), which a name can't give back. You can also let them get new names:
+      repartition topics only hold records on their way, so stop the 1.x application once it has no lag.
 4. **Upgrade without other changes**: the same `application.id`, and no other changes to the definition. Stop the 1.x
    application once it has no consumer lag, see the [Quick checklist](#quick-checklist). KSML 2.0.0 restores the
    stores from their changelog topics.
@@ -552,7 +556,8 @@ an empty `storageDirectory`, for example on a new pod, it starts without an erro
 Kafka Streams doesn't delete the internal topics of the old names. Once KSML 2.0.0 runs and you don't go back to
 1.x, delete the topics of the names you didn't keep: the old changelog topics
 (`<application.id>-KSTREAM-...-changelog`, `<application.id>-step2-changelog`), repartition topics
-(`<application.id>-myapp_step2-repartition`) and foreign-key join topics
+(`<application.id>-myapp_step2-repartition`, `<application.id>-myapp_step2-left-repartition`,
+`<application.id>-KSTREAM-REPARTITION-...-repartition`) and foreign-key join topics
 (`<application.id>-myapp_step2-subscription-...`). Compare the topics that start with the `application.id` with the
 topology log of 2.0.0 and its generated names, for example:
 
