@@ -1,73 +1,44 @@
 streams:
-  service_requests:
-    topic: service_requests
+  input_stream:
+    topic: temperature_data
     keyType: string
     valueType: json
-    
-  service_responses:
-    topic: service_responses
-    keyType: string
-    valueType: json
-    
-  circuit_events:
-    topic: circuit_events
+  output_stream:
+    topic: temperature_data_converted
     keyType: string
     valueType: json
 
 functions:
-  circuit_breaker_handler:
+  temperature_above_threshold:
+    type: predicate
+    expression: value.get('temperature', 0) > 70
+
+  fahrenheit_to_celsius:
     type: valueTransformer
-    globalCode: |
-      # Circuit breaker state
-      failure_count = 0
-      circuit_state = "CLOSED"  # CLOSED, OPEN, HALF_OPEN
-      
+    expression: |
+      {"sensor": key, "temp_fahrenheit": value.get('temperature'), "temp_celsius": (value.get('temperature') - 32) * 5/9}
+    resultType: struct
+
+  log_message:
+    type: forEach
+    parameters:
+      - name: prefix
+        type: string
     code: |
-      global failure_count, circuit_state
-      
-      request_id = value.get("request_id", "unknown")
-      should_succeed = value.get("should_succeed", True)
-      
-      # Handle request based on circuit state
-      if circuit_state == "OPEN":
-        # Circuit is open - reject request immediately
-        result = {
-          "request_id": request_id,
-          "status": "circuit_open",
-          "circuit_state": circuit_state,
-          "failure_count": failure_count
-        }
-      else:
-        # Try to process request
-        if should_succeed:
-          # Request succeeds - reset failure count
-          failure_count = 0
-          circuit_state = "CLOSED"
-          result = {
-            "request_id": request_id,
-            "status": "success", 
-            "circuit_state": circuit_state
-          }
-        else:
-          # Request fails
-          failure_count += 1
-          if failure_count >= 3:
-            circuit_state = "OPEN"
-            
-          result = {
-            "request_id": request_id,
-            "status": "failure",
-            "circuit_state": circuit_state,
-            "failure_count": failure_count
-          }
-    
-    expression: result
-    resultType: json
+      msg = prefix + " message" if isinstance(prefix, str) and prefix != "" else "Message"
+      log.info("{}: key={}, value={}", msg, key, value)
 
 pipelines:
-  circuit_breaker_processor:
-    from: service_requests
+  tutorial_pipeline:
+    from: input_stream
     via:
+      - type: filter
+        if: temperature_above_threshold
       - type: transformValue
-        mapper: circuit_breaker_handler
-    to: service_responses
+        mapper: fahrenheit_to_celsius
+      - type: peek
+        forEach:
+          code: |
+            # Manually call log_message to pass in additional parameters
+            log_message(key, value, prefix="Processed")
+    to: output_stream
