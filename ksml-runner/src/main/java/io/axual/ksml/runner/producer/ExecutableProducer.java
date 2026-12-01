@@ -218,14 +218,19 @@ public class ExecutableProducer {
     private List<GeneratedMessage> generateBatch() {
         final var result = new ArrayList<GeneratedMessage>();
         var keepGenerating = true;
-        for (var index = 0; index < producerStrategy.batchSize() && keepGenerating; index++) {
+        final var batchSize = producerStrategy.batchSize();
+        for (var index = 0; index < batchSize && keepGenerating; index++) {
             final var message = generateMessageWithRetries();
             if (message == null) {
                 log.warn("Could not generate a valid message after {} tries, skipping...", MAX_GENERATE_RETRIES);
             } else {
                 // Add the serialized message to the batch, unless it is skipped after a serialization error
                 final var serialized = serializeMessage(message);
-                if (serialized != null) result.add(serialized);
+                if (serialized != null) {
+                    result.add(serialized);
+                } else {
+                    producerStrategy.skippedOneMessage();
+                }
 
                 // Stop after this message when the strategy says it should be the last one produced
                 if (!producerStrategy.continueAfterMessage(message.left(), message.right())) {

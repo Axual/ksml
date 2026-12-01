@@ -99,9 +99,11 @@ class ExecutionErrorHandlerTest {
     @Test
     @DisplayName("serialization error handling is delegated to the shared error handling")
     void delegatesSerializationErrorHandling() {
+        // The Kafka Streams default returns FAIL, so only the delegation can return RESUME
+        applyHandlers(CONTINUE_ON_FAIL);
         final var rec = new ProducerRecord<>("topic", "k", "v");
         assertThat(handler.handleSerializationError(context, rec, new RuntimeException("boom"), ProductionExceptionHandler.SerializationExceptionOrigin.VALUE).result())
-                .isEqualTo(ProductionExceptionHandler.Result.FAIL);
+                .isEqualTo(ProductionExceptionHandler.Result.RESUME);
     }
 
     @Test

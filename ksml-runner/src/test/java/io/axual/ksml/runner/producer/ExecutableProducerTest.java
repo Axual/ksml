@@ -519,8 +519,31 @@ class ExecutableProducerTest {
         assertThat(mockProducer.history())
                 .extracting(r -> new String(r.value(), StandardCharsets.UTF_8))
                 .containsExactly(new DataString("good1").toString(), new DataString("good2").toString());
-        // The skipped message does not count, so the producer keeps going to reach its count
-        assertThat(producer.shouldReschedule()).isTrue();
+        // The skipped message counts for count: 3, so the producer is done
+        assertThat(producer.shouldReschedule()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a producer with a count ends when all its messages can not be serialized")
+    void producerWithOnlyUnserializableMessagesEnds() {
+        setProduceHandler(ErrorHandler.HandlerType.CONTINUE_ON_FAIL);
+        final Serializer<Object> alwaysFailing = (topic, data) -> {
+            throw new IllegalArgumentException("value does not match the schema");
+        };
+        final var tags = new MetricTags();
+        final var target = new ExecutableProducer.ProducerTarget(TOPIC, STRING_TYPE, STRING_TYPE, passthroughSerializer(), alwaysFailing);
+        final var strategy = new ProducerStrategy(null, "gen", tags, new ProducerDefinition(null, null, null, null, 3L, 1L, null));
+        final var producer = new ExecutableProducer(generatorReturning(sampleTuple()), strategy, tags, null, target);
+        final var mockProducer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
+
+        var runs = 0;
+        do {
+            producer.produceMessages(mockProducer);
+            runs++;
+        } while (producer.shouldReschedule() && runs < 10);
+
+        assertThat(runs).isEqualTo(3);
+        assertThat(mockProducer.history()).isEmpty();
     }
 
     @Test

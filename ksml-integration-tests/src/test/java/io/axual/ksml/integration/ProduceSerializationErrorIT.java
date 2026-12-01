@@ -84,8 +84,8 @@ class ProduceSerializationErrorIT {
     @Test
     @DisplayName("With continueOnFail, a producer skips a record that can not be serialized and keeps going")
     void producerSkipsRecordThatCanNotBeSerialized() {
-        // The skipped record does not count, so the producer writes a fourth record to reach its count of 3
-        assertThat(readKeys(PRODUCER_OUTPUT_TOPIC, 3)).containsExactly("p1", "p3", "p4");
+        // The skipped record counts for count: 3, so the producer writes only p1 and p3
+        assertThat(readKeys(PRODUCER_OUTPUT_TOPIC, 2)).containsExactly("p1", "p3");
         assertThat(ksml.isRunning()).as("KSML should still be running").isTrue();
     }
 

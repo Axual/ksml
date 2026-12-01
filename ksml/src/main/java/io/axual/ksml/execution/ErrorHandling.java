@@ -34,8 +34,11 @@ import org.apache.kafka.streams.processor.api.Record;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -44,6 +47,11 @@ public class ErrorHandling {
     private static final String DATA_NULL = "<NULL>";
     private static final String DATA_NO_RECORD = "<no record>";
     private static final String STRING_PREFIX = "(string)";
+    private static final int MAX_CAUSE_DEPTH = 50;
+    // Errors of the Confluent and the Apicurio (Kiota) schema registry clients
+    private static final Set<String> REGISTRY_CLIENT_ERRORS = Set.of(
+            "io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException",
+            "com.microsoft.kiota.ApiException");
 
     private ErrorHandler consumeHandler;
     private ErrorHandler processHandler;
@@ -159,7 +167,8 @@ public class ErrorHandling {
      * @param rec       the record with the key and value before serialization
      * @param exception the error of the serializer
      * @param origin    whether the key or the value could not be serialized
-     * @return resume for {@code continueOnFail}, fail for {@code stopOnFail} and {@code retryOnFail}
+     * @return resume for {@code continueOnFail}, fail for {@code stopOnFail} and {@code retryOnFail}, and
+     * fail for an error of the schema registry or the network
      */
     public ProductionExceptionHandler.Response handleSerializationError(ErrorHandlerContext context, ProducerRecord<?, ?> rec, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
         final var details = String.format("  sourceTopic=%s%n  partition=%d%n  offset=%d%n  processorNodeId=%s%n  taskId=%s%n  timestamp=%d%n",
@@ -201,14 +210,43 @@ public class ErrorHandling {
                     exception);
         }
         return switch (produceHandler.handlerType()) {
-            case CONTINUE_ON_FAIL -> true;
+            case CONTINUE_ON_FAIL -> {
+                // The record may be fine, so skipping it could lose a good record
+                final var skip = !isRegistryOrNetworkError(exception);
+                if (!skip && produceHandler.log()) {
+                    produceExceptionLogger.error("The error comes from the schema registry or the network, not from the record, so KSML stops instead of skipping it");
+                }
+                yield skip;
+            }
             case STOP_ON_FAIL -> false;
             case RETRY_ON_FAIL -> {
-                // A retry gives the same error, so do not skip the record silently
-                produceExceptionLogger.error("A record that can not be serialized can not be retried, stopping KSML");
+                if (produceHandler.log()) {
+                    produceExceptionLogger.error("A record that can not be serialized can not be retried, stopping KSML");
+                }
                 yield false;
             }
         };
+    }
+
+    /**
+     * Returns true when a serializer error comes from the network or the schema registry client, for
+     * example when the registry can not be reached or refuses the login. KSML can not depend on the
+     * registry clients here, so their exceptions are matched by class name.
+     */
+    static boolean isRegistryOrNetworkError(Throwable throwable) {
+        var cause = throwable;
+        for (var depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            if (cause instanceof IOException || cause instanceof TimeoutException || isRegistryClientError(cause)) return true;
+            cause = cause.getCause();
+        }
+        return false;
+    }
+
+    private static boolean isRegistryClientError(Throwable throwable) {
+        for (Class<?> type = throwable.getClass(); type != null; type = type.getSuperclass()) {
+            if (REGISTRY_CLIENT_ERRORS.contains(type.getName())) return true;
+        }
+        return false;
     }
 
     private static String rootCauseMessage(Throwable throwable) {
@@ -216,6 +254,6 @@ public class ErrorHandling {
         while (cause.getCause() != null) {
             cause = cause.getCause();
         }
-        return cause.getMessage() != null ? cause.getMessage() : cause.getClass().getName();
+        return cause.getClass().getSimpleName() + (cause.getMessage() != null ? ": " + cause.getMessage() : "");
     }
 }
