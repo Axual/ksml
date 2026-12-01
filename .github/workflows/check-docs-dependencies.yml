@@ -1,0 +1,26 @@
+name: Check docs dependencies
+
+# Installs requirements.txt the way the docs workflows do, so a Dependabot PR that breaks the install fails before the merge
+on:
+  pull_request:
+    paths:
+      - requirements.txt
+      - requirements.in
+      - .python-version
+      - .github/workflows/check-docs-dependencies.yml
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Install Dependencies
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements.txt
+          pip check

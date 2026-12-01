@@ -438,6 +438,8 @@ A record with a `null` key is skipped by the next `count`, `reduce` or `aggregat
 
 Redistributes records across partitions, optionally using custom partitioning logic. This operation allows you to control data distribution for performance optimization or to meet specific processing requirements.
 
+Records with a `null` key are dropped without a log line, as in Kafka Streams.
+
 #### Parameters
 
 | Parameter | Type   | Required | Description                       |

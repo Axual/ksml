@@ -269,6 +269,7 @@ Docker mode. Add a new case to this table.
 | C08 | `KStreamStatelessParityTest` | split/branch: first match wins, default branch, no default branch |
 | C09 | `KStreamStatelessParityTest` | to(TopicNameExtractor) routes each record to a topic named in the record |
 | C09b | `TopologyParityTest` | repartition with numberOfPartitions |
+| C09c | `TopologyParityTest` | repartition without numberOfPartitions or partitioner |
 | C10 | `KStreamStatelessParityTest` | toTable: updates, a tombstone deletes the key |
 | C11 | `KStreamStatelessParityTest` | print to a file with a label |
 | C12 | `GroupedStreamParityTest` | groupByKey + count, null key and null value are skipped |
