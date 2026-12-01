@@ -336,10 +336,16 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         // Set default value if not explicitly configured
         result.putIfAbsent(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE);
 
-        // Explicit configs can overwrite those from the map
-        result.put(StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
-        result.put(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
-        result.put(StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
+        // KSML handles these errors as set in ksml.errorHandling, so these values replace any in the kafka config
+        for (final var handlerConfig : List.of(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG,
+                StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG,
+                StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG)) {
+            final var configured = result.put(handlerConfig, ExecutionErrorHandler.class);
+            if (configured != null && !configured.equals(ExecutionErrorHandler.class) && !configured.equals(ExecutionErrorHandler.class.getName())) {
+                log.warn("Ignoring {} '{}' in the kafka config: KSML handles these errors as set in ksml.errorHandling",
+                        handlerConfig, configured);
+            }
+        }
 
         // Make sure that all consumers have an interceptor configuration
         addCleanupInterceptor(StreamsConfig.CONSUMER_PREFIX, result, true);

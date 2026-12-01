@@ -31,7 +31,6 @@ import io.axual.ksml.definition.ParameterDefinition;
 import io.axual.ksml.dsl.KSMLDSL;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
-import io.axual.ksml.execution.FatalError;
 import io.axual.ksml.proxy.store.StoreIteratorProxy;
 import io.axual.ksml.user.UserFunction;
 import lombok.extern.slf4j.Slf4j;
@@ -165,7 +164,8 @@ public class PythonFunction extends UserFunction {
         } catch (Exception e) {
             logCall(parameters, null);
             final var hint = pythonContext.nativeModuleHint(e);
-            throw FatalError.report(new TopologyException("Error while executing function %s.%s : %s%s".formatted(definition.namespace(), definition.name(), e.getMessage(), hint != null ? " " + hint : ""), e));
+            // Not logged here: the error handler of the pipeline, or KSMLRunner for a producer, logs it once
+            throw new TopologyException("Error while executing function %s.%s : %s%s".formatted(definition.namespace(), definition.name(), e.getMessage(), hint != null ? " " + hint : ""), e);
         } finally {
             // Closes store iterators that the function left open, for example after break or return in a loop
             final int closed = StoreIteratorProxy.endCall(iteratorMark);

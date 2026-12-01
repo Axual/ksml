@@ -1114,8 +1114,9 @@ Records from the input still pass every operation once.
   `max.poll.interval.ms`. Keep punctuators short, and iterate over stores with the store iterators instead of
   loading everything at once.
 - An error in the punctuator follows `errorHandling.process`, like an error in any other function. With
-  `stopOnFail` (the default), KSML stops. With `continueOnFail`, KSML skips the rest of that run, and the next run
-  happens as planned. The error is logged with the operation name and the punctuation timestamp. Records forwarded
+  `stopOnFail` (the default), KSML stops. With `continueOnFail`, an error in the punctuator code skips the rest of
+  that run, and the next run happens as planned. A forwarded record that fails in a later operation is skipped, and
+  the punctuator goes on. The error is logged with the operation name and the punctuation timestamp. Records forwarded
   before the error stay forwarded.
 
 #### Example

@@ -151,6 +151,25 @@ class ErrorHandlingTest {
     }
 
     @Test
+    @DisplayName("a continue-on-fail process handler returns FAIL for an error from Kafka Streams, such as a write that the produce handler stopped")
+    void processingContinueOnFailStopsOnStreamsError() {
+        errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var exception = new RuntimeException("python error", new StreamsException("Error encountered sending record"));
+        final var log = captureStdErr(() -> assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), exception).result())
+                .isEqualTo(ProcessingExceptionHandler.Result.FAIL));
+        assertThat(log).contains("KSML stops instead of skipping it");
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail process handler returns FAIL for a schema registry or network error, because the record may be fine")
+    void processingContinueOnFailStopsOnRegistryError() {
+        errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var exception = new RuntimeException("could not serialize", new SerializationException(new UnknownHostException("registry")));
+        assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), exception).result())
+                .isEqualTo(ProcessingExceptionHandler.Result.FAIL);
+    }
+
+    @Test
     @DisplayName("a process handler accepts a missing record, as Kafka Streams passes for an error in a punctuation")
     void processingWithoutRecord() {
         errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
