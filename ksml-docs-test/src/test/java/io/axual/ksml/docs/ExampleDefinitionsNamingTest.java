@@ -38,7 +38,9 @@ import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.streams.TopologyDescription;
+import org.graalvm.home.Version;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
@@ -59,8 +61,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Builds every example and docs definition and checks that no store or topic has a name that Kafka Streams made up
  * ({@code KSTREAM-...}, {@code KTABLE-...}). Such a name moves when a pipeline is added, and the state with it. The
- * test builder also fails the build on any unnamed store, changelog or repartition topic.
+ * test builder also fails the build on any unnamed store, changelog or repartition topic. The definitions have Python
+ * functions, so it needs GraalVM.
  */
+@EnabledIf(value = "onGraalVM", disabledReason = "This test needs GraalVM to run")
 class ExampleDefinitionsNamingTest {
     private static final List<String> SCHEMA_NOTATIONS = List.of("avro", "confluent_avro", "apicurio_avro", "protobuf",
             "apicurio_protobuf", "jsonschema", "confluent_jsonschema", "apicurio_jsonschema", "csv", "xml", "soap");
@@ -72,6 +76,10 @@ class ExampleDefinitionsNamingTest {
     // A pipeline without its streams, which the introduction shows on its own
     private static final List<String> NOT_BUILDABLE = List.of(
             "ksml/src/test/resources/docs-examples/introduction/example-pipeline-definition.yaml");
+
+    static boolean onGraalVM() {
+        return Version.getCurrent().isRelease();
+    }
 
     @BeforeAll
     static void registerNotations() {
