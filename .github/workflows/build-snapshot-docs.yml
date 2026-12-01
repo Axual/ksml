@@ -21,7 +21,9 @@ jobs:
         with:
           python-version-file: .python-version
       - name: Install Dependencies
-        run: pip install -r requirements.txt
+        # Hashes in requirements.txt pin every file, and wheels only means no setup script runs
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements.txt
       - name: Setup Docs Deploy
         run: |
           git config --global user.name "deploy SNAPSHOT docs"
