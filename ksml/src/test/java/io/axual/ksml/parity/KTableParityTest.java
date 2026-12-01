@@ -73,8 +73,7 @@ class KTableParityTest {
 
     @Test
     void c18bTableFilterWithSourceStore() {
-        // A table with a store field keeps its store, so the source table is materialized, the same as a Kafka
-        // Streams table built with Materialized. The filter then sends the same (fewer) tombstones on both sides.
+        // A table with a store keeps its store, so it is materialized like a Kafka Streams Materialized table.
         ParityCase.of("C18b", "KTable filter when the source table has a store: KSML materializes it like Kafka Streams")
                 .input("t_in").output("out_store").output("out_plain").store("filter_store")
                 .reference(builder -> {

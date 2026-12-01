@@ -33,7 +33,7 @@ Before you upgrade, check each item below:
 * If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.x stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
 * Check `reduce` and `aggregate` functions that handle `None`, and functions that return `None`: tombstones are now handled like in Kafka Streams.
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
-* If you read a table through the `ksml-query` REST API, or rely on a table without a `store` field sending a tombstone for every input tombstone, add a `store` to the table. A table without `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
+* Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records; or a `count`, `aggregate` or `reduce` without a `store` comes after it and you want to keep that state on the upgrade. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
 * If you build your own code on top of the KSML libraries, update the Jackson package names.
@@ -342,7 +342,7 @@ In KSML 1.x, a store you declared was kept in memory, had no changelog topic, wa
 | `timestamped` | `false` | `true` |
 | `caching` | `false` | `true` when an operation such as `aggregate`, `count`, `reduce` or a table materializes the store, `false` when Python functions use it |
 
-This applies to stores under `stores` and to stores declared inside an operation or on a table. Tables and globalTables without a `store`, and operations without a `store`, do not change. An option you set explicitly keeps its value.
+This applies to stores under `stores` and to stores declared inside an operation or on a table. Operations and globalTables without a `store` do not change. For tables without a `store`, see [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store). An option you set explicitly keeps its value.
 
 What changes for a running application:
 
@@ -387,36 +387,47 @@ A store that was in memory without a changelog in 1.x started empty after every 
 
 ## Source tables are only materialized when they have a store
 
-On the 1.x line, KSML gave every table its own state store, also when the table definition had no `store` field. Kafka Streams does not do that: it materializes a source table only when a later operation (such as a join) needs the table's data. The extra store changed the output. A `filter` on a table that is materialized sends fewer tombstones, because it does not send a tombstone for a key that never matched. So a KSML pipeline could write fewer records than the same topology in Kafka Streams.
+On the 1.x line, KSML gave every table its own state store, also when the table had no `store` field. That store was in memory and had no changelog. Kafka Streams does not give a source table a store unless an operation needs one, and the extra store changed KSML's output. From 2.0.0 a table without a `store` field is no longer materialized by KSML. It behaves like `builder.table(topic)` in Kafka Streams.
 
-From 2.0.0, a table without a `store` field is no longer materialized by KSML. It now behaves like `builder.table(topic)` in Kafka Streams, and a `filter`, `mapValues` or `toStream` on it sends the same records, including the tombstones.
+Three things change. Add a `store` to a table (`store: {type: keyValue}` is enough) to keep the 1.x behaviour for that table.
 
-What you need to do:
+**1. A `filter`, `mapValues` or `toStream` directly on the table sends more records.** The table now forwards a result for every input record: the value when it passes, a tombstone (a `None` value) when it does not, also for a key that never matched and for a delete. In 1.x the materialized table forwarded a change only when the filtered value changed, so it sent fewer records. A function after `toStream` (`forEach`, `peek`, `mapValues`, ...) now gets `None` for these tombstones. Guard your Python code against `None`, or add a `store`:
 
-* If you read a table through the `ksml-query` REST API by its topic name, add a `store` to the table and query it by the store name. Without a `store`, the table is no longer queryable.
+```python
+# A function after a table filter + toStream now gets None for records that do not pass
+if value is None:
+    return None
+```
+
+**2. When an operation needs the table's data (a join, `groupBy`), Kafka Streams materializes the table with its own defaults.** The join still gives the same result as Kafka Streams, but:
+
+* The store is a persistent RocksDB store, where 1.x used an in-memory store. The application uses more disk under `ksml.storageDirectory`. With the Helm chart, check `store.emptyDir.sizeLimit` or set `store.spec`. A stream-table join is also somewhat slower than with the 1.x in-memory store.
+* The store is cached. Results come at `commit.interval.ms` (30 seconds by default), only the last value per key is sent, and the same result can come twice. The 1.x store was not cached and sent every update at once. Add `store: {type: keyValue, caching: false}` to the table to get every update at once.
+* With `topology.optimization: all` (the runner default, also in 1.x) Kafka Streams uses the input topic as the changelog, so it creates **no** new changelog topic. Only with `topology.optimization: none` does it create one.
+
+**3. Generated store names shift, which loses state on an upgrade.** `builder.table(topic, consumed)` takes a generated store name from the Kafka Streams name counter, which the 1.x named store did not. This moves the generated name of every later unnamed store: a `count`, `aggregate` or `reduce` without a `store` that comes after a table without a `store` gets a new store name, so its changelog topic name changes and Kafka Streams does not restore its state after the upgrade. There is no error and no warning. To keep the state, add `store:` to each table without one (this also keeps the 1.x output of point 1).
+
+**`ksml-query`.** A table without a `store` can no longer be read through the REST API. A table with a `store` is read by its **topic** name, because KSML names a table's store after the topic (the `name` in the `store` field is ignored for a table):
 
 ```yaml
-# Before (KSML 1.x): the table was queryable by its topic name, with no store field
+# Before (KSML 1.x): queryable at /state/keyValue/user_profiles/ with no store field
 tables:
   user_profiles:
     topic: user_profiles
     keyType: string
     valueType: json
 
-# After (KSML 2.0.0): add a store to keep the table queryable
+# After (KSML 2.0.0): add a store; it stays queryable at /state/keyValue/user_profiles/
 tables:
   user_profiles:
     topic: user_profiles
     keyType: string
     valueType: json
     store:
-      name: user_profiles_store
       type: keyValue
 ```
 
-* If a pipeline relied on a table without a `store` sending a tombstone for every input tombstone, note that it now sends only the tombstones Kafka Streams sends. This is the correct Kafka Streams behaviour. Add a `store` to the table if you want it materialized as before.
-* An operation that needs the table's data, such as a join with the table, keeps working without a `store`: Kafka Streams materializes the table itself. Only direct queries through `ksml-query` need the `store`. Note that Kafka Streams materializes such a table in its own persistent store with a changelog topic, where KSML 1.x gave the table an in-memory store without a changelog. So after the upgrade a table without a `store` that is used in a join creates a changelog topic that did not exist before. Make sure the application can create it, the same as for any other changelog topic (see [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults)). Add `store` with `logging: false` to the table if you do not want the changelog.
-* A running 1.x application has local state folders for the automatic table stores. After the upgrade KSML no longer creates those stores, so the old folders stay unused on disk until you clean up the state directory. No topic or record is deleted. Global tables are not affected: Kafka Streams always materializes a `GlobalKTable`.
+Global tables are not affected: Kafka Streams always materializes a `GlobalKTable`.
 
 ## Tombstones are handled like in Kafka Streams
 

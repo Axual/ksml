@@ -139,7 +139,7 @@ tables:
 | `offsetResetPolicy`  | String | No       | The offset reset policy. Valid values: earliest, latest, none, by_duration:<duration> (e.g., by_duration:PT1H for 1 hour). Default: Kafka Streams default (typically latest) |
 | `timestampExtractor` | String | No       | Function name to extract timestamps from records. Default: Kafka Streams default (message timestamp, fallback to current time)                                                                          |
 | `partitioner`        | String | No       | Function that determines message partitioning                                                                             |
-| `store`              | String | No       | Inline key/value state store that materializes the table. Without `store`, the table is not materialized by KSML: Kafka Streams materializes it only when a later operation (such as a join) needs the table's data, so a table without `store` behaves like `builder.table(topic)` in Kafka Streams. A table without `store` can not be read through the `ksml-query` REST API; add a `store` to query it or to keep its state under a fixed name. |
+| `store`              | Object | No       | Inline key/value store that materializes the table. Without it, KSML does not materialize the table (Kafka Streams materializes it only when an operation needs it), and the table can not be read through `ksml-query`. The store is named after the topic. See [Upgrading to 2.0.0](../migration-to-2.0.0.md#source-tables-are-only-materialized-when-they-have-a-store). |
 
 #### Table Example without `store`
 

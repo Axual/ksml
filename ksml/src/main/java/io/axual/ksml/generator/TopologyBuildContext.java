@@ -259,10 +259,7 @@ public class TopologyBuildContext implements AutoCloseable {
         if (def instanceof TableDefinition tableDefinition) {
             final var streamKey = new StreamDataType(tableDefinition.keyType(), true);
             final var streamValue = new StreamDataType(tableDefinition.valueType(), false);
-            // Only materialize a source table when the definition asks for a store. Kafka Streams materializes a
-            // source KTable itself when a later operation needs the table's data, so leaving the store out matches
-            // builder.table(topic, consumed): the table sends the same records (including tombstones) as Kafka
-            // Streams. Giving every table a store changed that output (see parity finding F16, case C18).
+            // Like Kafka Streams, materialize a source table only when it has a store (parity F16, case C18)
             if (tableDefinition.store() != null) {
                 final var store = tableDefinition.store().with(tableDefinition.keyType(), tableDefinition.valueType());
                 final var mat = StoreUtil.materialize(store, headersStoreFormat);
