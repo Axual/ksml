@@ -156,7 +156,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     private String storeOperationName(String name, MetricTags tags) {
         if (name == null) return resources().getStoreOperationName(tags, type);
         final var result = resources().getExactStoreOperationName(name);
-        resources().storeOperationIndex().addOperation(result, type, tags, false);
+        resources().storeOperationIndex().addOperation(result, name, type, tags, false);
         return result;
     }
 

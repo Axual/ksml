@@ -39,7 +39,7 @@ class StoreOperationIndexTest {
     @DisplayName("A store or topic belongs to the operation it is named after")
     void ownerIsTheOperation() {
         final var index = new StoreOperationIndex();
-        index.addOperation("myapp_orders_join", "join", tags("orders", "step2"), true);
+        index.addOperation("myapp_orders_join", "orders_join", "join", tags("orders", "step2"), true);
 
         final var owner = index.ownerOf("myapp_orders_join-subscription-registration-topic");
 
@@ -54,7 +54,7 @@ class StoreOperationIndexTest {
     @DisplayName("Only a suffix after '-' makes a name belong to an operation")
     void noOwnerWithoutDash() {
         final var index = new StoreOperationIndex();
-        index.addOperation("myapp_p_count", "count", tags("p", "step2"), true);
+        index.addOperation("myapp_p_count", "p_count", "count", tags("p", "step2"), true);
 
         assertThat(index.ownerOf("myapp_p_count_2-repartition")).isNull();
         assertThat(index.ownerOf("lookup")).isNull();
@@ -64,7 +64,7 @@ class StoreOperationIndexTest {
     @DisplayName("The longest matching name wins, so a store of a join owns its own topics")
     void longestMatchWins() {
         final var index = new StoreOperationIndex();
-        index.addOperation("myapp_x", "join", tags("joins", "step1"), false);
+        index.addOperation("myapp_x", "x", "join", tags("joins", "step1"), false);
         index.addStore("myapp_x_this", "myapp_x", true);
 
         final var owner = index.ownerOf("myapp_x_this-outer-shared-join-store");
@@ -78,7 +78,7 @@ class StoreOperationIndexTest {
     @DisplayName("A store with a declared name belongs to its operation, but its name is not generated")
     void declaredStore() {
         final var index = new StoreOperationIndex();
-        index.addOperation("myapp_p_count", "count", tags("p", "step2"), true);
+        index.addOperation("myapp_p_count", "p_count", "count", tags("p", "step2"), true);
         index.addStore("lookup", "myapp_p_count", false);
 
         final var owner = index.ownerOf("lookup");
@@ -91,7 +91,7 @@ class StoreOperationIndexTest {
     @DisplayName("A store with the name of its operation keeps the operation as owner")
     void storeNamedAfterOperation() {
         final var index = new StoreOperationIndex();
-        index.addOperation("myapp_p_count", "count", tags("p", "step2"), true);
+        index.addOperation("myapp_p_count", "p_count", "count", tags("p", "step2"), true);
         index.addStore("myapp_p_count", "myapp_p_count", false);
 
         assertThat(index.ownerOf("myapp_p_count").generated()).isTrue();
@@ -101,9 +101,9 @@ class StoreOperationIndexTest {
     @DisplayName("The index of several definitions keeps the order of their operations")
     void ofDefinitions() {
         final var first = new TopologyResources("first");
-        first.storeOperationIndex().addOperation("first_a_count", "count", tags("a", "step2"), true);
+        first.storeOperationIndex().addOperation("first_a_count", "a_count", "count", tags("a", "step2"), true);
         final var second = new TopologyResources("second");
-        second.storeOperationIndex().addOperation("second_b_reduce", "reduce", tags("b", "step3"), false);
+        second.storeOperationIndex().addOperation("second_b_reduce", "b_reduce", "reduce", tags("b", "step3"), false);
 
         final var index = StoreOperationIndex.of(List.of(first, second));
 

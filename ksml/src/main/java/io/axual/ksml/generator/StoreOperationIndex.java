@@ -37,9 +37,10 @@ public final class StoreOperationIndex {
     /**
      * An operation with a store or an internal topic. Kafka Streams names its stores and internal topics after it.
      *
+     * @param stepName  the {@code name:} on the step that gives the operation this name: the name without the namespace
      * @param generated whether KSML generated the name, because the step has no {@code name:}
      */
-    public record Operation(String name, String type, MetricTags tags, boolean generated) {
+    public record Operation(String name, String stepName, String type, MetricTags tags, boolean generated) {
         // The tag key of the steps of a pipeline (PipelineDefinitionParser)
         private static final String STEP_TAG = "step";
 
@@ -79,8 +80,8 @@ public final class StoreOperationIndex {
     // name), mapped to its owner
     private final Map<String, Owner> owners = new HashMap<>();
 
-    public void addOperation(String name, String type, MetricTags tags, boolean generated) {
-        final var operation = new Operation(name, type, tags, generated);
+    public void addOperation(String name, String stepName, String type, MetricTags tags, boolean generated) {
+        final var operation = new Operation(name, stepName, type, tags, generated);
         operations.put(name, operation);
         owners.put(name, new Owner(operation, generated));
     }

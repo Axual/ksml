@@ -239,6 +239,9 @@ Generated names keep the state through the common changes, and explicit names th
         name: click_counter             # store myapp_click_counter
 ```
 
+A new name gives a new, empty store. In an application that already runs, use the name from the startup log, see
+below.
+
 This is also the advice of Kafka Streams, see
 [Naming Operators in a Kafka Streams DSL Application](https://kafka.apache.org/documentation/streams/developer-guide/dsl-topology-naming/).
 Names are fixed strings: keep them once the application runs. A `name:` on the step also names the internal topics
@@ -246,11 +249,18 @@ of the operation, and `store.name` names only the store. Only `store.name` is us
 only name that stays the same when you rename the definition.
 
 To find the names to keep, look at the startup log. KSML logs every store and internal topic name it generated, with
-the pipeline and the step:
+the pipeline, the step, and the `name:` that keeps them:
 
 ```
-Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: myapp-<store>-changelog):
-  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count
+Generated store and topic names. To keep them when you change the definition, set the name: after the arrow on the step (changelog topic: myapp-<store>-changelog):
+  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count -> name: count_clicks_count
+```
+
+Set this name on the step as it is. KSML adds the namespace to a `name:`, so the name has no `myapp_`:
+
+```yaml
+      - type: count
+        name: count_clicks_count        # store myapp_count_clicks_count, as before
 ```
 
 Steps and stores with a name are not in this log. When a pipeline has more than one step of the same type without a
@@ -258,14 +268,14 @@ Steps and stores with a name are not in this log. When a pipeline has more than 
 of that type before them:
 
 ```
-These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:. Adding or removing a step of that type before them moves their stores and topics, and the data with them. Set name: on these steps and on the earlier steps of the same type:
-  pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2
+These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:. Adding or removing a step of that type before them moves their stores and topics, and the data with them. Set the name: after the arrow on these steps, and on the earlier steps of the same type in the list above:
+  pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2 -> name: count_clicks_count_2
 ```
 
-To keep a generated name when you change the definition, set it as
-`store.name`, for example `name: myapp_count_clicks_count`, in the same deploy as the change. When you add a stateful
-step of the same type before it, give the new step a name too: its generated name would be the one you kept, and the
-definition doesn't start.
+Set the names in the same deploy as the change of the definition. You can also keep only the store with
+`store.name` and the full store name, for example `name: myapp_count_clicks_count`, but then the internal topics of
+the step can still change. When you add a stateful step of the same type before a step with a kept name, give the new
+step a name too: its generated name would be the one you kept, and the definition doesn't start.
 
 Two stores can't have the same name. When a generated name is equal to the name of another store, also when they
 differ only in `.` and `_`, the definition doesn't start. The same holds for the name of an operation with a store:

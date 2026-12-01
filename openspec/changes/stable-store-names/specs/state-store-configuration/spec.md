@@ -101,11 +101,15 @@ The repartition topics of joins and `repartition`, and the subscription and resp
 - **THEN** the topology builds and Kafka Streams reports no generated store or topic name
 
 ### Requirement: Generated names are logged at startup
-At startup KSML SHALL log at INFO every store and internal topic whose name it generated, with the pipeline, the step and the operation type, so that users can see the names and pin them.
+At startup KSML SHALL log at INFO every store and internal topic whose name it generated, with the pipeline, the step, the operation type and the `name:` that keeps the names, so that users can see the names and pin them.
 
 #### Scenario: Count without a store
 - **WHEN** a `count` at step 2 of pipeline `count_clicks` declares no store
-- **THEN** the startup log names the pipeline, the step, the operation type and the store
+- **THEN** the startup log names the pipeline, the step, the operation type and the store `myapp_count_clicks_count`, and `name: count_clicks_count` to keep it
+
+#### Scenario: Logged name set on the step
+- **WHEN** the `count` sets the `name:` that the startup log showed for it
+- **THEN** its store keeps the name `myapp_count_clicks_count`, and the startup log no longer lists it
 
 #### Scenario: Everything named
 - **WHEN** every stateful step sets `name:` or declares a store with a name

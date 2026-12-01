@@ -143,7 +143,7 @@ public class TopologyResources extends TopologyBaseResources {
         if (operationNames.contains(name)) throw storeOperationNameCollision(name);
         operationNames.add(name);
         storeOperationNames.add(name);
-        storeOperationIndex.addOperation(name, type, tags, true);
+        storeOperationIndex.addOperation(name, name.substring(namespace().length() + 1), type, tags, true);
         return name;
     }
 

@@ -28,16 +28,17 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.describe;
 import static io.axual.ksml.testutil.TopologyTestUtil.parse;
 import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** KSML logs the store and topic names it generates, with their pipeline and step, so users can see and pin them (AXPD-12452). */
 class TopologyGeneratorGeneratedNamesLogTest {
-    private static final String HEADER = "Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: stable.app-<store>-changelog):";
+    private static final String HEADER = "Generated store and topic names. To keep them when you change the definition, set the name: after the arrow on the step (changelog topic: stable.app-<store>-changelog):";
     private static final String NUMBERED_WARNING = "These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:."
             + " Adding or removing a step of that type before them moves their stores and topics, and the data with them."
-            + " Set name: on these steps and on the earlier steps of the same type:";
+            + " Set the name: after the arrow on these steps, and on the earlier steps of the same type in the list above:";
 
     private static final String STREAMS = """
             streams:
@@ -99,7 +100,7 @@ class TopologyGeneratorGeneratedNamesLogTest {
                       - type: toStream
                     to: counts
                 """);
-        assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count\n")
+        assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count -> name: count_clicks_count\n")
                 .doesNotContain(NUMBERED_WARNING);
     }
 
@@ -107,14 +108,14 @@ class TopologyGeneratorGeneratedNamesLogTest {
     @DisplayName("a second count without a name in the pipeline is also logged at WARN, because its name follows the order of the counts")
     void secondCountWarns() throws Exception {
         final var log = logOf(STREAMS + TWO_COUNTS);
-        assertThat(log).contains(NUMBERED_WARNING + "\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count_2\n");
+        assertThat(log).contains(NUMBERED_WARNING + "\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count_2 -> name: count_clicks_count_2\n");
     }
 
     @Test
     @DisplayName("a second count is not logged at WARN when the first one has a name:, because it then has no number")
     void secondCountAfterNamedCount() throws Exception {
         final var log = logOf(STREAMS + TWO_COUNTS.replaceFirst("- type: count", "- type: count\n        name: clicks_per_user"));
-        assertThat(log).contains("\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count\n")
+        assertThat(log).contains("\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count -> name: count_clicks_count\n")
                 .doesNotContain(NUMBERED_WARNING);
     }
 
@@ -133,7 +134,7 @@ class TopologyGeneratorGeneratedNamesLogTest {
                       - type: toStream
                     to: counts
                 """));
-        assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count\n")
+        assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count -> name: count_clicks_count\n")
                 .doesNotContain(NUMBERED_WARNING);
     }
 
@@ -153,8 +154,8 @@ class TopologyGeneratorGeneratedNamesLogTest {
                     to: counts
                 """);
         assertThat(log).contains(HEADER
-                + "\n  pipeline \"count_clicks\", step1 (groupBy): topic stable.app-stable_count_clicks_groupBy-repartition"
-                + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count\n");
+                + "\n  pipeline \"count_clicks\", step1 (groupBy): topic stable.app-stable_count_clicks_groupBy-repartition -> name: count_clicks_groupBy"
+                + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count -> name: count_clicks_count\n");
     }
 
     @Test
@@ -177,9 +178,9 @@ class TopologyGeneratorGeneratedNamesLogTest {
                     to: out
                 """);
         assertThat(log).contains(HEADER
-                + "\n  pipeline \"enrich\", step1 (toTable): store stable_enrich_toTable"
+                + "\n  pipeline \"enrich\", step1 (toTable): store stable_enrich_toTable -> name: enrich_toTable"
                 + "\n  pipeline \"enrich\", step2 (join): stores stable_enrich_join, stable_enrich_join-subscription-store;"
-                + " topics stable.app-stable_enrich_join-subscription-registration-topic, stable.app-stable_enrich_join-subscription-response-topic\n");
+                + " topics stable.app-stable_enrich_join-subscription-registration-topic, stable.app-stable_enrich_join-subscription-response-topic -> name: enrich_join\n");
     }
 
     @Test
@@ -209,7 +210,28 @@ class TopologyGeneratorGeneratedNamesLogTest {
                     to: out
                 """);
         assertThat(log).contains(HEADER + "\n  pipeline \"joins\", step1 (outerJoin): stores stable_joins_outerJoin_other,"
-                + " stable_joins_outerJoin_this, stable_joins_outerJoin_this-outer-shared-join-store\n");
+                + " stable_joins_outerJoin_this, stable_joins_outerJoin_this-outer-shared-join-store -> name: joins_outerJoin\n");
+    }
+
+    @Test
+    @DisplayName("the name: that the log shows keeps the store and topic names of the step")
+    void loggedNameKeepsNames() throws Exception {
+        final var yaml = STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: groupBy
+                        name: count_clicks_groupBy
+                        mapper:
+                          resultType: string
+                          expression: value
+                      - type: count
+                        name: count_clicks_count
+                      - type: toStream
+                    to: counts
+                """;
+        assertThat(describe(yaml)).contains("stores: [stable_count_clicks_count]", "stable_count_clicks_groupBy-repartition");
+        assertThat(logOf(yaml)).doesNotContain("Generated store and topic names");
     }
 
     @Test

@@ -172,12 +172,12 @@ KSML logs every generated store and internal topic name at startup (INFO), with 
 The log has one line per operation, right after the topology summary, from its own logger (`io.axual.ksml.generator.GeneratedNames`), so the tests can check it without logging the whole summary:
 
 ```
-Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: myapp-<store>-changelog):
-  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count
-  pipeline "enrich", step2 (join): stores myapp_enrich_join, myapp_enrich_join-subscription-store; topics myapp-myapp_enrich_join-subscription-registration-topic, myapp-myapp_enrich_join-subscription-response-topic
+Generated store and topic names. To keep them when you change the definition, set the name: after the arrow on the step (changelog topic: myapp-<store>-changelog):
+  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count -> name: count_clicks_count
+  pipeline "enrich", step2 (join): stores myapp_enrich_join, myapp_enrich_join-subscription-store; topics myapp-myapp_enrich_join-subscription-registration-topic, myapp-myapp_enrich_join-subscription-response-topic -> name: enrich_join
 ```
 
-Changelog topics are not in the topology description, so the header explains their names instead of listing them. Operations with `name:` and stores with a name are not listed.
+Changelog topics are not in the topology description, so the header explains their names instead of listing them. Operations with `name:` and stores with a name are not listed. Each line ends with the `name:` that keeps the names: the operation name without the namespace, because KSML adds the namespace to a `name:`. A different `name:` gives new, empty stores without an error, so the log names the exact value (review of AXPD-12452).
 
 The operations with a number in their generated name (`_2`, `_3`) are logged once more at WARN, with the same lines (review of AXPD-12452, user decision). Only these names follow the order of operations of the same type, and the INFO log is easy to miss. The WARN replaces the build-time WARN of Kafka Streams for unnamed stores, which KSML 2.0 no longer triggers because it names every store. An operation whose stores have a name and that has no internal topic is not in the log, so it is not warned about either.
 

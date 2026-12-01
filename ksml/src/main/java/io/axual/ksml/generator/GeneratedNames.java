@@ -47,25 +47,26 @@ public final class GeneratedNames {
      * The stores and internal topics of one operation, with the pipeline and step it is in.
      *
      * @param name     the generated operation name, for example {@code myapp_count_clicks_count_2}
+     * @param stepName the {@code name:} on the step that keeps this name, for example {@code count_clicks_count_2}
      * @param pipeline for example {@code pipeline "orders"}, or {@code pipeline "orders" (branch2)}
      * @param step     for example {@code step2}, or null when the operation is not a step
      * @param type     the operation type, for example {@code count}
      * @param stores   the names of the stores
      * @param topics   the full names of the internal topics, with the application id
      */
-    public record Operation(String name, String pipeline, String step, String type, SortedSet<String> stores, SortedSet<String> topics) {
+    public record Operation(String name, String stepName, String pipeline, String step, String type, SortedSet<String> stores, SortedSet<String> topics) {
         // An earlier operation of the same type in the pipeline gave the name a number (_2, _3), so the name follows
         // the order of these operations, not the step
         boolean numbered() {
             return Pattern.matches(".*_" + Pattern.quote(type) + "_\\d+", name);
         }
 
-        // For example: pipeline "orders", step2 (count): store myapp_orders_count
+        // For example: pipeline "orders", step2 (count): store myapp_orders_count -> name: orders_count
         private String line() {
             final var parts = new ArrayList<String>();
             if (!stores.isEmpty()) parts.add(listOf("store", stores));
             if (!topics.isEmpty()) parts.add(listOf("topic", topics));
-            return pipeline + (step != null ? ", " + step : "") + " (" + type + "): " + String.join("; ", parts);
+            return pipeline + (step != null ? ", " + step : "") + " (" + type + "): " + String.join("; ", parts) + " -> name: " + stepName;
         }
     }
 
@@ -80,7 +81,7 @@ public final class GeneratedNames {
         final var operations = new LinkedHashMap<String, Operation>();
         for (final var operation : index.operations()) {
             if (operation.generated()) {
-                operations.put(operation.name(), new Operation(operation.name(), operation.pipeline(), operation.step(), operation.type(), new TreeSet<>(), new TreeSet<>()));
+                operations.put(operation.name(), new Operation(operation.name(), operation.stepName(), operation.pipeline(), operation.step(), operation.type(), new TreeSet<>(), new TreeSet<>()));
             }
         }
         if (operations.isEmpty()) return List.of();
@@ -103,7 +104,8 @@ public final class GeneratedNames {
      */
     public static void log(List<Operation> operations, String applicationId) {
         if (operations.isEmpty()) return;
-        final var message = new StringBuilder("Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: ")
+        // Another name: renames the stores and topics, so they start empty: the log names the one that keeps them
+        final var message = new StringBuilder("Generated store and topic names. To keep them when you change the definition, set the name: after the arrow on the step (changelog topic: ")
                 .append(applicationId).append("-<store>-changelog):");
         operations.forEach(operation -> message.append("\n  ").append(operation.line()));
         log.info("{}", message);
@@ -112,7 +114,7 @@ public final class GeneratedNames {
         if (numbered.isEmpty()) return;
         final var warning = new StringBuilder("These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:."
                 + " Adding or removing a step of that type before them moves their stores and topics, and the data with them."
-                + " Set name: on these steps and on the earlier steps of the same type:");
+                + " Set the name: after the arrow on these steps, and on the earlier steps of the same type in the list above:");
         numbered.forEach(operation -> warning.append("\n  ").append(operation.line()));
         log.warn("{}", warning);
     }
