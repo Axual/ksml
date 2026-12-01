@@ -173,7 +173,7 @@ the cases or tests in the last column.
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
 | F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result | Open | C27 |
 | F15 | Error messages hide the real reason of a mistake | Open | u01, u02 |
-| F16 | KSML always materialized a source table, so a KTable filter sent fewer tombstones | Fixed (#NNN) | C18, C18b |
+| F16 | KSML always materialized a source table, so a KTable filter sent fewer tombstones | Fixed (#795) | C18, C18b |
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
 | F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
 | F19 | Windows have no `emitStrategy` | Open | No case (C28 compares the `suppress` workaround) |
