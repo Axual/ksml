@@ -229,10 +229,10 @@ Limits, from the Kafka Streams and Kafka clients 4.4 source:
 
 - `Named.validate`: a name has at most 249 characters, only ASCII letters and digits, `.`, `_` and `-`, and is not empty, `.` or `..`. Kafka Streams checks it when the topology is built.
 - `Topic.validate`: a topic name has at most 249 characters. Kafka Streams builds internal topic names as `<application.id>-<name><suffix>` and checks them in `InternalTopicConfig`, when it sets up the internal topics, not when the topology is built.
-- The suffixes are Kafka Streams' own, and can't be changed: `-changelog`, `-repartition`, and for a foreign-key join `-subscription-registration-topic` (32 characters, the longest), `-subscription-response-topic` and `-subscription-store-changelog`.
+- The suffixes are Kafka Streams' own, and can't be changed: `-changelog`, `-repartition`, `-left-repartition` and `-right-repartition` for a join between two streams, `-store-changelog` for the buffer of `suppress`, for a foreign-key join `-subscription-registration-topic`, `-subscription-response-topic` and `-subscription-store-changelog`, and for the shared store of a stream-stream `leftJoin` or `outerJoin` `-left-shared-join-store-changelog` and `-outer-shared-join-store-changelog` after the name of `thisStore`. A generated `thisStore` is `<operation>_this`, so after the operation name the longest suffix is `_this-outer-shared-join-store-changelog` (39 characters).
 - With the Axual naming patterns (`axual.topic.pattern`, for example `{tenant}-{instance}-{environment}-{topic}`), `KafkaStreamsRunner` gives Kafka Streams resolving clients (`KSMLClientSupplier`). They add the prefix to every topic, also the internal ones, so on the broker a changelog is `<prefix><application.id>-<store>-changelog`. Kafka Streams checks the name without the prefix; the broker rejects the full name when the topic is created.
 
-So the budget for a generated name is `249 − len(prefix) − len(application.id) − 1 − len(longest suffix of the operation)`. Example, a foreign-key join with a 24-character prefix and a 30-character application id: 162 characters. Typical names (`<namespace>_<pipeline>_<type>[_n]`) have 30–60.
+So the budget for a generated name is `249 − len(prefix) − len(application.id) − 1 − len(longest suffix of the operation)`. Example, a 24-character prefix and a 30-character application id: 155 characters for an `outerJoin` between two streams, and so for any operation, and 162 for a foreign-key join. Typical names (`<namespace>_<pipeline>_<type>[_n]`) have fewer than 60.
 
 Decision:
 

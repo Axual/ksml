@@ -264,22 +264,37 @@ pipelines.
 ### Name Length
 
 Kafka allows topic names of at most 249 characters. Kafka Streams names the internal topics of a store or operation
-`<application.id>-<name><suffix>`, with one of these suffixes:
+`<application.id>-<name><suffix>`. On Axual Platform, the topic pattern (`axual.topic.pattern`) adds a prefix to every
+topic, also to internal topics: with `{tenant}-{instance}-{environment}-{topic}`, a changelog topic is
+`<tenant>-<instance>-<environment>-<application.id>-<store name>-changelog`.
+
+The longest suffix has 39 characters. So a name always fits when it has at most
+`249 - length of the prefix - length of the application.id - 40` characters. For example, with the prefix
+`mytenant-myinstance-dev-` (24 characters) and an `application.id` of 30 characters, that is 155 characters.
+Generated names, such as `myapp_count_clicks_count`, usually have fewer than 60.
+
+The exact limit depends on the suffixes of the operation:
+`249 - length of the prefix - length of the application.id - 1 - length of the suffix`. These are the suffixes after
+the name of the store or operation:
 
 | Suffix | Characters | Topic |
 |--------|-----------:|-------|
 | `-changelog` | 10 | Changelog topic of a store |
 | `-repartition` | 12 | Repartition topic |
+| `-left-repartition` | 17 | Repartition topic of a join between two streams |
+| `-right-repartition` | 18 | Repartition topic of a join between two streams |
+| `-store-changelog` | 16 | Buffer of `suppress` |
+| `_this-changelog` | 15 | Generated `thisStore` of a join between two streams |
+| `_other-changelog` | 16 | Generated `otherStore` of a join between two streams |
+| `_this-left-shared-join-store-changelog` | 38 | Shared store of a `leftJoin` between two streams, with a generated `thisStore` |
+| `_this-outer-shared-join-store-changelog` | 39 | Shared store of an `outerJoin` between two streams, with a generated `thisStore` |
+| `-left-shared-join-store-changelog` | 33 | Shared store of a `leftJoin` between two streams, after the name of `thisStore` |
+| `-outer-shared-join-store-changelog` | 34 | Shared store of an `outerJoin` between two streams, after the name of `thisStore` |
 | `-subscription-registration-topic` | 32 | Foreign-key join |
 | `-subscription-store-changelog` | 29 | Foreign-key join |
 | `-subscription-response-topic` | 28 | Foreign-key join |
 
-On Axual Platform, the topic pattern (`axual.topic.pattern`) adds a prefix to every topic, also to internal topics:
-with `{tenant}-{instance}-{environment}-{topic}`, a changelog topic is
-`<tenant>-<instance>-<environment>-<application.id>-<store name>-changelog`. So a store or operation name has
-`249 - length of the prefix - length of the application.id - 1 - length of the suffix` characters. For example,
-with the prefix `mytenant-myinstance-dev-` (24 characters) and an `application.id` of 30 characters, the name of a
-foreign-key join has 162 characters. Generated names, such as `myapp_count_clicks_count`, usually have 30 to 60.
+For example, a foreign-key join with the prefix and `application.id` above can have a name of 162 characters.
 
 KSML checks every internal topic name, with the prefix, at startup. Stores without a changelog topic are not checked:
 the stores of global tables, of tables without a `store`, of tables when `topology.optimization` reuses their topic
