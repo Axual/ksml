@@ -23,16 +23,25 @@ package io.axual.ksml.util;
 import org.apache.kafka.streams.kstream.Named;
 
 // Checks names of processors, stores and internal topics with the rules of Kafka Streams
-public final class KafkaNames extends Named {
-    // Satisfy compiler with dummy constructor
+public final class KafkaNames {
     private KafkaNames() {
-        super("nonsense");
     }
 
-    // Calls the protected validate method in Named, and returns its error, or null when the name is valid
+    // Subclass only to call the protected validate method in Named
+    private static final class Validator extends Named {
+        private Validator() {
+            super("nonsense");
+        }
+
+        static void check(String name) {
+            Named.validate(name);
+        }
+    }
+
+    // Returns the error of Kafka Streams for the name, or null when the name is valid
     public static String validationError(String name) {
         try {
-            if (name != null) Named.validate(name);
+            if (name != null) Validator.check(name);
             return null;
         } catch (org.apache.kafka.streams.errors.TopologyException e) {
             return e.getMessage();

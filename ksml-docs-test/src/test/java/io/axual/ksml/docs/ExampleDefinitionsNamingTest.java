@@ -1,4 +1,4 @@
-package io.axual.ksml;
+package io.axual.ksml.docs;
 
 /*-
  * ========================LICENSE_START=================================
@@ -20,6 +20,7 @@ package io.axual.ksml;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.Notation;
@@ -94,8 +95,7 @@ class ExampleDefinitionsNamingTest {
         for (final var dir : List.of("examples", "docs", "ksml/src/test/resources/docs-examples", "ksml-integration-tests/src/test/resources/docs-examples")) {
             try (var files = Files.walk(root.resolve(dir))) {
                 files.filter(path -> path.toString().endsWith(".yaml"))
-                        // Runner configs, not definitions
-                        .filter(path -> !path.getFileName().toString().startsWith("ksml-"))
+                        .filter(path -> !isRunnerConfig(path))
                         .filter(path -> !path.getFileName().toString().equals("kowl-ui-config.yaml"))
                         // Build output of the examples module
                         .filter(path -> !path.startsWith(root.resolve("examples/target")))
@@ -107,7 +107,12 @@ class ExampleDefinitionsNamingTest {
         return result.build().sorted();
     }
 
-    // ksml/target/test-classes -> ksml/target -> ksml -> project root, so it works from any working directory
+    // A runner config has the definitions under a top-level ksml: key, a definition never has one
+    private static boolean isRunnerConfig(Path path) {
+        return YAMLObjectMapper.INSTANCE.readValue(path.toFile(), JsonNode.class).has("ksml");
+    }
+
+    // ksml-docs-test/target/test-classes -> ksml-docs-test/target -> ksml-docs-test -> project root
     private static Path projectRoot() throws URISyntaxException {
         final var testClasses = ExampleDefinitionsNamingTest.class.getResource("/");
         if (testClasses == null) {

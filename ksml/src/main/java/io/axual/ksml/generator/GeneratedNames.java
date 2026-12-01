@@ -21,11 +21,9 @@ package io.axual.ksml.generator;
  */
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.SortedSet;
@@ -57,8 +55,7 @@ public final class GeneratedNames {
      * Finds the stores and internal topics of the built topology that Kafka Streams named after a generated operation
      * name. Operations without any are left out, for example a count whose store has a name.
      */
-    public static List<Operation> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions) {
-        final var index = StoreOperationIndex.of(definitions);
+    public static List<Operation> of(TopologyDescription description, String applicationId, StoreOperationIndex index) {
         final var operations = new LinkedHashMap<String, Operation>();
         for (final var operation : index.operations()) {
             if (operation.generated()) {
@@ -67,7 +64,7 @@ public final class GeneratedNames {
         }
         if (operations.isEmpty()) return List.of();
 
-        forEachStoreAndTopic(topology, (name, isStore) -> {
+        forEachStoreAndTopic(description, (name, isStore) -> {
             // Only names that KSML generated, not those of a store with a declared name or of a step with name:
             final var owner = index.ownerOf(name);
             if (owner == null || !owner.generated()) return;
@@ -82,8 +79,8 @@ public final class GeneratedNames {
     /** Logs the generated names at INFO, one line per operation. Logs nothing when there are none. */
     public static void log(List<Operation> operations, String applicationId) {
         if (operations.isEmpty()) return;
-        final var message = new StringBuilder("Generated store and topic names (set name: on the step, or store.name, to keep them when the definition changes;")
-                .append(" the changelog topic of a store is ").append(applicationId).append("-<store>-changelog):");
+        final var message = new StringBuilder("Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: ")
+                .append(applicationId).append("-<store>-changelog):");
         for (final var operation : operations) {
             message.append("\n  ").append(operation.pipeline());
             if (operation.step() != null) message.append(", ").append(operation.step());
@@ -97,8 +94,7 @@ public final class GeneratedNames {
     }
 
     // Calls the action with each store (true) and each source and sink topic (false) of the topology
-    static void forEachStoreAndTopic(Topology topology, BiConsumer<String, Boolean> action) {
-        final var description = topology.describe();
+    static void forEachStoreAndTopic(TopologyDescription description, BiConsumer<String, Boolean> action) {
         for (final var subtopology : description.subtopologies()) {
             for (final var node : subtopology.nodes()) {
                 if (node instanceof TopologyDescription.Processor processor) processor.stores().forEach(store -> action.accept(store, true));

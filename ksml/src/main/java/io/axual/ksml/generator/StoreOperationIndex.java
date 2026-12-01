@@ -110,12 +110,10 @@ public final class StoreOperationIndex {
     // Names have a "-" suffix after an operation or store (e.g. "-repartition"). The longest match wins, so
     // "x_this-..." belongs to the store "x_this", not to the operation "x". Null when nothing matches.
     public Owner ownerOf(String name) {
-        String match = null;
-        for (final var candidate : owners.keySet()) {
-            if ((name.equals(candidate) || name.startsWith(candidate + "-")) && (match == null || candidate.length() > match.length())) {
-                match = candidate;
-            }
+        for (var end = name.length(); end >= 0; end = name.lastIndexOf('-', end - 1)) {
+            final var owner = owners.get(name.substring(0, end));
+            if (owner != null) return owner;
         }
-        return match != null ? owners.get(match) : null;
+        return null;
     }
 }

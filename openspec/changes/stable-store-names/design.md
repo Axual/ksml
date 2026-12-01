@@ -172,7 +172,7 @@ KSML logs every generated store and internal topic name at startup (INFO), with 
 The log has one line per operation, right after the topology summary, from its own logger (`io.axual.ksml.generator.GeneratedNames`), so the tests can check it without logging the whole summary:
 
 ```
-Generated store and topic names (set name: on the step, or store.name, to keep them when the definition changes; the changelog topic of a store is myapp-<store>-changelog):
+Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: myapp-<store>-changelog):
   pipeline "count_clicks", step2 (count): store myapp_count_clicks_count
   pipeline "enrich", step2 (join): stores myapp_enrich_join, myapp_enrich_join-subscription-store; topics myapp-myapp_enrich_join-subscription-registration-topic, myapp-myapp_enrich_join-subscription-response-topic
 ```

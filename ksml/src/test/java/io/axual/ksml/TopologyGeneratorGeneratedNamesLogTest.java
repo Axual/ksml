@@ -42,8 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** KSML logs the store and topic names it generates, with their pipeline and step, so users can see and pin them (AXPD-12452). */
 class TopologyGeneratorGeneratedNamesLogTest {
-    private static final String HEADER = "Generated store and topic names (set name: on the step, or store.name, to keep them when the definition changes;"
-            + " the changelog topic of a store is stable.app-<store>-changelog):";
+    private static final String HEADER = "Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: stable.app-<store>-changelog):";
 
     private static final String STREAMS = """
             streams:

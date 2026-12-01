@@ -61,13 +61,12 @@ class BaseOperationTest {
     }
 
     @Test
-    @DisplayName("an invalid operation name raises IllegalArgumentException")
+    @DisplayName("an invalid operation name fails with an error that names it")
     void rejectsInvalidName() {
-        // An invalid name fails Kafka's Named validation, after which BaseOperation nulls the name,
-        // appending a null metric-tag value then fails, surfacing the invalid configuration.
         final var config = storeConfig("invalid name!");
         assertThatThrownBy(() -> new CountOperation(config))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("Operation name \"invalid name!\" is not valid");
     }
 
     @Test

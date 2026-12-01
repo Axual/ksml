@@ -97,14 +97,13 @@ public abstract class BaseOperation implements StreamOperation {
     protected final MetricTags tags;
 
     protected BaseOperation(OperationConfig config) {
-        var error = KafkaNames.validationError(config.name());
+        // The name is also the name of the processor, and of the stores and internal topics that are named after it
+        final var error = KafkaNames.validationError(config.name());
         if (error != null) {
-            log.warn("Ignoring name with error '" + config.name() + "': " + error);
-            name = null;
-        } else {
-            name = config.name();
+            throw new TopologyException("Operation name \"" + config.name() + "\" is not valid: " + error + (error.endsWith(".") ? "" : ".") + " Change the pipeline name, or set a valid name: on the step");
         }
-        definedName = name != null ? config.definedName() : null;
+        name = config.name();
+        definedName = config.definedName();
         tags = config.tags().append("operation-name", name);
     }
 

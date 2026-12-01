@@ -115,8 +115,8 @@ application or give it a new `application.id`. Switching back from `HEADERS` to 
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `windowSize` | Duration | No | See below | Size of the time window (must match operation's window duration) |
-| `retention` | Duration | No | See below | How long to retain window data (at least windowSize + grace period) |
+| `windowSize` | Duration | No (yes when only Python functions use the store) | Window size of the operation, see below | Size of the time window (must match operation's window duration) |
+| `retention` | Duration | No (yes when only Python functions use the store) | See below | How long to retain window data (at least windowSize + grace period) |
 | `retainDuplicates` | Boolean | No | `false` | Whether to keep duplicate entries in windows |
 
 ### KeyValue Store Specific Parameters
@@ -239,7 +239,7 @@ To find the names to keep, look at the startup log. KSML logs every store and in
 the pipeline and the step:
 
 ```
-Generated store and topic names (set name: on the step, or store.name, to keep them when the definition changes; the changelog topic of a store is myapp-<store>-changelog):
+Generated store and topic names (set name: on the step or store.name to keep them; changelog topic: myapp-<store>-changelog):
   pipeline "count_clicks", step2 (count): store myapp_count_clicks_count
 ```
 

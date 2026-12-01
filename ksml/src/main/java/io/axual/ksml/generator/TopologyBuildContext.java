@@ -45,7 +45,6 @@ import io.axual.ksml.stream.StreamWrapper;
 import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserFunction;
 import io.axual.ksml.user.UserTimestampExtractor;
-import io.axual.ksml.util.KafkaNames;
 import lombok.Getter;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.utils.Bytes;
@@ -123,15 +122,11 @@ public class TopologyBuildContext implements AutoCloseable {
         return resources.topic(name) != null;
     }
 
-    // A store without a name gets the name of its operation. The operation name already follows the
-    // pipeline, the branch and the type, or the step's name:, and a processor and a store may have the same name.
+    // A store without a name gets the name of its operation. The operation name already follows the pipeline, the
+    // branch and the type, or the step's name:, and BaseOperation checked it. A processor and a store may share a name.
     public String generatedStoreName(String operationName) {
         if (operationName == null) {
             throw new TopologyException("Can not generate a state store name for an operation without a name. Set a store name");
-        }
-        final var error = KafkaNames.validationError(operationName);
-        if (error != null) {
-            throw new TopologyException("Generated state store name \"" + operationName + "\" is not valid: " + error + (error.endsWith(".") ? "" : ".") + " Set a store name, or a name: on the step");
         }
         return operationName;
     }

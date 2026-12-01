@@ -105,14 +105,6 @@ class GeneratedStoreTest {
     }
 
     @Test
-    @DisplayName("a name Kafka doesn't allow fails with an error that names it")
-    void invalidName() {
-        assertThatThrownBy(() -> context.generatedStoreName("myapp_clicks per user_count"))
-                .isInstanceOf(TopologyException.class)
-                .hasMessageContaining("myapp_clicks per user_count");
-    }
-
-    @Test
     @DisplayName("a declared store with the generated name, registered before it, fails")
     void declaredStoreBefore() {
         resources.register("myapp_count_clicks_count", declaredStore("myapp_count_clicks_count"));

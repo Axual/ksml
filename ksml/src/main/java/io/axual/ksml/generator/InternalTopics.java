@@ -20,9 +20,8 @@ package io.axual.ksml.generator;
  * =========================LICENSE_END==================================
  */
 
-import org.apache.kafka.streams.Topology;
+import org.apache.kafka.streams.TopologyDescription;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
@@ -51,10 +50,9 @@ public final class InternalTopics {
      * @param storesWithoutChangelog the stores that Kafka Streams builds without a changelog topic, like the store of
      *                               a global table, so no topic is checked for them
      */
-    public static List<Topic> of(Topology topology, String applicationId, Collection<? extends TopologyResources> definitions, Set<String> storesWithoutChangelog) {
-        final var index = StoreOperationIndex.of(definitions);
+    public static List<Topic> of(TopologyDescription description, String applicationId, StoreOperationIndex index, Set<String> storesWithoutChangelog) {
         final var result = new TreeMap<String, String>();
-        GeneratedNames.forEachStoreAndTopic(topology, (name, isStore) -> {
+        GeneratedNames.forEachStoreAndTopic(description, (name, isStore) -> {
             final var owner = index.ownerOf(name);
             if (isStore) {
                 if (storesWithoutChangelog.contains(name)) return;

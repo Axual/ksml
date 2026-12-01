@@ -28,6 +28,7 @@ import io.axual.ksml.definition.TableDefinition;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.generator.GeneratedNames;
 import io.axual.ksml.generator.InternalTopics;
+import io.axual.ksml.generator.StoreOperationIndex;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyDefinition;
@@ -194,8 +195,9 @@ public class TopologyGenerator implements AutoCloseable {
         if (!reusesTableSourceTopics()) collectGeneratedTableStores(topology, generatedTableStores);
         final var analysis = TopologyAnalyzer.analyze(topology, applicationId);
 
+        final var description = topology.describe();
         StringBuilder summary = new StringBuilder("\n\n");
-        summary.append(topology != null ? topology.describe() : "null");
+        summary.append(description);
         summary.append("\n");
 
         appendTopics(summary, "Input topics", analysis.inputTopics());
@@ -206,8 +208,9 @@ public class TopologyGenerator implements AutoCloseable {
         appendStores(summary, "Registered state stores", stores);
 
         log.info("\n{}", summary);
-        GeneratedNames.log(GeneratedNames.of(topology, applicationId, definitions.values()), applicationId);
-        internalTopics = InternalTopics.of(topology, applicationId, definitions.values(), storesWithoutChangelog);
+        final var index = StoreOperationIndex.of(definitions.values());
+        GeneratedNames.log(GeneratedNames.of(description, applicationId, index), applicationId);
+        internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);
 
         return topology;
     }

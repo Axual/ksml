@@ -40,6 +40,7 @@ import tools.jackson.databind.JsonNode;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** count, reduce and toTable without a store get a store named after the operation (AXPD-12452), and so does the buffer of suppress. aggregate requires a store. */
 class GeneratedOperationStoreTest {
@@ -274,6 +275,23 @@ class GeneratedOperationStoreTest {
                       code: log.info("visits - key={}", key)
                 """))
                 .contains("(stores: [stable_pipelines_limited_visits_via_step2_suppress-store])");
+    }
+
+    @Test
+    @DisplayName("an operation in a pipeline whose name Kafka doesn't allow fails with an error that names it")
+    void pipelineWithInvalidName() {
+        assertThatThrownBy(() -> describe(STREAMS + """
+                  clicks per user:
+                    from: clicks
+                    via:
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    to: counts
+                """))
+                .rootCause()
+                .hasMessageContaining("Operation name \"stable_clicks per user_groupByKey\" is not valid")
+                .hasMessageContaining("Change the pipeline name, or set a valid name: on the step");
     }
 
     private static Map<String, StateStoreDefinition> stateStores(String yaml) throws Exception {
