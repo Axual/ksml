@@ -31,9 +31,12 @@ jobs:
         run: |
           git config --global user.name "deploy release docs"
           git config --global user.email "development@axual.com"
+      # The tag name goes through env, so the shell does not run text from the input
       - name: Build Docs Site
         id: deployment
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name || github.event.inputs.tag_name }}
         run: |
-          mike deploy --push --update-aliases --allow-empty ${{ github.event.release.tag_name || github.event.inputs.tag_name }}
-          mike set-default --push --allow-empty ${{ github.event.release.tag_name || github.event.inputs.tag_name }}
-          mike alias --push --update-aliases --allow-empty ${{ github.event.release.tag_name || github.event.inputs.tag_name }} latest
+          mike deploy --push --update-aliases --allow-empty "$TAG_NAME"
+          mike set-default --push --allow-empty "$TAG_NAME"
+          mike alias --push --update-aliases --allow-empty "$TAG_NAME" latest

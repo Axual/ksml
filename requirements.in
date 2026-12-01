@@ -1,0 +1,9 @@
+# Direct dependencies of the docs build (mkdocs.yml and the docs workflows).
+# requirements.txt is made from this file, with a hash for every package:
+#   pip-compile --generate-hashes requirements.in
+mike
+mkdocs
+mkdocs-autorefs
+mkdocs-include-markdown-plugin
+mkdocs-material
+pymdown-extensions
