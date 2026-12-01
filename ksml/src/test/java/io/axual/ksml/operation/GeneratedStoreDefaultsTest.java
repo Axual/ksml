@@ -21,16 +21,7 @@ package io.axual.ksml.operation;
  */
 
 import io.axual.ksml.TopologyGenerator;
-import io.axual.ksml.data.mapper.DataObjectFlattener;
-import io.axual.ksml.data.mapper.DataTypeFlattener;
-import io.axual.ksml.data.notation.NotationContext;
-import io.axual.ksml.data.notation.binary.BinaryNotation;
-import io.axual.ksml.definition.parser.TopologyDefinitionParser;
-import io.axual.ksml.execution.ExecutionContext;
-import io.axual.ksml.generator.YAMLObjectMapper;
-import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.testutil.TestStreamsBuilder;
-import io.axual.ksml.type.UserType;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.apache.kafka.streams.processor.StateStore;
 import org.apache.kafka.streams.state.SessionStore;
@@ -41,10 +32,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.parse;
+import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** A generated store is built like a declared store without options (AXPD-12452). */
@@ -92,9 +84,7 @@ class GeneratedStoreDefaultsTest {
 
     @BeforeAll
     static void registerNotations() {
-        final var binaryNotation = new BinaryNotation(new NotationContext(new DataObjectFlattener(), new DataTypeFlattener()), null);
-        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, binaryNotation);
-        ExecutionContext.INSTANCE.notationLibrary().register(BinaryNotation.NOTATION_NAME, binaryNotation);
+        registerBinaryNotation();
     }
 
     @AfterEach
@@ -138,8 +128,7 @@ class GeneratedStoreDefaultsTest {
 
     private StateStore store(String name) throws Exception {
         if (driver == null) {
-            final var definition = new TopologyDefinitionParser("stable")
-                    .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(DEFINITION, JsonNode.class), "stable"));
+            final var definition = parse(DEFINITION);
             generator = new TopologyGenerator("stable.app");
             driver = new TopologyTestDriver(generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)));
         }

@@ -20,13 +20,8 @@ package io.axual.ksml.generator;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.data.mapper.DataObjectFlattener;
-import io.axual.ksml.data.mapper.DataTypeFlattener;
-import io.axual.ksml.data.notation.NotationContext;
-import io.axual.ksml.data.notation.binary.BinaryNotation;
 import io.axual.ksml.definition.KeyValueStateStoreDefinition;
 import io.axual.ksml.exception.TopologyException;
-import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.parser.UserTypeParser;
 import io.axual.ksml.python.PythonContextConfig;
 import io.axual.ksml.type.UserType;
@@ -37,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -49,9 +45,7 @@ class GeneratedStoreTest {
 
     @BeforeAll
     static void registerNotations() {
-        final var binaryNotation = new BinaryNotation(new NotationContext(new DataObjectFlattener(), new DataTypeFlattener()), null);
-        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, binaryNotation);
-        ExecutionContext.INSTANCE.notationLibrary().register(BinaryNotation.NOTATION_NAME, binaryNotation);
+        registerBinaryNotation();
         stringType = new UserTypeParser().parse("string").result();
         longType = new UserTypeParser().parse("long").result();
     }

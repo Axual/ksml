@@ -21,16 +21,7 @@ package io.axual.ksml.operation;
  */
 
 import io.axual.ksml.TopologyGenerator;
-import io.axual.ksml.data.mapper.DataObjectFlattener;
-import io.axual.ksml.data.mapper.DataTypeFlattener;
-import io.axual.ksml.data.notation.NotationContext;
-import io.axual.ksml.data.notation.binary.BinaryNotation;
-import io.axual.ksml.definition.parser.TopologyDefinitionParser;
-import io.axual.ksml.execution.ExecutionContext;
-import io.axual.ksml.generator.YAMLObjectMapper;
-import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.testutil.TestStreamsBuilder;
-import io.axual.ksml.type.UserType;
 import org.apache.kafka.common.serialization.LongSerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.TopologyTestDriver;
@@ -44,7 +35,6 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -52,6 +42,8 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.parse;
+import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -125,9 +117,7 @@ class DeclaredWindowStoreDefaultsTest {
 
     @BeforeAll
     static void registerNotations() {
-        final var binaryNotation = new BinaryNotation(new NotationContext(new DataObjectFlattener(), new DataTypeFlattener()), null);
-        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, binaryNotation);
-        ExecutionContext.INSTANCE.notationLibrary().register(BinaryNotation.NOTATION_NAME, binaryNotation);
+        registerBinaryNotation();
     }
 
     @AfterEach
@@ -205,8 +195,7 @@ class DeclaredWindowStoreDefaultsTest {
                     forEach:
                       code: log.info("key={}", key)
                 """;
-        final var parsed = new TopologyDefinitionParser("stable")
-                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(definition, JsonNode.class), "stable"));
+        final var parsed = parse(definition);
         generator = new TopologyGenerator("stable.app");
         driver = new TopologyTestDriver(generator.create(TestStreamsBuilder.create(), Map.of("definition", parsed)));
     }

@@ -20,16 +20,6 @@ package io.axual.ksml;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.data.mapper.DataObjectFlattener;
-import io.axual.ksml.data.mapper.DataTypeFlattener;
-import io.axual.ksml.data.notation.NotationContext;
-import io.axual.ksml.data.notation.binary.BinaryNotation;
-import io.axual.ksml.definition.parser.TopologyDefinitionParser;
-import io.axual.ksml.execution.ExecutionContext;
-import io.axual.ksml.generator.YAMLObjectMapper;
-import io.axual.ksml.parser.ParseNode;
-import io.axual.ksml.testutil.TestStreamsBuilder;
-import io.axual.ksml.type.UserType;
 import org.apache.kafka.streams.TopologyDescription;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -38,14 +28,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.JsonNode;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.description;
+import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Stores and internal topics keep their names when other parts of the definition change (AXPD-12452). */
@@ -124,23 +114,21 @@ class TopologyGeneratorStableStoreNamesTest {
 
     @BeforeAll
     static void registerNotations() {
-        final var binaryNotation = new BinaryNotation(new NotationContext(new DataObjectFlattener(), new DataTypeFlattener()), null);
-        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, binaryNotation);
-        ExecutionContext.INSTANCE.notationLibrary().register(BinaryNotation.NOTATION_NAME, binaryNotation);
+        registerBinaryNotation();
     }
 
     @Test
     @DisplayName("adding a pipeline above keeps the store names of a pipeline (the ticket's repro)")
     void pipelineAddedAbove() throws Exception {
-        assertThat(namesOf(describe(STREAMS + COUNT_PAGES + COUNT_CLICKS), "clicks"))
-                .isEqualTo(namesOf(describe(STREAMS + COUNT_CLICKS), "clicks"));
+        assertThat(namesOf(description(STREAMS + COUNT_PAGES + COUNT_CLICKS), "clicks"))
+                .isEqualTo(namesOf(description(STREAMS + COUNT_CLICKS), "clicks"));
     }
 
     @Test
     @DisplayName("removing a pipeline keeps the store names of the other pipelines")
     void pipelineRemoved() throws Exception {
-        final var before = describe(STREAMS + COUNT_PAGES + COUNT_VIEWS + COUNT_CLICKS);
-        final var after = describe(STREAMS + COUNT_PAGES + COUNT_CLICKS);
+        final var before = description(STREAMS + COUNT_PAGES + COUNT_VIEWS + COUNT_CLICKS);
+        final var after = description(STREAMS + COUNT_PAGES + COUNT_CLICKS);
 
         assertThat(namesOf(after, "pages")).isEqualTo(namesOf(before, "pages"));
         assertThat(namesOf(after, "clicks")).isEqualTo(namesOf(before, "clicks"));
@@ -149,8 +137,8 @@ class TopologyGeneratorStableStoreNamesTest {
     @Test
     @DisplayName("reordering pipelines keeps their store names")
     void pipelinesReordered() throws Exception {
-        final var before = describe(STREAMS + COUNT_PAGES + COUNT_CLICKS);
-        final var after = describe(STREAMS + COUNT_CLICKS + COUNT_PAGES);
+        final var before = description(STREAMS + COUNT_PAGES + COUNT_CLICKS);
+        final var after = description(STREAMS + COUNT_CLICKS + COUNT_PAGES);
 
         assertThat(namesOf(after, "pages")).isEqualTo(namesOf(before, "pages"));
         assertThat(namesOf(after, "clicks")).isEqualTo(namesOf(before, "clicks"));
@@ -159,8 +147,8 @@ class TopologyGeneratorStableStoreNamesTest {
     @Test
     @DisplayName("adding a peek at the start of a pipeline keeps its store names")
     void peekAdded() throws Exception {
-        assertThat(namesOf(describe(STREAMS + COUNT_CLICKS_WITH_PEEK), "clicks"))
-                .isEqualTo(namesOf(describe(STREAMS + COUNT_CLICKS), "clicks"));
+        assertThat(namesOf(description(STREAMS + COUNT_CLICKS_WITH_PEEK), "clicks"))
+                .isEqualTo(namesOf(description(STREAMS + COUNT_CLICKS), "clicks"));
     }
 
     @Test
@@ -179,7 +167,7 @@ class TopologyGeneratorStableStoreNamesTest {
                     to: click_counts
                 """;
 
-        assertThat(namesOf(describe(twoCounts), "clicks"))
+        assertThat(namesOf(description(twoCounts), "clicks"))
                 .contains("stable_count_clicks_count", "stable_count_clicks_count_2")
                 .noneMatch(name -> name.startsWith("KSTREAM-") || name.startsWith("KTABLE-"));
     }
@@ -342,7 +330,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @Test
     @DisplayName("the stores of a stream-stream join without a name get the operation name with _this and _other")
     void streamJoinStoreNames() throws Exception {
-        assertThat(namesOf(describe(JOIN_STREAMS + streamJoin("join_clicks", "clicks", "views", "out_clicks", "outerJoin", false)), "clicks"))
+        assertThat(namesOf(description(JOIN_STREAMS + streamJoin("join_clicks", "clicks", "views", "out_clicks", "outerJoin", false)), "clicks"))
                 .contains("stable_join_clicks_outerJoin_this",
                         "stable_join_clicks_outerJoin_other",
                         "stable_join_clicks_outerJoin_this-outer-shared-join-store");
@@ -351,7 +339,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @Test
     @DisplayName("the topic of a repartition is named after the pipeline and the type")
     void repartitionTopicName() throws Exception {
-        assertThat(namesOf(describe(JOIN_STREAMS + repartition("repartition_clicks", "clicks", "out_clicks", false)), "clicks"))
+        assertThat(namesOf(description(JOIN_STREAMS + repartition("repartition_clicks", "clicks", "out_clicks", false)), "clicks"))
                 .contains("stable_repartition_clicks_repartition-repartition");
     }
 
@@ -377,7 +365,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @ValueSource(strings = {"join", "leftJoin"})
     @DisplayName("a foreign-key join without a store gets a result store named after the operation")
     void foreignKeyJoinResultStore(String joinType) throws Exception {
-        assertThat(namesOf(describe(JOIN_STREAMS + foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false)), "clicks"))
+        assertThat(namesOf(description(JOIN_STREAMS + foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false)), "clicks"))
                 .contains("stable_join_clicks_" + joinType);
     }
 
@@ -388,7 +376,7 @@ class TopologyGeneratorStableStoreNamesTest {
         // 1.x named the join after its step (stable_step2), with _001 for the second pipeline with a store at that step
         final var joinClicks = withStepName(foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false), joinType, "step2");
         final var joinPages = withStepName(foreignKeyJoin("join_pages", "pages", "other_customers", "out_pages", joinType, false), joinType, "step2_001");
-        final var description = describe(JOIN_STREAMS + joinClicks + joinPages);
+        final var description = description(JOIN_STREAMS + joinClicks + joinPages);
         assertThat(namesOf(description, "clicks"))
                 .contains("stable_step2-subscription-registration-topic",
                         "stable_step2-subscription-response-topic",
@@ -406,7 +394,7 @@ class TopologyGeneratorStableStoreNamesTest {
     void streamTableJoinNamedAsInOneDotX() throws Exception {
         final var joinClicks = withStepName(streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", false), "join", "step2");
         final var joinPages = withStepName(streamTableJoin("join_pages", "pages", "other_accounts", "out_pages", false), "join", "step2_001");
-        final var description = describe(JOIN_STREAMS + joinClicks + joinPages);
+        final var description = description(JOIN_STREAMS + joinClicks + joinPages);
         assertThat(namesOf(description, "clicks")).contains("stable_step2-repartition");
         assertThat(namesOf(description, "pages")).contains("stable_step2_001-repartition");
     }
@@ -518,8 +506,8 @@ class TopologyGeneratorStableStoreNamesTest {
                     to: out_clicks
                 """;
 
-        assertThat(storeNamesOf(describe(definition + joinClicks))).contains("customers", "regions");
-        assertThat(storeNamesOf(describe(definition + joinPages + joinClicks))).contains("customers", "regions", "other_customers");
+        assertThat(storeNamesOf(description(definition + joinClicks))).contains("customers", "regions");
+        assertThat(storeNamesOf(description(definition + joinPages + joinClicks))).contains("customers", "regions", "other_customers");
     }
 
     private static final String LOG_SINK = """
@@ -655,7 +643,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @MethodSource("storesPinnedToOneDotXNames")
     @DisplayName("a store that 1.x generated can be declared in YAML with its 1.x name")
     void storePinnedToOneDotXName(String operation, String pipeline, List<String> storeNames) throws Exception {
-        assertThat(storeNamesOf(describe(JOIN_STREAMS + pipeline))).containsAll(storeNames);
+        assertThat(storeNamesOf(description(JOIN_STREAMS + pipeline))).containsAll(storeNames);
     }
 
     @Test
@@ -686,7 +674,7 @@ class TopologyGeneratorStableStoreNamesTest {
                           resultType: string
                           expression: str(value1) + str(value2)
                 """ + LOG_SINK;
-        assertThat(storeNamesOf(describe(definition))).contains("customers").doesNotContain("customer_store");
+        assertThat(storeNamesOf(description(definition))).contains("customers").doesNotContain("customer_store");
     }
 
     /** Sets {@code name:} on the step of the given type in a pipeline made by the helpers above. */
@@ -708,28 +696,20 @@ class TopologyGeneratorStableStoreNamesTest {
 
     /** The names of the pipeline that reads {@code clicks} don't change when {@code above} is added before it, and are not generated by Kafka Streams. */
     private static void assertStableWhenPipelineAddedAbove(String above, String pipeline) throws Exception {
-        final var before = namesOf(describe(JOIN_STREAMS + pipeline), "clicks");
+        final var before = namesOf(description(JOIN_STREAMS + pipeline), "clicks");
         assertNotGenerated(before);
-        assertThat(namesOf(describe(JOIN_STREAMS + above + pipeline), "clicks")).isEqualTo(before);
+        assertThat(namesOf(description(JOIN_STREAMS + above + pipeline), "clicks")).isEqualTo(before);
     }
 
     /** The names of the pipeline that reads {@code clicks} don't change when a {@code peek} is added, and are not generated by Kafka Streams. */
     private static void assertStableWhenPeekAdded(String pipeline, String withPeek) throws Exception {
-        final var before = namesOf(describe(JOIN_STREAMS + pipeline), "clicks");
+        final var before = namesOf(description(JOIN_STREAMS + pipeline), "clicks");
         assertNotGenerated(before);
-        assertThat(namesOf(describe(JOIN_STREAMS + withPeek), "clicks")).isEqualTo(before);
+        assertThat(namesOf(description(JOIN_STREAMS + withPeek), "clicks")).isEqualTo(before);
     }
 
     private static void assertNotGenerated(Set<String> names) {
         assertThat(List.copyOf(names)).noneMatch(name -> name.startsWith("KSTREAM-") || name.startsWith("KTABLE-"));
-    }
-
-    private static TopologyDescription describe(String yaml) throws Exception {
-        final var definition = new TopologyDefinitionParser("stable")
-                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
-        try (final var generator = new TopologyGenerator("stable.app")) {
-            return generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)).describe();
-        }
     }
 
     /**

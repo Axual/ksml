@@ -20,24 +20,16 @@ package io.axual.ksml;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.data.mapper.DataObjectFlattener;
-import io.axual.ksml.data.mapper.DataTypeFlattener;
-import io.axual.ksml.data.notation.NotationContext;
-import io.axual.ksml.data.notation.binary.BinaryNotation;
-import io.axual.ksml.definition.parser.TopologyDefinitionParser;
-import io.axual.ksml.execution.ExecutionContext;
-import io.axual.ksml.generator.YAMLObjectMapper;
-import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.testutil.LogCapture;
 import io.axual.ksml.testutil.TestStreamsBuilder;
-import io.axual.ksml.type.UserType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.parse;
+import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** KSML logs the store and topic names it generates, with their pipeline and step, so users can see and pin them (AXPD-12452). */
@@ -72,9 +64,7 @@ class TopologyGeneratorGeneratedNamesLogTest {
 
     @BeforeAll
     static void registerNotations() {
-        final var binaryNotation = new BinaryNotation(new NotationContext(new DataObjectFlattener(), new DataTypeFlattener()), null);
-        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, binaryNotation);
-        ExecutionContext.INSTANCE.notationLibrary().register(BinaryNotation.NOTATION_NAME, binaryNotation);
+        registerBinaryNotation();
     }
 
     @Test
@@ -194,8 +184,7 @@ class TopologyGeneratorGeneratedNamesLogTest {
     }
 
     private static String logOf(String yaml) throws Exception {
-        final var definition = new TopologyDefinitionParser("stable")
-                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
+        final var definition = parse(yaml);
         return LogCapture.stderrOf(() -> {
             try (final var generator = new TopologyGenerator("stable.app")) {
                 generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));

@@ -20,27 +20,17 @@ package io.axual.ksml.operation;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.TopologyGenerator;
-import io.axual.ksml.data.mapper.DataObjectFlattener;
-import io.axual.ksml.data.mapper.DataTypeFlattener;
-import io.axual.ksml.data.notation.NotationContext;
-import io.axual.ksml.data.notation.binary.BinaryNotation;
-import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.exception.TopologyException;
-import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.TopologyDefinition;
-import io.axual.ksml.generator.YAMLObjectMapper;
-import io.axual.ksml.parser.ParseNode;
-import io.axual.ksml.testutil.TestStreamsBuilder;
-import io.axual.ksml.type.UserType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
 
 import java.util.List;
-import java.util.Map;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.describe;
+import static io.axual.ksml.testutil.TopologyTestUtil.parse;
+import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -89,9 +79,7 @@ class StoreOperationNameTest {
 
     @BeforeAll
     static void registerNotations() {
-        final var binaryNotation = new BinaryNotation(new NotationContext(new DataObjectFlattener(), new DataTypeFlattener()), null);
-        ExecutionContext.INSTANCE.notationLibrary().register(UserType.DEFAULT_NOTATION, binaryNotation);
-        ExecutionContext.INSTANCE.notationLibrary().register(BinaryNotation.NOTATION_NAME, binaryNotation);
+        registerBinaryNotation();
     }
 
     @Test
@@ -440,22 +428,6 @@ class StoreOperationNameTest {
                 .rootCause()
                 .isInstanceOf(TopologyException.class)
                 .hasMessageContaining("stable_count_clicks_branch1_groupByKey");
-    }
-
-    private static TopologyDefinition parse(String yaml) throws Exception {
-        return new TopologyDefinitionParser("stable")
-                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
-    }
-
-    // Branch operations are built only into the topology
-    private static String describe(String yaml) throws Exception {
-        return describe(parse(yaml));
-    }
-
-    private static String describe(TopologyDefinition definition) throws Exception {
-        try (final var generator = new TopologyGenerator("stable.app")) {
-            return generator.create(TestStreamsBuilder.create(), Map.of("definition", definition)).describe().toString();
-        }
     }
 
     private static String countWithName(String pipeline, String from, String to, String name) {
