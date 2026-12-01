@@ -51,6 +51,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * window store, without {@code windowSize}) gets those that Kafka Streams gives a store it builds itself, as a
  * generated store does. So a store that KSML 1.x left unnamed can be pinned with {@code name} and {@code type} only
  * (AXPD-12452). Before, the store had retention 0, which Kafka Streams rejects.
+ * <p>
+ * These tests build the topologies, so Kafka Streams checks that the retention is at least the window size plus the
+ * grace. The values themselves are checked in {@code WindowStateStoreDefinitionTest},
+ * {@code SessionStateStoreDefinitionTest} and {@code CountOperationTest}.
  */
 @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "The reduce and aggregate functions need GraalVM")
 class DeclaredWindowStoreDefaultsTest {
@@ -137,7 +141,7 @@ class DeclaredWindowStoreDefaultsTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("windowStores")
-    @DisplayName("a window store with only a name and a type gets the retention and window size of the windows")
+    @DisplayName("a window store with only a name and a type builds, with the window size of the windows")
     void windowStoreWithoutRetention(String description, String cogroup, String windowing, String operation, Duration windowSize) throws Exception {
         build(cogroup, windowing, withStore(operation, "window"));
         driver.createInputTopic("clicks", new StringSerializer(), new LongSerializer())
@@ -163,7 +167,7 @@ class DeclaredWindowStoreDefaultsTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("sessionStores")
-    @DisplayName("a session store with only a name and a type gets the retention of the sessions")
+    @DisplayName("a session store with only a name and a type builds")
     void sessionStoreWithoutRetention(String description, String cogroup, String operation) throws Exception {
         build(cogroup, SESSION, withStore(operation, "session"));
 

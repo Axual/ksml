@@ -49,6 +49,7 @@ import static io.axual.ksml.operation.OperationTestSupport.sessionStore;
 import static io.axual.ksml.operation.OperationTestSupport.sessionWindowed;
 import static io.axual.ksml.operation.OperationTestSupport.storeConfig;
 import static io.axual.ksml.operation.OperationTestSupport.timeWindowed;
+import static io.axual.ksml.operation.OperationTestSupport.UNKNOWN_TYPE;
 import static io.axual.ksml.operation.OperationTestSupport.value;
 import static io.axual.ksml.operation.OperationTestSupport.windowStore;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -161,5 +162,48 @@ class CountOperationTest extends OperationTestBase {
         final var materialized = ArgumentCaptor.forClass(WindowStateStoreDefinition.class);
         verify(context).materialize(materialized.capture(), any(WindowStateStoreDefinition.class));
         assertThat(materialized.getValue().name()).isEqualTo("store");
+    }
+
+    @Test
+    @DisplayName("count on a session-windowed stream builds a declared store without retention with the retention of the sessions (AXPD-12452)")
+    @SuppressWarnings("unchecked")
+    void applyToSessionWindowedBuildsStoreWithRetentionOfSessions() {
+        final var store = new SessionStateStoreDefinition("store", true, null, null, UNKNOWN_TYPE, UNKNOWN_TYPE, null, null);
+        final var operation = new CountOperation(storeConfig("count", store));
+        final var context = mockContext();
+        final var input = new SessionWindowedKStreamWrapper(mock(SessionWindowedKStream.class), Duration.ofSeconds(70), key(), value());
+
+        operation.apply(input, context);
+
+        final var declared = ArgumentCaptor.forClass(SessionStateStoreDefinition.class);
+        final var built = ArgumentCaptor.forClass(SessionStateStoreDefinition.class);
+        verify(context).materialize(declared.capture(), built.capture());
+        // Registered as declared, built with the retention of the sessions
+        assertThat(declared.getValue().retention()).isZero();
+        assertThat(built.getValue().name()).isEqualTo("store");
+        assertThat(built.getValue().retention()).isEqualTo(Duration.ofSeconds(70));
+    }
+
+    @Test
+    @DisplayName("count on a time-windowed stream builds a declared store without retention and window size with those of the windows (AXPD-12452)")
+    @SuppressWarnings("unchecked")
+    void applyToTimeWindowedBuildsStoreWithRetentionAndWindowSizeOfWindows() {
+        final var store = new WindowStateStoreDefinition("store", true, null, null, null, false, UNKNOWN_TYPE, UNKNOWN_TYPE, null, null);
+        final var operation = new CountOperation(storeConfig("count", store));
+        final var context = mockContext();
+        // Different values, so that a swap of window size and retention fails
+        final var input = new TimeWindowedKStreamWrapper(mock(TimeWindowedKStream.class), Duration.ofMinutes(1), Duration.ofSeconds(70), key(), value());
+
+        operation.apply(input, context);
+
+        final var declared = ArgumentCaptor.forClass(WindowStateStoreDefinition.class);
+        final var built = ArgumentCaptor.forClass(WindowStateStoreDefinition.class);
+        verify(context).materialize(declared.capture(), built.capture());
+        // Registered as declared, built with the window size and retention of the windows
+        assertThat(declared.getValue().retention()).isZero();
+        assertThat(declared.getValue().windowSize()).isZero();
+        assertThat(built.getValue().name()).isEqualTo("store");
+        assertThat(built.getValue().windowSize()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(built.getValue().retention()).isEqualTo(Duration.ofSeconds(70));
     }
 }
