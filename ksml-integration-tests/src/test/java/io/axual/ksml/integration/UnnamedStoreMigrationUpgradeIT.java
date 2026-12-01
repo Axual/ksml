@@ -26,16 +26,12 @@ import io.axual.ksml.integration.testutil.SharedKsmlInfra;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.OffsetSpec;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.LongDeserializer;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.assertj.core.api.SoftAssertions;
 import org.awaitility.Awaitility;
@@ -57,8 +53,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
-import java.util.stream.Collectors;
 
+import static io.axual.ksml.integration.testutil.KafkaTestUtil.changelogTopics;
+import static io.axual.ksml.integration.testutil.KafkaTestUtil.createTopics;
+import static io.axual.ksml.integration.testutil.KafkaTestUtil.longValueConsumer;
+import static io.axual.ksml.integration.testutil.KafkaTestUtil.readRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -101,11 +100,11 @@ class UnnamedStoreMigrationUpgradeIT {
     @Test
     void storesNamedAsInKsml1KeepTheirState() throws Exception {
         final var bootstrapServers = SharedKsmlInfra.kafka().getBootstrapServers();
-        createTopics(bootstrapServers);
+        createTopics(bootstrapServers, List.of(CLICKS_TOPIC, COUNTS_TOPIC));
         // All clicks fall in one tumbling window and one session per key
         final long windowStart = System.currentTimeMillis() / 60_000 * 60_000;
 
-        try (var consumer = countsConsumer(bootstrapServers)) {
+        try (var consumer = longValueConsumer(bootstrapServers, COUNTS_TOPIC)) {
             final var counts = new TreeMap<String, Long>();
 
             // KSML 1.x counts a, a, b: three counts per pipeline (a session that grows also writes a tombstone, which
@@ -125,7 +124,7 @@ class UnnamedStoreMigrationUpgradeIT {
             }
             softly.assertThat(counts).as("counts of this version, which go on from those of KSML 1.x").containsExactlyEntriesOf(new TreeMap<>(Map.of(
                     "count:a", 3L, "count:b", 2L, "tumbling:a", 3L, "tumbling:b", 2L, "session:a", 3L, "session:b", 2L)));
-            softly.assertThat(changelogTopics(bootstrapServers)).as("changelog topics of the application")
+            softly.assertThat(changelogTopics(bootstrapServers, APPLICATION_ID)).as("changelog topics of the application")
                     .containsExactlyInAnyOrderElementsOf(KSML_1X_STORES.stream().map(UnnamedStoreMigrationUpgradeIT::changelog).toList());
             softly.assertAll();
         }
@@ -155,7 +154,7 @@ class UnnamedStoreMigrationUpgradeIT {
                 .waitingFor(Wait.forLogMessage(".*to new state 'RUNNING'.*", 1)
                         .withStartupTimeout(Duration.ofMinutes(2)))) {
             ksml1.start();
-            readCounts(consumer, counts, expectedRecords, "KSML 1.x");
+            readRecords(consumer, counts, expectedRecords, OUTPUT_TIMEOUT, "KSML 1.x");
             // KSML 1.3.2 doesn't wait for Kafka Streams to close when it stops, so wait for its commits first
             waitForCommits(bootstrapServers);
             final var ksml1Log = ksml1.getLogs();
@@ -170,7 +169,7 @@ class UnnamedStoreMigrationUpgradeIT {
         copyResource("processor-pinned.yaml", DEFINITION);
         runner = new KSMLRunnerWrapper(workDirectory.resolve(RUNNER_CONFIG), Map.of());
         runner.start();
-        readCounts(consumer, counts, expectedRecords, "this version");
+        readRecords(consumer, counts, expectedRecords, OUTPUT_TIMEOUT, "this version");
         assertThat(runner.terminate(Duration.ofSeconds(60))).as("exit code of this version after SIGTERM").contains(143);
         runner = null;
     }
@@ -180,20 +179,6 @@ class UnnamedStoreMigrationUpgradeIT {
             assertThat(in).as(resource).isNotNull();
             Files.write(workDirectory.resolve(file), in.readAllBytes());
         }
-    }
-
-    /** Reads the given number of counts from the output topic; the last count per key goes into {@code counts}. */
-    private static void readCounts(KafkaConsumer<String, Long> consumer, Map<String, Long> counts, int expectedRecords, String writer) {
-        final long deadline = System.currentTimeMillis() + OUTPUT_TIMEOUT.toMillis();
-        int records = 0;
-        while (records < expectedRecords && System.currentTimeMillis() < deadline) {
-            for (final var rec : consumer.poll(Duration.ofMillis(500))) {
-                counts.put(rec.key(), rec.value());
-                records++;
-            }
-        }
-        log.info("Counts after {}: {}", writer, counts);
-        assertThat(records).as("counts written by " + writer).isEqualTo(expectedRecords);
     }
 
     /** Waits until KSML 1.x has committed every click and written every count to the changelogs. */
@@ -225,17 +210,6 @@ class UnnamedStoreMigrationUpgradeIT {
         return APPLICATION_ID + "-" + store + "-changelog";
     }
 
-    private static void createTopics(String bootstrapServers) throws Exception {
-        try (var admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers))) {
-            final var existing = admin.listTopics().names().get();
-            final var topics = List.of(CLICKS_TOPIC, COUNTS_TOPIC).stream()
-                    .filter(topic -> !existing.contains(topic))
-                    .map(topic -> new NewTopic(topic, 1, (short) 1))
-                    .toList();
-            admin.createTopics(topics).all().get();
-        }
-    }
-
     /** Produces clicks for the given keys, one second apart from the given timestamp. */
     private static void produceClicks(String bootstrapServers, long timestamp, String... keys) {
         try (var producer = new KafkaProducer<String, String>(Map.of(
@@ -246,24 +220,6 @@ class UnnamedStoreMigrationUpgradeIT {
                 producer.send(new ProducerRecord<>(CLICKS_TOPIC, null, timestamp + i * 1_000L, keys[i], "click"));
             }
             producer.flush();
-        }
-    }
-
-    private static KafkaConsumer<String, Long> countsConsumer(String bootstrapServers) {
-        final var consumer = new KafkaConsumer<String, Long>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, LongDeserializer.class,
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"));
-        consumer.assign(List.of(new TopicPartition(COUNTS_TOPIC, 0)));
-        return consumer;
-    }
-
-    private static Set<String> changelogTopics(String bootstrapServers) throws Exception {
-        try (var admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers))) {
-            return admin.listTopics().names().get().stream()
-                    .filter(topic -> topic.startsWith(APPLICATION_ID + "-") && topic.endsWith("-changelog"))
-                    .collect(Collectors.toSet());
         }
     }
 }
