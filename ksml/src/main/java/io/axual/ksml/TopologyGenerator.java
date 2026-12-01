@@ -107,7 +107,9 @@ public class TopologyGenerator implements AutoCloseable {
      * The declared stores that the last {@link #create} built, without the stores whose KSML 1.x local state has a
      * changelog whatever {@code logging} says: Kafka Streams always logged the window stores of stream-stream joins,
      * and a table restores from its input topic with topology optimization, as a global table always does. Stores
-     * with a generated name are left out too: the name is new in 2.0, so KSML 1.x has no state under it.
+     * with a generated name are left out too: the name is new in 2.0, so KSML 1.x has no state under it. A store
+     * declared in an operation without a name stays in, with the name KSML 1.x gave it
+     * ({@link StateStoreDefinition#ksml1Name()}).
      */
     public List<StateStoreDefinition> upgradeCheckedStores() {
         return List.copyOf(upgradeCheckedStores);
@@ -180,8 +182,9 @@ public class TopologyGenerator implements AutoCloseable {
             collectStreamJoinStores(definition, restorableStores);
             collectSourceTopicStores(definition, restorableStores);
             definition.stateStores().forEach((name, store) -> {
-                // A store with a generated name is new in 2.0, so it has no KSML 1.x state (design D5)
-                if (!restorableStores.contains(name) && !store.generatedName()) upgradeCheckedStores.add(store);
+                // A store with a generated name is new in 2.0, so it has no KSML 1.x state (design D5), unless it was
+                // declared without a name: KSML 1.x named it after the step, and the check looks for state under that name
+                if (!restorableStores.contains(name) && (!store.generatedName() || store.ksml1Name() != null)) upgradeCheckedStores.add(store);
             });
             collectSharedJoinStores(definition, sharedJoinStores);
             collectStoresWithoutChangelog(definition, context, storesWithoutChangelog);

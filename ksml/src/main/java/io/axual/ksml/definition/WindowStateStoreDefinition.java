@@ -39,7 +39,11 @@ public final class WindowStateStoreDefinition extends StateStoreDefinition {
     }
 
     public WindowStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, Duration windowSize, Boolean retainDuplicates, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName) {
-        super(StoreType.WINDOW_STORE, name, persistent, timestamped, keyType, valueType, caching, logging, generatedName);
+        this(name, persistent, timestamped, retention, windowSize, retainDuplicates, keyType, valueType, caching, logging, generatedName, null);
+    }
+
+    public WindowStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Duration retention, Duration windowSize, Boolean retainDuplicates, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName, String ksml1Name) {
+        super(StoreType.WINDOW_STORE, name, persistent, timestamped, keyType, valueType, caching, logging, generatedName, ksml1Name);
         this.retention = retention != null ? retention : Duration.ZERO;
         this.windowSize = windowSize != null ? windowSize : Duration.ZERO;
         this.retainDuplicates = retainDuplicates != null && retainDuplicates;
@@ -49,11 +53,11 @@ public final class WindowStateStoreDefinition extends StateStoreDefinition {
     public WindowStateStoreDefinition withDefaults(Duration defaultRetention, Duration defaultWindowSize) {
         return new WindowStateStoreDefinition(name(), persistent(), declaredTimestamped(),
                 retention.isZero() ? defaultRetention : retention, windowSize.isZero() ? defaultWindowSize : windowSize,
-                retainDuplicates, keyType(), valueType(), caching(), declaredLogging(), generatedName());
+                retainDuplicates, keyType(), valueType(), caching(), declaredLogging(), generatedName(), ksml1Name());
     }
 
     @Override
     public WindowStateStoreDefinition withGeneratedName(String name) {
-        return new WindowStateStoreDefinition(name, persistent(), declaredTimestamped(), retention, windowSize, retainDuplicates, keyType(), valueType(), caching(), declaredLogging(), true);
+        return new WindowStateStoreDefinition(name, persistent(), declaredTimestamped(), retention, windowSize, retainDuplicates, keyType(), valueType(), caching(), declaredLogging(), true, ksml1NameOfGeneratedCopy());
     }
 }

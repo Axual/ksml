@@ -517,6 +517,10 @@ On the first start, a store pinned to a name that Kafka Streams generated, such 
 declared without `name` in 1.x, such as `step2`, had no changelog, so it follows the first-start check of
 [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults).
 
+If you leave such a store without `name`, KSML stops on the first start when it finds local state under its 1.x
+name, because the store would start empty and the state can't be restored. The error names the store, its 1.x name
+and the files. Set `name: step2` on the store to keep the data, or delete the files to start it empty.
+
 ### Other effects of the new names
 
 * Processors of operations with a store have new names, for example `myapp_count_clicks_count` instead of

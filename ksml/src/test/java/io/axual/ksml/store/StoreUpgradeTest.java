@@ -66,6 +66,15 @@ class StoreUpgradeTest {
         return new KeyValueStateStoreDefinition(name, persistent, null, false, null, null, UNKNOWN, UNKNOWN, false, logging);
     }
 
+    // Stores declared in an operation without a name, which KSML 1.x named after the step
+    private static KeyValueStateStoreDefinition keyValueStoreWithoutName(String name, String ksml1Name) {
+        return new KeyValueStateStoreDefinition(name, true, null, false, null, null, UNKNOWN, UNKNOWN, false, null, true, ksml1Name);
+    }
+
+    private static WindowStateStoreDefinition windowStoreWithoutName(String name, String ksml1Name) {
+        return new WindowStateStoreDefinition(name, true, null, Duration.ofHours(1), Duration.ofMinutes(1), false, UNKNOWN, UNKNOWN, false, null, true, ksml1Name);
+    }
+
     // The shared store of an outer join of the stores 'this_store' and 'other_store'
     private static SharedJoinStore sharedJoinStore(boolean persistent, Boolean thisLogging, Boolean otherLogging) {
         return new SharedJoinStore(SHARED_JOIN_STORE, windowStore("this_store", persistent, null, thisLogging), windowStore("other_store", persistent, null, otherLogging));
@@ -344,6 +353,37 @@ class StoreUpgradeTest {
         assertThat(unset).exists();
         assertThat(unlogged).exists();
         assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("stops when a store declared without a name has local state under the name KSML 1.x gave it, and changes nothing (AXPD-12452)")
+    void stopsForStateUnderKsml1NameOfStoreDeclaredWithoutName() throws IOException {
+        final var keyValue = createKeyValueStore("0_0", "step2");
+        final var window = createWindowStore("1_0", "step3");
+        final var stores = List.of(
+                keyValueStoreWithoutName("myapp_count_pages_count", "step2"),
+                windowStoreWithoutName("myapp_count_windows_count", "step3"));
+
+        assertThatThrownBy(() -> prepare(stores))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'myapp_count_pages_count' is declared without a name. KSML 1.x named it 'step2', which has local state in task 0_0")
+                .hasMessageContaining("Set 'name: step2' on the store to keep the data, or delete " + keyValue + " to start it empty.")
+                .hasMessageContaining("Store 'myapp_count_windows_count' is declared without a name. KSML 1.x named it 'step3', which has local state in task 1_0")
+                .hasMessageContaining("delete " + window + ", " + applicationDirectory().resolve("1_0").resolve("step3.position") + " to start it empty.");
+        assertThat(keyValue).exists();
+        assertThat(window).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when a store declared without a name has no local state under the name KSML 1.x gave it (AXPD-12452)")
+    void startsWithoutStateUnderKsml1Name() throws IOException {
+        createKeyValueStore("0_0", "other_store");
+        createEmptyRocksDb(applicationDirectory().resolve("0_0").resolve("rocksdb").resolve("step2"));
+
+        prepare(List.of(keyValueStoreWithoutName("myapp_count_pages_count", "step2"), keyValueStore("other_store", true, false)));
+
+        assertThat(marker()).exists();
     }
 
     @Test

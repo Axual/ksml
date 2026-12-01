@@ -123,6 +123,8 @@ public final class StoreUpgrade {
                 .filter(store -> !GENERATED_STORE_NAME.matcher(store.name()).matches())
                 .filter(store -> !unreadableNames.contains(store.name()))
                 .toList();
+        // Declared without a name: KSML 1.x named them after the step, so their 1.x state is under that name
+        final var renamedStores = stores.stream().filter(store -> store.ksml1Name() != null).toList();
         final var unloggedSharedJoinStores = sharedJoinStores.stream()
                 .filter(store -> store.persistent() && store.logging() && !store.loggedInKsml1())
                 .toList();
@@ -132,6 +134,7 @@ public final class StoreUpgrade {
             final var restorable = restorableTasks(unreadableStores, tasks);
             final var problems = new ArrayList<String>();
             problems.addAll(unreadableProblems(unreadableStores, tasks));
+            problems.addAll(renamedProblems(renamedStores, tasks));
             final WipeWarning wipeWarning = wipesTasks
                     ? (store, storeTasks) -> wipeWarning(store, storeTasks, stores, sharedJoinStores)
                     : (store, storeTasks) -> "";
@@ -211,6 +214,15 @@ public final class StoreUpgrade {
         return problems;
     }
 
+    private static List<String> renamedProblems(List<? extends StateStoreDefinition> renamedStores, List<Path> tasks) {
+        final var problems = new ArrayList<String>();
+        for (final var store : renamedStores) {
+            final var storeTasks = tasks.stream().filter(task -> hasLocalState(task, store.ksml1Name())).toList();
+            if (!storeTasks.isEmpty()) problems.add(renamedProblem(store, storeTasks));
+        }
+        return problems;
+    }
+
     private static List<String> unloggedProblems(List<? extends StateStoreDefinition> unloggedStores, List<Path> tasks, WipeWarning wipeWarning) {
         final var problems = new ArrayList<String>();
         for (final var store : unloggedStores) {
@@ -279,6 +291,18 @@ public final class StoreUpgrade {
         return "- Store '" + store.name() + "'" + hasLocalStateIn(tasks)
                 + " and leaves out 'logging'. In KSML 1.x it had no changelog, now it gets a new, empty one."
                 + " Set 'logging: false' to keep the KSML 1.x behavior, or 'logging: true' to accept a changelog without the old data.";
+    }
+
+    private static String renamedProblem(StateStoreDefinition store, List<Path> tasks) {
+        final var ksml1Name = store.ksml1Name();
+        final var paths = tasks.stream()
+                .flatMap(task -> Stream.of(task.resolve(ksml1Name), task.resolve(ksml1Name + POSITION_FILE_SUFFIX), task.resolve(KEY_VALUE_STORE_DIRECTORY).resolve(ksml1Name)))
+                .filter(Files::exists)
+                .map(Path::toString)
+                .collect(Collectors.joining(", "));
+        return "- Store '" + store.name() + "' is declared without a name. KSML 1.x named it '" + ksml1Name + "', which"
+                + hasLocalStateIn(tasks) + ". KSML now names it after the pipeline, so it would start empty."
+                + " Set 'name: " + ksml1Name + "' on the store to keep the data, or delete " + paths + " to start it empty.";
     }
 
     private static String unreadableProblem(StateStoreDefinition store, List<Path> tasks) {

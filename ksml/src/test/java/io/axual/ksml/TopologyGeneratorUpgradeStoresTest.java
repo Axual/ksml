@@ -137,7 +137,7 @@ class TopologyGeneratorUpgradeStoresTest {
     }
 
     @Test
-    @DisplayName("stores with a generated name are new in 2.0, so the upgrade check leaves them out, but a store pinned to its 1.x name stays in (AXPD-12452)")
+    @DisplayName("stores with a generated name are new in 2.0, so the upgrade check leaves them out, but a store pinned to its 1.x name, and a store declared without a name, with the name 1.x gave it, stay in (AXPD-12452)")
     void generatedStoresAreNotUpgradeChecked() throws Exception {
         final var yaml = """
                 streams:
@@ -192,8 +192,10 @@ class TopologyGeneratorUpgradeStoresTest {
 
             // The topology has the generated stores, so the names below are the ones the check would have seen
             assertThat(topology.describe().toString()).contains("test_count_clicks_count", "test_count_pages_count");
-            assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name)
-                    .containsExactly("KSTREAM-AGGREGATE-STATE-STORE-0000000001");
+            assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name, StateStoreDefinition::ksml1Name)
+                    .containsExactlyInAnyOrder(
+                            tuple("test_count_pages_count", "step2"),
+                            tuple("KSTREAM-AGGREGATE-STATE-STORE-0000000001", null));
             assertThat(generator.userStateStores()).isEmpty();
         }
     }
