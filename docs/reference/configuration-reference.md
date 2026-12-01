@@ -191,6 +191,19 @@ ksml:
       handler: continueOnFail
 ```
 
+#### Errors in functions and operations
+
+The `process` handler decides what happens when a Python function or an operation in a pipeline fails, for example when a `mapper` divides by zero. This includes errors in a `punctuator`. It does not apply to producers (`producers:`).
+
+| Handler          | A function or operation that fails                                                                                   |
+|------------------|----------------------------------------------------------------------------------------------------------------------|
+| `stopOnFail`     | KSML logs the error and stops.                                                                                       |
+| `continueOnFail` | KSML logs the error, skips the record and goes on with the next one. In a punctuator, KSML skips the rest of that run. |
+
+KSML does not undo what happened before the error. Records that earlier steps or the punctuator already sent on stay sent, and store updates stay.
+
+The log line names the topic, partition, offset and the processor. It shows the key and the value only when `logPayload` is `true`. For an error in a punctuator there is no record, so the topic is `<null>`, and the key and the value are `<no record>`.
+
 #### Records that KSML can not write
 
 The `produce` handler also decides what happens to a record that KSML can not serialize, in a pipeline (`to`, `toTopicNameExtractor`) and in a producer (`producers:`). This happens, for example, when a value does not match the Avro schema of the topic.
