@@ -325,6 +325,7 @@ Docker mode. Add a new case to this table.
 | C46 | `DockerOnlyParityTest` | repartition with numberOfPartitions and a partitioner, output on 3 partitions |
 | C46b | `Kafka44ParityTest` | repartition with a partitioner that reads a header, output on 3 partitions (KIP-1321) |
 | C47 | `DockerOnlyParityTest` | groupBy + count with 3 input and 3 output partitions (repartition between tasks) |
+| C48 | `DockerOnlyParityTest` | a pipeline added above a count without a store, at a restart: the count goes on |
 | C49 | `Kafka44ParityTest` | dsl.store.format=HEADERS: groupByKey + count (no KSML store) and aggregate (declared KSML store), headers compared |
 | C50 | `Kafka44ParityTest` | dsl.store.format=HEADERS: KTable suppress untilTimeLimit, a row updated before it is sent, headers compared |
 | C50b | `Kafka44ParityTest` | dsl.store.format=HEADERS: stream-stream join and leftJoin, left-only results come from a buffer, headers compared |
