@@ -10,6 +10,17 @@ update.
 The code is in `ksml/src/test/java/io/axual/ksml/parity/`, and the KSML side of each
 case is in `ksml/src/test/resources/parity/`.
 
+## Codes
+
+Issues, pull requests and the reports name cases and findings by short codes:
+
+| Code | Meaning | List |
+|---|---|---|
+| `C01` to `C53` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
+| `F01` to `F27` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
+| `u01` to `u13` | A usability probe: a definition with a typical mistake, to see what KSML reports | `UsabilityProbeParityTest.java` |
+| Marker | `.knownDifference("Fxx", ...)` on a case: the case is known to differ because of finding `Fxx` | [Known differences](#known-differences) |
+
 ## How a case works
 
 Each case gives the same input records to two programs:
@@ -95,7 +106,8 @@ is kept as the build artifact `parity-report-docker-<run number>` for 30 days.
 When the job fails, read the case file and both app logs in the artifact. A difference
 where only the order of records with different keys changed is timing, not a bug: give
 the case `anyOrderInDocker()`. A case that is not stable on real Kafka for another
-reason gets `skipInDocker(reason)`.
+reason gets `skipInDocker(reason)`. Such a case does not run in Docker mode, so it is not
+in the job summary.
 
 ## Read the results
 
@@ -126,7 +138,8 @@ The test fails as soon as the number changes:
 
 - When KSML is fixed, it fails with "known difference Fxx is gone, KSML now behaves like
   Kafka Streams. Remove the marker." Remove the marker in the same pull request as the
-  fix. From then on the case guards the fix.
+  fix, and set the finding to `Fixed` in the [Findings](#findings) table. From then on
+  the case guards the fix.
 - When a fix changes the difference, or a new problem adds to it, it fails with "known
   difference Fxx changed". Read the report of the case. If the change is right, update
   the number, and the marker text if the reason changed.
@@ -138,35 +151,40 @@ A Docker-only case uses `.knownDifference("Fxx", "...")` without a number, becau
 mode does not fail a test. When that difference is gone, the report shows
 `MARKER-GONE Fxx`, and the nightly job fails.
 
-| Finding | What is different | Cases |
-|---|---|---|
-| F05 | The KTable `aggregate` subtractor has the wrong parameter type | C21, C21b |
-| F08 | The stream-stream `outerJoin` passes no key to the joiner | C32, C42 |
-| F09 | `toStream` with a `mapper` fails on a windowed table | C24b |
-| F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | C22b |
-| F12 | `optimization: all` does not merge repartition topics after a KSML `selectKey` | C41 |
-| F14 | A required store with a wrong retention changes the result | C27 |
-| F16 | KSML always materializes a source table (by design) | C18 |
-| F27 | The runner does not close Kafka Streams on SIGTERM, so a static member cannot join again | C53 (Docker only) |
+### Findings
 
-Some problems have no case of their own. The runner keeps running after Kafka Streams
-fails (see the notes of C14, C21, C43 and others in Docker mode).
+An open finding that has a case has a marker on that case. A fixed finding is guarded by
+the cases or tests in the last column.
 
-Fixed so far, and now guarded by their cases:
-
-- `cogroup` with two streams (C17).
-- The table-table foreign-key join: swapped types (F02) and other key types (F03) (C36b,
-  C36d), a `foreignKeyExtractor` that reads the key (F21) (C38), and `partitioner` and
-  `otherPartitioner` on input topics with several partitions (C36f, Docker mode).
-- `foreignKeyExtractor` on a stream join is rejected at startup (F04). The unit tests
-  `JoinWithTableOperationTest` and `LeftJoinWithTableOperationTest` guard this. C36c
-  checks the documented way, `toTable` before the join.
-- Tombstones are a real `null` inside Kafka Streams (F01) (C12, C14, C15, C15b, C21c,
-  C33, C35, C36e), and a global table join no longer throws when the key mapper returns
-  `None` (F07) (C34).
-- Unknown fields in a definition stop KSML at startup (usability probes u03, u11 and u12).
-- A store with default options is persistent and has a changelog, so it keeps its state
-  after a restart (F06, C44a in Docker mode).
+| Finding | What is or was different | Status | Cases or tests |
+|---|---|---|---|
+| F01 | A tombstone was not a real `null` inside Kafka Streams | Fixed (#751) | C12, C14, C15, C15b, C21c, C33, C35, C36e |
+| F02 | The table-table foreign-key join had its types swapped | Fixed (#734) | C36b, C36d |
+| F03 | A foreign-key join needed the same key type on both tables | Fixed (#734) | C36b, C36d |
+| F04 | `foreignKeyExtractor` was ignored on a stream-table join | Fixed (#734): rejected at startup | `JoinWithTableOperationTest`, `LeftJoinWithTableOperationTest` |
+| F05 | The KTable `aggregate` subtractor has the wrong parameter type | Open | C21, C21b |
+| F06 | A store with default options lost its state on a restart | Fixed (#767) | C44a (Docker) |
+| F07 | A global table join threw when the key mapper returned `None` | Fixed (#751) | C34 |
+| F08 | The stream-stream `outerJoin` passes no key to the joiner | Open | C32, C42 |
+| F09 | `toStream` with a `mapper` fails on a windowed table | Open | C24b |
+| F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | Open | C22b |
+| F11 | `cogroup` took only one grouped stream | Fixed (#733) | C17 |
+| F12 | `optimization: all` does not merge repartition topics after a KSML `selectKey` | Open | C41 |
+| F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
+| F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result | Open | C27 |
+| F15 | Error messages hide the real reason of a mistake | Open | u01, u02 |
+| F16 | KSML always materializes a source table (by design) | Open | C18 |
+| F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
+| F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
+| F19 | Windows have no `emitStrategy` | Open | No case (C28 compares the `suppress` workaround) |
+| F20 | The Kafka Streams exception handlers and dead letter queue cannot be set | Open | No case |
+| F21 | The foreign-key extractor could not read the key | Fixed (#787) | C38 |
+| F22 | Unknown fields in a definition were ignored without a message | Fixed (#766) | `UnknownFieldsTest` |
+| F23 | Gaps in the docs | Open | No case |
+| F24 | A Python error points at a line of generated code, not at the definition | Open | u04 |
+| F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
+| F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |
+| F27 | The runner did not close Kafka Streams on SIGTERM, so a static member could not join again | Fixed (#750) | C53 (Docker), `RunnerShutdownIT` |
 
 ## Add a case
 
@@ -195,10 +213,14 @@ A new operation, or a change to how an operation behaves, needs a parity case.
 4. Include edge input: a null key, a tombstone, a late record.
 5. Check in the report that both sides really write records. A case where both sides
    write nothing is `SAME`, but it proves nothing.
-6. If the case shows a real difference, add `.knownDifference("Fxx", "...", n)` with a
-   new finding number and the number of differences in the report, add it to the table
-   above, and open an issue for it. Keep the inputs that differ in a small case of their
-   own, so the rest of the scenario stays in a case without a marker.
+6. Add the case to the [Cases](#cases) table.
+7. If the case shows a real difference, add `.knownDifference("Fxx", "...", n)` with a
+   new finding number and the number of differences in the report, add it to the
+   [Findings](#findings) table, and open an issue for it. Keep the inputs that differ in a
+   small case of their own, so the rest of the scenario stays in a case without a marker.
+
+`DocTablesParityTest` fails when the [Cases](#cases) table does not match the cases in the
+code, or when the open findings with a case do not match the markers.
 
 Useful options on `ParityCase`:
 
@@ -229,3 +251,79 @@ Useful options on `ParityCase`:
 | `ReferenceApp.java` | The Kafka Streams app that Docker mode runs in the `reference` container |
 | `Format.java`, `Normalizer.java`, `Json.java`, `SideResult.java` | Helpers |
 | `*ParityTest.java` | The cases, grouped by area: stateless, grouped streams, tables, windows, joins, topology, Docker only, usability probes, and the Kafka 4.4 features |
+
+## Cases
+
+Each case is a test method in the class named in the table. Docker-only cases run only in
+Docker mode. Add a new case to this table.
+
+| Case | Class | What it checks |
+|---|---|---|
+| C01 | `KStreamStatelessParityTest` | filter / filterNot, with a null key and a null value |
+| C02 | `KStreamStatelessParityTest` | mapValues: null key, null value, None result, timestamp and headers are kept |
+| C03 | `GroupedStreamParityTest` | selectKey then groupByKey + count: repartition, null keys are dropped |
+| C04 | `KStreamStatelessParityTest` | map (transformKeyValue): the new key can be null |
+| C05 | `KStreamStatelessParityTest` | flatMap / flatMapValues: empty list and a null item |
+| C06 | `KStreamStatelessParityTest` | peek passes every record on, forEach is called once per record, in order |
+| C07 | `KStreamStatelessParityTest` | merge keeps the order and the timestamps of both inputs |
+| C08 | `KStreamStatelessParityTest` | split/branch: first match wins, default branch, no default branch |
+| C09 | `KStreamStatelessParityTest` | to(TopicNameExtractor) routes each record to a topic named in the record |
+| C09b | `TopologyParityTest` | repartition with numberOfPartitions |
+| C10 | `KStreamStatelessParityTest` | toTable: updates, a tombstone deletes the key |
+| C11 | `KStreamStatelessParityTest` | print to a file with a label |
+| C12 | `GroupedStreamParityTest` | groupByKey + count, null key and null value are skipped |
+| C13 | `GroupedStreamParityTest` | groupBy + count: the mapper can return a null key |
+| C14 | `GroupedStreamParityTest` | groupByKey + reduce: a null value is skipped |
+| C15 | `GroupedStreamParityTest` | groupByKey + aggregate: initializer once per key, a null value is skipped |
+| C15b | `GroupedStreamParityTest` | groupByKey + aggregate where the KSML aggregator guards against None |
+| C16 | `GroupedStreamParityTest` | cogroup with one stream gives the same result as aggregate |
+| C17 | `GroupedStreamParityTest` | cogroup with two streams into one aggregate |
+| C18 | `KTableParityTest` | KTable filter with and without a store: an update that stops matching sends a tombstone |
+| C18b | `KTableParityTest` | KTable filter when the Kafka Streams source table is materialized too (KSML always does this) |
+| C19 | `KTableParityTest` | KTable mapValues: a tombstone stays a tombstone |
+| C20 | `KTableParityTest` | KTable toStream with a key mapper, also for tombstones |
+| C21 | `KTableParityTest` | KTable groupBy + count and aggregate with subtractor: a value moves to a new key, a delete |
+| C21b | `KTableParityTest` | KTable groupBy + count and aggregate, every KSML function guards against None |
+| C21c | `KTableParityTest` | KTable groupBy + count only: a value moves to a new key, a delete |
+| C22 | `KTableParityTest` | KTable suppress untilTimeLimit with no buffer settings (unbounded in Kafka Streams) |
+| C22b | `KTableParityTest` | suppress untilTimeLimit with maxRecords 1 and bufferFullStrategy shutdownWhenFull |
+| C23 | `WindowParityTest` | windowed count + suppress untilWindowCloses: one final result per window |
+| C24 | `WindowParityTest` | tumbling window count: record on the window end, out-of-order inside grace, late record after grace |
+| C24b | `WindowParityTest` | windowed count, the windowed key is mapped in toStream |
+| C25 | `WindowParityTest` | hopping window aggregate: one record lands in two windows |
+| C26 | `WindowParityTest` | sliding window count |
+| C27 | `WindowParityTest` | session window aggregate: a late record merges two sessions |
+| C27b | `WindowParityTest` | session window aggregate, KSML store retention set to gap + grace (the Kafka Streams default) |
+| C28 | `WindowParityTest` | Kafka Streams emitStrategy(onWindowClose) against the KSML workaround with suppress |
+| C29 | `WindowParityTest` | cogroup, then a tumbling window, then aggregate |
+| C30 | `StreamJoinParityTest` | stream-stream join and leftJoin: window edges, a late record, the left-only result comes when the window closes |
+| C32 | `StreamJoinParityTest` | stream-stream outerJoin, the joiner gets the key |
+| C33 | `StreamJoinParityTest` | stream-table join and leftJoin: table updated and deleted, a null value and a null key on the stream |
+| C34 | `StreamJoinParityTest` | stream-globalTable join and leftJoin: the key mapper returns null, a null value on the stream |
+| C34b | `Kafka44ParityTest` | stream-globalTable join and leftJoin: the joiner gets the stream key and the mapped key (KIP-1340) |
+| C35 | `KTableParityTest` | table-table join, leftJoin and outerJoin with tombstones on both sides |
+| C36 | `KTableParityTest` | foreign-key join and leftJoin: the foreign key changes, the other side is deleted, a null foreign key |
+| C36b | `KTableParityTest` | foreign-key join where the other table has a different key type (long) |
+| C36c | `KTableParityTest` | stream to table, then a foreign-key join (as in the KSML docs example): null key, late record |
+| C36d | `Kafka44ParityTest` | foreign-key join with a partitioner and otherPartitioner that read a header (KIP-1321) |
+| C36e | `KTableParityTest` | foreign-key join and leftJoin: a tombstone on the orders table |
+| C36f | `DockerOnlyParityTest` | foreign-key join and leftJoin with a partitioner and otherPartitioner, orders on 3 and customers on 2 partitions |
+| C38 | `KTableParityTest` | foreign-key extractor that reads the key (BiFunction, Kafka Streams 4.x): join and leftJoin, late customer, updates, deletes |
+| C41 | `TopologyParityTest` | two aggregations on one re-keyed stream: optimization 'all' merges the repartition topics |
+| C42 | `StreamJoinParityTest` | stream-stream outerJoin with logging: true on both KSML stores: which changelog topics are written |
+| C42b | `TopologyParityTest` | aggregate with a KSML store set to persistent, logging and timestamped: same changelog as Kafka Streams |
+| C43 | `TopologyParityTest` | an exception in a user function stops processing at the same record |
+| C44a | `DockerOnlyParityTest` | count survives a restart: KSML store with default options |
+| C44b | `DockerOnlyParityTest` | count survives a restart: KSML store with persistent, logging and timestamped |
+| C44c | `DockerOnlyParityTest` | count survives a restart: no KSML store definition |
+| C44d | `DockerOnlyParityTest` | stream-table join still finds the table rows after a restart |
+| C45 | `DockerOnlyParityTest` | to with a partitioner on a topic with 3 partitions |
+| C45b | `Kafka44ParityTest` | to with a partitioner that reads a header, 3 partitions; an empty partition set drops the record (KIP-1321) |
+| C46 | `DockerOnlyParityTest` | repartition with numberOfPartitions and a partitioner, output on 3 partitions |
+| C46b | `Kafka44ParityTest` | repartition with a partitioner that reads a header, output on 3 partitions (KIP-1321) |
+| C47 | `DockerOnlyParityTest` | groupBy + count with 3 input and 3 output partitions (repartition between tasks) |
+| C49 | `Kafka44ParityTest` | dsl.store.format=HEADERS: groupByKey + count (no KSML store) and aggregate (declared KSML store), headers compared |
+| C50 | `Kafka44ParityTest` | dsl.store.format=HEADERS: KTable suppress untilTimeLimit, a row updated before it is sent, headers compared |
+| C50b | `Kafka44ParityTest` | dsl.store.format=HEADERS: stream-stream join and leftJoin, left-only results come from a buffer, headers compared |
+| C52 | `Kafka44ParityTest` | group.protocol=streams: count with a persistent, logged store survives a restart |
+| C53 | `Kafka44ParityTest` | group.protocol=streams with static membership (group.instance.id): count survives a restart |

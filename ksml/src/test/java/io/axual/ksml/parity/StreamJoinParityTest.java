@@ -56,7 +56,7 @@ class StreamJoinParityTest {
     @Test
     void c30StreamStreamJoinAndLeftJoin() {
         ParityCase.of("C30", "stream-stream join and leftJoin: window edges, a late record, the left-only result comes when the window closes")
-                .input("left").input("right").output("out_join").output("out_left")
+                .input("left").input("right").output("out_join").output("out_left").compareChangelogs()
                 .reference(builder -> {
                     final var left = builder.stream("left", CONSUMED);
                     final var right = builder.stream("right", CONSUMED);

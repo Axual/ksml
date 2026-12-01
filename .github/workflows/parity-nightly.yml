@@ -79,7 +79,12 @@ jobs:
             exit 1
           fi
           # A new difference, a case that did not run, or a marker that is no longer needed
-          problems() { awk -F'\t' '$3 == "DIFF" || $3 == "HARNESS-ERROR" || $3 ~ /^MARKER-GONE/' "$summary"; }
+          problems() {
+            awk -F'\t' -v OFS='\t' '$3 == "DIFF" || $3 == "HARNESS-ERROR" || $3 ~ /^MARKER-GONE/ {
+              if ($3 ~ /^MARKER-GONE/) $5 = "KSML now behaves like Kafka Streams. Remove .knownDifference(\"" substr($3, 13) "\", ...) from the case."
+              print
+            }' "$summary"
+          }
           {
             echo "## Parity tests in Docker mode"
             echo

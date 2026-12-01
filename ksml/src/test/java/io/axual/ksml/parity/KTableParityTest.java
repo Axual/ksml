@@ -249,6 +249,9 @@ class KTableParityTest {
         return Json.str(result);
     };
 
+    private static final String FK_JOIN_ORDER_NOT_FIXED = "the join runs in two tasks, and Docker mode writes all input before "
+            + "the start, so the order between customer and order updates is not fixed on real Kafka, also in Kafka Streams";
+
     private static void fkJoinReference(StreamsBuilder builder) {
         final var orders = builder.table("t_orders", CONSUMED);
         final var customers = builder.table("t_customers", CONSUMED);
@@ -260,8 +263,7 @@ class KTableParityTest {
     void c36ForeignKeyJoin() {
         ParityCase.of("C36", "foreign-key join and leftJoin: the foreign key changes, the other side is deleted, a null foreign key")
                 .input("t_orders").input("t_customers").output("out_fk").output("out_fk_left")
-                .skipInDocker("the join runs in two tasks, and Docker mode writes all input before the start, so the order "
-                        + "between customer and order updates is not fixed on real Kafka, also in Kafka Streams")
+                .skipInDocker(FK_JOIN_ORDER_NOT_FIXED)
                 .reference(KTableParityTest::fkJoinReference)
                 .ksml("parity/c36-fk-join.yaml")
                 .pipe("t_customers", "c1", "{\"name\":\"Ann\"}", 1000)
@@ -333,6 +335,7 @@ class KTableParityTest {
         // delete, so the updates and deletes check that the key reaches the extractor on these paths too.
         ParityCase.of("C38", "foreign-key extractor that reads the key (BiFunction, Kafka Streams 4.x): join and leftJoin, late customer, updates, deletes")
                 .input("t_orders").input("t_customers").output("out_fk").output("out_fk_left")
+                .skipInDocker(FK_JOIN_ORDER_NOT_FIXED)
                 .reference(builder -> {
                     final var orders = builder.table("t_orders", CONSUMED);
                     final var customers = builder.table("t_customers", CONSUMED);
