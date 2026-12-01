@@ -1853,6 +1853,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Error Handling Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#records-that-ksml-can-not-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Records that KSML can not write
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2364,6 +2381,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Error Handling Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#records-that-ksml-can-not-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Records that KSML can not write
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -2920,8 +2954,34 @@ server is present. In production using a schema server is preferred.</p>
 <a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="w">      </span><span class="nt">loggerName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ProduceError</span>
 <a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="w">      </span><span class="nt">handler</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">continueOnFail</span>
 </code></pre></div>
+<h4 id="records-that-ksml-can-not-write">Records that KSML can not write</h4>
+<p>The <code>produce</code> handler also decides what happens to a record that KSML can not serialize, in a pipeline (<code>to</code>, <code>toTopicNameExtractor</code>) and in a producer (<code>producers:</code>). This happens, for example, when a value does not match the Avro schema of the topic.</p>
+<table>
+<thead>
+<tr>
+<th>Handler</th>
+<th>A record that can not be serialized</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stopOnFail</code></td>
+<td>KSML logs the error and stops.</td>
+</tr>
+<tr>
+<td><code>continueOnFail</code></td>
+<td>KSML logs the error, skips the record and goes on with the next one. In a producer, a skipped record counts for <code>count</code>.</td>
+</tr>
+<tr>
+<td><code>retryOnFail</code></td>
+<td>KSML logs the error and stops, like <code>stopOnFail</code>. A retry would give the same error. In a pipeline, <code>retryOnFail</code> still retries a record that the broker did not accept for a temporary reason.</td>
+</tr>
+</tbody>
+</table>
+<p>With <code>continueOnFail</code>, KSML still stops when the error comes from the schema registry or the network, for example when the registry can not be reached or refuses the login. The record itself is fine in that case, so KSML does not skip it, and writes it after a restart.</p>
+<p>The log line names the topic and the reason. It shows the key and the value only when <code>logPayload</code> is <code>true</code>.</p>
 <h3 id="stopping-ksml">Stopping KSML</h3>
-<p>When an error stops processing, KSML closes Kafka Streams and exits with code 1, so Docker or Kubernetes can restart it. This happens with the <code>stopOnFail</code> handler, and with errors KSML cannot handle, for example in a producer. Errors handled with <code>continueOnFail</code> or <code>retryOnFail</code> do not stop KSML.</p>
+<p>When an error stops processing, KSML closes Kafka Streams and exits with code 1, so Docker or Kubernetes can restart it. This happens with the <code>stopOnFail</code> handler, with <code>retryOnFail</code> for a record that can not be serialized, and with errors KSML cannot handle, for example when a producer can not send a record. Errors handled with <code>continueOnFail</code> do not stop KSML.</p>
 <p>On SIGTERM (for example <code>docker stop</code> or a Kubernetes pod stop), KSML commits the offsets of processed records and closes Kafka Streams before it exits. This can take up to 25 seconds, so give the container enough time:</p>
 <ul>
 <li>Kubernetes: the default <code>terminationGracePeriodSeconds</code> of 30 seconds is enough.</li>

@@ -2616,6 +2616,7 @@
 <li>If a store sets <code>versioned: true</code> without <code>persistent: true</code>, check the Python code that uses it, or set <code>persistent: false</code>.</li>
 <li>If you rely on every update of an <code>aggregate</code>, <code>count</code>, <code>reduce</code> or table being emitted, set <code>caching: false</code> on its store.</li>
 <li>If Python code calls <code>put</code> or <code>remove</code> on a session store, check that each session key is a dict with <code>key</code>, <code>start</code> and <code>end</code>, with <code>int</code> times. A session key that is not valid now raises an error instead of being ignored.</li>
+<li>If you set <code>errorHandling.produce.handler: continueOnFail</code>, check that you can lose records: KSML now skips a record that it can not serialize, where 1.x stopped. See <a href="../reference/configuration-reference/#records-that-ksml-can-not-write">Records that KSML can not write</a>.</li>
 <li>Check <code>reduce</code> and <code>aggregate</code> functions that handle <code>None</code>, and functions that return <code>None</code>: tombstones are now handled like in Kafka Streams.</li>
 <li>Check consumers of topics that get empty <code>json</code> or union keys or values, and <code>valueJoiner</code>s that read such a table: an empty key or value is no longer a <code>null</code> key or a tombstone.</li>
 <li>Check your Python code and <code>modulePath</code> modules for modules that Python 3.13 removed, such as <code>cgi</code>, <code>telnetlib</code>, <code>imghdr</code> and <code>pipes</code>.</li>
