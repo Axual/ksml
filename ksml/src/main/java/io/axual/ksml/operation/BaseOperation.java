@@ -457,8 +457,7 @@ public abstract class BaseOperation implements StreamOperation {
         var repartitioned = Repartitioned.with(k.serde(), v.serde());
         if (numberOfPartitions != null) repartitioned = repartitioned.withNumberOfPartitions(numberOfPartitions);
         if (partitioner != null) repartitioned = repartitioned.withStreamPartitioner(partitioner);
-        // Without options the step keeps the generated name, so topic and store names stay as they were
-        if (name != null && (numberOfPartitions != null || partitioner != null)) repartitioned = repartitioned.withName(name);
+        if (name != null) repartitioned = repartitioned.withName(name);
         return repartitioned;
     }
 
