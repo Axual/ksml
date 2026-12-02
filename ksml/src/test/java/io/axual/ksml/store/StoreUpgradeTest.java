@@ -473,6 +473,20 @@ class StoreUpgradeTest {
     }
 
     @Test
+    @DisplayName("after a first start without tasks, doesn't take a 2.0 subscription store named after a step for 1.x state")
+    void ignoresStepNamedSubscriptionStoreAfterAFirstStartWithoutTasks() throws IOException {
+        // A new app with a foreign-key join with name: step2 in 2.0: on the first start it has no tasks yet
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false);
+        final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
+
+        // The join is renamed, and its old state is left behind
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_enrich-subscription-store"), false);
+
+        assertThat(subscription).exists();
+        assertThat(marker()).exists();
+    }
+
+    @Test
     @DisplayName("starts once the user has deleted the state that the check named")
     void startsAfterTheStateIsDeleted() throws IOException {
         createWindowStore("0_0", "window_unlogged");
