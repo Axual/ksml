@@ -72,17 +72,16 @@ for pair in x64:amd64 aarch64:arm64; do
         continue
     fi
 
-    # -s rather than -f: a failed download leaves an empty file behind, and treating that
-    # as finished produces a broken image later on.
-    # A file from an older checkout can hold another version, which would put the wrong
-    # runtime in the image. 25.0.2 unpacks to graalvm-community-openjdk-25.0.2+10.1/,
-    # 25.5.5.0.3 to graalvm-community-25.5.5.0.3+1.1/.
+    # Keep a file only if it is complete and of this version (a stopped download or an older
+    # checkout can leave another one). 25.0.2 unpacks to graalvm-community-openjdk-25.0.2+10.1/,
+    # later ones to graalvm-community-<version>+N.N/.
     if [ -s "$output" ]; then
-        if tar -tzf "$output" 2>/dev/null | head -1 | grep -qE "^graalvm-community-(openjdk-)?${version//./\\.}\+"; then
+        if gzip -t "$output" 2>/dev/null \
+            && tar -tzf "$output" 2>/dev/null | head -1 | grep -qE "^graalvm-community-(openjdk-)?${version//./\\.}\+"; then
             echo "Already downloaded: ${output}"
             continue
         fi
-        echo "Removing ${output}: it is not GraalVM ${version}"
+        echo "Removing ${output}: it is not a complete GraalVM ${version} file"
         rm -f "$output"
     fi
 

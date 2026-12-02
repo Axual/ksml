@@ -70,13 +70,15 @@ The innovation releases have the same version on Maven Central and on GitHub (fo
 
 1. Pick a release from <https://github.com/graalvm/graalvm-ce-builds/releases>.
 2. Set it in `<graalvm.version>` in `pom.xml`. The workflows take the Java version from its first
-   number. Dependabot sends GraalVM bumps as their own pull request (group `graalvm`), which
-   needs no other change.
+   number. Dependabot sends GraalVM bumps as their own pull request (group `graalvm`). CI tests
+   that pull request on Linux x64 only, so do steps 4 to 6 before you merge it.
 3. Run `scripts/graalvm-tarballs.sh check`. It checks that both Linux files of the runtime exist.
 4. Run the full test suite on the new runtime. `PythonContextTest` covers the sandbox. Its
    native access test runs each case in a new JVM, because of the one-context limit above.
 5. Build the Docker image (`build-local-docker.sh`) and run a definition with Python in it, on
    `linux/arm64` and `linux/amd64`.
+6. Update the docs that name the GraalVM or Python version (`git grep` the old version in `docs/`),
+   and add a release note when the Python version changes.
 
 ## History
 

@@ -20,11 +20,9 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      # GraalVM bumps come in their own PR, because they often need work.
-      # See developerdocs/graalvm-version-pinning.md.
-      # The exclude-patterns below are needed: Dependabot does not use the first
-      # group that matches. It gives a group without "patterns" a higher score
-      # than "org.graalvm.*", so without them GraalVM goes into prod-deps.
+      # GraalVM gets its own PR, see developerdocs/graalvm-version-pinning.md.
+      # Keep exclude-patterns: Dependabot picks the group with the highest score,
+      # and a group without "patterns" beats "org.graalvm.*".
       graalvm:
         patterns: [ "org.graalvm.*" ]
       dev-deps:
