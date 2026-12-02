@@ -1857,6 +1857,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#errors-in-functions-and-operations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors in functions and operations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#records-that-ksml-can-not-write" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2384,6 +2395,17 @@
   
     <nav class="md-nav" aria-label="Error Handling Configuration">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#errors-in-functions-and-operations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors in functions and operations
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#records-that-ksml-can-not-write" class="md-nav__link">
@@ -2954,6 +2976,29 @@ server is present. In production using a schema server is preferred.</p>
 <a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="w">      </span><span class="nt">loggerName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ProduceError</span>
 <a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="w">      </span><span class="nt">handler</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">continueOnFail</span>
 </code></pre></div>
+<h4 id="errors-in-functions-and-operations">Errors in functions and operations</h4>
+<p>The <code>process</code> handler decides what happens when a Python function or an operation in a pipeline fails, for example when a <code>mapper</code> divides by zero. This includes errors in a <code>punctuator</code>. It does not apply to producers (<code>producers:</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Handler</th>
+<th>A function or operation that fails</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stopOnFail</code></td>
+<td>KSML logs the error and stops.</td>
+</tr>
+<tr>
+<td><code>continueOnFail</code></td>
+<td>KSML logs the error, skips the record and goes on with the next one. When the punctuator code itself fails, KSML skips the rest of that run.</td>
+</tr>
+</tbody>
+</table>
+<p>With <code>continueOnFail</code>, KSML still stops when the error comes from the schema registry or the network, or when KSML could not write a record and the <code>produce</code> handler chose to stop. The record itself may be fine in that case, so KSML does not skip it, and processes it again after a restart.</p>
+<p>KSML does not undo what happened before the error. Records that earlier steps or the punctuator already sent on stay sent, and store updates stay.</p>
+<p>The log line names the topic, partition, offset and the processor. It shows the key and the value only when <code>logPayload</code> is <code>true</code>. For an error in a punctuator there is no record, so the topic is <code>&lt;null&gt;</code>, and the key and the value are <code>&lt;no record&gt;</code>.</p>
 <h4 id="records-that-ksml-can-not-write">Records that KSML can not write</h4>
 <p>The <code>produce</code> handler also decides what happens to a record that KSML can not serialize, in a pipeline (<code>to</code>, <code>toTopicNameExtractor</code>) and in a producer (<code>producers:</code>). This happens, for example, when a value does not match the Avro schema of the topic.</p>
 <table>

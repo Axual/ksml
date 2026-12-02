@@ -1098,6 +1098,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#errors-that-your-functions-do-not-catch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors That Your Functions Do Not Catch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#records-that-ksml-can-not-write" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2137,6 +2148,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors-that-your-functions-do-not-catch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors That Your Functions Do Not Catch
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3451,12 +3473,21 @@ graph LR
     class Input,Responses topic
     class Handler,Log,Branch operation
     class Events errorTopic</code></pre>
-<h2 id="records-that-ksml-can-not-write">Records That KSML Can Not Write</h2>
-<p>A record can fail when KSML writes it to a topic, for example when a value does not match the Avro schema of the topic. The <code>errorHandling.produce</code> setting in the runner configuration decides what happens. By default (<code>stopOnFail</code>), KSML stops on the record. With <code>continueOnFail</code>, KSML logs the error, skips the record and keeps running:</p>
+<h2 id="errors-that-your-functions-do-not-catch">Errors That Your Functions Do Not Catch</h2>
+<p>The patterns above catch errors inside the Python function. When a function raises an error that it does not catch, the <code>errorHandling.process</code> setting in the runner configuration decides what happens. By default (<code>stopOnFail</code>), KSML stops on the record. With <code>continueOnFail</code>, KSML logs the error with the <code>ProcessError</code> logger, skips the record and keeps running:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">ksml</span><span class="p">:</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">errorHandling</span><span class="p">:</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">produce</span><span class="p">:</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">process</span><span class="p">:</span>
 <a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">      </span><span class="nt">handler</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">continueOnFail</span>
+</code></pre></div>
+<p>A skipped record does not reach the end of the pipeline, and KSML does not keep it anywhere. Use the patterns above when you need to keep failed records.</p>
+<p>See <a href="../../../reference/configuration-reference/#errors-in-functions-and-operations">Errors in functions and operations</a> for the details.</p>
+<h2 id="records-that-ksml-can-not-write">Records That KSML Can Not Write</h2>
+<p>A record can fail when KSML writes it to a topic, for example when a value does not match the Avro schema of the topic. The <code>errorHandling.produce</code> setting in the runner configuration decides what happens. By default (<code>stopOnFail</code>), KSML stops on the record. With <code>continueOnFail</code>, KSML logs the error, skips the record and keeps running:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nt">ksml</span><span class="p">:</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">errorHandling</span><span class="p">:</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="nt">produce</span><span class="p">:</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">      </span><span class="nt">handler</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">continueOnFail</span>
 </code></pre></div>
 <p>See <a href="../../../reference/configuration-reference/#records-that-ksml-can-not-write">Records that KSML can not write</a> for all handlers.</p>
 <h2 id="error-handling-best-practices">Error Handling Best Practices</h2>

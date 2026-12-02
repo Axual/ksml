@@ -7536,8 +7536,10 @@ repartitioning operation, or to an operation before it, and let the record flow 
 <li>The punctuator runs on the stream thread. No records are processed while it runs, and a long run can exceed
   <code>max.poll.interval.ms</code>. Keep punctuators short, and iterate over stores with the store iterators instead of
   loading everything at once.</li>
-<li>An error in the punctuator stops KSML, like an error in any other function, also with <code>errorHandling.process</code>
-  set to <code>continueOnFail</code>. It is logged with the operation name and the punctuation timestamp. Records forwarded
+<li>An error in the punctuator follows <code>errorHandling.process</code>, like an error in any other function. With
+  <code>stopOnFail</code> (the default), KSML stops. With <code>continueOnFail</code>, an error in the punctuator code skips the rest of
+  that run, and the next run happens as planned. A forwarded record that fails in a later operation is skipped, and
+  the punctuator goes on. The error is logged with the operation name and the punctuation timestamp. Records forwarded
   before the error stay forwarded.</li>
 </ul>
 <h4 id="example_30">Example</h4>
