@@ -454,8 +454,22 @@ class StoreUpgradeTest {
 
         StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false);
 
-        // Without persistent stores to check, it changes nothing, also no marker
-        assertThat(marker()).doesNotExist();
+        // Without persistent stores to check, it changes no state, and marks the tasks
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("after a start without persistent stores, doesn't take a 2.0 subscription store named after a step for 1.x state")
+    void ignoresStepNamedSubscriptionStoreAfterTheFirstStart() throws IOException {
+        // A foreign-key join with name: step2 in 2.0, without persistent stores to check
+        final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false);
+
+        // The join is renamed, and its old state is left behind
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_enrich-subscription-store"), false);
+
+        assertThat(subscription).exists();
+        assertThat(marker()).exists();
     }
 
     @Test

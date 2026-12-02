@@ -97,7 +97,7 @@ public final class StoreUpgrade {
      * Checks the KSML 1.x local state of the stores in every task directory, unless the application state directory
      * is marked already. Throws when state would be lost, and changes nothing then. Otherwise it deletes the 1.x
      * state of timestamped window stores for Python that have a changelog, and marks the directory. Without
-     * persistent stores it does nothing.
+     * persistent stores it only marks the directory, and only when it has tasks.
      *
      * @param applicationDirectory the state directory of the application: {@code <state.dir>/<application.id>}
      * @param stores               the stores to check, see {@code TopologyGenerator.upgradeCheckedStores()}
@@ -126,10 +126,14 @@ public final class StoreUpgrade {
         } catch (IOException e) {
             throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
         }
-        // No 1.x state can exist, so leave the state directory alone, as Kafka Streams does
+        // No 1.x state can exist. Mark the tasks, so that the check doesn't run again and take 2.0 state for 1.x
+        // state, but without tasks leave the state directory alone, as Kafka Streams does
         if (unusedStores.isEmpty()
                 && stores.stream().noneMatch(StateStoreDefinition::persistent)
-                && sharedJoinStores.stream().noneMatch(SharedJoinStore::persistent)) return;
+                && sharedJoinStores.stream().noneMatch(SharedJoinStore::persistent)) {
+            if (!tasks.isEmpty()) writeMarker(applicationDirectory, marker);
+            return;
+        }
 
         final var unreadableStores = pythonStores.stream()
                 .filter(WindowStateStoreDefinition.class::isInstance)
@@ -169,6 +173,14 @@ public final class StoreUpgrade {
             for (final var entry : restorable.entrySet()) {
                 deleteWindowState(entry.getKey(), entry.getValue());
             }
+        } catch (IOException e) {
+            throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
+        }
+        writeMarker(applicationDirectory, marker);
+    }
+
+    private static void writeMarker(Path applicationDirectory, Path marker) {
+        try {
             Files.createDirectories(applicationDirectory);
             Files.writeString(marker, "KSML 1.x store state checked.\n");
         } catch (IOException e) {
