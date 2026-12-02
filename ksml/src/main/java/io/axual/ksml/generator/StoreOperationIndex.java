@@ -58,6 +58,14 @@ public final class StoreOperationIndex {
             return step;
         }
 
+        // Whether the operation is in a branch, which is named by its position (branch1, branch2)
+        public boolean inBranch() {
+            for (final var tag : tags) {
+                if (TopologyResources.isBranchTag(tag.key())) return true;
+            }
+            return false;
+        }
+
         // For example: pipeline "orders", step2 (join)
         public String origin() {
             return pipeline() + (step() != null ? ", " + step() : "") + " (" + type + ")";

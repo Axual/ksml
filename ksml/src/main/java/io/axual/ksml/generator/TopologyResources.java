@@ -112,7 +112,7 @@ public class TopologyResources extends TopologyBaseResources {
     }
 
     // A nested branch has the key "branch_2", "branch_3" and so on
-    private static boolean isBranchTag(String key) {
+    static boolean isBranchTag(String key) {
         return key.equals(KSMLDSL.Operations.BRANCH) || key.startsWith(KSMLDSL.Operations.BRANCH + "_");
     }
 

@@ -52,10 +52,11 @@ public final class GeneratedNames {
      * @param pipeline for example {@code pipeline "orders"}, or {@code pipeline "orders" (branch2)}
      * @param step     for example {@code step2}, or null when the operation is not a step
      * @param type     the operation type, for example {@code count}
+     * @param inBranch whether the operation is in a branch, so the name has the position of the branch
      * @param stores   the names of the stores
      * @param topics   the full names of the internal topics, with the application id
      */
-    public record Operation(String name, String stepName, String pipeline, String step, String type, SortedSet<String> stores, SortedSet<String> topics) {
+    public record Operation(String name, String stepName, String pipeline, String step, String type, boolean inBranch, SortedSet<String> stores, SortedSet<String> topics) {
         // An earlier operation of the same type in the pipeline gave the name a number (_2, _3), so the name follows
         // the order of these operations, not the step
         boolean numbered() {
@@ -97,7 +98,7 @@ public final class GeneratedNames {
         final var operations = new LinkedHashMap<String, Operation>();
         for (final var operation : index.operations()) {
             if (operation.generated()) {
-                operations.put(operation.name(), new Operation(operation.name(), operation.stepName(), operation.pipeline(), operation.step(), operation.type(), new TreeSet<>(), new TreeSet<>()));
+                operations.put(operation.name(), new Operation(operation.name(), operation.stepName(), operation.pipeline(), operation.step(), operation.type(), operation.inBranch(), new TreeSet<>(), new TreeSet<>()));
             }
         }
         if (operations.isEmpty()) return List.of();
@@ -127,22 +128,36 @@ public final class GeneratedNames {
     }
 
     /**
-     * Fails when an operation has a generated name with a number (_2, _3). The number follows the order of the
-     * operations of the same type without name:, so adding or removing one before it would move its state to
-     * another step without an error.
+     * Fails when an operation has a generated name that follows an order instead of the step: a name with a number
+     * (_2, _3), which follows the order of the operations of the same type without name:, or a name in a branch, which
+     * follows the position of the branch. Adding or removing an operation or a branch before it would move its state
+     * to another step without an error.
      */
-    public static void checkNumbered(List<Operation> operations) {
+    public static void checkOrderDependent(List<Operation> operations) {
         final var numbered = operations.stream().filter(Operation::numbered).toList();
-        if (numbered.isEmpty()) return;
         // The earlier operations of the same type too, so the user sees which step had which name
         final var basenames = numbered.stream().map(Operation::basename).collect(Collectors.toSet());
-        final var message = new StringBuilder("These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order."
-                + " Adding or removing one of them would move the data of the others without an error, so set name: on them."
-                + " The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved:"
-                + " give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:");
-        operations.stream()
-                .filter(operation -> basenames.contains(operation.basename()))
-                .forEach(operation -> message.append("\n  ").append(operation.line()));
+        final var sameType = operations.stream().filter(operation -> basenames.contains(operation.basename())).toList();
+        // An operation in a branch that is also numbered is listed once, with the others of its type
+        final var inBranch = operations.stream().filter(operation -> operation.inBranch() && !sameType.contains(operation)).toList();
+        if (sameType.isEmpty() && inBranch.isEmpty()) return;
+
+        final var message = new StringBuilder();
+        if (!sameType.isEmpty()) {
+            message.append("These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order."
+                    + " Adding or removing one of them would move the data of the others without an error, so set name: on them."
+                    + " The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved:"
+                    + " give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:");
+            sameType.forEach(operation -> message.append("\n  ").append(operation.line()));
+        }
+        if (!inBranch.isEmpty()) {
+            if (!message.isEmpty()) message.append("\n");
+            message.append("These steps in a branch have no name:, so their stores and topics are named by the position of the branch."
+                    + " Adding or removing a branch before them would move their data to another branch without an error, so set name: on them."
+                    + " The name: after the arrow keeps the current names. If you added or removed a branch since the last start, the names moved:"
+                    + " give the steps the name: they had at the last start instead (see the startup log of that start), and the steps of a new branch a new name:");
+            inBranch.forEach(operation -> message.append("\n  ").append(operation.line()));
+        }
         throw new TopologyException(message.toString());
     }
 

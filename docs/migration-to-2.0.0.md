@@ -576,7 +576,7 @@ its suffix in full there (step 3 above).
 
 ### More than one step of the same type without a name
 
-In 2.0.0, a pipeline (or a branch) can have only one stateful step of each type without `name:`, such as `count`,
+In 2.0.0, a pipeline can have only one stateful step of each type without `name:`, such as `count`,
 `reduce`, `aggregate`, `groupBy`, `toTable` or a join. Their generated names follow their order, so adding or removing
 one of them would move the data of the others without an error. With more of them, KSML stops with an error that
 lists the steps:
@@ -585,6 +585,15 @@ lists the steps:
 These steps of the same type in a pipeline have no name:, ...
   pipeline "count_clicks", step2 (count): store myapp_count_clicks_count -> name: count_clicks_count
   pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2 -> name: count_clicks_count_2
+```
+
+A stateful step in a branch needs a `name:` too, also when it is the only one. Branches are named by their position
+(`myapp_count_clicks_branch1_count`), so adding or removing a branch before it would move its data to another branch
+without an error. KSML stops with an error that lists these steps in the same way:
+
+```
+These steps in a branch have no name:, ...
+  pipeline "count_clicks" (branch1), step2 (count): store myapp_count_clicks_branch1_count -> name: count_clicks_branch1_count
 ```
 
 Set a `name:` on these steps. On the upgrade, use the 1.x names from the steps above, or the names after the arrow

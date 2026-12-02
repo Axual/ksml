@@ -138,7 +138,8 @@ class StoreOperationNameTest {
     @Test
     @DisplayName("an operation in a branch is named after the pipeline and the branch")
     void inBranch() {
-        final var definition = parse(STREAMS + """
+        // Without name: these names follow the position of the branch, so the build stops and lists them
+        final var yaml = STREAMS + """
                   count_clicks:
                     from: clicks
                     branch:
@@ -154,15 +155,18 @@ class StoreOperationNameTest {
                           - type: count
                           - type: toStream
                         to: page_counts
-                """);
+                """;
 
-        assertThat(describe(definition)).contains("Processor: stable_count_clicks_branch1_count ", "Processor: stable_count_clicks_branch2_count ");
+        assertThatThrownBy(() -> describe(yaml))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("store stable_count_clicks_branch1_count ")
+                .hasMessageContaining("store stable_count_clicks_branch2_count ");
     }
 
     @Test
     @DisplayName("an operation in a nested branch is named after every branch it is in")
     void inNestedBranch() {
-        final var description = describe(STREAMS + """
+        final var yaml = STREAMS + """
                   count_clicks:
                     from: clicks
                     branch:
@@ -182,17 +186,18 @@ class StoreOperationNameTest {
                               - type: toStream
                             to: click_counts
                       - to: pages
-                """);
+                """;
 
-        assertThat(description).contains(
-                "Processor: stable_count_clicks_branch1_branch1_count ",
-                "Processor: stable_count_clicks_branch1_branch2_count ");
+        assertThatThrownBy(() -> describe(yaml))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("store stable_count_clicks_branch1_branch1_count ")
+                .hasMessageContaining("store stable_count_clicks_branch1_branch2_count ");
     }
 
     @Test
     @DisplayName("a count added to an inner branch doesn't rename the count of the next inner branch")
     void countAddedInNestedBranch() {
-        final var description = describe(STREAMS + """
+        final var yaml = STREAMS + """
                   count_clicks:
                     from: clicks
                     branch:
@@ -218,12 +223,14 @@ class StoreOperationNameTest {
                               - type: toStream
                             to: click_counts
                       - to: pages
-                """);
+                """;
 
-        assertThat(description).contains(
-                "Processor: stable_count_clicks_branch1_branch1_count ",
-                "Processor: stable_count_clicks_branch1_branch1_count_2 ",
-                "Processor: stable_count_clicks_branch1_branch2_count ");
+        // The second count has a store name and no internal topic, so the error doesn't list it
+        assertThatThrownBy(() -> describe(yaml))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("store stable_count_clicks_branch1_branch1_count ")
+                .hasMessageContaining("store stable_count_clicks_branch1_branch2_count ")
+                .hasMessageNotContaining("stable_count_clicks_branch1_branch1_count_2");
     }
 
     @Test

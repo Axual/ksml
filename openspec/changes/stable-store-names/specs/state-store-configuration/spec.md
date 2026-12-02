@@ -44,6 +44,21 @@ An operation with a store in a branch SHALL get every branch it is in, from the 
 - **WHEN** a second `count` is added to the first of two inner branches that each have a `count` without a store
 - **THEN** the store of the `count` in the second inner branch keeps its name
 
+### Requirement: Operations in a branch without a name stop the topology
+An operation without `name:` in a branch that has a generated store or internal topic SHALL stop the topology with an error that lists it with the `name:` that keeps its current names, because the name follows the position of the branch.
+
+#### Scenario: Count in a branch
+- **WHEN** a `branch` has a `count` without `name:` and without a store name in each of two branches
+- **THEN** the definition doesn't start, and the error names both counts with `name: <pipeline>_branch1_count` and `name: <pipeline>_branch2_count`
+
+#### Scenario: Count in a branch with the name from the error
+- **WHEN** these counts get the `name:` that the error shows
+- **THEN** the definition starts, and the stores keep the names `<namespace>_<pipeline>_branch1_count` and `<namespace>_<pipeline>_branch2_count`
+
+#### Scenario: Count in a branch with a store name
+- **WHEN** a `count` without `name:` in a branch declares a store with a name, and has no internal topic
+- **THEN** the definition starts
+
 ### Requirement: Operations with an optional store keep their step name without one
 A `filter`, `filterNot` or `mapValues` (also `mapValue` and `transformValue`) that declares no store SHALL be named after its step like other operations without a store, and SHALL NOT count for the names of operations with a store. With a declared store it SHALL be named like an operation with a store. A `groupBy` and `groupByKey` SHALL always be named like an operation with a store, because Kafka Streams names their repartition topic after them.
 

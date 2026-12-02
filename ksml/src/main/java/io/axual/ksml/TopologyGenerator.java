@@ -222,7 +222,7 @@ public class TopologyGenerator implements AutoCloseable {
         final var index = StoreOperationIndex.of(definitions.values());
         final var generatedNames = GeneratedNames.of(description, applicationId, index);
         GeneratedNames.log(generatedNames, applicationId);
-        GeneratedNames.checkNumbered(generatedNames);
+        GeneratedNames.checkOrderDependent(generatedNames);
         internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);
         storeNames = storeNamesOf(description);
 

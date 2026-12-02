@@ -165,7 +165,8 @@ The namespace is the key of the definition under `definitions:` in the runner co
 stateful operation of each type without a name. When it has more, the definition doesn't start, see
 [Taking over another store's data](#which-changes-keep-the-state). This counts per pipeline and branch. Operations in
 a branch also get the branch in their name, and in a nested branch every level:
-`myapp_<pipeline>_branch1_branch2_count`.
+`myapp_<pipeline>_branch1_branch2_count`. A branch is named by its position, so a stateful operation in a branch
+needs a `name:`, otherwise the definition doesn't start.
 
 For example, in the definition `myapp`:
 
@@ -216,15 +217,16 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 | Add a stateful step of the same type before this one | ✅ kept when the new step has a `name:`, ❌ doesn't start without it | ✅ kept |
 | Remove a stateful step of the same type before this one | ✅ kept | ✅ kept |
 | Rename the pipeline | ❌ starts empty | ✅ kept |
-| Add a branch before this one in a `branch` step | ⚠️ takes over the data of the branch that had its number before, or starts empty when that branch had no operation of this type | ✅ kept |
+| Add or remove a branch before this one in a `branch` step | ❌ doesn't start without `name:` | ✅ kept |
 | Rename the definition (its key under `definitions:`) | ❌ starts empty | ✅ kept with `store.name`, ❌ starts empty with `name:` on the step |
 
 **Taking over another store's data:** a generated name doesn't follow the step, it follows the type of the step in
 the pipeline. When you add a `count` without `name:` before the first `count` in the example above, the new `count`
 would get `myapp_count_clicks_count`, and with it the data of the old one, and the counts would be wrong. So KSML
 doesn't start when a pipeline has more than one stateful step of the same type without `name:`, see
-[Name Your Stores](#name-your-stores). Branches are named by their position, so the branches after a branch that you
-add still take over the data of the branch that had their number before.
+[Name Your Stores](#name-your-stores). Branches are named by their position in the same way: when you add a branch
+before another one, its steps would take over the data of the branch that had their number before. So KSML doesn't
+start when a stateful step in a branch has no `name:`.
 
 **Renaming the definition:** the namespace is part of generated names and of names from `name:` on the step, but not
 of `store.name`. The subscription store of a foreign-key join and the buffer of `suppress` are named after the

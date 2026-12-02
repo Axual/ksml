@@ -42,6 +42,10 @@ class TopologyGeneratorGeneratedNamesLogTest {
             + " Adding or removing one of them would move the data of the others without an error, so set name: on them."
             + " The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved:"
             + " give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:";
+    private static final String BRANCH_ERROR = "These steps in a branch have no name:, so their stores and topics are named by the position of the branch."
+            + " Adding or removing a branch before them would move their data to another branch without an error, so set name: on them."
+            + " The name: after the arrow keeps the current names. If you added or removed a branch since the last start, the names moved:"
+            + " give the steps the name: they had at the last start instead (see the startup log of that start), and the steps of a new branch a new name:";
 
     private static final String STREAMS = """
             streams:
@@ -84,6 +88,26 @@ class TopologyGeneratorGeneratedNamesLogTest {
                   - type: count
                   - type: toStream
                 to: counts
+            """;
+
+    // A count in each of two branches, with the given fields after "type: count". Without name: their names have the
+    // position of the branch
+    private static final String COUNTS_IN_BRANCHES = """
+              count_clicks:
+                from: clicks
+                branch:
+                  - if:
+                      expression: key == 'a'
+                    via:
+                      - type: groupByKey
+                      - type: count%s
+                      - type: toStream
+                    to: counts
+                  - via:
+                      - type: groupByKey
+                      - type: count%s
+                      - type: toStream
+                    to: counts
             """;
 
     @BeforeAll
@@ -159,6 +183,64 @@ class TopologyGeneratorGeneratedNamesLogTest {
                 """));
         assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count -> name: count_clicks_count\n")
                 .doesNotContain(NUMBERED_ERROR);
+    }
+
+    @Test
+    @DisplayName("a count without a name in a branch fails, because its name follows the position of the branch")
+    void countInBranchFails() {
+        assertThatThrownBy(() -> logOf(STREAMS + COUNTS_IN_BRANCHES.formatted("", "")))
+                .isInstanceOf(TopologyException.class)
+                .hasMessage("KSML topology error: " + BRANCH_ERROR
+                        + "\n  pipeline \"count_clicks\" (branch1), step2 (count): store stable_count_clicks_branch1_count -> name: count_clicks_branch1_count"
+                        + "\n  pipeline \"count_clicks\" (branch2), step2 (count): store stable_count_clicks_branch2_count -> name: count_clicks_branch2_count");
+    }
+
+    @Test
+    @DisplayName("the name: that the error shows on the counts in branches makes the definition start, with the same names")
+    void branchErrorNameKeepsNames() throws Exception {
+        final var yaml = STREAMS + COUNTS_IN_BRANCHES.formatted(
+                "\n            name: count_clicks_branch1_count",
+                "\n            name: count_clicks_branch2_count");
+        assertThat(describe(yaml)).contains("stores: [stable_count_clicks_branch1_count]", "stores: [stable_count_clicks_branch2_count]");
+        assertThat(logOf(yaml)).doesNotContain(BRANCH_ERROR);
+    }
+
+    @Test
+    @DisplayName("a count in a branch doesn't fail when its store has a name, because its stores and topics keep their names")
+    void countInBranchWithNamedStore() throws Exception {
+        final var yaml = STREAMS + COUNTS_IN_BRANCHES.formatted(
+                "\n            store:\n              name: a_counts\n              type: keyValue",
+                "\n            store:\n              name: other_counts\n              type: keyValue");
+        assertThat(describe(yaml)).contains("stores: [a_counts]", "stores: [other_counts]");
+        assertThat(logOf(yaml)).doesNotContain(BRANCH_ERROR);
+    }
+
+    @Test
+    @DisplayName("a second count without a name in a branch is listed once, with the other count of its type")
+    void secondCountInBranchListedOnce() {
+        final var branchWithTwoCounts = STREAMS + """
+                  count_clicks:
+                    from: clicks
+                    branch:
+                      - via:
+                          - type: groupByKey
+                          - type: count
+                          - type: toStream
+                          - type: groupBy
+                            mapper:
+                              resultType: string
+                              expression: key
+                          - type: count
+                          - type: toStream
+                        to: counts
+                """;
+        assertThatThrownBy(() -> logOf(branchWithTwoCounts))
+                .isInstanceOf(TopologyException.class)
+                .hasMessage("KSML topology error: " + NUMBERED_ERROR
+                        + "\n  pipeline \"count_clicks\" (branch1), step2 (count): store stable_count_clicks_branch1_count -> name: count_clicks_branch1_count"
+                        + "\n  pipeline \"count_clicks\" (branch1), step5 (count): store stable_count_clicks_branch1_count_2 -> name: count_clicks_branch1_count_2"
+                        + "\n" + BRANCH_ERROR
+                        + "\n  pipeline \"count_clicks\" (branch1), step4 (groupBy): topic stable.app-stable_count_clicks_branch1_groupBy-repartition -> name: count_clicks_branch1_groupBy");
     }
 
     @Test
