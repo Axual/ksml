@@ -23,7 +23,6 @@ package io.axual.ksml.parser;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.schema.UnionSchema;
-import io.axual.ksml.execution.FatalError;
 
 import java.util.HashSet;
 import java.util.List;
@@ -96,12 +95,7 @@ public interface StructsParser<T> extends ParserWithSchemas<T> {
 
             @Override
             public T parse(ParseNode node) {
-                final var delegateParser = delegate();
-                try {
-                    return delegateParser.parse(node);
-                } catch (Exception e) {
-                    throw FatalError.report(e);
-                }
+                return delegate().parse(node);
             }
 
             @Override

@@ -74,7 +74,7 @@ public class TopologyResourceParser<T, F extends T> extends DefinitionParser<Top
                 if (resourceToFind != null) {
                     final var resource = lookup.apply(resourceToFind, node.tags());
                     if (resource == null && !allowLookupFail) {
-                        throw new ParseException(node, "Unknown " + resourceType + " \"" + resourceToFind + "\"");
+                        throw new ParseException(node.appendName(childName), "Unknown " + resourceType + " \"" + resourceToFind + "\"");
                     }
                     return new TopologyResource<>(resourceToFind, resource, node.tags());
                 }

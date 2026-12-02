@@ -245,7 +245,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"latest_orders\"")
+                .hasMessageContaining("Error in input node test->latest_orders")
                 .hasStackTraceContaining("\"as: orders_table\" is already defined under \"tables\". Use another name");
     }
 
@@ -266,7 +266,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"second\"")
+                .hasMessageContaining("Error in input node test->second")
                 .hasStackTraceContaining("\"as: latest_orders\" is already used by pipeline \"first\". Use another name");
     }
 
@@ -286,7 +286,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"latest_orders\"")
+                .hasMessageContaining("Error in input node test->latest_orders")
                 .hasStackTraceContaining("Without a sink, pipeline \"latest_orders\" saves its result under \"latest_orders\", which is already used by pipeline \"first\". Add a sink, or rename the pipeline");
     }
 
@@ -307,7 +307,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"later\"")
+                .hasMessageContaining("Error in input node test->later")
                 .hasStackTraceContaining("\"as: dup\" is already used by pipeline \"splitter\" (branch1). Use another name");
     }
 
@@ -325,8 +325,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"splitter\"")
-                .hasStackTraceContaining("Error in branch entry 2")
+                .hasMessageContaining("Error in input node test->splitter->branch->branch2")
                 .hasStackTraceContaining("\"as: dup\" is already used by pipeline \"splitter\" (branch1). Use another name");
     }
 
@@ -347,8 +346,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"splitter\"")
-                .hasStackTraceContaining("Error in branch entry 1")
+                .hasMessageContaining("Error in input node test->splitter->branch->branch1")
                 .hasStackTraceContaining("\"as: dup\" is already used by pipeline \"first\". Use another name");
     }
 
@@ -386,7 +384,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"later\"")
+                .hasMessageContaining("Error in input node test->later")
                 .hasStackTraceContaining("\"as: dup\" is already used by pipeline \"splitter\" (branch2, branch2). Use another name");
     }
 
@@ -406,7 +404,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"splitter\"")
+                .hasMessageContaining("Error in input node test->splitter")
                 .hasStackTraceContaining("pipeline \"splitter\" (branch1) has more than one sink. Use only one of \"as\", \"branch\", \"forEach\", \"print\", \"to\" and \"toTopicNameExtractor\"");
     }
 
@@ -423,7 +421,7 @@ class DefinitionParsersTest {
                 """;
         assertThatThrownBy(() -> parsePipelines(yaml))
                 .isInstanceOf(ParseException.class)
-                .hasMessageContaining("Error in pipeline definition \"printer\"")
+                .hasMessageContaining("Error in input node test->printer")
                 .hasStackTraceContaining("pipeline \"printer\" has more than one sink");
     }
 }

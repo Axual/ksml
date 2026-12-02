@@ -29,6 +29,7 @@ import io.axual.ksml.definition.InjectedParameter;
 import io.axual.ksml.definition.ParameterDefinition;
 import io.axual.ksml.definition.PythonSource;
 import io.axual.ksml.dsl.KSMLDSL;
+import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserFunction;
@@ -354,5 +355,19 @@ class PythonFunctionTest {
             }
         }
         assertThat(wrong.get()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "''                      | ''                  | one + (two | SyntaxError: '(' was never closed, in line 1 of \"expression\": one + (two",
+            "''                      | 'x = 1\\nif x > (:' | x         | SyntaxError: '(' was never closed, in line 2 of \"code\": if x > (:",
+            "'x = 1\\ny = no_such_name' | ''             | one       | NameError: name 'no_such_name' is not defined, in line 2 of \"globalCode\": y = no_such_name"
+    })
+    void errorInPythonCodeNamesTheLineOfTheUser(String globalCode, String code, String expression, String expected) {
+        final var definition = FunctionDefinition.as(KSMLDSL.Functions.TYPE_GENERIC, "test", "broken", params,
+                PythonSource.of(globalCode.replace("\\n", "\n"), code.replace("\\n", "\n"), expression), resultType, null, null);
+        assertThatThrownBy(() -> PythonFunction.forFunction(context, definition))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessage("KSML execution error: Error in function test.broken: " + expected);
     }
 }

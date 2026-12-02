@@ -21,6 +21,9 @@ package io.axual.ksml.execution;
  */
 
 import io.apicurio.registry.rest.client.models.ProblemDetails;
+import io.axual.ksml.data.exception.BaseException;
+import io.axual.ksml.exception.ExecutionException;
+import io.axual.ksml.exception.TopologyException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -69,5 +72,24 @@ class FatalErrorTest {
         problem.setDetail("Unauthorized");
         problem.setStatus(401);
         assertThat(stderrOf(() -> FatalError.report(problem))).contains("Description: Unauthorized(401)");
+    }
+
+    @Test
+    @DisplayName("report prints a cause once when the outer message already holds its reason")
+    void reportPrintsRepeatedCauseOnce() throws Exception {
+        final var inner = new ExecutionException("Error in function f: NameError");
+        final var outer = new TopologyException("Error in topology \"t\": " + BaseException.reasonOf(inner), inner);
+        final var log = stderrOf(() -> FatalError.report(outer));
+        assertThat(log)
+                .contains("Description: KSML topology error: Error in topology \"t\": Error in function f: NameError")
+                .doesNotContain("Above error caused")
+                .containsOnlyOnce("Description:");
+    }
+
+    @Test
+    @DisplayName("report still prints a cause with a reason of its own")
+    void reportPrintsOtherCause() throws Exception {
+        final var log = stderrOf(() -> FatalError.report(new RuntimeException("outer", new IllegalStateException("inner"))));
+        assertThat(log).contains("Description: inner").contains("Above error caused: outer");
     }
 }

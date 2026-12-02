@@ -138,7 +138,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                 final var resource = resourceParser.parse(node);
                 if (resource != null && resource.definition() instanceof StateStoreDefinition def) return def;
                 if (!required) return null;
-                throw new ParseException(node, "Required state store is not defined");
+                throw new ParseException(node, "Missing \"" + childName + "\": this operation needs a state store");
             }
 
             @Override

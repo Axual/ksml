@@ -48,6 +48,7 @@ public class PythonContext implements AutoCloseable {
     private static final LoggerBridge LOGGER_BRIDGE = new LoggerBridge();
     private static final MetricsBridge METRICS_BRIDGE = new MetricsBridge(Metrics.registry());
     static final String PYTHON = "python";
+    static final String PY_EXTENSION = ".py";
     /** The name of the Python module that ships with KSML. */
     public static final String KSML_MODULE_NAME = "ksml";
     private static final String KSML_MODULE_RESOURCE = "ksml.py";
@@ -140,9 +141,8 @@ public class PythonContext implements AutoCloseable {
      * @return a GraalVM {@link Value} object that can be used to call the registered function.
      */
     public Value registerFunction(String pyCode, String callerName) {
-        Source script = Source.create(PYTHON, pyCode);
         try {
-            context.eval(script);
+            return loadFunction(pyCode, callerName);
         } catch (Exception e) {
             final var hint = nativeModuleHint(e);
             if (hint != null) {
@@ -150,6 +150,20 @@ public class PythonContext implements AutoCloseable {
             }
             log.error("Error loading Python code", e);
         }
+        return context.getPolyglotBindings().getMember(callerName);
+    }
+
+    /**
+     * Runs the Python code and returns the function it exports. Unlike {@link #registerFunction}, an
+     * error in the code is thrown and not logged, so the caller can say where it is.
+     *
+     * @param pyCode     the Python code
+     * @param callerName the name of the exported function, also the source name ({@code <callerName>.py})
+     *                   in Python error locations
+     * @return the exported function, or null if the code does not export it
+     */
+    public Value loadFunction(String pyCode, String callerName) {
+        context.eval(Source.newBuilder(PYTHON, pyCode, callerName + PY_EXTENSION).buildLiteral());
         return context.getPolyglotBindings().getMember(callerName);
     }
 

@@ -21,6 +21,7 @@ package io.axual.ksml;
  */
 
 
+import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.definition.GlobalTableDefinition;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.TableDefinition;
@@ -285,7 +286,7 @@ public class TopologyGenerator implements AutoCloseable {
                         """, name, tsBuilder);
 
             } catch (Exception e) {
-                throw new TopologyException("Error in topology \"" + name + "\": " + e.getMessage(), e);
+                throw new TopologyException("Error in topology \"" + name + "\": " + BaseException.reasonOf(e), e);
             }
         });
     }

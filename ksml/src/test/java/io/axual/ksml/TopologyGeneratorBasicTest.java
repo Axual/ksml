@@ -106,9 +106,7 @@ class TopologyGeneratorBasicTest {
     @DisplayName("join with a table that a later pipeline saves fails parsing")
     void joinTableSavedByLaterPipelineIsRejected() {
         assertThatThrownBy(() -> createTopology("pipelines/test-join-saved-table-wrong-order.yaml"))
-                .hasMessageContaining("Error in pipeline definition \"join_pipeline\"")
-                .rootCause()
-                .hasMessageContaining("Unknown table \"t2joined\"");
+                .hasMessageContaining("Error in input node test->pipelines->join_pipeline->via->step1->table: Unknown table \"t2joined\"");
     }
 
     @Test
@@ -125,9 +123,7 @@ class TopologyGeneratorBasicTest {
     @DisplayName("join with \"globalTable\" naming a saved table fails parsing")
     void joinGlobalTableNamingSavedTableIsRejected() {
         assertThatThrownBy(() -> createTopology("pipelines/test-join-saved-table-as-globaltable.yaml"))
-                .hasMessageContaining("Error in pipeline definition \"join_pipeline\"")
-                .rootCause()
-                .hasMessageContaining("Unknown globalTable \"updates_table\"");
+                .hasMessageContaining("Error in input node test->pipelines->join_pipeline->via->step1: Unknown globalTable \"updates_table\"");
     }
 
     @Test
@@ -135,9 +131,7 @@ class TopologyGeneratorBasicTest {
     @DisplayName("saving a result with an \"as\" name that is defined under tables fails parsing")
     void asNameDefinedAsTableIsRejected() {
         assertThatThrownBy(() -> createTopology("pipelines/test-as-name-clashes-with-table.yaml"))
-                .hasMessageContaining("Error in pipeline definition \"latest_orders\"")
-                .rootCause()
-                .hasMessageContaining("\"as: orders\" is already defined under \"tables\"");
+                .hasMessageContaining("Error in input node test->pipelines->latest_orders: \"as: orders\" is already defined under \"tables\"");
     }
 
     @Test

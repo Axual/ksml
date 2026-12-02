@@ -35,6 +35,7 @@ import io.axual.ksml.proxy.store.StoreIteratorProxy;
 import io.axual.ksml.user.UserFunction;
 import lombok.extern.slf4j.Slf4j;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 
 import java.util.Arrays;
@@ -43,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static io.axual.ksml.type.UserType.DEFAULT_NOTATION;
@@ -51,6 +53,11 @@ import static io.axual.ksml.type.UserType.DEFAULT_NOTATION;
 public class PythonFunction extends UserFunction {
     private static final PythonNativeMapper NATIVE_MAPPER = new PythonNativeMapper();
     private static final String QUOTE = "\"";
+    private static final String CALLER_SUFFIX = "_caller";
+    private static final String GLOBAL_CODE_MARKER = "# global Python code goes here (first argument)";
+    private static final String FUNCTION_MARKER = "# function definition and expression go here (second argument)";
+    // The "(source, line N)" at the end of a Python error, which is about the generated code
+    private static final Pattern PYTHON_SOURCE_SUFFIX = Pattern.compile("\\s*\\([^()]*, line \\d+\\)$");
     private final DataObjectConverter converter;
     private final PythonContext pythonContext;
     private final Context context;
@@ -77,20 +84,105 @@ public class PythonFunction extends UserFunction {
         this.context = context.context();
         dataObjectMapper = new PythonDataObjectMapper(true, this.context);
         final var pyCode = generatePythonCode(definition);
-        function = context.registerFunction(pyCode, definition.name() + "_caller");
-        if (function == null) {
-            final var pyCodeLines = pyCode.split("\n");
-            final var builder = new StringBuilder();
-            for (int index = 1; index <= pyCodeLines.length; index++) {
-                builder.append(index).append("  ").append(pyCodeLines[index - 1]).append("\n");
-            }
-            log.error("""
-                    Function {} {}
-                    Error in generated Python code:
-                    
-                    {}
-                    """, definition.namespace(), definition.name(), builder);
-            throw new ExecutionException("Error in function: %s.%s".formatted(definition.namespace(), definition.name()));
+        function = load(context, definition, pyCode);
+    }
+
+    private static Value load(PythonContext context, FunctionDefinition definition, String pyCode) {
+        final var functionName = definition.namespace() + "." + definition.name();
+        try {
+            final var result = context.loadFunction(pyCode, definition.name() + CALLER_SUFFIX);
+            if (result != null) return result;
+            throw new ExecutionException("Error in function " + functionName + ": the Python code does not define " + definition.name() + CALLER_SUFFIX);
+        } catch (PolyglotException e) {
+            final var userLine = userLine(definition, pyCode, errorLine(e, definition.name() + CALLER_SUFFIX + PythonContext.PY_EXTENSION));
+            if (userLine == null || log.isDebugEnabled()) logGeneratedCode(definition, pyCode, userLine == null);
+            final var hint = context.nativeModuleHint(e);
+            final var message = "Error in function " + functionName + ": " + PYTHON_SOURCE_SUFFIX.matcher(String.valueOf(e.getMessage())).replaceFirst("")
+                    + (userLine != null ? ", " + userLine : "")
+                    + (hint != null ? ". " + hint : "");
+            // Without the Python error as cause: its line number is about the generated code and would only confuse
+            throw new ExecutionException(message);
+        }
+    }
+
+    // The line of the generated code where the error is, or 0 when not known. A stack frame has the
+    // exact line of an error while running, the source location covers all the code then.
+    private static int errorLine(PolyglotException e, String sourceName) {
+        for (final var frame : e.getPolyglotStackTrace()) {
+            final var frameLocation = frame.getSourceLocation();
+            if (frame.isGuestFrame() && frameLocation != null && sourceName.equals(frameLocation.getSource().getName()))
+                return frameLocation.getStartLine();
+        }
+        final var location = e.getSourceLocation();
+        if (location != null && sourceName.equals(location.getSource().getName())) return location.getStartLine();
+        return 0;
+    }
+
+    /**
+     * Says which line of the user's code a line of the generated Python code comes from, like
+     * {@code in line 1 of "expression": value["amount" > 1}. The parts are found with the comment
+     * lines of the template in {@link #generatePythonCode}.
+     *
+     * @return the text, or null when the line is not in the user's code
+     */
+    private static String userLine(FunctionDefinition definition, String pyCode, int lineNumber) {
+        if (lineNumber <= 0) return null;
+        final var lines = pyCode.split("\n", -1);
+        final var index = lineNumber - 1;
+
+        final var globalCode = linesOf(definition.globalCode());
+        final var globalStart = indexOf(lines, GLOBAL_CODE_MARKER) + 1;
+        if (globalStart > 0 && index >= globalStart && index < globalStart + globalCode.length)
+            return describe(KSMLDSL.Functions.GLOBAL_CODE, index - globalStart, globalCode);
+
+        final var defLine = indexOf(lines, FUNCTION_MARKER) + 1;
+        if (defLine <= 0) return null;
+        final var initLines = (initializeInjectedParams(definition.injectedParameters())
+                + initializeStoreNames(definition.storeNames())
+                + initializeOptionalParams(definition.parameters())).split("\n", -1).length - 1;
+        final var codeStart = defLine + 1 + initLines;
+        final var code = linesOf(definition.code());
+        if (index >= codeStart && index < codeStart + code.length)
+            return describe(KSMLDSL.Functions.CODE, index - codeStart, code);
+
+        final var expression = linesOf(definition.expression());
+        final var expressionStart = codeStart + code.length;
+        if (index >= expressionStart && index < expressionStart + expression.length)
+            return describe(KSMLDSL.Functions.EXPRESSION, index - expressionStart, expression);
+        return null;
+    }
+
+    private static String[] linesOf(String[] code) {
+        return String.join("\n", code).split("\n", -1);
+    }
+
+    private static int indexOf(String[] lines, String marker) {
+        for (int index = 0; index < lines.length; index++) {
+            if (lines[index].strip().equals(marker)) return index;
+        }
+        return -1;
+    }
+
+    private static String describe(String part, int index, String[] lines) {
+        return "in line " + (index + 1) + " of \"" + part + "\": " + lines[index].strip();
+    }
+
+    private static void logGeneratedCode(FunctionDefinition definition, String pyCode, boolean asError) {
+        final var pyCodeLines = pyCode.split("\n");
+        final var builder = new StringBuilder();
+        for (int index = 1; index <= pyCodeLines.length; index++) {
+            builder.append(index).append("  ").append(pyCodeLines[index - 1]).append("\n");
+        }
+        final var text = """
+                Function {} {}
+                Error in generated Python code:
+
+                {}
+                """;
+        if (asError) {
+            log.error(text, definition.namespace(), definition.name(), builder);
+        } else {
+            log.debug(text, definition.namespace(), definition.name(), builder);
         }
     }
 

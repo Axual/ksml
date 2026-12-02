@@ -258,9 +258,9 @@ public class KSMLRunner {
                     }
                 }
         } catch (Throwable t) {
-            log.error("KSML Stopping because of unhandled exception");
             // report() logs the error; the exit code makes Docker or Kubernetes restart the process
             FatalError.report(t);
+            log.error("KSML Stopping because of unhandled exception: {}", t.getMessage() != null ? t.getMessage() : t.toString());
             return 1;
         }
         return 0;
