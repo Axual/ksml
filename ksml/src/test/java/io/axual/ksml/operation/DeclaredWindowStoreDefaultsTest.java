@@ -182,7 +182,7 @@ class DeclaredWindowStoreDefaultsTest {
             """.formatted(type);
     }
 
-    private void build(String cogroup, String windowing, String operation) throws Exception {
+    private void build(String cogroup, String windowing, String operation) {
         final var definition = """
                 streams:
                   clicks:

@@ -53,6 +53,8 @@ public final class StoreUpgrade {
     private static final String POSITION_FILE_SUFFIX = ".position";
     private static final String SST_FILE_SUFFIX = ".sst";
     private static final String BLOB_FILE_SUFFIX = ".blob";
+    private static final String STORE_PROBLEM = "- Store '";
+    private static final String TO_START_EMPTY = " to start it empty.";
     // Kafka Streams keeps key-value and versioned stores in this subdirectory of the task, other stores in the task
     private static final String KEY_VALUE_STORE_DIRECTORY = "rocksdb";
     // Kafka Streams names task directories <subtopology>_<partition>
@@ -332,7 +334,7 @@ public final class StoreUpgrade {
     }
 
     private static String unloggedProblem(StateStoreDefinition store, List<Path> tasks) {
-        return "- Store '" + store.name() + "'" + hasLocalStateIn(tasks)
+        return STORE_PROBLEM + store.name() + "'" + hasLocalStateIn(tasks)
                 + " and leaves out 'logging'. In KSML 1.x it had no changelog, now it gets a new, empty one."
                 + " Set 'logging: false' to keep the KSML 1.x behavior, or 'logging: true' to accept a changelog without the old data.";
     }
@@ -340,25 +342,25 @@ public final class StoreUpgrade {
     private static String renamedProblem(StateStoreDefinition store, List<Path> tasks) {
         final var ksml1Name = store.ksml1Name();
         final var paths = storePaths(ksml1Name, tasks);
-        return "- Store '" + store.name() + "' is declared without a name. KSML 1.x named it '" + ksml1Name + "', which"
+        return STORE_PROBLEM + store.name() + "' is declared without a name. KSML 1.x named it '" + ksml1Name + "', which"
                 + hasLocalStateIn(tasks) + ". KSML now names it after the pipeline, so it would start empty."
-                + " Set 'name: " + ksml1Name + "' on the store to keep the data, or delete " + paths + " to start it empty.";
+                + " Set 'name: " + ksml1Name + "' on the store to keep the data, or delete " + paths + TO_START_EMPTY;
     }
 
     private static String unusedProblem(String store, List<Path> tasks) {
         final var subscriptionStore = KSML1_SUBSCRIPTION_STORE_NAME.matcher(store);
         if (subscriptionStore.matches()) {
             final var ksml1Name = subscriptionStore.group(1);
-            return "- Store '" + store + "'" + hasLocalStateIn(tasks) + ", but no step uses it."
+            return STORE_PROBLEM + store + "'" + hasLocalStateIn(tasks) + ", but no step uses it."
                     + " KSML 1.x gave this name to the subscription store of the foreign-key join at " + ksml1Name + " without a 'name:'."
                     + " KSML now names it after the pipeline, so it would start empty, and updates of the other table would miss the records that joined before."
-                    + " Set 'name: " + ksml1Name + "' on the join to keep the data, or delete " + storePaths(store, tasks) + " to start it empty.";
+                    + " Set 'name: " + ksml1Name + "' on the join to keep the data, or delete " + storePaths(store, tasks) + TO_START_EMPTY;
         }
-        return "- Store '" + store + "'" + hasLocalStateIn(tasks) + ", but no step uses it."
+        return STORE_PROBLEM + store + "'" + hasLocalStateIn(tasks) + ", but no step uses it."
                 + " Kafka Streams gave this name in KSML 1.x to the store of a step without 'store', also when the step has a 'name:'."
                 + " KSML now names the store after the pipeline or the step, so it would start empty."
                 + " Find the step of the store in the topology log of KSML 1.x and set 'store: { name: " + store + ", type: ... }' on it"
-                + " to keep the data, or delete " + storePaths(store, tasks) + " to start it empty.";
+                + " to keep the data, or delete " + storePaths(store, tasks) + TO_START_EMPTY;
     }
 
     // The files of the store in the tasks, for the user to delete

@@ -84,13 +84,13 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("a count without name: is named after the namespace, the pipeline and the operation type")
-    void namedAfterPipelineAndType() throws Exception {
+    void namedAfterPipelineAndType() {
         assertThat(countNames(parse(STREAMS + COUNT_CLICKS), "count_clicks")).containsExactly("stable_count_clicks_count");
     }
 
     @Test
     @DisplayName("the name doesn't change when a pipeline with a count at the same step is added above")
-    void pipelineAddedAbove() throws Exception {
+    void pipelineAddedAbove() {
         final var definition = parse(STREAMS + COUNT_PAGES + COUNT_CLICKS);
 
         assertThat(countNames(definition, "count_clicks")).containsExactly("stable_count_clicks_count");
@@ -99,7 +99,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("the name doesn't change when a peek is added before the operation")
-    void peekAdded() throws Exception {
+    void peekAdded() {
         final var definition = parse(STREAMS + """
                   count_clicks:
                     from: clicks
@@ -118,7 +118,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("a second operation of the same type in a pipeline gets the suffix _2")
-    void secondOperationOfSameType() throws Exception {
+    void secondOperationOfSameType() {
         final var definition = parse(STREAMS + """
                   count_clicks:
                     from: clicks
@@ -137,7 +137,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("an operation in a branch is named after the pipeline and the branch")
-    void inBranch() throws Exception {
+    void inBranch() {
         final var definition = parse(STREAMS + """
                   count_clicks:
                     from: clicks
@@ -161,7 +161,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("an operation in a nested branch is named after every branch it is in")
-    void inNestedBranch() throws Exception {
+    void inNestedBranch() {
         final var description = describe(STREAMS + """
                   count_clicks:
                     from: clicks
@@ -191,7 +191,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("a count added to an inner branch doesn't rename the count of the next inner branch")
-    void countAddedInNestedBranch() throws Exception {
+    void countAddedInNestedBranch() {
         final var description = describe(STREAMS + """
                   count_clicks:
                     from: clicks
@@ -225,7 +225,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("a filter, filterNot and mapValues without a store are named after their step, like a peek")
-    void statelessOperationsNamedAfterStep() throws Exception {
+    void statelessOperationsNamedAfterStep() {
         final var description = describe(STREAMS + """
                   count_clicks:
                     from: clicks
@@ -251,7 +251,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("a filter without a store added before a table filter with a store doesn't rename that store")
-    void statelessFilterAddedBeforeTableFilter() throws Exception {
+    void statelessFilterAddedBeforeTableFilter() {
         final var description = describe("""
                 tables:
                   products:
@@ -286,7 +286,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("an operation with name: keeps that name")
-    void explicitName() throws Exception {
+    void explicitName() {
         final var definition = parse(STREAMS + """
                   count_clicks:
                     from: clicks
@@ -395,7 +395,7 @@ class StoreOperationNameTest {
 
     @Test
     @DisplayName("a 1.x name with a suffix, written in full, is kept in any order")
-    void explicitNameWithSuffix() throws Exception {
+    void explicitNameWithSuffix() {
         final var definition = parse(STREAMS + countWithName("count_pages", "pages", "page_counts", "step2_001")
                 + countWithName("count_clicks", "clicks", "click_counts", "step2"));
 

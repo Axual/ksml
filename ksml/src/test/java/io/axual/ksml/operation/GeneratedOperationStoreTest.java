@@ -61,7 +61,7 @@ class GeneratedOperationStoreTest {
 
     @Test
     @DisplayName("count in tumbling, sliding and session windows")
-    void windowedCount() throws Exception {
+    void windowedCount() {
         assertThat(describe(STREAMS + """
                   tumbling_counts:
                     from: clicks
@@ -106,7 +106,7 @@ class GeneratedOperationStoreTest {
 
     @Test
     @DisplayName("reduce on a grouped stream, and count and reduce on a grouped table")
-    void reduceAndGroupedTable() throws Exception {
+    void reduceAndGroupedTable() {
         assertThat(describe(STREAMS + """
                   sums:
                     from: clicks
@@ -155,7 +155,7 @@ class GeneratedOperationStoreTest {
 
     @Test
     @DisplayName("toTable without a store")
-    void toTable() throws Exception {
+    void toTable() {
         assertThat(describe(STREAMS + """
                   latest_clicks:
                     from: clicks
@@ -232,7 +232,7 @@ class GeneratedOperationStoreTest {
 
     @Test
     @DisplayName("suppress names its buffer after the pipeline, so a step added before it doesn't move it")
-    void suppress() throws Exception {
+    void suppress() {
         assertThat(describe(STREAMS + """
                   limited_visits:
                     from: visits
@@ -252,7 +252,7 @@ class GeneratedOperationStoreTest {
 
     @Test
     @DisplayName("name: on a suppress can pin the 1.x name of its buffer (migration guide)")
-    void suppressPinnedTo1xName() throws Exception {
+    void suppressPinnedTo1xName() {
         assertThat(describe(STREAMS + """
                   limited_visits:
                     from: visits

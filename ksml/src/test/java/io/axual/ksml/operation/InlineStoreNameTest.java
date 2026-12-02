@@ -86,14 +86,14 @@ class InlineStoreNameTest {
 
     @Test
     @DisplayName("a store without a name takes the name of its operation")
-    void namedAfterOperation() throws Exception {
+    void namedAfterOperation() {
         assertThat(describe(STREAMS + "pipelines:\n" + COUNT_CLICKS))
                 .contains("Processor: stable_count_clicks_count (stores: [stable_count_clicks_count])");
     }
 
     @Test
     @DisplayName("the name doesn't change when a pipeline with an unnamed store at the same step is added above")
-    void pipelineAddedAbove() throws Exception {
+    void pipelineAddedAbove() {
         assertThat(describe(STREAMS + "pipelines:\n" + COUNT_PAGES + COUNT_CLICKS))
                 .contains("Processor: stable_count_clicks_count (stores: [stable_count_clicks_count])")
                 .contains("Processor: stable_count_pages_count (stores: [stable_count_pages_count])");
@@ -101,7 +101,7 @@ class InlineStoreNameTest {
 
     @Test
     @DisplayName("the name doesn't change when a peek is added before the operation")
-    void peekAdded() throws Exception {
+    void peekAdded() {
         assertThat(describe(STREAMS + """
                 pipelines:
                   count_clicks:
@@ -123,7 +123,7 @@ class InlineStoreNameTest {
 
     @Test
     @DisplayName("a store without a name takes the step's name:")
-    void namedAfterStepName() throws Exception {
+    void namedAfterStepName() {
         assertThat(describe(STREAMS + """
                 pipelines:
                   count_clicks:
@@ -143,7 +143,7 @@ class InlineStoreNameTest {
 
     @Test
     @DisplayName("a store name in the definition still wins")
-    void explicitStoreName() throws Exception {
+    void explicitStoreName() {
         assertThat(describe(STREAMS + """
                 pipelines:
                   count_clicks:

@@ -28,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -68,6 +67,16 @@ public final class GeneratedNames {
             if (!topics.isEmpty()) parts.add(listOf("topic", topics));
             return pipeline + (step != null ? ", " + step : "") + " (" + type + "): " + String.join("; ", parts) + " -> name: " + stepName;
         }
+
+        private static String listOf(String kind, SortedSet<String> names) {
+            return kind + (names.size() == 1 ? " " : "s ") + String.join(", ", names);
+        }
+    }
+
+    // A store (isStore true) or an internal topic (false) of the topology
+    @FunctionalInterface
+    interface StoreOrTopicAction {
+        void accept(String name, boolean isStore);
     }
 
     private GeneratedNames() {
@@ -121,7 +130,7 @@ public final class GeneratedNames {
 
     // Calls the action with each store (true) and each internal topic (false) of the topology. The description lists
     // internal topics like user topics, without the application id, so they are told apart by their suffix
-    static void forEachStoreAndInternalTopic(TopologyDescription description, BiConsumer<String, Boolean> action) {
+    static void forEachStoreAndInternalTopic(TopologyDescription description, StoreOrTopicAction action) {
         final Consumer<String> topicAction = topic -> {
             if (isInternalTopic(topic)) action.accept(topic, false);
         };
@@ -139,9 +148,5 @@ public final class GeneratedNames {
 
     private static boolean isInternalTopic(String topic) {
         return INTERNAL_TOPIC_SUFFIXES.stream().anyMatch(topic::endsWith);
-    }
-
-    private static String listOf(String kind, SortedSet<String> names) {
-        return kind + (names.size() == 1 ? " " : "s ") + String.join(", ", names);
     }
 }

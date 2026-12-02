@@ -436,7 +436,7 @@ public class TopologyGenerator implements AutoCloseable {
     private void collectStoresWithoutChangelog(TopologyDefinition definition, TopologyBuildContext context, Set<String> storesWithoutChangelog) {
         final var reuseTableSourceTopics = reusesTableSourceTopics();
         context.tableStores().forEach((name, logged) -> {
-            if (reuseTableSourceTopics || !logged) storesWithoutChangelog.add(name);
+            if (reuseTableSourceTopics || Boolean.FALSE.equals(logged)) storesWithoutChangelog.add(name);
         });
         final var streamJoinStores = new HashSet<String>();
         collectStreamJoinStores(definition, streamJoinStores);

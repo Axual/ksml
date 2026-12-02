@@ -93,6 +93,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -329,11 +330,12 @@ final class OperationTestSupport {
         when(context.getStreamWrapper(any(StreamDefinition.class))).thenReturn(kStream());
         when(context.getStreamWrapper(any(TableDefinition.class))).thenReturn(kTable());
         when(context.getStreamWrapper(any(GlobalTableDefinition.class))).thenReturn(globalKTable());
-        when(context.materialize(any(KeyValueStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
-        when(context.materialize(any(SessionStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
-        when(context.materialize(any(WindowStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
-        when(context.materialize(any(SessionStateStoreDefinition.class), any(SessionStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
-        when(context.materialize(any(WindowStateStoreDefinition.class), any(WindowStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
+        final Materialized<?, ?, ?> materialized = mock(Materialized.class);
+        doReturn(materialized).when(context).materialize(any(KeyValueStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(SessionStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(WindowStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(SessionStateStoreDefinition.class), any(SessionStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(WindowStateStoreDefinition.class), any(WindowStateStoreDefinition.class));
         return context;
     }
 

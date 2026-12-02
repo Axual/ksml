@@ -273,7 +273,7 @@ class TopologyGeneratorGeneratedNamesTest {
         return internalTopics(yaml, null);
     }
 
-    private static List<InternalTopics.Topic> internalTopics(String yaml, String optimization) throws Exception {
+    private static List<InternalTopics.Topic> internalTopics(String yaml, String optimization) {
         final var definition = parse(yaml);
         try (final var generator = new TopologyGenerator("stable.app", optimization, null)) {
             generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));

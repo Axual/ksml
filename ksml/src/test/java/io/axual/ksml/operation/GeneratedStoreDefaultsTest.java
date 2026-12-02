@@ -126,7 +126,7 @@ class GeneratedStoreDefaultsTest {
         assertThat(hasLayer(store, "ChangeLogging")).as("logged").isTrue();
     }
 
-    private StateStore store(String name) throws Exception {
+    private StateStore store(String name) {
         if (driver == null) {
             final var definition = parse(DEFINITION);
             generator = new TopologyGenerator("stable.app");
