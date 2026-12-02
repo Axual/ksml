@@ -161,10 +161,11 @@ A store gets its name from the first of these that applies:
 2. The step's `name:`, prefixed with the namespace: `name: click_counter` gives `myapp_click_counter`.
 3. A generated name: `<namespace>_<pipeline>_<operation type>`.
 
-The namespace is the key of the definition under `definitions:` in the runner config. When a pipeline has more than
-one stateful operation of the same type without a name, the second gets `_2`, the third `_3`, and so on. The counter
-counts only operations of that type in that pipeline and branch. Operations in a branch also get the branch in their
-name, and in a nested branch every level: `myapp_<pipeline>_branch1_branch2_count`.
+The namespace is the key of the definition under `definitions:` in the runner config. A pipeline can have only one
+stateful operation of each type without a name. When it has more, the definition doesn't start, see
+[Taking over another store's data](#which-changes-keep-the-state). This counts per pipeline and branch. Operations in
+a branch also get the branch in their name, and in a nested branch every level:
+`myapp_<pipeline>_branch1_branch2_count`.
 
 For example, in the definition `myapp`:
 
@@ -180,7 +181,8 @@ pipelines:
         forEach:
           code: log.info("{}", key)
       - type: groupByKey
-      - type: count                   # store myapp_count_clicks_count_2
+      - type: count
+        name: count_after_peek          # store myapp_count_after_peek; without a name: the definition doesn't start
       - type: toStream
     to: click_counts
 ```
@@ -211,19 +213,18 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 | Add, remove or reorder other pipelines | ✅ kept | ✅ kept |
 | Add a stateless step (`peek`, `map`, or `filter` and `mapValues` without a `store`, ...) to the pipeline | ✅ kept | ✅ kept |
 | Add a stateful step after this one | ✅ kept | ✅ kept |
-| Add a stateful step of the same type before this one | ⚠️ takes over the other store's data | ✅ kept |
-| Remove a stateful step of the same type before this one | ⚠️ takes over the data of the removed step | ✅ kept |
+| Add a stateful step of the same type before this one | ✅ kept when the new step has a `name:`, ❌ doesn't start without it | ✅ kept |
+| Remove a stateful step of the same type before this one | ✅ kept | ✅ kept |
 | Rename the pipeline | ❌ starts empty | ✅ kept |
 | Add a branch before this one in a `branch` step | ⚠️ takes over the data of the branch that had its number before, or starts empty when that branch had no operation of this type | ✅ kept |
 | Rename the definition (its key under `definitions:`) | ❌ starts empty | ✅ kept with `store.name`, ❌ starts empty with `name:` on the step |
 
-**Taking over another store's data:** a generated name doesn't follow the step, it follows the count of operations of
-that type in the pipeline. When you add a `count` before the existing `count` in the example above, the new `count`
-gets `myapp_count_clicks_count`, and with it the data of the old one. The old `count` becomes
-`myapp_count_clicks_count_2` and starts empty. The application starts without an error, and the counts are wrong. The
-same happens the other way around: when you remove the first of two `count` steps, the second one gets
-`myapp_count_clicks_count`, and with it the data of the removed one. It also happens to the branches after a branch
-that you add, and to a join when you add another join before it.
+**Taking over another store's data:** a generated name doesn't follow the step, it follows the type of the step in
+the pipeline. When you add a `count` without `name:` before the first `count` in the example above, the new `count`
+would get `myapp_count_clicks_count`, and with it the data of the old one, and the counts would be wrong. So KSML
+doesn't start when a pipeline has more than one stateful step of the same type without `name:`, see
+[Name Your Stores](#name-your-stores). Branches are named by their position, so the branches after a branch that you
+add still take over the data of the branch that had their number before.
 
 **Renaming the definition:** the namespace is part of generated names and of names from `name:` on the step, but not
 of `store.name`. The subscription store of a foreign-key join and the buffer of `suppress` are named after the
@@ -264,13 +265,16 @@ Set this name on the step as it is. KSML adds the namespace to a `name:`, so the
 ```
 
 Steps and stores with a name are not in this log. When a pipeline has more than one step of the same type without a
-`name:`, KSML also logs the numbered ones (`_2`, `_3`) at WARN, because their state moves when you add or remove a step
-of that type before them:
+`name:`, KSML stops with an error that lists these steps, because their names follow their order:
 
 ```
-These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:. Adding or removing a step of that type before them moves their stores and topics, and the data with them. Set the name: after the arrow on these steps, and on the earlier steps of the same type in the list above:
+These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order. Adding or removing one of them would move the data of the others without an error, so set name: on them. The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved: give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:
+  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count -> name: count_clicks_count
   pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2 -> name: count_clicks_count_2
 ```
+
+A step whose stores all have a name and that has no internal topic is not in the error, because its state can't
+move.
 
 Set the names in the same deploy as the change of the definition. You can also keep only the store with
 `store.name` and the full store name, for example `name: myapp_count_clicks_count`, but then the internal topics of

@@ -20,6 +20,7 @@ package io.axual.ksml;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.exception.TopologyException;
 import org.apache.kafka.streams.TopologyDescription;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,7 @@ import java.util.stream.Stream;
 import static io.axual.ksml.testutil.TopologyTestUtil.description;
 import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Stores and internal topics keep their names when other parts of the definition change (AXPD-12452). */
 class TopologyGeneratorStableStoreNamesTest {
@@ -152,7 +154,7 @@ class TopologyGeneratorStableStoreNamesTest {
     }
 
     @Test
-    @DisplayName("a second count in a pipeline gets the name of the first with the suffix _2")
+    @DisplayName("a second count without name: in a pipeline fails, because its name _2 follows the order of the counts")
     void secondCountInPipeline() {
         final var twoCounts = STREAMS + """
                   count_clicks:
@@ -167,9 +169,9 @@ class TopologyGeneratorStableStoreNamesTest {
                     to: click_counts
                 """;
 
-        assertThat(namesOf(description(twoCounts), "clicks"))
-                .contains("stable_count_clicks_count", "stable_count_clicks_count_2")
-                .noneMatch(name -> name.startsWith("KSTREAM-") || name.startsWith("KTABLE-"));
+        assertThatThrownBy(() -> description(twoCounts))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("store stable_count_clicks_count_2 -> name: count_clicks_count_2");
     }
 
     private static final String JOIN_STREAMS = """

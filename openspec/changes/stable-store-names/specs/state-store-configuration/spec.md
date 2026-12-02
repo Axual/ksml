@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Unnamed stores get stable names
-A stateful operation that does not declare a store SHALL get a store whose name KSML builds from the namespace, the pipeline name and the operation type. When a pipeline has more than one such operation of the same type, the second and later ones SHALL get a counter suffix (`_2`, `_3`, ...) that counts only operations of that type within the pipeline. A declared store without a name SHALL be named in the same way.
+A stateful operation that does not declare a store SHALL get a store whose name KSML builds from the namespace, the pipeline name and the operation type. When a pipeline has more than one such operation of the same type, the second and later ones SHALL get a counter suffix (`_2`, `_3`, ...) that counts only operations of that type within the pipeline. KSML SHALL stop with an error when an operation with this suffix has a store or internal topic with a generated name, because the suffix follows the order of the operations. A declared store without a name SHALL be named in the same way.
 
 #### Scenario: Pipeline added above
 - **WHEN** a definition has pipeline `count_clicks` with a `count` without a store, and a pipeline `count_pages` is added before it
@@ -26,8 +26,12 @@ A stateful operation that does not declare a store SHALL get a store whose name 
 - **THEN** the buffer store of the `suppress` and its changelog topic keep their names
 
 #### Scenario: Two operations of the same type
-- **WHEN** a pipeline has two `count` operations without a store
-- **THEN** the second store has the name of the first with the suffix `_2`
+- **WHEN** a pipeline has two `count` operations without a store and without `name:`
+- **THEN** the definition doesn't start, and the error names both counts
+
+#### Scenario: Two operations of the same type, the second with a store name
+- **WHEN** a pipeline has two `count` operations without `name:`, and the second declares a store with a name
+- **THEN** the second operation has the name of the first with the suffix `_2`, and the definition starts
 
 ### Requirement: Operations in a branch are named after every branch
 An operation with a store in a branch SHALL get every branch it is in, from the outer to the inner branch, after the pipeline in its generated name. The counter suffix SHALL count per pipeline and branches.
@@ -117,7 +121,11 @@ At startup KSML SHALL log at INFO every store and internal topic whose name it g
 
 #### Scenario: Two counts without a name in one pipeline
 - **WHEN** pipeline `count_clicks` has a `count` at step 2 and another at step 5, both without `name:` and without a store name
-- **THEN** the startup log also names the count at step 5 and its store `myapp_count_clicks_count_2` at WARN, and says that adding or removing a `count` before it moves its state
+- **THEN** KSML stops with an error that names both counts with their stores `myapp_count_clicks_count` and `myapp_count_clicks_count_2` and the `name:` that keeps each one, and says that adding or removing a `count` would move their state
+
+#### Scenario: Name from the error set on the step
+- **WHEN** the `count` at step 5 sets the `name:` that the error showed for it
+- **THEN** the definition starts, and its store keeps the name `myapp_count_clicks_count_2`
 
 ### Requirement: Too long internal topic names stop the start
 Before Kafka Streams starts, the runner SHALL check that every internal topic name, with the application id, the Kafka Streams suffix and the prefix of the configured Axual topic pattern, has at most 249 characters. When a name is longer, the runner SHALL stop with an error that names the pipeline, the step and the full topic name. KSML SHALL NOT shorten or hash generated names.

@@ -35,6 +35,8 @@ Each implementation task follows TDD: first commit the failing test, then the fi
   Done: `GeneratedNames` logs one line per operation without `name:` that has generated stores or internal topics (user decision: per operation, changelogs explained once in the header). `TopologyResources` records the generated operation names (and the `_this` / `_other` store names made from them); the names in the built topology are matched to them. Test: `TopologyGeneratorGeneratedNamesLogTest`.
 - [x] 4.4 Log the operations with a number in their generated name (`_2`, `_3`) once more at WARN, because adding or removing an operation of the same type before them moves their state (review of AXPD-12452). Add a test on the log output. Verify it passes.
   Done: `GeneratedNames.log` warns for the operations whose name ends in `_<type>_<n>`. Tests: `TopologyGeneratorGeneratedNamesLogTest` (two counts warn; no warning when the first count has `name:` or the second has a store name).
+- [x] 4.5 Stop with an error instead of the WARN of 4.4, because a WARN is easy to miss and the data is wrong without it (review 07 of AXPD-12452, user decision). Add tests and update the docs. Verify `mvn -pl ksml test` and `ExampleDefinitionsNamingTest` pass.
+  Done: `GeneratedNames.checkNumbered` throws a `TopologyException` that lists the numbered operations and the earlier ones of the same type. Tests: `TopologyGeneratorGeneratedNamesLogTest` (two counts fail; the `name:` from the error makes it start; no error when the first count has `name:` or the second has a store name), `TopologyGeneratorStableStoreNamesTest.secondCountInPipeline`. No example or docs definition had two unnamed steps of the same type in a pipeline.
 
 ## 4a. Name length (design D7)
 

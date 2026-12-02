@@ -207,6 +207,9 @@ class StoreOperationNameTest {
                               - type: toStream
                               - type: groupByKey
                               - type: count
+                                store:
+                                  name: second_click_counts
+                                  type: keyValue
                               - type: toStream
                             to: click_counts
                           - via:

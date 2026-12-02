@@ -150,7 +150,7 @@ Conclusion:
 
 - Use B as the fallback: it handles the common edits and has precedent in ksqlDB and Beam.
 - Keep explicit names as the documented best practice, in line with Kafka Streams, Flink and Beam.
-- Address B's weak spot: inserting a same-type stateful step before an existing one silently inherits the other store's data, which is arguably worse than starting from zero. Beam and Flink warn or fail instead. KSML logs every generated name at startup, and the numbered ones at WARN (D4).
+- Address B's weak spot: inserting a same-type stateful step before an existing one silently inherits the other store's data, which is arguably worse than starting from zero. Beam and Flink warn or fail instead. KSML logs every generated name at startup, and stops when a name has a number (D4).
 
 - *Alternative: A (position-based).* Rejected: adding a `peek` for debugging would rename every store after it.
 
@@ -179,12 +179,15 @@ Generated store and topic names. To keep them when you change the definition, se
 
 Changelog topics are not in the topology description, so the header explains their names instead of listing them. Operations with `name:` and stores with a name are not listed. Each line ends with the `name:` that keeps the names: the operation name without the namespace, because KSML adds the namespace to a `name:`. A different `name:` gives new, empty stores without an error, so the log names the exact value (review of AXPD-12452).
 
-The operations with a number in their generated name (`_2`, `_3`) are logged once more at WARN, with the same lines (review of AXPD-12452, user decision). Only these names follow the order of operations of the same type, and the INFO log is easy to miss. The WARN replaces the build-time WARN of Kafka Streams for unnamed stores, which KSML 2.0 no longer triggers because it names every store. An operation whose stores have a name and that has no internal topic is not in the log, so it is not warned about either.
+An operation with a number in its generated name (`_2`, `_3`) stops the topology with an error, after the INFO log (review 07 of AXPD-12452, user decision). Only these names follow the order of operations of the same type: adding an unnamed `count` before another one would give the new step the store and data of the old one, without an error. A WARN (review 05) was easy to miss, and 2.0 already breaks names, so the error costs least now. The error lists the numbered operations and the earlier ones of the same type, with the `name:` that keeps their current names. An operation whose stores have a name and that has no internal topic is not in the log, so it doesn't fail either: its state can't move, and this keeps 1.x definitions working that pin store names with `store` only. The check is on the built topology (`GeneratedNames.checkNumbered`), not in `TopologyResources.getStoreOperationName`, because only the built topology shows which operations have generated stores or topics.
 
 ```
-These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:. Adding or removing a step of that type before them moves their stores and topics, and the data with them. Set name: on these steps and on the earlier steps of the same type:
-  pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2
+These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order. Adding or removing one of them would move the data of the others without an error, so set name: on them. The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved: give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:
+  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count -> name: count_clicks_count
+  pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2 -> name: count_clicks_count_2
 ```
+
+A branch inserted before another one still moves the state of the later branches without an error, because branches are named by their position (see "Operations in a branch").
 
 `ensure.explicit.internal.resource.naming=true` is set in the KSML tests only, not by default in the runner, so a missed generated name fails our tests but never stops a user's application from starting. Users can enable it in their own Kafka config.
 

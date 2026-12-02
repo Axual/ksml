@@ -20,6 +20,7 @@ package io.axual.ksml.generator;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.exception.TopologyException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.streams.TopologyDescription;
 
@@ -30,6 +31,7 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The store and internal topic names that KSML generated for operations without {@code name:}. They
@@ -58,6 +60,11 @@ public final class GeneratedNames {
         // the order of these operations, not the step
         boolean numbered() {
             return Pattern.matches(".*_" + Pattern.quote(type) + "_\\d+", name);
+        }
+
+        // The name without the number, the same for all operations of this type in the pipeline
+        private String basename() {
+            return numbered() ? name.substring(0, name.lastIndexOf('_')) : name;
         }
 
         // For example: pipeline "orders", step2 (count): store myapp_orders_count -> name: orders_count
@@ -108,8 +115,7 @@ public final class GeneratedNames {
     }
 
     /**
-     * Logs the generated names at INFO, one line per operation, and the numbered ones again at WARN, because adding
-     * or removing an operation of the same type before them moves their state. Logs nothing when there are none.
+     * Logs the generated names at INFO, one line per operation. Logs nothing when there are none.
      */
     public static void log(List<Operation> operations, String applicationId) {
         if (operations.isEmpty()) return;
@@ -118,14 +124,26 @@ public final class GeneratedNames {
                 .append(applicationId).append("-<store>-changelog):");
         operations.forEach(operation -> message.append("\n  ").append(operation.line()));
         log.info("{}", message);
+    }
 
+    /**
+     * Fails when an operation has a generated name with a number (_2, _3). The number follows the order of the
+     * operations of the same type without name:, so adding or removing one before it would move its state to
+     * another step without an error.
+     */
+    public static void checkNumbered(List<Operation> operations) {
         final var numbered = operations.stream().filter(Operation::numbered).toList();
         if (numbered.isEmpty()) return;
-        final var warning = new StringBuilder("These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:."
-                + " Adding or removing a step of that type before them moves their stores and topics, and the data with them."
-                + " Set the name: after the arrow on these steps, and on the earlier steps of the same type in the list above:");
-        numbered.forEach(operation -> warning.append("\n  ").append(operation.line()));
-        log.warn("{}", warning);
+        // The earlier operations of the same type too, so the user sees which step had which name
+        final var basenames = numbered.stream().map(Operation::basename).collect(Collectors.toSet());
+        final var message = new StringBuilder("These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order."
+                + " Adding or removing one of them would move the data of the others without an error, so set name: on them."
+                + " The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved:"
+                + " give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:");
+        operations.stream()
+                .filter(operation -> basenames.contains(operation.basename()))
+                .forEach(operation -> message.append("\n  ").append(operation.line()));
+        throw new TopologyException(message.toString());
     }
 
     // Calls the action with each store (true) and each internal topic (false) of the topology. The description lists

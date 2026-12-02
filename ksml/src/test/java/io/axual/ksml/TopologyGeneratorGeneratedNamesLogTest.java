@@ -20,6 +20,7 @@ package io.axual.ksml;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.testutil.LogCapture;
 import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,13 +33,15 @@ import static io.axual.ksml.testutil.TopologyTestUtil.describe;
 import static io.axual.ksml.testutil.TopologyTestUtil.parse;
 import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** KSML logs the store and topic names it generates, with their pipeline and step, so users can see and pin them (AXPD-12452). */
 class TopologyGeneratorGeneratedNamesLogTest {
     private static final String HEADER = "Generated store and topic names. To keep them when you change the definition, set the name: after the arrow on the step (changelog topic: stable.app-<store>-changelog):";
-    private static final String NUMBERED_WARNING = "These steps have a generated name with a number, because an earlier step of the same type in the pipeline has no name:."
-            + " Adding or removing a step of that type before them moves their stores and topics, and the data with them."
-            + " Set the name: after the arrow on these steps, and on the earlier steps of the same type in the list above:";
+    private static final String NUMBERED_ERROR = "These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order."
+            + " Adding or removing one of them would move the data of the others without an error, so set name: on them."
+            + " The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved:"
+            + " give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:";
 
     private static final String STREAMS = """
             streams:
@@ -101,26 +104,46 @@ class TopologyGeneratorGeneratedNamesLogTest {
                     to: counts
                 """);
         assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count -> name: count_clicks_count\n")
-                .doesNotContain(NUMBERED_WARNING);
+                .doesNotContain(NUMBERED_ERROR);
     }
 
     @Test
-    @DisplayName("a second count without a name in the pipeline is also logged at WARN, because its name follows the order of the counts")
-    void secondCountWarns() throws Exception {
-        final var log = logOf(STREAMS + TWO_COUNTS);
-        assertThat(log).contains(NUMBERED_WARNING + "\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count_2 -> name: count_clicks_count_2\n");
+    @DisplayName("a second count without a name in the pipeline fails with both counts, because its name follows the order of the counts")
+    void secondCountFails() {
+        assertThatThrownBy(() -> logOf(STREAMS + TWO_COUNTS))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining(NUMBERED_ERROR
+                        + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count -> name: count_clicks_count"
+                        + "\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count_2 -> name: count_clicks_count_2");
     }
 
     @Test
-    @DisplayName("a second count is not logged at WARN when the first one has a name:, because it then has no number")
+    @DisplayName("the name: that the error shows on the second count makes the definition start, with the same names")
+    void errorNameKeepsNames() throws Exception {
+        final var yaml = STREAMS + TWO_COUNTS.replace("""
+                      - type: count
+                      - type: toStream
+                    to: counts
+                """, """
+                      - type: count
+                        name: count_clicks_count_2
+                      - type: toStream
+                    to: counts
+                """);
+        assertThat(describe(yaml)).contains("stores: [stable_count_clicks_count]", "stores: [stable_count_clicks_count_2]");
+        assertThat(logOf(yaml)).doesNotContain(NUMBERED_ERROR);
+    }
+
+    @Test
+    @DisplayName("a second count doesn't fail when the first one has a name:, because it then has no number")
     void secondCountAfterNamedCount() throws Exception {
         final var log = logOf(STREAMS + TWO_COUNTS.replaceFirst("- type: count", "- type: count\n        name: clicks_per_user"));
         assertThat(log).contains("\n  pipeline \"count_clicks\", step5 (count): store stable_count_clicks_count -> name: count_clicks_count\n")
-                .doesNotContain(NUMBERED_WARNING);
+                .doesNotContain(NUMBERED_ERROR);
     }
 
     @Test
-    @DisplayName("a second count is not logged at WARN when its store has a name, because its stores and topics keep their names")
+    @DisplayName("a second count doesn't fail when its store has a name, because its stores and topics keep their names")
     void secondCountWithNamedStore() throws Exception {
         final var log = logOf(STREAMS + TWO_COUNTS.replace("""
                       - type: count
@@ -135,7 +158,7 @@ class TopologyGeneratorGeneratedNamesLogTest {
                     to: counts
                 """));
         assertThat(log).contains(HEADER + "\n  pipeline \"count_clicks\", step2 (count): store stable_count_clicks_count -> name: count_clicks_count\n")
-                .doesNotContain(NUMBERED_WARNING);
+                .doesNotContain(NUMBERED_ERROR);
     }
 
     @Test
