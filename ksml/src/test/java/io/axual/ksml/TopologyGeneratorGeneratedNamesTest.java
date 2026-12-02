@@ -118,7 +118,9 @@ class TopologyGeneratorGeneratedNamesTest {
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-registration-topic", "pipeline \"enrich_orders\", step2 (join)"),
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-response-topic", "pipeline \"enrich_orders\", step2 (join)"),
                 // A topic without a store
-                new InternalTopics.Topic("stable.app-stable_enrich_views_join-repartition", "pipeline \"enrich_views\", step2 (join)"));
+                new InternalTopics.Topic("stable.app-stable_enrich_views_join-repartition", "pipeline \"enrich_views\", step2 (join)"),
+                // Without optimization, the store that Kafka Streams adds to a joined table without a store has a changelog
+                new InternalTopics.Topic("stable.app-customers-STATE-STORE-0000000000-changelog", "store \"customers-STATE-STORE-0000000000\""));
     }
 
     @Test
@@ -148,18 +150,20 @@ class TopologyGeneratorGeneratedNamesTest {
     }
 
     @Test
-    @DisplayName("stores without a changelog topic are left out: global tables, tables and stores with logging: false")
+    @DisplayName("stores without a changelog topic are left out: global tables, tables with logging: false and stores with logging: false")
     void storesWithoutChangelogAreLeftOut() {
         assertThat(internalTopics(WITHOUT_CHANGELOG, null)).containsExactlyInAnyOrder(
                 // A declared table store with logging has a changelog when Kafka Streams doesn't reuse the topic
                 new InternalTopics.Topic("stable.app-logged_customers-changelog", "store \"logged_customers\""),
+                // So has the store that Kafka Streams adds to a joined table without a store
+                new InternalTopics.Topic("stable.app-customers-STATE-STORE-0000000002-changelog", "store \"customers-STATE-STORE-0000000002\""),
                 // Kafka Streams always logs the window stores of a stream-stream join, also with logging: false
                 new InternalTopics.Topic("stable.app-this_store-changelog", "pipeline \"join_streams\", step1 (join)"),
                 new InternalTopics.Topic("stable.app-other_store-changelog", "pipeline \"join_streams\", step1 (join)"));
     }
 
     @Test
-    @DisplayName("with topology optimization, tables reuse their topic, so their stores have no changelog topic")
+    @DisplayName("with topology optimization, tables reuse their topic, so their stores have no changelog topic, also the generated store of a table without a store")
     void tablesReuseTheirTopicWithOptimization() {
         assertThat(internalTopics(WITHOUT_CHANGELOG, StreamsConfig.OPTIMIZE)).containsExactlyInAnyOrder(
                 new InternalTopics.Topic("stable.app-this_store-changelog", "pipeline \"join_streams\", step1 (join)"),

@@ -203,7 +203,14 @@ public class TopologyGenerator implements AutoCloseable {
         });
 
         final var topology = build(streamsBuilder);
-        if (!reusesTableSourceTopics()) collectGeneratedTableStores(topology, generatedTableStores);
+        final var tableStores = new ArrayList<GeneratedTableStore>();
+        collectGeneratedTableStores(topology, tableStores);
+        if (reusesTableSourceTopics()) {
+            // Kafka Streams restores these stores from the table's input topic, so they have no changelog topic
+            tableStores.forEach(store -> storesWithoutChangelog.add(store.store()));
+        } else {
+            generatedTableStores.addAll(tableStores);
+        }
         final var analysis = TopologyAnalyzer.analyze(topology, applicationId);
 
         final var description = topology.describe();

@@ -22,17 +22,31 @@ package io.axual.ksml.testutil;
 
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyConfig;
+import org.apache.kafka.streams.TopologyDescription;
+import org.apache.kafka.streams.errors.TopologyException;
 
+import java.util.HashSet;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 /**
  * Creates the {@link StreamsBuilder} for topologies that KSML generates in tests. It sets
  * {@code ensure.explicit.internal.resource.naming}, so building fails when Kafka Streams has to make up the name of a
  * store, changelog or repartition topic: KSML must name them all, or they move when a pipeline is added.
+ * <p>
+ * One generated name is allowed: the store that Kafka Streams adds to a table without a {@code store} when a join or
+ * {@code groupBy} needs it ({@code <topic>-STATE-STORE-<n>}), and its changelog. KSML can not name it without
+ * materializing the table, which changes the output of a {@code filter} on it (parity finding F16). Kafka Streams
+ * can not allow exceptions to its check, so this builder removes these names from its error.
  */
-public final class TestStreamsBuilder {
-    private TestStreamsBuilder() {
+public final class TestStreamsBuilder extends StreamsBuilder {
+    // The lines of the Kafka Streams error, see InternalTopologyBuilder.checkUnprovidedNames
+    private static final Pattern UNNAMED_LINE = Pattern.compile("Following .+? has not been named: (.*)");
+
+    private TestStreamsBuilder(TopologyConfig config) {
+        super(config);
     }
 
     public static StreamsBuilder create() {
@@ -48,6 +62,42 @@ public final class TestStreamsBuilder {
         props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:9092");
         props.putAll(config);
         props.put(StreamsConfig.ENSURE_EXPLICIT_INTERNAL_RESOURCE_NAMING_CONFIG, true);
-        return new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)));
+        return new TestStreamsBuilder(new TopologyConfig(new StreamsConfig(props)));
+    }
+
+    @Override
+    public synchronized Topology build() {
+        return build(null);
+    }
+
+    @Override
+    public synchronized Topology build(Properties props) {
+        try {
+            return super.build(props);
+        } catch (TopologyException e) {
+            // Kafka Streams checks the names last, so the topology is complete
+            final var description = topology.describe();
+            var namingError = false;
+            for (final var line : e.getMessage().lines().toList()) {
+                final var matcher = UNNAMED_LINE.matcher(line.trim());
+                if (!matcher.find()) continue;
+                namingError = true;
+                for (final var name : matcher.group(1).split(",\\s*")) {
+                    if (!isTableStoreName(name, description)) throw e;
+                }
+            }
+            if (!namingError) throw e;
+            return topology;
+        }
+    }
+
+    // Kafka Streams names the store of a table without a store "<topic>-STATE-STORE-<n>" when it builds the table, and
+    // reports it with its changelog also when no operation needs the store
+    private static boolean isTableStoreName(String name, TopologyDescription description) {
+        final var sourceTopics = new HashSet<String>();
+        description.subtopologies().forEach(subtopology -> subtopology.nodes().forEach(node -> {
+            if (node instanceof TopologyDescription.Source source && source.topicSet() != null) sourceTopics.addAll(source.topicSet());
+        }));
+        return sourceTopics.stream().anyMatch(topic -> name.matches(Pattern.quote(topic) + "-STATE-STORE-\\d{10}(-changelog)?"));
     }
 }

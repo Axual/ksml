@@ -113,7 +113,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("without reuse of table input topics, the generator lists the stores that Kafka Streams made for a joined or grouped table without a store")
     void generatedTableStores(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("generated_table_stores.app", optimization, null)) {
-            final var topology = generator.create(new StreamsBuilder(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
+            final var topology = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
 
             assertThat(generator.generatedTableStores()).extracting(GeneratedTableStore::topic)
                     .containsExactlyInAnyOrder("customers", "regions");
@@ -130,7 +130,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("when Kafka Streams reuses table input topics as changelogs, the generator lists no generated table stores")
     void generatedTableStoresWithTableSourceTopicReuse(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("generated_table_stores.app", optimization, null)) {
-            generator.create(new StreamsBuilder(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
 
             assertThat(generator.generatedTableStores()).isEmpty();
         }

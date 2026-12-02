@@ -462,8 +462,8 @@ class TopologyGeneratorStableStoreNamesTest {
     }
 
     @Test
-    @DisplayName("tables and global tables without a store keep their topic as store name when a pipeline is added above")
-    void tablesWithoutStoreAreNamedAfterTheirTopic() {
+    @DisplayName("tables with a store and global tables keep their topic as store name when a pipeline is added above")
+    void tablesAreNamedAfterTheirTopic() {
         final var definition = """
                 streams:
                   clicks:
@@ -487,6 +487,8 @@ class TopologyGeneratorStableStoreNamesTest {
                     topic: customers
                     keyType: string
                     valueType: string
+                    store:
+                      type: keyValue
                   other_customers:
                     topic: other_customers
                     keyType: string
@@ -537,7 +539,10 @@ class TopologyGeneratorStableStoreNamesTest {
                 """;
 
         assertThat(storeNamesOf(description(definition + joinClicks))).contains("customers", "regions");
-        assertThat(storeNamesOf(description(definition + joinPages + joinClicks))).contains("customers", "regions", "other_customers");
+        final var withPipelineAbove = storeNamesOf(description(definition + joinPages + joinClicks));
+        assertThat(withPipelineAbove).contains("customers", "regions");
+        // A table without a store gets a store with a generated name from Kafka Streams, rebuilt from its topic
+        assertThat(withPipelineAbove).anyMatch(name -> name.matches("other_customers-STATE-STORE-\\d{10}"));
     }
 
     private static final String LOG_SINK = """
