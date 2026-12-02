@@ -64,7 +64,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The migration procedure for stores that KSML 1.x left unnamed (AXPD-12452): KSML 1.x counts without a store, in
  * a plain, a tumbling window and a session window {@code count}, and names the stores
  * {@code KSTREAM-AGGREGATE-STATE-STORE-<n>}. This version runs the same definition with those names set as
- * {@code store.name}, without the local state of KSML 1.x, and goes on counting from the changelogs.
+ * {@code store.name}, without the local state of KSML 1.x, and goes on counting from the changelogs. It also checks
+ * the other 1.x names that the first-start check looks for in the startup log of KSML 1.x.
  */
 @Slf4j
 class UnnamedStoreMigrationUpgradeIT {
@@ -84,6 +85,10 @@ class UnnamedStoreMigrationUpgradeIT {
             "KSTREAM-AGGREGATE-STATE-STORE-0000000001",
             "KSTREAM-AGGREGATE-STATE-STORE-0000000005",
             "KSTREAM-AGGREGATE-STATE-STORE-0000000009");
+    // processor-1x-names.yaml runs with its own application id, so its changelogs don't count for the other test
+    private static final String NAMES_APPLICATION_ID = "io.ksml.unnamed.store.names.test";
+    private static final List<String> NAMES_TOPICS = List.of("unnamed_names_pages", "unnamed_names_page_counts",
+            "unnamed_names_orders", "unnamed_names_enriched_orders", "unnamed_names_customers");
     private static final Duration OUTPUT_TIMEOUT = Duration.ofSeconds(90);
     private static final Duration PROCESSING_TIMEOUT = Duration.ofMinutes(2);
 
@@ -131,6 +136,26 @@ class UnnamedStoreMigrationUpgradeIT {
     }
 
     /**
+     * The first-start check finds 1.x local state under the names that KSML 1.x gave a store declared without a name
+     * ({@code step2}, {@code StateStoreDefinition.ksml1Name}) and the subscription store of a foreign-key join without
+     * a name: ({@code StoreUpgrade.KSML1_SUBSCRIPTION_STORE_NAME}). The startup log of KSML 1.3.2 shows these names.
+     */
+    @Test
+    void ksml1NamesOfDeclaredAndSubscriptionStores() throws Exception {
+        createTopics(SharedKsmlInfra.kafka().getBootstrapServers(), NAMES_TOPICS);
+        copyResource(RUNNER_CONFIG, RUNNER_CONFIG);
+        copyResource("processor-1x-names.yaml", DEFINITION);
+        replaceInRunnerConfig("application.id: " + APPLICATION_ID, "application.id: " + NAMES_APPLICATION_ID);
+
+        try (var ksml1 = ksml1Container()) {
+            ksml1.start();
+            assertThat(ksml1.getLogs()).as("startup log of KSML 1.x")
+                    .contains("Processor: processor_step2 (stores: [step2])")
+                    .contains("(stores: [processor_step2_001-subscription-store])");
+        }
+    }
+
+    /**
      * Runs KSML 1.x on {@code processor-1x.yaml} until it has written the given number of counts, its changelogs and
      * its offsets, and stops it; returns its log. Its state directory stays in the container, so this version has
      * only the changelogs.
@@ -138,21 +163,7 @@ class UnnamedStoreMigrationUpgradeIT {
     private String runKsml1(String bootstrapServers, KafkaConsumer<String, Long> consumer, Map<String, Long> counts, int expectedRecords) throws Exception {
         copyResource(RUNNER_CONFIG, RUNNER_CONFIG);
         copyResource("processor-1x.yaml", DEFINITION);
-        final var config = workDirectory.resolve(RUNNER_CONFIG);
-        Files.writeString(config, Files.readString(config).replace("storageDirectory: /ksml/state", "storageDirectory: /tmp/ksml-state"));
-        // On Linux, the image user (1024) can't read the work directory. So KSML 1.x runs as the user of the test, in
-        // group 0 like the image user, as in WindowStoreUpgradeIT. The image sets no HOME, and an unknown user gets "/".
-        final var hostUser = Files.getAttribute(workDirectory, "unix:uid") + ":0";
-        try (var ksml1 = new GenericContainer<>(DockerImageName.parse(KSML_1X_IMAGE))
-                .withCreateContainerCmdModifier(cmd -> cmd.withUser(hostUser))
-                .withEnv("HOME", "/home/ksml")
-                .withNetwork(SharedKsmlInfra.network())
-                .withFileSystemBind(workDirectory.toString(), "/ksml", BindMode.READ_ONLY)
-                .withWorkingDirectory("/ksml")
-                .withCommand("/ksml/" + RUNNER_CONFIG)
-                .withLogConsumer(new Slf4jLogConsumer(log).withPrefix("ksml-1.3.2"))
-                .waitingFor(Wait.forLogMessage(".*to new state 'RUNNING'.*", 1)
-                        .withStartupTimeout(Duration.ofMinutes(2)))) {
+        try (var ksml1 = ksml1Container()) {
             ksml1.start();
             readRecords(consumer, counts, expectedRecords, OUTPUT_TIMEOUT, "KSML 1.x");
             // KSML 1.3.2 doesn't wait for Kafka Streams to close when it stops, so wait for its commits first
@@ -161,6 +172,34 @@ class UnnamedStoreMigrationUpgradeIT {
             ksml1.getDockerClient().stopContainerCmd(ksml1.getContainerId()).withTimeout(60).exec();
             return ksml1Log;
         }
+    }
+
+    /**
+     * KSML 1.x on the runner config and definition in the work directory, started once Kafka Streams runs. Its state
+     * directory is in the container, because the work directory is read-only.
+     */
+    private GenericContainer<?> ksml1Container() throws IOException {
+        replaceInRunnerConfig("storageDirectory: /ksml/state", "storageDirectory: /tmp/ksml-state");
+        // On Linux, the image user (1024) can't read the work directory. So KSML 1.x runs as the user of the test, in
+        // group 0 like the image user, as in WindowStoreUpgradeIT. The image sets no HOME, and an unknown user gets "/".
+        final var hostUser = Files.getAttribute(workDirectory, "unix:uid") + ":0";
+        return new GenericContainer<>(DockerImageName.parse(KSML_1X_IMAGE))
+                .withCreateContainerCmdModifier(cmd -> cmd.withUser(hostUser))
+                .withEnv("HOME", "/home/ksml")
+                .withNetwork(SharedKsmlInfra.network())
+                .withFileSystemBind(workDirectory.toString(), "/ksml", BindMode.READ_ONLY)
+                .withWorkingDirectory("/ksml")
+                .withCommand("/ksml/" + RUNNER_CONFIG)
+                .withLogConsumer(new Slf4jLogConsumer(log).withPrefix("ksml-1.3.2"))
+                .waitingFor(Wait.forLogMessage(".*to new state 'RUNNING'.*", 1)
+                        .withStartupTimeout(Duration.ofMinutes(2)));
+    }
+
+    private void replaceInRunnerConfig(String from, String to) throws IOException {
+        final var config = workDirectory.resolve(RUNNER_CONFIG);
+        final var text = Files.readString(config);
+        assertThat(text).as(RUNNER_CONFIG).contains(from);
+        Files.writeString(config, text.replace(from, to));
     }
 
     /** Runs this version on {@code processor-pinned.yaml} until it has written the given number of counts, and stops it. */

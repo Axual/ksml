@@ -1,0 +1,55 @@
+# The stores that the first-start check looks for under their KSML 1.x names (AXPD-12452): a store declared in an
+# operation without a name, and the subscription store of a foreign-key join without a name:. KSML 1.3.2 only starts
+# this definition, so its startup log shows the names.
+streams:
+  pages:
+    topic: unnamed_names_pages
+    keyType: string
+    valueType: string
+  page_counts:
+    topic: unnamed_names_page_counts
+    keyType: string
+    valueType: long
+  orders:
+    topic: unnamed_names_orders
+    keyType: string
+    valueType: string
+  enriched_orders:
+    topic: unnamed_names_enriched_orders
+    keyType: string
+    valueType: string
+
+tables:
+  customers:
+    topic: unnamed_names_customers
+    keyType: string
+    valueType: string
+
+pipelines:
+  # The store of the count at step2: KSML 1.x named it after the step, without the namespace
+  count_pages:
+    from: pages
+    via:
+      - type: groupByKey
+      - type: count
+        store:
+          type: keyValue
+      - type: toStream
+    to: page_counts
+
+  # The join at step2: KSML 1.x named it after the step, with _001 because the count took the name first, and Kafka
+  # Streams named the subscription store after the join
+  enrich_orders:
+    from: orders
+    via:
+      - type: toTable
+      - type: join
+        table: customers
+        foreignKeyExtractor:
+          expression: value
+          resultType: string
+        valueJoiner:
+          expression: str(value1) + "," + str(value2)
+          resultType: string
+      - type: toStream
+    to: enriched_orders
