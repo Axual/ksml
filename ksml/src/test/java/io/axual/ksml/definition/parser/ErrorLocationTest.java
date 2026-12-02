@@ -112,8 +112,10 @@ class ErrorLocationTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("mistakes")
     @DisplayName("The error names the location and the reason once")
-    void errorNamesLocationAndReasonOnce(String name, String pipelines, String expected) {
-        assertThatThrownBy(() -> new TopologyDefinitionParser("test").parse(ParseTestSupport.nodeOf(STREAMS + pipelines)))
+    void errorNamesLocationAndReasonOnce(String name, String pipelines, String expected) throws Exception {
+        final var parser = new TopologyDefinitionParser("test");
+        final var node = ParseTestSupport.nodeOf(STREAMS + pipelines);
+        assertThatThrownBy(() -> parser.parse(node))
                 .isInstanceOf(ParseException.class)
                 .hasMessageStartingWith("KSML parse error: Error in input node " + expected)
                 .hasNoCause();

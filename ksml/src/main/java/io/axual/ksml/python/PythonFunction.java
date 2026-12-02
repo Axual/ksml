@@ -44,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -58,6 +59,8 @@ public class PythonFunction extends UserFunction {
     private static final String FUNCTION_MARKER = "# function definition and expression go here (second argument)";
     // The "(source, line N)" at the end of a Python error, which is about the generated code
     private static final Pattern PYTHON_SOURCE_SUFFIX = Pattern.compile("\\s*\\([^()]*, line \\d+\\)$");
+    // Line numbers that Python puts inside the text, like "on line 14" or "(detected at line 28)"
+    private static final Pattern PYTHON_INNER_LINE = Pattern.compile(" on line (\\d+)| \\(detected at line (\\d+)\\)");
     private final DataObjectConverter converter;
     private final PythonContext pythonContext;
     private final Context context;
@@ -93,16 +96,29 @@ public class PythonFunction extends UserFunction {
             final var result = context.loadFunction(pyCode, definition.name() + CALLER_SUFFIX);
             if (result != null) return result;
             throw new ExecutionException("Error in function " + functionName + ": the Python code does not define " + definition.name() + CALLER_SUFFIX);
-        } catch (PolyglotException e) {
-            final var userLine = userLine(definition, pyCode, errorLine(e, definition.name() + CALLER_SUFFIX + PythonContext.PY_EXTENSION));
+        } catch (RuntimeException e) {
+            final var line = e instanceof PolyglotException pe ? errorLine(pe, definition.name() + CALLER_SUFFIX + PythonContext.PY_EXTENSION) : 0;
+            final var userLine = userLine(definition, pyCode, line);
             if (userLine == null || log.isDebugEnabled()) logGeneratedCode(definition, pyCode, userLine == null);
             final var hint = context.nativeModuleHint(e);
-            final var message = "Error in function " + functionName + ": " + PYTHON_SOURCE_SUFFIX.matcher(String.valueOf(e.getMessage())).replaceFirst("")
+            final var message = "Error in function " + functionName + ": " + pythonMessage(definition, pyCode, e)
                     + (userLine != null ? ", " + userLine : "")
                     + (hint != null ? ". " + hint : "");
-            // Without the Python error as cause: its line number is about the generated code and would only confuse
-            throw new ExecutionException(message);
+            // The cause only when the user's line is not known: its line numbers are about the generated code
+            throw new ExecutionException(message, userLine == null ? e : null);
         }
+    }
+
+    // The Python message, with the line numbers of the generated code changed into lines of the user's code
+    private static String pythonMessage(FunctionDefinition definition, String pyCode, RuntimeException e) {
+        final var message = PYTHON_SOURCE_SUFFIX.matcher(String.valueOf(e.getMessage())).replaceFirst("");
+        return PYTHON_INNER_LINE.matcher(message).replaceAll(match -> {
+            final var detected = match.group(2) != null;
+            final var place = userPlace(definition, pyCode, Integer.parseInt(match.group(detected ? 2 : 1)));
+            if (place == null) return "";
+            if (detected) return Matcher.quoteReplacement(" (detected at " + place + ")");
+            return Matcher.quoteReplacement(" on " + place);
+        });
     }
 
     // The line of the generated code where the error is, or 0 when not known. A stack frame has the
@@ -126,6 +142,23 @@ public class PythonFunction extends UserFunction {
      * @return the text, or null when the line is not in the user's code
      */
     private static String userLine(FunctionDefinition definition, String pyCode, int lineNumber) {
+        final var location = locate(definition, pyCode, lineNumber);
+        return location != null ? "in " + location.place() + ": " + location.text() : null;
+    }
+
+    // Like userLine, without the text of the line: line 1 of "expression"
+    private static String userPlace(FunctionDefinition definition, String pyCode, int lineNumber) {
+        final var location = locate(definition, pyCode, lineNumber);
+        return location != null ? location.place() : null;
+    }
+
+    private record UserLocation(String part, int index, String text) {
+        String place() {
+            return "line " + (index + 1) + " of \"" + part + "\"";
+        }
+    }
+
+    private static UserLocation locate(FunctionDefinition definition, String pyCode, int lineNumber) {
         if (lineNumber <= 0) return null;
         final var lines = pyCode.split("\n", -1);
         final var index = lineNumber - 1;
@@ -163,8 +196,8 @@ public class PythonFunction extends UserFunction {
         return -1;
     }
 
-    private static String describe(String part, int index, String[] lines) {
-        return "in line " + (index + 1) + " of \"" + part + "\": " + lines[index].strip();
+    private static UserLocation describe(String part, int index, String[] lines) {
+        return new UserLocation(part, index, lines[index].strip());
     }
 
     private static void logGeneratedCode(FunctionDefinition definition, String pyCode, boolean asError) {
@@ -342,10 +375,10 @@ public class PythonFunction extends UserFunction {
                         # imports of the Python classes for injected parameters go here (fourth argument)
                         %4$s
                         
-                        # global Python code goes here (first argument)
+                        %5$s
                         %1$s
                         
-                        # function definition and expression go here (second argument)
+                        %6$s
                         %2$s
                         
                         # caller definition goes here (third argument)
@@ -353,7 +386,7 @@ public class PythonFunction extends UserFunction {
                         %3$s
                         """;
 
-        return pythonCodeTemplate.formatted(globalCode, functionAndExpression, pyCallerCode, proxyCode);
+        return pythonCodeTemplate.formatted(globalCode, functionAndExpression, pyCallerCode, proxyCode, GLOBAL_CODE_MARKER, FUNCTION_MARKER);
     }
 
     private static String[] getFunctionCode(String[] code, String spaces) {

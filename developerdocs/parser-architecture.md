@@ -121,9 +121,9 @@ Two plain, non-schema-aware implementations of `Parser<T>` matter here:
   `ParseNode`. No `schema()` of any kind.
 - **`ListParser<V>` / `MapParser<V>`** — concrete, generic classes, siblings of each other.
   Each wraps one child `Parser<V> valueParser` plus a couple of tag-key strings, and repeatedly
-  delegates to that child over `node.children(...)`, collecting results into a `List` (ordered,
-  errors reported by index) or a `LinkedHashMap` (insertion-order preserved, errors reported by
-  child name). Neither has a `schema()`/`schemas()` — they only know how to iterate and
+  delegates to that child over `node.children(...)`, collecting results into a `List` (ordered)
+  or a `LinkedHashMap` (insertion-order preserved). An error names the path of the entry, like
+  `processor->pipelines->main->via->step2`. Neither has a `schema()`/`schemas()` — they only know how to iterate and
   delegate. Before delegating an entry to a `StructsParser`, they run the unknown-field check
   (see "Rejecting unknown fields" in §4).
 

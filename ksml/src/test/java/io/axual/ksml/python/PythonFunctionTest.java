@@ -361,7 +361,9 @@ class PythonFunctionTest {
     @CsvSource(delimiter = '|', value = {
             "''                      | ''                  | one + (two | SyntaxError: '(' was never closed, in line 1 of \"expression\": one + (two",
             "''                      | 'x = 1\\nif x > (:' | x         | SyntaxError: '(' was never closed, in line 2 of \"code\": if x > (:",
-            "'x = 1\\ny = no_such_name' | ''             | one       | NameError: name 'no_such_name' is not defined, in line 2 of \"globalCode\": y = no_such_name"
+            "'x = 1\\ny = no_such_name' | ''             | one       | NameError: name 'no_such_name' is not defined, in line 2 of \"globalCode\": y = no_such_name",
+            "''                      | 'x = (1,\\n2]'      | x         | SyntaxError: closing parenthesis ']' does not match opening parenthesis '(' on line 1 of \"code\", in line 2 of \"code\": 2]",
+            "''                      | 'x = \"\"\"abc'      | x         | SyntaxError: unterminated triple-quoted string literal, in line 1 of \"code\": x = \"\"\"abc"
     })
     void errorInPythonCodeNamesTheLineOfTheUser(String globalCode, String code, String expression, String expected) {
         final var definition = FunctionDefinition.as(KSMLDSL.Functions.TYPE_GENERIC, "test", "broken", params,
@@ -369,5 +371,17 @@ class PythonFunctionTest {
         assertThatThrownBy(() -> PythonFunction.forFunction(context, definition))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessage("KSML execution error: Error in function test.broken: " + expected);
+    }
+
+    @Test
+    void loadErrorWithoutUserLineKeepsTheCause() {
+        final var closed = new PythonContext(PythonContextConfig.builder().build());
+        closed.close();
+        final var definition = FunctionDefinition.as(KSMLDSL.Functions.TYPE_GENERIC, "test", "broken", params,
+                PythonSource.of("", "", "one"), resultType, null, null);
+        assertThatThrownBy(() -> PythonFunction.forFunction(closed, definition))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageStartingWith("KSML execution error: Error in function test.broken: ")
+                .hasCauseInstanceOf(IllegalStateException.class);
     }
 }

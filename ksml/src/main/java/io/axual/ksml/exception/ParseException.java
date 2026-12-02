@@ -35,9 +35,8 @@ public class ParseException extends BaseException {
     }
 
     /**
-     * Gives an error from parsing a node the location of that node. An error that already has a
-     * location is passed on as it is: it comes from deeper in the definition, so its location is
-     * more exact, and wrapping it again would only repeat it.
+     * Adds the location of the node to an error. A {@code ParseException} already has a more exact
+     * location and is returned as it is.
      *
      * @param node the node that was parsed when the error happened
      * @param e    the error
