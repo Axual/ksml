@@ -68,13 +68,13 @@ class KTableParityTest {
                 .pipe("t_in", "k3", "{\"amount\":50}", 4000)
                 .pipe("t_in", "k3", null, 5000)
                 .pipe("t_in", "k4", null, 6000)
-                .knownDifference("F16", "KSML always materializes a source table, so KTable.filter sends fewer tombstones (by design)", 20)
                 .check();
     }
 
     @Test
-    void c18bTableFilterOnMaterializedSource() {
-        ParityCase.of("C18b", "KTable filter when the Kafka Streams source table is materialized too (KSML always does this)")
+    void c18bTableFilterWithSourceStore() {
+        // A table with a store keeps its store, so it is materialized like a Kafka Streams Materialized table.
+        ParityCase.of("C18b", "KTable filter when the source table has a store: KSML materializes it like Kafka Streams")
                 .input("t_in").output("out_store").output("out_plain").store("filter_store")
                 .reference(builder -> {
                     final var table = builder.table("t_in", CONSUMED, Materialized.<String, String, KeyValueStore<Bytes, byte[]>>as("t_in")
@@ -84,7 +84,7 @@ class KTableParityTest {
                             .toStream().to("out_store", PRODUCED);
                     table.filter((k, v) -> isBig(v)).toStream().to("out_plain", PRODUCED);
                 })
-                .ksml("parity/c18-table-filter.yaml")
+                .ksml("parity/c18b-table-filter-source-store.yaml")
                 .pipe("t_in", "k1", "{\"amount\":20}", 1000)
                 .pipe("t_in", "k1", "{\"amount\":5}", 2000)
                 .pipe("t_in", "k2", "{\"amount\":3}", 3000)

@@ -32,8 +32,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Tables and globalTables without a declared store are not declared stores, so the Kafka Streams store
- * defaults (AXPD-12445) do not apply to them: their stores stay in memory and have no changelog topic.
+ * A source table without a store is not materialized by KSML; Kafka Streams materializes it itself for the
+ * stream-table join, under its own name. A globalTable without a store still gets an in-memory store with no
+ * changelog, because Kafka Streams always materializes a GlobalKTable.
  */
 @ExtendWith(KSMLTestExtension.class)
 @SuppressWarnings("java:S2187")
@@ -49,13 +50,18 @@ public class KSMLImplicitTableStoreTest {
     TopologyTestDriver topologyTestDriver;
 
     @KSMLTest(topology = "pipelines/test-join-globaltable-keys.yaml")
-    @DisplayName("table and globalTable stores without a declared store are in memory and not logged")
-    void implicitTableStoresAreInMemoryWithoutLogging() {
+    @DisplayName("a source table without a store is not materialized by KSML, a globalTable store stays in memory")
+    void tableWithoutStoreIsNotMaterializedGlobalTableStoreStaysInMemory() {
         orderNotes.pipeInput("o1", "note");
         customers.pipeInput("c1", "customer");
 
-        assertThat(topologyTestDriver.getAllStateStores().get("orderNotes").persistent()).isFalse();
-        assertThat(topologyTestDriver.getAllStateStores().get("customers").persistent()).isFalse();
-        assertThat(topologyTestDriver.producedTopicNames()).noneMatch(topic -> topic.endsWith("-changelog"));
+        final var stores = topologyTestDriver.getAllStateStores();
+        assertThat(stores).doesNotContainKey("orderNotes");
+        // Kafka Streams adds its own store for the join, so the table data is still there.
+        assertThat(stores.keySet()).anyMatch(name -> name.startsWith("orderNotes-STATE-STORE-"));
+        // The globalTable store is in memory and has no changelog topic.
+        assertThat(stores.get("customers").persistent()).isFalse();
+        assertThat(topologyTestDriver.producedTopicNames())
+                .noneMatch(topic -> topic.contains("customers") && topic.endsWith("-changelog"));
     }
 }
