@@ -393,10 +393,13 @@ class TopologyGeneratorStableStoreNamesTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"join", "leftJoin"})
-    @DisplayName("a foreign-key join without a store gets a result store named after the operation")
+    @DisplayName("a foreign-key join without a store gets no result store, and the toTable before it a store named after the operation")
     void foreignKeyJoinResultStore(String joinType) {
+        // Kafka Streams builds the result store only when a later step reads the table, and the store of the input
+        // table always, because the join reads it
         assertThat(namesOf(description(JOIN_STREAMS + foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false)), "clicks"))
-                .contains("stable_join_clicks_" + joinType);
+                .contains("stable_join_clicks_toTable")
+                .doesNotContain("stable_join_clicks_" + joinType);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -410,13 +413,11 @@ class TopologyGeneratorStableStoreNamesTest {
         assertThat(namesOf(description, "clicks"))
                 .contains("stable_step2-subscription-registration-topic",
                         "stable_step2-subscription-response-topic",
-                        "stable_step2-subscription-store",
-                        "stable_step2");
+                        "stable_step2-subscription-store");
         assertThat(namesOf(description, "pages"))
                 .contains("stable_step2_001-subscription-registration-topic",
                         "stable_step2_001-subscription-response-topic",
-                        "stable_step2_001-subscription-store",
-                        "stable_step2_001");
+                        "stable_step2_001-subscription-store");
     }
 
     @Test

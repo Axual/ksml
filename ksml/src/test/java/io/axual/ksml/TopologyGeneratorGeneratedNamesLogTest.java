@@ -317,7 +317,7 @@ class TopologyGeneratorGeneratedNamesLogTest {
                 """);
         assertThat(log).contains(HEADER
                 + "\n  pipeline \"enrich\", step1 (toTable): store stable_enrich_toTable -> name: enrich_toTable"
-                + "\n  pipeline \"enrich\", step2 (join): stores stable_enrich_join, stable_enrich_join-subscription-store;"
+                + "\n  pipeline \"enrich\", step2 (join): store stable_enrich_join-subscription-store;"
                 + " topics stable.app-stable_enrich_join-subscription-registration-topic, stable.app-stable_enrich_join-subscription-response-topic -> name: enrich_join\n");
     }
 

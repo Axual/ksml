@@ -38,6 +38,7 @@ import java.time.Duration;
 @Getter
 public class StoreOperation extends BaseOperation {
     private final StateStoreDefinition store;
+    private boolean nextStepReadsTable;
 
     public StoreOperation(StoreOperationConfig config) {
         super(config);
@@ -51,11 +52,19 @@ public class StoreOperation extends BaseOperation {
         return result != null ? result : context.generatedKeyValueStore(name, keyType.userType(), valueType.userType());
     }
 
-    // Like keyValueStoreOrGenerated, but a generated store has no cache. For toTable and foreign-key joins: without a
-    // store Kafka Streams sent every update at once, and a cache would hold the updates back until the next commit
-    protected KeyValueStateStoreDefinition uncachedKeyValueStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType) {
+    // Whether the next step of the pipeline reads the result table, see OperationChain
+    public void nextStepReadsTable(boolean reads) {
+        this.nextStepReadsTable = reads;
+    }
+
+    // For toTable and foreign-key joins: Kafka Streams builds their store only when a later step reads the table, and a
+    // store changes the output of a filter on the table. So without a declared store they get a generated one only when
+    // the next step reads the table: Kafka Streams would then build one anyway, with a name that moves when a pipeline
+    // is added. Null otherwise, and a store that Kafka Streams still builds fails in TopologyGenerator.
+    protected KeyValueStateStoreDefinition keyValueStoreOrGeneratedWhenRead(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType) {
         final var result = validateKeyValueStore(store, keyType, valueType);
-        return result != null ? result : context.generatedKeyValueStore(name, keyType.userType(), valueType.userType(), false);
+        if (result != null || !nextStepReadsTable) return result;
+        return context.generatedKeyValueStore(name, keyType.userType(), valueType.userType());
     }
 
     protected WindowStateStoreDefinition windowStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType, Duration windowSize, Duration retention) {

@@ -113,7 +113,6 @@ class TopologyGeneratorGeneratedNamesTest {
                 new InternalTopics.Topic("stable.app-stable_count_clicks_count-changelog", "pipeline \"count_clicks\", step2 (count)"),
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_toTable-changelog", "pipeline \"enrich_orders\", step1 (toTable)"),
                 // The topics and stores of a foreign-key join, with the longest suffix of Kafka Streams
-                new InternalTopics.Topic("stable.app-stable_enrich_orders_join-changelog", "pipeline \"enrich_orders\", step2 (join)"),
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-store-changelog", "pipeline \"enrich_orders\", step2 (join)"),
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-registration-topic", "pipeline \"enrich_orders\", step2 (join)"),
                 new InternalTopics.Topic("stable.app-stable_enrich_orders_join-subscription-response-topic", "pipeline \"enrich_orders\", step2 (join)"),

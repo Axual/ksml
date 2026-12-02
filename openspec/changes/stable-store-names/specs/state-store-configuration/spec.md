@@ -154,15 +154,23 @@ Before Kafka Streams starts, the runner SHALL check that every internal topic na
 - **THEN** the runner starts, and the names are not shortened
 
 ### Requirement: Generated stores use the declared store defaults
-A store that KSML generates for an operation without a declared store SHALL be built like a declared store without options, with the operation's key and value types. The generated store of `toTable` and the result store of a foreign-key join SHALL have no cache, so every update is sent at once.
+A store that KSML generates for an operation without a declared store SHALL be built like a declared store without options, with the operation's key and value types. A `toTable` and a foreign-key join without a declared store SHALL get a generated store only when the next step reads their table, because a store changes the output of a filter on the table. When Kafka Streams still builds their store, because a later step reads the table, the topology SHALL fail with an error that names the step.
 
 #### Scenario: Count without a store
 - **WHEN** a `count` operation declares no store
 - **THEN** its store is persistent, timestamped, cached and logs to a changelog topic
 
 #### Scenario: toTable without a store
-- **WHEN** a `toTable` operation declares no store
-- **THEN** its store is persistent, timestamped and logs to a changelog topic, and has no cache
+- **WHEN** a `toTable` operation declares no store, and the next step does not read its table
+- **THEN** it has no store, and a `filter` after it sends a tombstone for each record that does not match, as in Kafka Streams
+
+#### Scenario: toTable without a store, read by the next step
+- **WHEN** a `toTable` operation declares no store, and the next step is a foreign-key join
+- **THEN** its store is persistent, timestamped, cached and logs to a changelog topic, with a name after the operation
+
+#### Scenario: toTable without a store, read by a later step
+- **WHEN** a `toTable` operation declares no store, and a join in another pipeline reads its table through `as:`
+- **THEN** the topology fails with an error that names the pipeline and the step, and asks for a `store`
 
 ### Requirement: KSML 1.x store names can be kept
 A store that KSML 1.x left unnamed SHALL be nameable in the definition, so the user can set its 1.x name and keep its state.

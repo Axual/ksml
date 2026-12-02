@@ -27,7 +27,9 @@ import org.apache.kafka.streams.TopologyDescription;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -43,6 +45,9 @@ public final class GeneratedNames {
     // joins, -left-repartition and -right-repartition) and the topics of foreign-key joins. Changelog topics are not
     // in the topology
     private static final List<String> INTERNAL_TOPIC_SUFFIXES = List.of("-repartition", "-subscription-registration-topic", "-subscription-response-topic");
+    // The stores that Kafka Streams adds to a toTable or a foreign-key join without a store, when a later step reads the
+    // table. KSML leaves them to Kafka Streams, because a store changes the output of a filter on the table
+    private static final Pattern UNNAMED_TABLE_STORE = Pattern.compile("(KSTREAM-TOTABLE|KTABLE-FK-JOIN-OUTPUT)-STATE-STORE-\\d{10}");
 
     /**
      * The stores and internal topics of one operation, with the pipeline and step it is in.
@@ -159,6 +164,39 @@ public final class GeneratedNames {
             inBranch.forEach(operation -> message.append("\n  ").append(operation.line()));
         }
         throw new TopologyException(message.toString());
+    }
+
+    /**
+     * Fails when Kafka Streams added a store to a {@code toTable} or a foreign-key join without {@code store}, because a
+     * later step, such as a join or a {@code groupBy}, reads its table. The store has a name with a counter over the
+     * whole topology, so it would move to another step, and lose its state, when a pipeline is added.
+     *
+     * @param ksmlStores the stores that KSML built, which may have such a name to keep the state of KSML 1.x
+     */
+    public static void checkUnnamedTableStores(TopologyDescription description, StoreOperationIndex index, Set<String> ksmlStores) {
+        // A store is on each processor that reads it, but each line names the step that made it
+        final var lines = new TreeMap<String, String>();
+        for (final var subtopology : description.subtopologies()) {
+            for (final var node : subtopology.nodes()) {
+                if (!(node instanceof TopologyDescription.Processor processor)) continue;
+                for (final var store : processor.stores()) {
+                    if (ksmlStores.contains(store) || !UNNAMED_TABLE_STORE.matcher(store).matches()) continue;
+                    // KSML names the processor of the step after the operation. Kafka Streams names the processor of
+                    // a foreign-key join that makes its result table "<operation>-result"
+                    final var owner = index.ownerOf(processor.name());
+                    final var maker = store.startsWith("KSTREAM-TOTABLE")
+                            ? owner != null && owner.operation().type().equals("toTable")
+                            : processor.name().endsWith("-result");
+                    if (maker || !lines.containsKey(store)) {
+                        lines.put(store, (owner != null ? owner.operation().origin() : "processor " + processor.name()) + ": store " + store);
+                    }
+                }
+            }
+        }
+        if (lines.isEmpty()) return;
+        throw new TopologyException("These steps have no store:, but a later step reads their table, so Kafka Streams gives them"
+                + " a store with a generated name that moves when a pipeline is added. Add store: {type: keyValue} to each of them."
+                + " To keep the state of KSML 1.x, see the guide 'Upgrading to 2.0.0':\n  " + String.join("\n  ", lines.values()));
     }
 
     // Calls the action with each store (true) and each internal topic (false) of the topology. The description lists

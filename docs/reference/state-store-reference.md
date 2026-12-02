@@ -79,8 +79,6 @@ default depends on how the store is used, again as in Kafka Streams:
 
 - When an operation such as `aggregate`, `count`, `reduce` or a table materializes the store, it is cached.
 - When Python functions use the store (it is listed in their `stores`), it is not cached.
-- The store that KSML adds to a `toTable` or a foreign-key join without `store` is not cached, so every update is
-  sent at once, as in 1.x. To batch the updates, declare a store with `caching: true`.
 
 GlobalTables without a `store` are not affected: their stores stay in memory without a changelog topic. A table
 without a `store` has no KSML store, see the note at the top of this page.
@@ -104,7 +102,7 @@ headers-aware when they are persistent. With the default value
 [Headers-Aware Stores](#headers-aware-stores). The [KSML test runner](../getting-started/testing-your-pipeline.md)
 always uses `DEFAULT`.
 
-A `count`, `reduce` (also in windows), `toTable` or foreign-key join without a `store` gets a store that KSML builds like a declared store without options, so
+A `count` or `reduce` (also in windows) without a `store`, and a `toTable` or foreign-key join without a `store` whose next step reads its table, get a store that KSML builds like a declared store without options, so
 `dsl.store.format` applies to them in the same way. Tables and globalTables without a `store` keep an in-memory store, which is not
 headers-aware.
 
@@ -193,6 +191,11 @@ pipelines:
 ```
 
 The changelog topic of the first store is `<application.id>-myapp_count_clicks_count-changelog`.
+
+A `toTable` or a foreign-key join without a `store` has a store only when a later step reads its table, as in Kafka
+Streams. A store would change what a `filter` on the table sends. When the next step reads the table (a join, `groupBy`
+or `suppress`), the store gets a generated name. When another later step reads it, for example a join in another
+pipeline through `as:`, the definition doesn't start until the step has a `store`.
 
 Some stores and internal topics are named after their operation, with a suffix of Kafka Streams. Those follow the
 same rule, so a `name:` on the step names them too:

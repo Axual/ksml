@@ -36,14 +36,18 @@ import java.util.regex.Pattern;
  * {@code ensure.explicit.internal.resource.naming}, so building fails when Kafka Streams has to make up the name of a
  * store, changelog or repartition topic: KSML must name them all, or they move when a pipeline is added.
  * <p>
- * One generated name is allowed: the store that Kafka Streams adds to a table without a {@code store} when a join or
- * {@code groupBy} needs it ({@code <topic>-STATE-STORE-<n>}), and its changelog. KSML can not name it without
- * materializing the table, which changes the output of a {@code filter} on it (parity finding F16). Kafka Streams
- * can not allow exceptions to its check, so this builder removes these names from its error.
+ * Some generated names are allowed: the store that Kafka Streams adds to a table without a {@code store} when a join
+ * or {@code groupBy} needs it ({@code <topic>-STATE-STORE-<n>}), and the store of a {@code toTable} or a foreign-key
+ * join without {@code store} ({@code KSTREAM-TOTABLE-STATE-STORE-<n>}, {@code KTABLE-FK-JOIN-OUTPUT-STATE-STORE-<n>}),
+ * with their changelogs. KSML can not name them without materializing the table, which changes the output of a
+ * {@code filter} on it (parity finding F16). Kafka Streams reports the last two also when it does not build them, and
+ * KSML fails when it does (see {@code GeneratedNames.checkUnnamedTableStores}). Kafka Streams can not allow exceptions
+ * to its check, so this builder removes these names from its error.
  */
 public final class TestStreamsBuilder extends StreamsBuilder {
     // The lines of the Kafka Streams error, see InternalTopologyBuilder.checkUnprovidedNames
     private static final Pattern UNNAMED_LINE = Pattern.compile("Following .+? has not been named: (.*)");
+    private static final Pattern STEP_TABLE_STORE = Pattern.compile("(KSTREAM-TOTABLE|KTABLE-FK-JOIN-OUTPUT)-STATE-STORE-\\d{10}(-changelog)?");
 
     private TestStreamsBuilder(TopologyConfig config) {
         super(config);
@@ -83,7 +87,7 @@ public final class TestStreamsBuilder extends StreamsBuilder {
                 if (!matcher.find()) continue;
                 namingError = true;
                 for (final var name : matcher.group(1).split(",\\s*")) {
-                    if (!isTableStoreName(name, description)) throw e;
+                    if (!STEP_TABLE_STORE.matcher(name).matches() && !isTableStoreName(name, description)) throw e;
                 }
             }
             if (!namingError) throw e;

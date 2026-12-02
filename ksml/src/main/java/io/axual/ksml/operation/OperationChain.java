@@ -37,6 +37,15 @@ public final class OperationChain {
             JoinWithStreamOperation.class, LeftJoinWithStreamOperation.class, OuterJoinWithStreamOperation.class,
             JoinWithTableOperation.class, LeftJoinWithTableOperation.class, OuterJoinWithTableOperation.class);
 
+    // Operations whose result table has a store only when they declare one, or when the next step reads the table
+    private static final List<Class<? extends StoreOperation>> OPTIONAL_TABLE_STORE_OPERATIONS = List.of(
+            ToTableOperation.class, JoinWithTableOperation.class, LeftJoinWithTableOperation.class);
+    // Operations on a table that make Kafka Streams build the store of their input table: joins read its values, and
+    // groupBy and suppress need its old values
+    private static final List<Class<? extends StreamOperation>> TABLE_READING_OPERATIONS = List.of(
+            JoinWithTableOperation.class, LeftJoinWithTableOperation.class, OuterJoinWithTableOperation.class,
+            GroupByOperation.class, SuppressOperation.class);
+
     private OperationChain() {
     }
 
@@ -73,6 +82,8 @@ public final class OperationChain {
             }
             if (operation instanceof PunctuateOperation punctuate)
                 punctuate.namedOperationsFollow(namedTargetFollows(operations.subList(index + 1, operations.size())));
+            if (isOneOf(OPTIONAL_TABLE_STORE_OPERATIONS, operation))
+                ((StoreOperation) operation).nextStepReadsTable(index + 1 < operations.size() && isOneOf(TABLE_READING_OPERATIONS, operations.get(index + 1)));
             cursor = cursor.apply(operation, context);
             if (operation instanceof PunctuateOperation punctuate) punctuates.add(punctuate);
             if (isRepartitioningOperation(operation)) punctuates.clear();
@@ -91,7 +102,11 @@ public final class OperationChain {
     }
 
     private static boolean isRepartitioningOperation(StreamOperation operation) {
-        return REPARTITIONING_OPERATIONS.stream().anyMatch(type -> type.isInstance(operation));
+        return isOneOf(REPARTITIONING_OPERATIONS, operation);
+    }
+
+    private static boolean isOneOf(List<? extends Class<? extends StreamOperation>> types, StreamOperation operation) {
+        return types.stream().anyMatch(type -> type.isInstance(operation));
     }
 
     private static boolean isNamed(StreamOperation operation) {

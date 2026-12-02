@@ -38,7 +38,11 @@ import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** count, reduce and toTable without a store get a store named after the operation (AXPD-12452), and so does the buffer of suppress. aggregate requires a store. */
+/**
+ * count and reduce without a store get a store named after the operation (AXPD-12452), and so does the buffer of
+ * suppress. aggregate requires a store. toTable and foreign-key joins without a store
+ * get one only when the next step reads their table.
+ */
 class GeneratedOperationStoreTest {
     private static final String STREAMS = """
             streams:
@@ -154,23 +158,49 @@ class GeneratedOperationStoreTest {
     }
 
     @Test
-    @DisplayName("toTable without a store")
-    void toTable() {
-        assertThat(describe(STREAMS + """
+    @DisplayName("toTable and a foreign-key join without a store get no store when the next step doesn't read their table")
+    void toTableAndForeignKeyJoinWithoutStore() {
+        // A store would change the output of a filter on the table (parity finding F16)
+        final var yaml = STREAMS + """
                   latest_clicks:
                     from: clicks
                     via:
                       - type: toTable
+                      - type: filter
+                        if:
+                          expression: value > 0
                       - type: toStream
                     forEach:
                       code: log.info("latest - key={}", key)
-                """))
-                .contains("Processor: stable_latest_clicks_toTable (stores: [stable_latest_clicks_toTable])");
+                  joined_visits:
+                    from: visits
+                    via:
+                      - type: join
+                        table: visits
+                        foreignKeyExtractor:
+                          resultType: string
+                          expression: key
+                        valueJoiner:
+                          resultType: long
+                          expression: value1 + value2
+                      - type: filter
+                        if:
+                          expression: value > 0
+                      - type: toStream
+                    forEach:
+                      code: log.info("joined - key={}", key)
+                """;
+        assertThat(describe(yaml))
+                .contains("Processor: stable_latest_clicks_toTable (stores: [])")
+                .doesNotContain("KSTREAM-TOTABLE-STATE-STORE")
+                .doesNotContain("KTABLE-FK-JOIN-OUTPUT-STATE-STORE");
+        assertThat(stateStores(yaml)).doesNotContainKeys("stable_latest_clicks_toTable", "stable_joined_visits_join");
     }
 
     @Test
-    @DisplayName("the generated stores of toTable and a foreign-key join have no cache, so every update is sent at once")
-    void toTableAndForeignKeyJoinStoresHaveNoCache() {
+    @DisplayName("toTable and a foreign-key join without a store get a generated store when the next step reads their table")
+    void toTableAndForeignKeyJoinReadByNextStep() {
+        // Kafka Streams would build these stores anyway, with a name that moves when a pipeline is added
         final var stores = stateStores(STREAMS + """
                   latest_clicks:
                     from: clicks
@@ -186,29 +216,73 @@ class GeneratedOperationStoreTest {
                           expression: value1 + value2
                       - type: leftJoin
                         table: visits
-                        foreignKeyExtractor:
-                          resultType: string
-                          expression: key
                         valueJoiner:
                           resultType: long
                           expression: value1
                       - type: toStream
                     forEach:
                       code: log.info("latest - key={}", key)
-                  count_clicks:
+                """);
+        assertThat(stores).containsKeys("stable_latest_clicks_toTable", "stable_latest_clicks_join");
+        // Cached, like the store that Kafka Streams builds
+        assertThat(stores.get("stable_latest_clicks_toTable").caching()).isNull();
+        assertThat(stores.get("stable_latest_clicks_join").caching()).isNull();
+    }
+
+    @Test
+    @DisplayName("toTable without a store fails when a later step, not the next one, reads its table")
+    void toTableReadByLaterStepFails() {
+        assertThatThrownBy(() -> describe(STREAMS + """
+                  latest_clicks:
                     from: clicks
                     via:
-                      - type: groupByKey
-                      - type: count
+                      - type: toTable
+                      - type: filter
+                        if:
+                          expression: value > 0
+                      - type: join
+                        table: visits
+                        valueJoiner:
+                          resultType: long
+                          expression: value1 + value2
                       - type: toStream
                     forEach:
-                      code: log.info("count - key={}", key)
-                """);
-        assertThat(stores.get("stable_latest_clicks_toTable").caching()).isFalse();
-        assertThat(stores.get("stable_latest_clicks_join").caching()).isFalse();
-        assertThat(stores.get("stable_latest_clicks_leftJoin").caching()).isFalse();
-        // Kafka Streams always materializes the store of a count, with a cache
-        assertThat(stores.get("stable_count_clicks_count").caching()).isNull();
+                      code: log.info("latest - key={}", key)
+                """))
+                .hasMessageContaining("Add store: {type: keyValue} to each of them")
+                .hasMessageMatching("(?s).*pipeline \"latest_clicks\", step1 \\(toTable\\): store KSTREAM-TOTABLE-STATE-STORE-\\d{10}.*")
+                // The join reads the store too, but the store is listed once, at the step that made it
+                .hasMessageNotContaining("(join): store KSTREAM-TOTABLE-STATE-STORE");
+    }
+
+    @Test
+    @DisplayName("a foreign-key join without a store fails when another pipeline reads its table")
+    void foreignKeyJoinReadByOtherPipelineFails() {
+        assertThatThrownBy(() -> describe(STREAMS + """
+                  joined_visits:
+                    from: visits
+                    via:
+                      - type: join
+                        table: visits
+                        foreignKeyExtractor:
+                          resultType: string
+                          expression: key
+                        valueJoiner:
+                          resultType: long
+                          expression: value1 + value2
+                    as: joined_table
+                  click_visits:
+                    from: clicks
+                    via:
+                      - type: join
+                        table: joined_table
+                        valueJoiner:
+                          resultType: long
+                          expression: value1 + value2
+                    forEach:
+                      code: log.info("clicks - key={}", key)
+                """))
+                .hasMessageMatching("(?s).*pipeline \"joined_visits\", step1 \\(join\\): store KTABLE-FK-JOIN-OUTPUT-STATE-STORE-\\d{10}.*");
     }
 
     @Test

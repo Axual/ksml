@@ -330,6 +330,96 @@ class KTableParityTest {
     }
 
     @Test
+    void c10bStreamToTableThenFilter() {
+        // Without a store, Kafka Streams builds no store for the table, so the filter sends a tombstone for each record
+        // that does not match. A store would send one only for a key that matched before (F16).
+        ParityCase.of("C10b", "stream to table without a store, then a filter: a tombstone for each record that does not match")
+                .input("in").output("out")
+                .reference(builder -> builder.stream("in", CONSUMED)
+                        .toTable(Materialized.with(Serdes.String(), Serdes.String()))
+                        .filter((k, v) -> isBig(v))
+                        .toStream()
+                        .to("out", PRODUCED))
+                .ksml("parity/c10b-to-table-filter.yaml")
+                .pipe("in", "k1", "{\"amount\":5}", 1000)
+                .pipe("in", "k2", "{\"amount\":20}", 2000)
+                .pipe("in", "k1", "{\"amount\":7}", 3000)
+                .pipe("in", "k2", "{\"amount\":3}", 4000)
+                .pipe("in", "k3", "{\"amount\":1}", 5000)
+                .pipe("in", "k3", "{\"amount\":30}", 6000)
+                .pipe("in", "k3", null, 7000)
+                .check();
+    }
+
+    @Test
+    void c36gForeignKeyJoinThenFilter() {
+        ParityCase.of("C36g", "foreign-key join between two tables without a store, then a filter: a tombstone for each result that does not match")
+                .input("t_orders").input("t_customers").output("out")
+                .reference(builder -> {
+                    final var customers = builder.table("t_customers", CONSUMED);
+                    builder.table("t_orders", CONSUMED)
+                            .join(customers, (String v) -> Json.text(v, "customer"), ENRICH)
+                            .filter((k, v) -> isBig(v))
+                            .toStream()
+                            .to("out", PRODUCED);
+                })
+                .ksml("parity/c36g-fk-join-filter.yaml")
+                .pipe("t_customers", "c1", "{\"name\":\"Ann\"}", 1000)
+                .pipe("t_orders", "o1", "{\"customer\":\"c1\",\"amount\":5}", 2000)
+                .pipe("t_orders", "o2", "{\"customer\":\"c1\",\"amount\":20}", 3000)
+                .pipe("t_orders", "o1", "{\"customer\":\"c1\",\"amount\":7}", 4000)
+                .pipe("t_orders", "o2", "{\"customer\":\"c1\",\"amount\":3}", 5000)
+                .check();
+    }
+
+    @Test
+    void c36hStreamToTableThenForeignKeyJoinThenFilter() {
+        // The join reads the table of the toTable, so Kafka Streams builds its store, but not the result store of the join
+        ParityCase.of("C36h", "stream to table, a foreign-key join and a filter, without stores: a tombstone for each result that does not match")
+                .input("s_orders").input("t_customers").output("out")
+                .reference(builder -> {
+                    final var customers = builder.table("t_customers", CONSUMED);
+                    builder.stream("s_orders", CONSUMED)
+                            .toTable(Materialized.with(Serdes.String(), Serdes.String()))
+                            .join(customers, (String v) -> Json.text(v, "customer"), ENRICH)
+                            .filter((k, v) -> isBig(v))
+                            .toStream()
+                            .to("out", PRODUCED);
+                })
+                .ksml("parity/c36h-to-table-fk-join-filter.yaml")
+                .pipe("t_customers", "c1", "{\"name\":\"Ann\"}", 1000)
+                .pipe("s_orders", "o1", "{\"customer\":\"c1\",\"amount\":5}", 2000)
+                .pipe("s_orders", "o2", "{\"customer\":\"c1\",\"amount\":20}", 3000)
+                .pipe("s_orders", "o1", "{\"customer\":\"c1\",\"amount\":7}", 4000)
+                .pipe("s_orders", "o2", "{\"customer\":\"c1\",\"amount\":3}", 5000)
+                .check();
+    }
+
+    @Test
+    void c36iStreamToTableThenForeignKeyJoinThenTableJoin() {
+        // Each next step reads the table before it, so Kafka Streams builds both stores. KSML gives them stable names.
+        ParityCase.of("C36i", "stream to table, a foreign-key join and a table leftJoin, without stores: KSML names the stores that Kafka Streams builds")
+                .input("s_orders").input("t_customers").output("out")
+                .reference(builder -> {
+                    final var customers = builder.table("t_customers", CONSUMED);
+                    builder.stream("s_orders", CONSUMED)
+                            .toTable(Materialized.with(Serdes.String(), Serdes.String()))
+                            .join(customers, (String v) -> Json.text(v, "customer"), ENRICH, Materialized.with(Serdes.String(), Serdes.String()))
+                            .leftJoin(customers, ENRICH)
+                            .toStream()
+                            .to("out", PRODUCED);
+                })
+                .ksml("parity/c36i-to-table-fk-join-table-join.yaml")
+                .pipe("t_customers", "c1", "{\"name\":\"Ann\"}", 1000)
+                .pipe("t_customers", "o1", "{\"name\":\"Bob\"}", 1500)
+                .pipe("s_orders", "o1", "{\"customer\":\"c1\",\"amount\":5}", 2000)
+                .pipe("s_orders", "o2", "{\"customer\":\"c1\",\"amount\":20}", 3000)
+                .pipe("t_customers", "c1", "{\"name\":\"Cid\"}", 4000)
+                .pipe("s_orders", "o1", null, 5000)
+                .check();
+    }
+
+    @Test
     void c38ForeignKeyExtractorWithKey() {
         // Kafka Streams calls the extractor with the old and the new value of an update, and with the old value of a
         // delete, so the updates and deletes check that the key reaches the extractor on these paths too.

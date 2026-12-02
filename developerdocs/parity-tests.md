@@ -173,7 +173,7 @@ the cases or tests in the last column.
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
 | F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result | Open | C27 |
 | F15 | Error messages hide the real reason of a mistake | Partly fixed (#803): parse errors; errors found while building the topology are still open (u05, u06, u08, u10, u13) | u01, u02 |
-| F16 | KSML always materialized a source table, so a KTable filter sent fewer tombstones | Fixed (#795) | C18, C18b |
+| F16 | KSML always materialized a source table, so a KTable filter sent fewer tombstones | Fixed (#795) | C18, C18b, C10b, C36g, C36h |
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
 | F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
 | F19 | Windows have no `emitStrategy` | Open | No case (C28 compares the `suppress` workaround) |
@@ -273,6 +273,7 @@ Docker mode. Add a new case to this table.
 | C09b | `TopologyParityTest` | repartition with numberOfPartitions |
 | C09c | `TopologyParityTest` | repartition without numberOfPartitions or partitioner |
 | C10 | `KStreamStatelessParityTest` | toTable: updates, a tombstone deletes the key |
+| C10b | `KTableParityTest` | stream to table without a store, then a filter: a tombstone for each record that does not match |
 | C11 | `KStreamStatelessParityTest` | print to a file with a label |
 | C12 | `GroupedStreamParityTest` | groupByKey + count, null key and null value are skipped |
 | C13 | `GroupedStreamParityTest` | groupBy + count: the mapper can return a null key |
@@ -311,6 +312,9 @@ Docker mode. Add a new case to this table.
 | C36d | `Kafka44ParityTest` | foreign-key join with a partitioner and otherPartitioner that read a header (KIP-1321) |
 | C36e | `KTableParityTest` | foreign-key join and leftJoin: a tombstone on the orders table |
 | C36f | `DockerOnlyParityTest` | foreign-key join and leftJoin with a partitioner and otherPartitioner, orders on 3 and customers on 2 partitions |
+| C36g | `KTableParityTest` | foreign-key join between two tables without a store, then a filter: a tombstone for each result that does not match |
+| C36h | `KTableParityTest` | stream to table, a foreign-key join and a filter, without stores: a tombstone for each result that does not match |
+| C36i | `KTableParityTest` | stream to table, a foreign-key join and a table leftJoin, without stores: KSML names the stores that Kafka Streams builds |
 | C38 | `KTableParityTest` | foreign-key extractor that reads the key (BiFunction, Kafka Streams 4.x): join and leftJoin, late customer, updates, deletes |
 | C41 | `TopologyParityTest` | two aggregations on one re-keyed stream: optimization 'all' merges the repartition topics |
 | C42 | `StreamJoinParityTest` | stream-stream outerJoin with logging: true on both KSML stores: which changelog topics are written |

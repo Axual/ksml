@@ -30,7 +30,8 @@ Before you upgrade, check each item below:
 * Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`.
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
 * Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds local 1.x state of a store that the definition no longer uses. It checks only the local `storageDirectory`: with an empty one, for example on a new pod, it starts without an error. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
-* If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store`, which now always have a store, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names).
+* If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names).
+* Add `store: {type: keyValue}` to a `toTable` or foreign-key join whose table a later step reads, other than the next step, for example a join in another pipeline through `as:`, or KSML stops. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 * Give a `name:` to the stateful steps of a pipeline that has more than one of the same type, such as two `count` steps, and to the stateful steps in a branch, or KSML stops. See [More than one step of the same type without a name](#more-than-one-step-of-the-same-type-without-a-name).
 * Check that no two steps have the same `name:` when one of them has a store, also across pipelines. In 1.x the second step got the suffix `_001`, and now KSML stops. See [Two steps with the same name](#two-steps-with-the-same-name).
 * If you rely on every update of an `aggregate`, `count`, `reduce` or table being emitted, set `caching: false` on its store.
@@ -475,11 +476,18 @@ longer has a store of its own, see
 `store` is renamed: Kafka Streams named it in 1.x (`KSTREAM-AGGREGATE-STATE-STORE-0000000003`), and 2.0.0 names it
 after the step (`myapp_<name>`).
 
-A `toTable` and a foreign-key join without `store` now always have a store, with a changelog topic. In 1.x Kafka
-Streams only made one when a later step read the table, for example a join. Kafka Streams can only name a store that
-it makes, so this is needed for the stable name. Make sure the application can create these changelog topics. The
-store has no cache, so the step still sends every update at once. In 1.x a store that a later step needed was cached:
-to keep that, declare a store with `caching: true`.
+A `toTable` and a foreign-key join without `store` get a store only when a later step reads their table, as in 1.x.
+Without a store, a `filter` after them sends a tombstone for each record that does not match, as in Kafka Streams.
+When the next step reads the table, for example a join, `groupBy` or `suppress`, KSML names the store after the step,
+with a changelog topic. When another later step reads it, for example a join after a `filter`, or a join in another
+pipeline through `as:`, KSML stops at startup and names the step, because Kafka Streams would name the store with a
+counter. Add `store: {type: keyValue}` to that step, or `store` with the 1.x name to keep its state:
+
+```yaml
+- type: toTable
+  store:
+    type: keyValue
+```
 
 ### Keep the state of unnamed stores
 

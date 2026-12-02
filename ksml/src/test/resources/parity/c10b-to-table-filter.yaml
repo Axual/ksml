@@ -1,0 +1,22 @@
+# A toTable without a store, then a filter. Kafka Streams builds no store for the table, so the filter does not know
+# the old value and sends a tombstone for each record that does not match.
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: json
+
+pipelines:
+  main:
+    from: input
+    via:
+      - type: toTable
+      - type: filter
+        if:
+          expression: value is not None and value["amount"] > 10
+      - type: toStream
+    to: output

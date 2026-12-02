@@ -51,7 +51,6 @@ import static io.axual.ksml.operation.OperationTestSupport.kTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueStore;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
-import static io.axual.ksml.operation.OperationTestSupport.mockContextWithGeneratedStores;
 import static io.axual.ksml.operation.OperationTestSupport.saveStream;
 import static io.axual.ksml.operation.OperationTestSupport.savedTarget;
 import static io.axual.ksml.operation.OperationTestSupport.storeConfig;
@@ -92,7 +91,7 @@ class LeftJoinWithTableOperationTest extends OperationTestBase {
     }
 
     @Test
-    @DisplayName("foreign-key left-joining two tables without a store materializes a generated result store")
+    @DisplayName("foreign-key left-joining two tables without a store uses the unmaterialized leftJoin overload")
     @SuppressWarnings("unchecked")
     void applyToTableReturnsTable() {
         final KTable<Object, Object> table = mock(KTable.class);
@@ -100,9 +99,9 @@ class LeftJoinWithTableOperationTest extends OperationTestBase {
         final var operation = new LeftJoinWithTableOperation(
                 storeConfig("leftJoin"), tableTarget(), foreignKeyExtractor(), valueJoiner(), null, null, null);
 
-        assertThat(operation.apply(input, mockContextWithGeneratedStores())).isInstanceOf(KTableWrapper.class);
-        // Foreign-key join without a store, so a generated store, no partitioners.
-        verify(table).leftJoin(any(KTable.class), any(BiFunction.class), any(ValueJoiner.class), any(TableJoined.class), any(Materialized.class));
+        assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
+        // Foreign-key join without a store, so no Materialized, no partitioners.
+        verify(table).leftJoin(any(KTable.class), any(BiFunction.class), any(ValueJoiner.class), any(TableJoined.class));
     }
 
     @Test
@@ -130,10 +129,10 @@ class LeftJoinWithTableOperationTest extends OperationTestBase {
                 storeConfig("leftJoin"), tableTarget(), foreignKeyExtractor(), valueJoiner(),
                 null, null, streamPartitioner());
 
-        assertThat(operation.apply(input, mockContextWithGeneratedStores())).isInstanceOf(KTableWrapper.class);
+        assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
 
         final var tableJoinedCaptor = ArgumentCaptor.forClass(TableJoined.class);
-        verify(table).leftJoin(any(KTable.class), any(BiFunction.class), any(ValueJoiner.class), tableJoinedCaptor.capture(), any(Materialized.class));
+        verify(table).leftJoin(any(KTable.class), any(BiFunction.class), any(ValueJoiner.class), tableJoinedCaptor.capture());
 
         // Regression check: userOtherPart used to be derived from the wrong null-check (part != null
         // instead of otherPart != null), silently dropping a present otherPartitioner whenever the
@@ -153,10 +152,10 @@ class LeftJoinWithTableOperationTest extends OperationTestBase {
                 storeConfig("leftJoin"), tableTarget(), foreignKeyExtractor(), valueJoiner(),
                 null, streamPartitioner(), null);
 
-        assertThat(operation.apply(input, mockContextWithGeneratedStores())).isInstanceOf(KTableWrapper.class);
+        assertThat(operation.apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
 
         final var tableJoinedCaptor = ArgumentCaptor.forClass(TableJoined.class);
-        verify(table).leftJoin(any(KTable.class), any(BiFunction.class), any(ValueJoiner.class), tableJoinedCaptor.capture(), any(Materialized.class));
+        verify(table).leftJoin(any(KTable.class), any(BiFunction.class), any(ValueJoiner.class), tableJoinedCaptor.capture());
 
         // Regression check: the old bug derived userOtherPart from `part != null` instead of
         // `otherPart != null`. When only the primary partitioner was set, it wrapped a null
