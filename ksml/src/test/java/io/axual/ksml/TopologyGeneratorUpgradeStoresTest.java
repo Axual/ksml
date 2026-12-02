@@ -24,6 +24,7 @@ import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
+import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
@@ -106,8 +107,41 @@ class TopologyGeneratorUpgradeStoresTest {
         }
     }
 
+    @ParameterizedTest(name = "topology.optimization: {0}")
+    @NullSource
+    @ValueSource(strings = {"none"})
+    @DisplayName("without reuse of table input topics, the generator lists the stores that Kafka Streams made for a joined or grouped table without a store")
+    void generatedTableStores(String optimization) throws Exception {
+        try (final var generator = new TopologyGenerator("generated_table_stores.app", optimization, null)) {
+            final var topology = generator.create(new StreamsBuilder(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
+
+            assertThat(generator.generatedTableStores()).extracting(GeneratedTableStore::topic)
+                    .containsExactlyInAnyOrder("customers", "regions");
+            assertThat(generator.generatedTableStores()).allSatisfy(store ->
+                    assertThat(store.store()).matches(store.topic() + "-STATE-STORE-\\d{10}"));
+            // The topology has stores with these names, so a naming change in Kafka Streams fails this test
+            final var description = topology.describe().toString();
+            assertThat(generator.generatedTableStores()).allSatisfy(store -> assertThat(description).contains(store.store()));
+        }
+    }
+
+    @ParameterizedTest(name = "topology.optimization: {0}")
+    @ValueSource(strings = {"all", "reuse.ktable.source.topics"})
+    @DisplayName("when Kafka Streams reuses table input topics as changelogs, the generator lists no generated table stores")
+    void generatedTableStoresWithTableSourceTopicReuse(String optimization) throws Exception {
+        try (final var generator = new TopologyGenerator("generated_table_stores.app", optimization, null)) {
+            generator.create(new StreamsBuilder(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
+
+            assertThat(generator.generatedTableStores()).isEmpty();
+        }
+    }
+
     private static TopologyDefinition definition() throws Exception {
-        final var path = Paths.get(ClassLoader.getSystemResource("pipelines/test-upgrade-checked-stores.yaml").toURI());
+        return definition("pipelines/test-upgrade-checked-stores.yaml");
+    }
+
+    private static TopologyDefinition definition(String resource) throws Exception {
+        final var path = Paths.get(ClassLoader.getSystemResource(resource).toURI());
         final var yaml = YAMLObjectMapper.INSTANCE.readValue(Files.readString(path), JsonNode.class);
         return new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(yaml, "upgrade_stores"));
     }

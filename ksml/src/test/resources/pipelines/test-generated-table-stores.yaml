@@ -1,0 +1,96 @@
+# $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
+
+# Tables with and without a store, used in a join, a groupBy and a filter, to check for which tables Kafka Streams
+# makes a store with a generated name.
+streams:
+  orders:
+    topic: orders
+    keyType: string
+    valueType: string
+  joined:
+    topic: joined
+    keyType: string
+    valueType: string
+  counted:
+    topic: counted
+    keyType: string
+    valueType: long
+  filtered:
+    topic: filtered
+    keyType: string
+    valueType: string
+
+tables:
+  # Joined without a store: Kafka Streams makes a store
+  customers:
+    topic: customers
+    keyType: string
+    valueType: string
+  # Grouped without a store: Kafka Streams makes a store
+  regions:
+    topic: regions
+    keyType: string
+    valueType: string
+  # Only filtered without a store: Kafka Streams makes no store
+  products:
+    topic: products
+    keyType: string
+    valueType: string
+  # Joined with a store: the store is named after the topic
+  suppliers:
+    topic: suppliers
+    keyType: string
+    valueType: string
+    store:
+      type: keyValue
+
+globalTables:
+  # A global table always restores from its input topic
+  countries:
+    topic: countries
+    keyType: string
+    valueType: string
+
+functions:
+  joiner:
+    type: valueJoiner
+    expression: value1 + "+" + value2
+    resultType: string
+
+pipelines:
+  join_customers:
+    from: orders
+    via:
+      - type: join
+        table: customers
+        valueJoiner: joiner
+      - type: join
+        table: suppliers
+        valueJoiner: joiner
+      - type: join
+        globalTable: countries
+        mapper:
+          expression: value
+          resultType: string
+        valueJoiner: joiner
+    to: joined
+
+  count_regions:
+    from: regions
+    via:
+      - type: groupBy
+        mapper:
+          expression: (value, value)
+          resultType: tuple(string, string)
+      - type: count
+      - type: toStream
+    to: counted
+
+  filter_products:
+    from: products
+    via:
+      - type: filter
+        if:
+          expression: value is not None
+      - type: toStream
+    to: filtered

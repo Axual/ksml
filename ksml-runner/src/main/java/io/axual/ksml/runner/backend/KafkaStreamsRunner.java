@@ -22,8 +22,10 @@ package io.axual.ksml.runner.backend;
 
 
 import io.axual.ksml.TopologyGenerator;
+import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.definition.StateStoreDefinition;
+import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.ExecutionErrorHandler;
 import io.axual.ksml.generator.TopologyDefinition;
@@ -160,6 +162,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         final Topology topology;
         try {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
+            checkGeneratedTableStores(topologyGenerator.generatedTableStores());
             checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores());
         } catch (RuntimeException e) {
             topologyGenerator.close();
@@ -176,6 +179,22 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         kafkaStreams = kafkaStreamsFactory.apply(topology, mapToProperties(streamsProps));
         kafkaStreams.setStateListener(this::logStreamsStateChange);
         kafkaStreams.setUncaughtExceptionHandler(ExecutionContext.INSTANCE.errorHandling()::uncaughtException);
+    }
+
+    /**
+     * Stops the start when Kafka Streams made a store with its own changelog for a table without a {@code store}.
+     * The generated store name moves when a table is added, and then the table silently starts empty.
+     *
+     * @param stores the stores, see {@link TopologyGenerator#generatedTableStores()}
+     */
+    static void checkGeneratedTableStores(List<GeneratedTableStore> stores) {
+        if (stores.isEmpty()) return;
+        final var topics = stores.stream().map(GeneratedTableStore::topic).distinct().sorted().toList();
+        final var names = stores.stream().map(GeneratedTableStore::store).distinct().sorted().toList();
+        throw new TopologyException("The tables on topics " + topics + " have no store, but an operation such as a join or groupBy needs one. "
+                + "With this topology.optimization, Kafka Streams gives each of these tables a store with its own changelog topic and a generated name " + names + ". "
+                + "This name changes when a table is added or removed, and then the table starts empty without an error. "
+                + "Add a store to each of these tables (store: {type: keyValue}), or set topology.optimization to all.");
     }
 
     /**

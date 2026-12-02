@@ -14,6 +14,9 @@ tables:
     topic: ksml_sensordata_table
     keyType: string
     valueType: avro:SensorData
+    # The store makes the table queryable, under the topic name. Without a store, a table is not materialized.
+    store:
+      type: keyValue
 
 pipelines:
   main:
