@@ -718,7 +718,8 @@ class KafkaStreamsRunnerTest {
                 .isInstanceOf(TopologyException.class)
                 .hasMessageContaining("[customers, regions]")
                 .hasMessageContaining("[customers-STATE-STORE-0000000002, regions-STATE-STORE-0000000007]")
-                .hasMessageContaining("store: {type: keyValue}");
+                .hasMessageContaining("store: {type: keyValue}")
+                .hasMessageNotContaining("optimization to all");
     }
 
     /**

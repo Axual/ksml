@@ -191,10 +191,9 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         if (stores.isEmpty()) return;
         final var topics = stores.stream().map(GeneratedTableStore::topic).distinct().sorted().toList();
         final var names = stores.stream().map(GeneratedTableStore::store).distinct().sorted().toList();
-        throw new TopologyException("The tables on topics " + topics + " have no store, but an operation such as a join or groupBy needs one. "
-                + "With this topology.optimization, Kafka Streams gives each of these tables a store with its own changelog topic and a generated name " + names + ". "
-                + "This name changes when a table is added or removed, and then the table starts empty without an error. "
-                + "Add a store to each of these tables (store: {type: keyValue}), or set topology.optimization to all.");
+        throw new TopologyException("The tables on topics " + topics + " need a store for a join or groupBy. "
+                + "With topology.optimization: none, Kafka Streams gives them a store with a generated name " + names
+                + " and its own changelog, and this name can change. Add store: {type: keyValue} to each of these tables.");
     }
 
     /**
