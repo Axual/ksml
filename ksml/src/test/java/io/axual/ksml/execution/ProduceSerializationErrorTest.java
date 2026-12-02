@@ -31,6 +31,7 @@ import org.apache.kafka.streams.errors.StreamsException;
 import org.apache.kafka.streams.kstream.Consumed;
 import org.apache.kafka.streams.kstream.Produced;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,9 +50,19 @@ class ProduceSerializationErrorTest {
     private static final String INPUT = "input";
     private static final String OUTPUT = "output";
 
+    @BeforeEach
+    void setHandlers() {
+        setProcessHandler(STOP_ON_FAIL);
+    }
+
     @AfterEach
     void restoreHandler() {
         setProduceHandler(CONTINUE_ON_FAIL);
+        setProcessHandler(STOP_ON_FAIL);
+    }
+
+    private static void setProcessHandler(ErrorHandler.HandlerType type) {
+        ExecutionContext.INSTANCE.errorHandling().setProcessHandler(new ErrorHandler(true, "ProcessError", false, type));
     }
 
     private static void setProduceHandler(ErrorHandler.HandlerType type) {
@@ -67,14 +78,17 @@ class ProduceSerializationErrorTest {
         }
     }
 
+    // The step before the sink makes Kafka Streams pass a failed write to the processing handler too
     private static TopologyTestDriver driver() {
         final var builder = new StreamsBuilder();
         builder.stream(INPUT, Consumed.with(Serdes.String(), Serdes.String()))
+                .mapValues(value -> value)
                 .to(OUTPUT, Produced.with(Serdes.String(), Serdes.serdeFrom(new FailingSerializer(), new StringDeserializer())));
         final var props = new Properties();
         props.put(StreamsConfig.APPLICATION_ID_CONFIG, "produce-serialization-error-test");
         props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:9092");
         props.put(StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
+        props.put(StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
         return new TopologyTestDriver(builder.build(), props);
     }
 
@@ -98,6 +112,20 @@ class ProduceSerializationErrorTest {
     @DisplayName("with stopOnFail, a record that can not be serialized stops processing")
     void stopOnFailStops() {
         setProduceHandler(STOP_ON_FAIL);
+        try (var driver = driver()) {
+            final var input = driver.createInputTopic(INPUT, new StringSerializer(), new StringSerializer());
+            input.pipeInput("k1", "good1");
+            assertThatThrownBy(() -> input.pipeInput("k2", "bad"))
+                    .isInstanceOf(StreamsException.class)
+                    .hasStackTraceContaining("value does not match the schema");
+        }
+    }
+
+    @Test
+    @DisplayName("with stopOnFail for produce, a record that can not be serialized stops processing, also with continueOnFail for process")
+    void produceStopOnFailWinsOverProcessContinueOnFail() {
+        setProduceHandler(STOP_ON_FAIL);
+        setProcessHandler(CONTINUE_ON_FAIL);
         try (var driver = driver()) {
             final var input = driver.createInputTopic(INPUT, new StringSerializer(), new StringSerializer());
             input.pipeInput("k1", "good1");
