@@ -115,8 +115,8 @@ application or give it a new `application.id`. Switching back from `HEADERS` to 
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `windowSize` | Duration | No (yes when only Python functions use the store) | Window size of the operation, see below | Size of the time window (must match operation's window duration) |
-| `retention` | Duration | No (yes when only Python functions use the store) | See below | How long to retain window data (at least windowSize + grace period) |
+| `windowSize` | Duration | No (yes for the stores of a stream-stream join, and when only Python functions use the store) | Window size of the operation, see below | Size of the time window (must match operation's window duration) |
+| `retention` | Duration | No (yes for the stores of a stream-stream join, and when only Python functions use the store) | See below | How long to retain window data (at least windowSize + grace period) |
 | `retainDuplicates` | Boolean | No | `false` | Whether to keep duplicate entries in windows |
 
 ### KeyValue Store Specific Parameters
@@ -145,7 +145,8 @@ declares without `retention` gets the retention that Kafka Streams gives a store
 size + grace for tumbling and hopping windows, 2 × time difference + grace for sliding windows, inactivity gap + grace
 for session windows. A window store without `windowSize` gets the window size of the windows (the time difference for
 sliding windows). A window store that Python functions use, declared under `stores:`, has no windows to take these
-from, so it sets both.
+from, so it sets both. The `thisStore` and `otherStore` of a stream-stream join get no defaults either: they set both,
+see [For Stream-Stream Joins](#for-stream-stream-joins).
 
 ## Store Names
 

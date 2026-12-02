@@ -153,6 +153,34 @@ class TopologyGeneratorStableStoreNamesTest {
                 .isEqualTo(namesOf(description(STREAMS + COUNT_CLICKS), "clicks"));
     }
 
+    private static final String COUNT_CLICKS_WITH_PUNCTUATE = """
+              count_clicks:
+                from: clicks
+                via:
+                  - type: punctuate
+                    interval: 1m
+                    punctuationType: wallClockTime
+                    punctuator:
+                      code: pass
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream
+                to: click_counts
+            """;
+
+    @Test
+    @DisplayName("adding a punctuate before a count keeps its store name, and the repartition topic it adds has a stable name")
+    void punctuateAdded() {
+        final var withPunctuate = description(STREAMS + COUNT_CLICKS_WITH_PUNCTUATE);
+        final var names = namesOf(withPunctuate, "clicks");
+
+        assertThat(storeNamesOf(withPunctuate)).isEqualTo(storeNamesOf(description(STREAMS + COUNT_CLICKS)));
+        // Kafka Streams treats the output of punctuate as re-keyed, so groupByKey repartitions
+        assertThat(names).anyMatch(name -> name.endsWith("-repartition"));
+        assertNotGenerated(names);
+        assertThat(namesOf(description(STREAMS + COUNT_PAGES + COUNT_CLICKS_WITH_PUNCTUATE), "clicks")).isEqualTo(names);
+    }
+
     @Test
     @DisplayName("a second count without name: in a pipeline fails, because its name _2 follows the order of the counts")
     void secondCountInPipeline() {
