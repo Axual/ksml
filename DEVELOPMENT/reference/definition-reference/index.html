@@ -2600,13 +2600,14 @@
 </tr>
 <tr>
 <td><code>store</code></td>
-<td>String</td>
+<td>Object</td>
 <td>No</td>
-<td>The name of the key/value state store to use. Default: Auto-created store using topic name</td>
+<td>Inline key/value store that materializes the table. Without it, KSML does not materialize the table (Kafka Streams materializes it only when an operation needs it), and the table can not be read through <code>ksml-query</code>. The store is named after the topic. See <a href="../../migration-to-2.0.0/#source-tables-are-only-materialized-when-they-have-a-store">Upgrading to 2.0.0</a>.</td>
 </tr>
 </tbody>
 </table>
 <h4 id="table-example-without-store">Table Example without <code>store</code></h4>
+<p>Without a <code>store</code>, the table is not materialized in a KSML state store. This matches Kafka Streams, where a source table gets a store only when an operation needs one. A table with a <code>store</code> is materialized in that store, which you can query.</p>
 <ul>
 <li><a href="../../tutorials/intermediate/error-handling/#5-circuit-breaker-pattern">Table example in Circuit Breaker Pattern</a></li>
 </ul>

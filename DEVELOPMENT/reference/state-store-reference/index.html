@@ -2807,6 +2807,10 @@
 <li>Track historical information for context-aware processing  </li>
 <li>Build complex business logic that depends on previous events</li>
 </ul>
+<div class="admonition note">
+<p class="admonition-title">Source tables and a store</p>
+<p>A <code>table</code> is materialized in a KSML state store only when it has a <code>store</code> field. Without one, Kafka Streams materializes it only where an operation (such as a join) needs it, and <code>ksml-query</code> can not read the table. A <code>globalTable</code> is always materialized. See <a href="../../migration-to-2.0.0/#source-tables-are-only-materialized-when-they-have-a-store">Upgrading to 2.0.0</a>.</p>
+</div>
 <h2 id="state-store-types">State Store Types</h2>
 <p>KSML supports three types of state stores, each optimized for specific use cases:</p>
 <table>

@@ -2026,6 +2026,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#source-tables-are-only-materialized-when-they-have-a-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source tables are only materialized when they have a store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#tombstones-are-handled-like-in-kafka-streams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2446,6 +2457,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#source-tables-are-only-materialized-when-they-have-a-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source tables are only materialized when they have a store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#tombstones-are-handled-like-in-kafka-streams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2619,6 +2641,8 @@
 <li>If you set <code>errorHandling.produce.handler: continueOnFail</code>, check that you can lose records: KSML now skips a record that it can not serialize, where 1.x stopped. See <a href="../reference/configuration-reference/#records-that-ksml-can-not-write">Records that KSML can not write</a>.</li>
 <li>Check <code>reduce</code> and <code>aggregate</code> functions that handle <code>None</code>, and functions that return <code>None</code>: tombstones are now handled like in Kafka Streams.</li>
 <li>Check consumers of topics that get empty <code>json</code> or union keys or values, and <code>valueJoiner</code>s that read such a table: an empty key or value is no longer a <code>null</code> key or a tombstone.</li>
+<li>Add a <code>store</code> to a table (<code>store: {type: keyValue}</code>) when any of these holds: you read it through <code>ksml-query</code>; a <code>filter</code>, <code>mapValues</code> or <code>toStream</code> on it feeds Python code that must not get <code>None</code> for non-matching records; or a <code>count</code>, <code>aggregate</code> or <code>reduce</code> without a <code>store</code> comes after it and you want to keep that state on the upgrade. A table without a <code>store</code> is no longer materialized. See <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>.</li>
+<li>If you set <code>topology.optimization: none</code>, add a <code>store</code> to each table that a join or <code>groupBy</code> uses. Without one, KSML does not start. See <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>.</li>
 <li>Check your Python code and <code>modulePath</code> modules for modules that Python 3.13 removed, such as <code>cgi</code>, <code>telnetlib</code>, <code>imghdr</code> and <code>pipes</code>.</li>
 <li>If you set <code>allowNativeAccess: true</code>, check that only one definition file imports C extension modules such as <code>ctypes</code>, and that this file does not have both pipelines and producers.</li>
 <li>If you build your own code on top of the KSML libraries, update the Jackson package names.</li>
@@ -2842,7 +2866,7 @@
 </tr>
 </tbody>
 </table>
-<p>This applies to stores under <code>stores</code> and to stores declared inside an operation or on a table. Tables and globalTables without a <code>store</code>, and operations without a <code>store</code>, do not change. An option you set explicitly keeps its value.</p>
+<p>This applies to stores under <code>stores</code> and to stores declared inside an operation or on a table. Operations and globalTables without a <code>store</code> do not change. For tables without a <code>store</code>, see <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>. An option you set explicitly keeps its value.</p>
 <p>What changes for a running application:</p>
 <ul>
 <li>Each declared store gets a changelog topic named <code>&lt;application.id&gt;-&lt;store name&gt;-changelog</code>. If topics are created by hand or need ACLs in your cluster, create them or let the application create topics before the upgrade. A table with a <code>store</code> uses its input topic as changelog when <code>topology.optimization</code> is <code>all</code>, the runner's default.</li>
@@ -2879,6 +2903,40 @@ application or after a reset, because existing state keeps its old format. See
 <a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">    </span><span class="nt">caching</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 </code></pre></div>
 <p>A store that was in memory without a changelog in 1.x started empty after every restart. After the upgrade, it starts empty once more, because there is no earlier state to restore, and from then on it keeps its state.</p>
+<h2 id="source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</h2>
+<p>On the 1.x line, KSML gave every table its own state store, also when the table had no <code>store</code> field. That store was in memory and had no changelog. Kafka Streams does not give a source table a store unless an operation needs one, and the extra store changed KSML's output. From 2.0.0 a table without a <code>store</code> field is no longer materialized by KSML. It behaves like <code>builder.table(topic)</code> in Kafka Streams.</p>
+<p>Three things change. Add a <code>store</code> to a table (<code>store: {type: keyValue}</code> is enough) to keep the 1.x behaviour for that table.</p>
+<p><strong>1. A <code>filter</code>, <code>mapValues</code> or <code>toStream</code> directly on the table sends more records.</strong> The table now forwards a result for every input record: the value when it passes, a tombstone (a <code>None</code> value) when it does not, also for a key that never matched and for a delete. In 1.x the materialized table forwarded a change only when the filtered value changed, so it sent fewer records. A function after <code>toStream</code> (<code>forEach</code>, <code>peek</code>, <code>mapValues</code>, ...) now gets <code>None</code> for these tombstones. Guard your Python code against <code>None</code>, or add a <code>store</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="c1"># A function after a table filter + toStream now gets None for records that do not pass</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>    <span class="k">return</span> <span class="kc">None</span>
+</code></pre></div>
+<p><strong>2. When an operation needs the table's data (a join, <code>groupBy</code>), Kafka Streams materializes the table with its own defaults.</strong> The join still gives the same result as Kafka Streams, but:</p>
+<ul>
+<li>The store is a persistent RocksDB store, where 1.x used an in-memory store. The application uses more disk under <code>ksml.storageDirectory</code>. With the Helm chart, check <code>store.emptyDir.sizeLimit</code> or set <code>store.spec</code>. A stream-table join is also somewhat slower than with the 1.x in-memory store.</li>
+<li>The store is cached. Results come at <code>commit.interval.ms</code> (30 seconds by default), only the last value per key is sent, and the same result can come twice. The 1.x store was not cached and sent every update at once. Add <code>store: {type: keyValue, caching: false}</code> to the table to get every update at once.</li>
+<li>With <code>topology.optimization: all</code> (the runner default, also in 1.x) Kafka Streams uses the input topic as the changelog, so it creates <strong>no</strong> new changelog topic. The store has a generated name (<code>&lt;topic&gt;-STATE-STORE-&lt;number&gt;</code>), which can change when you add or remove a table. That is safe, because the store is rebuilt from the input topic. Keep all keys in the input topic (a compacted topic does that), or the rebuilt table misses rows.</li>
+<li>With <code>topology.optimization: none</code> the store gets its own changelog topic, named after the generated store name. When that name changes, the table starts empty and misses rows, without an error. So KSML does not start when a join or <code>groupBy</code> uses a table without a <code>store</code> under <code>topology.optimization: none</code>. The error names the tables. Add a <code>store</code> to each of them (<code>store: {type: keyValue}</code>). The store is then named after the topic, and its name does not change. Note that a table with a <code>store</code> is materialized, so a <code>filter</code> on it sends the 1.x output of point 1.</li>
+</ul>
+<p><strong>3. Generated store names shift, which loses state on an upgrade.</strong> <code>builder.table(topic, consumed)</code> takes a generated store name from the Kafka Streams name counter, which the 1.x named store did not. This moves the generated name of every later unnamed store: a <code>count</code>, <code>aggregate</code> or <code>reduce</code> without a <code>store</code> that comes after a table without a <code>store</code> gets a new store name, so its changelog topic name changes and Kafka Streams does not restore its state after the upgrade. There is no error and no warning. To keep the state, add <code>store:</code> to each table without one (this also keeps the 1.x output of point 1).</p>
+<p><strong><code>ksml-query</code>.</strong> A table without a <code>store</code> can no longer be read through the REST API. A table with a <code>store</code> is read by its <strong>topic</strong> name, because KSML names a table's store after the topic (the <code>name</code> in the <code>store</code> field is ignored for a table):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># Before (KSML 1.x): queryable at /state/keyValue/user_profiles/ with no store field</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="nt">tables</span><span class="p">:</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="nt">user_profiles</span><span class="p">:</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">    </span><span class="nt">topic</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">user_profiles</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">    </span><span class="nt">keyType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="w">    </span><span class="nt">valueType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">json</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="c1"># After (KSML 2.0.0): add a store; it stays queryable at /state/keyValue/user_profiles/</span>
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="nt">tables</span><span class="p">:</span>
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="w">  </span><span class="nt">user_profiles</span><span class="p">:</span>
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a><span class="w">    </span><span class="nt">topic</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">user_profiles</span>
+<a id="__codelineno-18-12" name="__codelineno-18-12" href="#__codelineno-18-12"></a><span class="w">    </span><span class="nt">keyType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span>
+<a id="__codelineno-18-13" name="__codelineno-18-13" href="#__codelineno-18-13"></a><span class="w">    </span><span class="nt">valueType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">json</span>
+<a id="__codelineno-18-14" name="__codelineno-18-14" href="#__codelineno-18-14"></a><span class="w">    </span><span class="nt">store</span><span class="p">:</span>
+<a id="__codelineno-18-15" name="__codelineno-18-15" href="#__codelineno-18-15"></a><span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keyValue</span>
+</code></pre></div>
+<p>Global tables are not affected: Kafka Streams always materializes a <code>GlobalKTable</code>.</p>
 <h2 id="tombstones-are-handled-like-in-kafka-streams">Tombstones are handled like in Kafka Streams</h2>
 <p>A tombstone is a record with a key but no value. It means "delete this key". On the 1.x line, KSML did not give a tombstone to Kafka Streams as a <code>null</code>, for example on a <code>json</code> or <code>avro</code> topic, nor a <code>None</code> returned by a function. So Kafka Streams did not see a delete:</p>
 <ul>
@@ -2920,11 +2978,11 @@ the logical type when it reads and writes a record. One of these changes what yo
 <h3 id="a-decimal-is-now-a-string">A decimal is now a string</h3>
 <p>An Avro <code>decimal</code> used to arrive in Python as raw bytes, because KSML treated it as its base <code>bytes</code>
 type. It is now a string holding the exact number.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
 </code></pre></div>
 <p>What you need to do: if a Python function reads a <code>decimal</code> field, treat it as a string. Use
 <code>float(value["amount"])</code> or Python's <code>decimal.Decimal</code> when you need to calculate with it. When you
