@@ -25,8 +25,8 @@ jobs:
         with:
           fetch-depth: 0  # Fetch full history for SonarCloud analysis, because SonarCloud needs full git history to properly analyze changes.
 
-      # Fails in seconds when .graalvm-jdk-version and <graalvm.version> in pom.xml differ.
-      - name: Check GraalVM versions and tarballs
+      # Fails in seconds when no GraalVM Community runtime exists for <graalvm.version> in pom.xml.
+      - name: Check GraalVM JDK tarballs exist
         run: scripts/graalvm-tarballs.sh check
 
       # Build and test on the same JVM the Docker image ships, read from the same
@@ -35,7 +35,7 @@ jobs:
       - name: Read GraalVM version
         id: graalvm
         run: |
-          version=$(cat .graalvm-jdk-version)
+          version=$(scripts/graalvm-tarballs.sh version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "java=${version%%.*}" >> "$GITHUB_OUTPUT"
 
