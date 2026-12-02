@@ -40,7 +40,7 @@ Before you upgrade, check each item below:
 * If you set `processing.exception.handler` in the `kafka` section, move it to `errorHandling.process`: KSML now sets this Kafka Streams setting itself, and logs a warning that it ignores yours. For example, `LogAndContinueProcessingExceptionHandler` becomes `handler: continueOnFail`.
 * Check `reduce` and `aggregate` functions that handle `None`, and functions that return `None`: tombstones are now handled like in Kafka Streams.
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
-* Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records; or a `count`, `aggregate` or `reduce` without a `store` comes after it and you want to keep that state on the upgrade. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
+* Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; or a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * If you set `topology.optimization: none`, add a `store` to each table that a join or `groupBy` uses. Without one, KSML does not start. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
@@ -398,7 +398,7 @@ A store that was in memory without a changelog in 1.x started empty after every 
 
 On the 1.x line, KSML gave every table its own state store, also when the table had no `store` field. That store was in memory and had no changelog. Kafka Streams does not give a source table a store unless an operation needs one, and the extra store changed KSML's output. From 2.0.0 a table without a `store` field is no longer materialized by KSML. It behaves like `builder.table(topic)` in Kafka Streams.
 
-Three things change. Add a `store` to a table (`store: {type: keyValue}` is enough) to keep the 1.x behaviour for that table.
+Two things change. Add a `store` to a table (`store: {type: keyValue}` is enough) to keep the 1.x behaviour for that table.
 
 **1. A `filter`, `mapValues` or `toStream` directly on the table sends more records.** The table now forwards a result for every input record: the value when it passes, a tombstone (a `None` value) when it does not, also for a key that never matched and for a delete. In 1.x the materialized table forwarded a change only when the filtered value changed, so it sent fewer records. A function after `toStream` (`forEach`, `peek`, `mapValues`, ...) now gets `None` for these tombstones. Guard your Python code against `None`, or add a `store`:
 
@@ -415,7 +415,7 @@ if value is None:
 * With `topology.optimization: all` (the runner default, also in 1.x) Kafka Streams uses the input topic as the changelog, so it creates **no** new changelog topic. The store has a generated name (`<topic>-STATE-STORE-<number>`), which can change when you add or remove a table. That is safe, because the store is rebuilt from the input topic. Keep all keys in the input topic (a compacted topic does that), or the rebuilt table misses rows.
 * With `topology.optimization: none` the store gets its own changelog topic, named after the generated store name. When that name changes, the table starts empty and misses rows, without an error. So KSML does not start when a join or `groupBy` uses a table without a `store` under `topology.optimization: none`. The error names the tables. Add a `store` to each of them (`store: {type: keyValue}`). The store is then named after the topic, and its name does not change. Note that a table with a `store` is materialized, so a `filter` on it sends the 1.x output of point 1.
 
-**3. Generated store names shift, which loses state on an upgrade.** `builder.table(topic, consumed)` takes a generated store name from the Kafka Streams name counter, which the 1.x named store did not. This moves the generated name of every later unnamed store: a `count`, `aggregate` or `reduce` without a `store` that comes after a table without a `store` gets a new store name, so its changelog topic name changes and Kafka Streams does not restore its state after the upgrade. There is no error and no warning. To keep the state, add `store:` to each table without one (this also keeps the 1.x output of point 1).
+The generated name of such a store does not move the names of other stores: KSML names the stores of operations without a `store` after their pipeline, see [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 
 **`ksml-query`.** A table without a `store` can no longer be read through the REST API. A table with a `store` is read by its **topic** name, because KSML names a table's store after the topic (the `name` in the `store` field is ignored for a table):
 
@@ -469,7 +469,9 @@ step in another pipeline had `_001` in 1.x (`myapp_step2_001`), and so on. In a 
 `myapp_<pipeline>_branch1_count`, and in a nested branch every level: `myapp_<pipeline>_branch1_branch2_count`.
 
 Not renamed: stores with a name, the processor and internal topics of steps with a `name:` (`myapp_<name>`, as in
-1.x), and tables and globalTables under `tables:` and `globalTables:`. The store of a step with a `name:` but without
+1.x), and globalTables and tables with a `store` under `tables:` and `globalTables:`. A table without a `store` no
+longer has a store of its own, see
+[Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store). The store of a step with a `name:` but without
 `store` is renamed: Kafka Streams named it in 1.x (`KSTREAM-AGGREGATE-STATE-STORE-0000000003`), and 2.0.0 names it
 after the step (`myapp_<name>`).
 

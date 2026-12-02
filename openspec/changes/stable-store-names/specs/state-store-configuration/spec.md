@@ -117,7 +117,7 @@ The repartition topics of joins and `repartition`, and the subscription and resp
 
 #### Scenario: Explicit naming enforced by Kafka Streams
 - **WHEN** a definition is built with `ensure.explicit.internal.resource.naming=true` in the Kafka config
-- **THEN** the topology builds and Kafka Streams reports no generated store or topic name
+- **THEN** the topology builds and Kafka Streams reports no generated store or topic name, except the store `<topic>-STATE-STORE-<n>` of a table without a store and its changelog
 
 ### Requirement: Generated names are logged at startup
 At startup KSML SHALL log at INFO every store and internal topic whose name it generated, with the pipeline, the step, the operation type and the `name:` that keeps the names, so that users can see the names and pin them.

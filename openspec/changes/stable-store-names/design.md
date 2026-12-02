@@ -191,6 +191,8 @@ Names in a branch follow the position of the branch (see "Operations in a branch
 
 `ensure.explicit.internal.resource.naming=true` is set in the KSML tests only, not by default in the runner, so a missed generated name fails our tests but never stops a user's application from starting. Users can enable it in their own Kafka config.
 
+A table without a `store` is not materialized since #795 (parity F16). When a join or `groupBy` needs it, Kafka Streams gives it a store `<topic>-STATE-STORE-<n>`. KSML can not name that store, because `Materialized.as(name)` always materializes the table and brings F16 back. The name is safe under `topology.optimization: all`, because the store is rebuilt from the input topic, and the runner stops under `none`. Kafka Streams can not allow exceptions to `ensure.explicit.internal.resource.naming`, so the tests use `TestStreamsBuilder`, which removes these names, and only these, from the error of Kafka Streams. `internalTopics()` leaves out the changelog of such a store when Kafka Streams reuses the topic.
+
 - *Alternative: a strict mode that requires explicit names for stateful steps* (the KSML counterpart of `ensure.explicit.internal.resource.naming` / Flink's `pipeline.auto-generate-uids=false`). Not now: the docs say "name your stores if you need guarantees", and users who want enforcement can turn on the Kafka Streams setting.
 
 ### D5. Generated stores are not checked by the store upgrade

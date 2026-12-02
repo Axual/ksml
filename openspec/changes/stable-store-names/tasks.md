@@ -24,6 +24,7 @@ Each implementation task follows TDD: first commit the failing test, then the fi
   Found: the foreign-key join topics and subscription store and the stream-table join and stream-stream join repartition topics were already stable since 2.2 (they use the operation name). Stream-stream joins require both stores, so only stores declared without a name were left: they get `<operation>_this` and `<operation>_other` (user decision). `repartition` is named with scheme B and always passes `Repartitioned`. No double count of the per-type counter was seen for joins.
 - [x] 3.3 Check that tables and global tables under `tables:` / `globalTables:` without a store keep the topic as store name. Verify with an existing or new test.
   Found: they get an in-memory store named after the topic (`TopologyBuildContext.getStreamWrapper`), so nothing changes. New test `TopologyGeneratorStableStoreNamesTest.tablesWithoutStoreAreNamedAfterTheirTopic`; checked that it fails when the name changes.
+  Changed after #795: a table without a store is no longer materialized, and gets a store `<topic>-STATE-STORE-<n>` from Kafka Streams when a join or `groupBy` needs it (see design, Decisions). The test is now `tablesAreNamedAfterTheirTopic`: a table with a store and a global table keep the topic as store name.
 
 ## 4. Safety net (design D4)
 

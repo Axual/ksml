@@ -82,7 +82,8 @@ default depends on how the store is used, again as in Kafka Streams:
 - The store that KSML adds to a `toTable` or a foreign-key join without `store` is not cached, so every update is
   sent at once, as in 1.x. To batch the updates, declare a store with `caching: true`.
 
-Tables and globalTables without a `store` are not affected: their stores stay in memory without a changelog topic.
+GlobalTables without a `store` are not affected: their stores stay in memory without a changelog topic. A table
+without a `store` has no KSML store, see the note at the top of this page.
 
 ### Store Format
 
@@ -208,7 +209,11 @@ same rule, so a `name:` on the step names them too:
 Here `<operation>` is the name of the operation: `myapp_<pipeline>_<type>`, or `myapp_<name>` with a `name:` on the
 step. Kafka Streams prefixes every internal topic with the `application.id`, like changelog topics.
 
-Tables and globalTables under `tables:` and `globalTables:` are named after their topic.
+GlobalTables, and tables with a `store`, are named after their topic. A table without a `store` gets a store from
+Kafka Streams only when an operation such as a join or `groupBy` needs it, named `<topic>-STATE-STORE-<number>`. This
+name can change when you add or remove a table. With `topology.optimization: all` (the default of the runner) that is
+safe, because Kafka Streams rebuilds the store from the topic. With `topology.optimization: none` KSML does not start,
+see [Upgrading to 2.0.0](../migration-to-2.0.0.md#source-tables-are-only-materialized-when-they-have-a-store).
 
 ### Which Changes Keep the State
 
