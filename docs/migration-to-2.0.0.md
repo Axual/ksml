@@ -30,7 +30,7 @@ Before you upgrade, check each item below:
 * Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`.
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
 * Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds local 1.x state of a store that the definition no longer uses. It checks only the local `storageDirectory`: with an empty one, for example on a new pod, it starts without an error. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
-* Give a `name:` to the stateful steps of a pipeline that has more than one of the same type, such as two `count` steps, or KSML stops. See [More than one step of the same type without a name](#more-than-one-step-of-the-same-type-without-a-name).
+* Give a `name:` to the stateful steps of a pipeline that has more than one of the same type, such as two `count` steps, and to the stateful steps in a branch, or KSML stops. See [More than one step of the same type without a name](#more-than-one-step-of-the-same-type-without-a-name).
 * Check that no two steps have the same `name:` when one of them has a store, also across pipelines. In 1.x the second step got the suffix `_001`, and now KSML stops. See [Two steps with the same name](#two-steps-with-the-same-name).
 * If you rely on every update of an `aggregate`, `count`, `reduce` or table being emitted, set `caching: false` on its store.
 * If Python code calls `put` or `remove` on a session store, check that each session key is a dict with `key`, `start` and `end`, with `int` times. A session key that is not valid now raises an error instead of being ignored.
@@ -576,10 +576,10 @@ its suffix in full there (step 3 above).
 
 ### More than one step of the same type without a name
 
-In 2.0.0, a pipeline can have only one stateful step of each type without `name:`, such as `count`,
-`reduce`, `aggregate`, `groupBy`, `toTable` or a join. Their generated names follow their order, so adding or removing
-one of them would move the data of the others without an error. With more of them, KSML stops with an error that
-lists the steps:
+In 2.0.0, a pipeline can have only one step of each type without `name:` that gets a store or an internal topic, such
+as `count`, `reduce`, `aggregate`, `groupBy`, `toTable`, or a `groupByKey` or join that repartitions. Their generated
+names follow their order, so adding or removing one of them would move the data of the others without an error. With
+more of them, KSML stops with an error that lists the steps:
 
 ```
 These steps of the same type in a pipeline have no name:, ...
@@ -587,9 +587,13 @@ These steps of the same type in a pipeline have no name:, ...
   pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2 -> name: count_clicks_count_2
 ```
 
-A stateful step in a branch needs a `name:` too, also when it is the only one. Branches are named by their position
-(`myapp_count_clicks_branch1_count`), so adding or removing a branch before it would move its data to another branch
-without an error. KSML stops with an error that lists these steps in the same way:
+A `groupByKey` or a join gets a repartition topic only after a step that changes the key, such as `selectKey` or
+`map`. So adding such a step before a second `groupByKey` or join without `name:` stops a definition that started
+before.
+
+A step in a branch that gets a store or an internal topic needs a `name:` too, also when it is the only one.
+Branches are named by their position (`myapp_count_clicks_branch1_count`), so adding or removing a branch before it
+would move its data to another branch without an error. KSML stops with an error that lists these steps in the same way:
 
 ```
 These steps in a branch have no name:, ...

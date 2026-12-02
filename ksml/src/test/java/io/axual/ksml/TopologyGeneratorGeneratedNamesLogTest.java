@@ -185,6 +185,39 @@ class TopologyGeneratorGeneratedNamesLogTest {
                 .doesNotContain(NUMBERED_ERROR);
     }
 
+    // Two groupByKey steps without a name, the second count with name:. Only a groupByKey that repartitions has a topic
+    private static final String TWO_GROUP_BY_KEYS = """
+              count_clicks:
+                from: clicks
+                via:
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream%s
+                  - type: groupByKey
+                  - type: count
+                    name: count_after_peek
+                  - type: toStream
+                to: counts
+            """;
+
+    @Test
+    @DisplayName("a second groupByKey without a name doesn't fail when it doesn't repartition, because it has no topic")
+    void secondGroupByKeyWithoutRepartition() throws Exception {
+        final var log = logOf(STREAMS + TWO_GROUP_BY_KEYS.formatted(""));
+        assertThat(log).doesNotContain(NUMBERED_ERROR).doesNotContain("groupByKey_2");
+    }
+
+    @Test
+    @DisplayName("a step that changes the key before a second groupByKey without a name fails, because the groupByKey then repartitions")
+    void keyChangeBeforeSecondGroupByKey() {
+        final var yaml = STREAMS + TWO_GROUP_BY_KEYS.formatted(
+                "\n      - type: selectKey\n        mapper:\n          resultType: string\n          expression: str(value)");
+        assertThatThrownBy(() -> logOf(yaml))
+                .isInstanceOf(TopologyException.class)
+                .hasMessage("KSML topology error: " + NUMBERED_ERROR
+                        + "\n  pipeline \"count_clicks\", step5 (groupByKey): topic stable.app-stable_count_clicks_groupByKey_2-repartition -> name: count_clicks_groupByKey_2");
+    }
+
     @Test
     @DisplayName("a count without a name in a branch fails, because its name follows the position of the branch")
     void countInBranchFails() {

@@ -162,11 +162,12 @@ A store gets its name from the first of these that applies:
 3. A generated name: `<namespace>_<pipeline>_<operation type>`.
 
 The namespace is the key of the definition under `definitions:` in the runner config. A pipeline can have only one
-stateful operation of each type without a name. When it has more, the definition doesn't start, see
-[Taking over another store's data](#which-changes-keep-the-state). This counts per pipeline and branch. Operations in
-a branch also get the branch in their name, and in a nested branch every level:
-`myapp_<pipeline>_branch1_branch2_count`. A branch is named by its position, so a stateful operation in a branch
-needs a `name:`, otherwise the definition doesn't start.
+operation of each type without a name that gets a store or an internal topic. When it has more, the definition doesn't
+start, see [Taking over another store's data](#which-changes-keep-the-state). A `groupByKey` or a join gets a
+repartition topic only after a step that changes the key, such as `selectKey` or `map`, so such a step can make a
+`groupByKey` or join count. Operations in a branch also get the branch in their name, and in a nested branch every
+level: `myapp_<pipeline>_branch1_branch2_count`. A branch is named by its position, so an operation in a branch that
+gets a store or an internal topic needs a `name:`, otherwise the definition doesn't start.
 
 For example, in the definition `myapp`:
 
@@ -182,6 +183,7 @@ pipelines:
         forEach:
           code: log.info("{}", key)
       - type: groupByKey
+        name: group_after_peek          # no topic now, but a step that changes the key above would give it one
       - type: count
         name: count_after_peek          # store myapp_count_after_peek; without a name: the definition doesn't start
       - type: toStream
@@ -212,9 +214,9 @@ Tables and globalTables under `tables:` and `globalTables:` are named after thei
 | Change to the definition | Generated name | Explicit name |
 |--------------------------|----------------|---------------|
 | Add, remove or reorder other pipelines | ✅ kept | ✅ kept |
-| Add a stateless step (`peek`, `map`, or `filter` and `mapValues` without a `store`, ...) to the pipeline | ✅ kept | ✅ kept |
-| Add a stateful step after this one | ✅ kept | ✅ kept |
-| Add a stateful step of the same type before this one | ✅ kept when the new step has a `name:`, ❌ doesn't start without it | ✅ kept |
+| Add a stateless step (`peek`, `map`, or `filter` and `mapValues` without a `store`, ...) to the pipeline | ✅ kept, but a step that changes the key (`selectKey`, `map`, ...) gives a later `groupByKey` or join a repartition topic: ❌ doesn't start when it is the second of its type without `name:` | ✅ kept |
+| Add a stateful step of another type after this one | ✅ kept | ✅ kept |
+| Add a stateful step of the same type before or after this one | ✅ kept when the new step has a `name:`, ❌ doesn't start without it | ✅ kept |
 | Remove a stateful step of the same type before this one | ✅ kept | ✅ kept |
 | Rename the pipeline | ❌ starts empty | ✅ kept |
 | Add or remove a branch before this one in a `branch` step | ❌ doesn't start without `name:` | ✅ kept |
