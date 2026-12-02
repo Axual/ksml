@@ -170,7 +170,7 @@ class GeneratedOperationStoreTest {
 
     @Test
     @DisplayName("the generated stores of toTable and a foreign-key join have no cache, so every update is sent at once")
-    void toTableAndForeignKeyJoinStoresHaveNoCache() throws Exception {
+    void toTableAndForeignKeyJoinStoresHaveNoCache() {
         final var stores = stateStores(STREAMS + """
                   latest_clicks:
                     from: clicks
@@ -213,7 +213,7 @@ class GeneratedOperationStoreTest {
 
     @Test
     @DisplayName("a store declared on toTable keeps its caching, so it can turn the cache on")
-    void declaredToTableStoreKeepsItsCaching() throws Exception {
+    void declaredToTableStoreKeepsItsCaching() {
         final var stores = stateStores(STREAMS + """
                   latest_clicks:
                     from: clicks
@@ -288,7 +288,7 @@ class GeneratedOperationStoreTest {
                 .hasMessageContaining("Change the pipeline name, or set a valid name: on the step");
     }
 
-    private static Map<String, StateStoreDefinition> stateStores(String yaml) throws Exception {
+    private static Map<String, StateStoreDefinition> stateStores(String yaml) {
         final var definition = new TopologyDefinitionParser("stable")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "stable"));
         try (final var generator = new TopologyGenerator("stable.app")) {

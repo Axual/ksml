@@ -142,7 +142,7 @@ class DeclaredWindowStoreDefaultsTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("windowStores")
     @DisplayName("a window store with only a name and a type builds, with the window size of the windows")
-    void windowStoreWithoutRetention(String description, String cogroup, String windowing, String operation, Duration windowSize) throws Exception {
+    void windowStoreWithoutRetention(String description, String cogroup, String windowing, String operation, Duration windowSize) {
         build(cogroup, windowing, withStore(operation, "window"));
         driver.createInputTopic("clicks", new StringSerializer(), new LongSerializer())
                 .pipeInput("a", 1L, Instant.ofEpochMilli(600_000));
@@ -168,7 +168,7 @@ class DeclaredWindowStoreDefaultsTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("sessionStores")
     @DisplayName("a session store with only a name and a type builds")
-    void sessionStoreWithoutRetention(String description, String cogroup, String operation) throws Exception {
+    void sessionStoreWithoutRetention(String description, String cogroup, String operation) {
         build(cogroup, SESSION, withStore(operation, "session"));
 
         assertThat(driver.getAllStateStores()).containsKey("pinned_store");

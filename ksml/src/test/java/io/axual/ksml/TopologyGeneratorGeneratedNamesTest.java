@@ -107,7 +107,7 @@ class TopologyGeneratorGeneratedNamesTest {
 
     @Test
     @DisplayName("a count, a foreign-key join and a stream-table join are kept with their internal topics, pipeline and step")
-    void internalTopicsWithPipelineAndStep() throws Exception {
+    void internalTopicsWithPipelineAndStep() {
         assertThat(internalTopics(DEFINITION)).containsExactlyInAnyOrder(
                 // A store's changelog topic
                 new InternalTopics.Topic("stable.app-stable_count_clicks_count-changelog", "pipeline \"count_clicks\", step2 (count)"),
@@ -123,7 +123,7 @@ class TopologyGeneratorGeneratedNamesTest {
 
     @Test
     @DisplayName("a user topic whose name starts with the name of an operation is not an internal topic (AXPD-12452)")
-    void userTopicNamedLikeOperationIsLeftOut() throws Exception {
+    void userTopicNamedLikeOperationIsLeftOut() {
         final var definition = """
                 streams:
                   clicks:
@@ -149,7 +149,7 @@ class TopologyGeneratorGeneratedNamesTest {
 
     @Test
     @DisplayName("stores without a changelog topic are left out: global tables, tables and stores with logging: false")
-    void storesWithoutChangelogAreLeftOut() throws Exception {
+    void storesWithoutChangelogAreLeftOut() {
         assertThat(internalTopics(WITHOUT_CHANGELOG, null)).containsExactlyInAnyOrder(
                 // A declared table store with logging has a changelog when Kafka Streams doesn't reuse the topic
                 new InternalTopics.Topic("stable.app-logged_customers-changelog", "store \"logged_customers\""),
@@ -160,7 +160,7 @@ class TopologyGeneratorGeneratedNamesTest {
 
     @Test
     @DisplayName("with topology optimization, tables reuse their topic, so their stores have no changelog topic")
-    void tablesReuseTheirTopicWithOptimization() throws Exception {
+    void tablesReuseTheirTopicWithOptimization() {
         assertThat(internalTopics(WITHOUT_CHANGELOG, StreamsConfig.OPTIMIZE)).containsExactlyInAnyOrder(
                 new InternalTopics.Topic("stable.app-this_store-changelog", "pipeline \"join_streams\", step1 (join)"),
                 new InternalTopics.Topic("stable.app-other_store-changelog", "pipeline \"join_streams\", step1 (join)"));
@@ -269,7 +269,7 @@ class TopologyGeneratorGeneratedNamesTest {
                 to: out
             """;
 
-    private static List<InternalTopics.Topic> internalTopics(String yaml) throws Exception {
+    private static List<InternalTopics.Topic> internalTopics(String yaml) {
         return internalTopics(yaml, null);
     }
 

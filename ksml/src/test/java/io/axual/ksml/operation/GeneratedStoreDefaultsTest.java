@@ -95,7 +95,7 @@ class GeneratedStoreDefaultsTest {
 
     @Test
     @DisplayName("a count without a store gets a persistent, timestamped, cached and logged store")
-    void countStore() throws Exception {
+    void countStore() {
         final var store = store("stable_counts_count");
 
         assertThat(store).isInstanceOf(TimestampedKeyValueStore.class);
@@ -106,7 +106,7 @@ class GeneratedStoreDefaultsTest {
 
     @Test
     @DisplayName("a count in time windows without a store gets a persistent, timestamped, cached and logged window store")
-    void windowStore() throws Exception {
+    void windowStore() {
         final var store = store("stable_tumbling_counts_count");
 
         assertThat(store).isInstanceOf(TimestampedWindowStore.class);
@@ -117,7 +117,7 @@ class GeneratedStoreDefaultsTest {
 
     @Test
     @DisplayName("a count in session windows without a store gets a persistent, cached and logged session store")
-    void sessionStore() throws Exception {
+    void sessionStore() {
         final var store = store("stable_session_counts_count");
 
         assertThat(store).isInstanceOf(SessionStore.class);

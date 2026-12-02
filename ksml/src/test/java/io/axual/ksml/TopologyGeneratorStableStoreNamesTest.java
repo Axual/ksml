@@ -312,7 +312,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"join", "leftJoin", "outerJoin"})
     @DisplayName("adding a pipeline above keeps the store and topic names of a stream-stream join with stores without a name")
-    void streamJoinPipelineAddedAbove(String joinType) throws Exception {
+    void streamJoinPipelineAddedAbove(String joinType) {
         assertStableWhenPipelineAddedAbove(
                 streamJoin("join_pages", "pages", "other_views", "out_pages", joinType, false),
                 streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, false));
@@ -321,7 +321,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"join", "leftJoin", "outerJoin"})
     @DisplayName("adding a peek before a stream-stream join keeps the names of its stores without a name and its topics")
-    void streamJoinPeekAdded(String joinType) throws Exception {
+    void streamJoinPeekAdded(String joinType) {
         assertStableWhenPeekAdded(
                 streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, false),
                 streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, true));
@@ -346,7 +346,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"join", "leftJoin"})
     @DisplayName("adding a pipeline above keeps the topic and store names of a foreign-key join")
-    void foreignKeyJoinPipelineAddedAbove(String joinType) throws Exception {
+    void foreignKeyJoinPipelineAddedAbove(String joinType) {
         assertStableWhenPipelineAddedAbove(
                 foreignKeyJoin("join_pages", "pages", "other_customers", "out_pages", joinType, false),
                 foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false));
@@ -355,7 +355,7 @@ class TopologyGeneratorStableStoreNamesTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"join", "leftJoin"})
     @DisplayName("adding a peek before a foreign-key join keeps its topic and store names")
-    void foreignKeyJoinPeekAdded(String joinType) throws Exception {
+    void foreignKeyJoinPeekAdded(String joinType) {
         assertStableWhenPeekAdded(
                 foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, false),
                 foreignKeyJoin("join_clicks", "clicks", "customers", "out_clicks", joinType, true));
@@ -401,7 +401,7 @@ class TopologyGeneratorStableStoreNamesTest {
 
     @Test
     @DisplayName("adding a pipeline above keeps the repartition topic of a stream-table join")
-    void streamTableJoinPipelineAddedAbove() throws Exception {
+    void streamTableJoinPipelineAddedAbove() {
         assertStableWhenPipelineAddedAbove(
                 streamTableJoin("join_pages", "pages", "other_accounts", "out_pages", false),
                 streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", false));
@@ -409,7 +409,7 @@ class TopologyGeneratorStableStoreNamesTest {
 
     @Test
     @DisplayName("adding a peek before a stream-table join keeps its repartition topic")
-    void streamTableJoinPeekAdded() throws Exception {
+    void streamTableJoinPeekAdded() {
         assertStableWhenPeekAdded(
                 streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", false),
                 streamTableJoin("join_clicks", "clicks", "accounts", "out_clicks", true));
@@ -417,7 +417,7 @@ class TopologyGeneratorStableStoreNamesTest {
 
     @Test
     @DisplayName("adding a pipeline above keeps the topic of a repartition")
-    void repartitionPipelineAddedAbove() throws Exception {
+    void repartitionPipelineAddedAbove() {
         assertStableWhenPipelineAddedAbove(
                 repartition("repartition_pages", "pages", "out_pages", false),
                 repartition("repartition_clicks", "clicks", "out_clicks", false));
@@ -425,7 +425,7 @@ class TopologyGeneratorStableStoreNamesTest {
 
     @Test
     @DisplayName("adding a peek before a repartition keeps its topic")
-    void repartitionPeekAdded() throws Exception {
+    void repartitionPeekAdded() {
         assertStableWhenPeekAdded(
                 repartition("repartition_clicks", "clicks", "out_clicks", false),
                 repartition("repartition_clicks", "clicks", "out_clicks", true));
