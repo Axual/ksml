@@ -257,7 +257,7 @@ ksml:
     modulePath: /ksml
 ```
 
-KSML runs Python 3.13 (GraalPy 25.5). With `allowNativeAccess: true`, Python code can load C extension modules, such as `ctypes`, `sqlite3` and `termios` (which `getpass`, `tty` and `pty` load). Only one Python context per KSML process can do this. KSML creates one context for the pipelines of a definition file and one for its producers, and both load all functions of the file. A second context that imports such a module gets a `SystemError`. In `globalCode`, this stops KSML at startup. Which context is first does not follow the order in the runner config.
+KSML runs Python 3.13 (GraalPy 25.6). With `allowNativeAccess: true`, Python code can load C extension modules, such as `ctypes`, `sqlite3` and `termios` (which `getpass`, `tty` and `pty` load). Only one Python context per KSML process can do this. KSML creates one context for the pipelines of a definition file and one for its producers, and both load all functions of the file. A second context that imports such a module gets a `SystemError`. In `globalCode`, this stops KSML at startup. Which context is first does not follow the order in the runner config.
 
 ### Schema Registry Configuration
 

@@ -42,7 +42,7 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * The Apicurio notations support mutual TLS to the registry with the Apicurio `apicurio.registry.tls.keystore.*` settings, or `apicurio.registry.tls.client-certificate` and `apicurio.registry.tls.client-key` for PEM. See [Upgrading to 2.0.0](migration-to-2.0.0.md#tls-and-mutual-tls-settings). The `apicurio_jsonschema` and `apicurio_protobuf` notations now create their registry client at startup, like `apicurio_avro`, so incomplete key store settings fail at startup.
 * Runner config validation is strict again: an unknown or misspelled key in `ksml-runner.yaml` fails at startup instead of being silently ignored (Jackson 3 changed this default, so KSML re-enables the strict check).
 * Upgraded Kafka Streams and the Kafka clients from 4.3 to 4.4.0.
-* Breaking change: upgraded GraalVM from 25.0.2 to 25.5.5.0.3 (OpenJDK 25.0.5). Python code now runs on Python 3.13 instead of 3.12, and some old Python modules are gone. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
+* Breaking change: upgraded GraalVM from 25.0.2 to 25.6.5.1 (OpenJDK 25.0.5.1). Python code now runs on Python 3.13 instead of 3.12, and some old Python modules are gone. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
 * Breaking change: with `allowNativeAccess: true`, only one Python context in a KSML process can load C extension modules such as `ctypes`. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
 * Moved off the deprecated Kafka Streams error-handler, admin, stream partitioner and globalTable join APIs.
 * A `streamPartitioner` function now gets the record headers in a new `headers` parameter, before `numPartitions`, in the order that Kafka Streams uses.
