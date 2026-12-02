@@ -2590,7 +2590,7 @@
 
 
 <h1 id="upgrading-to-ksml-200">Upgrading to KSML 2.0.0</h1>
-<p>KSML 2.0.0 is a major release. It upgrades the core libraries that KSML is built on: Jackson (2 to 3), Apicurio Registry (2 to 3), Protobuf (4.x), Wire (6.x) and the Confluent serdes (8.x). It also upgrades Kafka Streams and the Kafka clients from 4.3 to 4.4.0. And it upgrades GraalVM from 25.0.2 to 25.5.5.0.3, which moves your Python code from Python 3.12 to 3.13.</p>
+<p>KSML 2.0.0 is a major release. It upgrades the core libraries that KSML is built on: Jackson (2 to 3), Apicurio Registry (2 to 3), Protobuf (4.x), Wire (6.x) and the Confluent serdes (8.x). It also upgrades Kafka Streams and the Kafka clients from 4.3 to 4.4.0. And it upgrades GraalVM from 25.0.2 to 25.6.5.1, which moves your Python code from Python 3.12 to 3.13.</p>
 <p>Most of these upgrades are internal, but a few of them change how you configure KSML. Please read this page before you upgrade a running deployment.</p>
 <p>This guide is written as "what changed" followed by "what you need to do".</p>
 <h2 id="quick-checklist">Quick checklist</h2>
@@ -2966,7 +2966,7 @@ because both can lose digits.</p>
 <li>If Python code calls a <code>streamPartitioner</code> function by position, for example <code>my_partitioner(topic, key, value, 4)</code>, pass <code>headers</code> before <code>numPartitions</code>, or call the function by name. A <code>generic</code> function with only <code>topic</code>, <code>key</code>, <code>value</code> and <code>numPartitions</code> still works as a partitioner.</li>
 </ul>
 <h2 id="python-313-and-c-extension-modules">Python 3.13 and C extension modules</h2>
-<p>KSML 2.0.0 runs on GraalVM 25.5.5.0.3. Your Python code now runs on Python 3.13 instead of 3.12. Python 3.13 removed some old modules, for example <code>cgi</code>, <code>telnetlib</code>, <code>imghdr</code> and <code>pipes</code>. Check your Python code and your <code>modulePath</code> modules for them.</p>
+<p>KSML 2.0.0 runs on GraalVM 25.6.5.1. Your Python code now runs on Python 3.13 instead of 3.12. Python 3.13 removed some old modules, for example <code>cgi</code>, <code>telnetlib</code>, <code>imghdr</code> and <code>pipes</code>. Check your Python code and your <code>modulePath</code> modules for them.</p>
 <p>With <code>allowNativeAccess: true</code>, only one Python context in a KSML process can load C extension modules, such as <code>ctypes</code>, <code>sqlite3</code> and <code>termios</code>. Before, <code>ctypes</code> worked in every context. KSML creates one context for the pipelines and one for the producers of each definition file, so even one file with both can hit this limit. See <a href="../reference/configuration-reference/#python-context-configuration">Python Context Configuration</a>.</p>
 <p>With the default <code>allowNativeAccess: false</code>, nothing changes: C extension modules stay blocked.</p>
 <h2 id="protobuf-and-wire">Protobuf and Wire</h2>
