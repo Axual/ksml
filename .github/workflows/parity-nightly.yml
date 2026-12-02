@@ -28,7 +28,7 @@ jobs:
       - name: Read GraalVM version
         id: graalvm
         run: |
-          version=$(cat .graalvm-jdk-version)
+          version=$(scripts/graalvm-tarballs.sh version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "java=${version%%.*}" >> "$GITHUB_OUTPUT"
 

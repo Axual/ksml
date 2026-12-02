@@ -4,9 +4,10 @@
 #
 #   graalvm-tarballs.sh download   download both tarballs into this directory
 #   graalvm-tarballs.sh check      only check both URLs exist, download nothing
+#   graalvm-tarballs.sh version    print the GraalVM version, download nothing
 #
-# The version comes from .graalvm-jdk-version. It must be the same as <graalvm.version> in
-# pom.xml: the GraalVM libraries only work on the GraalVM runtime of the same release.
+# The version comes from <graalvm.version> in pom.xml. The GraalVM libraries only work on the
+# GraalVM runtime of the same release, so the runtime uses the same version.
 #
 # Keep the output names as they are. The Dockerfile unpacks
 # graalvm-${TARGETARCH}.tar.gz, and Docker sets TARGETARCH to amd64 or arm64.
@@ -14,16 +15,16 @@
 set -eu
 
 mode=${1:-download}
-if [ "$mode" != "download" ] && [ "$mode" != "check" ]; then
-    echo "Usage: $0 [download|check]" >&2
+if [ "$mode" != "download" ] && [ "$mode" != "check" ] && [ "$mode" != "version" ]; then
+    echo "Usage: $0 [download|check|version]" >&2
     exit 2
 fi
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
-version=$(tr -d '[:space:]' < "$repo_root/.graalvm-jdk-version")
+version=$(sed -n 's:.*<graalvm.version>\(.*\)</graalvm.version>.*:\1:p' "$repo_root/pom.xml" | head -1 | tr -d '[:space:]')
 
 if [ -z "$version" ]; then
-    echo "No version found in $repo_root/.graalvm-jdk-version" >&2
+    echo "No <graalvm.version> found in $repo_root/pom.xml" >&2
     exit 1
 fi
 case "$version" in
@@ -31,11 +32,9 @@ case "$version" in
     *) echo "GraalVM version ${version} needs at least 3 parts, for example 25.5.5.0.3" >&2; exit 1 ;;
 esac
 
-pom_version=$(sed -n 's:.*<graalvm.version>\(.*\)</graalvm.version>.*:\1:p' "$repo_root/pom.xml" | head -1)
-if [ "$version" != "$pom_version" ]; then
-    echo "GraalVM runtime ${version} (.graalvm-jdk-version) is not the same as the GraalVM" >&2
-    echo "libraries ${pom_version} (<graalvm.version> in pom.xml). Change both to the same version." >&2
-    exit 1
+if [ "$mode" = "version" ]; then
+    echo "$version"
+    exit 0
 fi
 
 # Up to 25.0.2: tag jdk-<version>, file graalvm-community-jdk-<version>_...
@@ -75,9 +74,16 @@ for pair in x64:amd64 aarch64:arm64; do
 
     # -s rather than -f: a failed download leaves an empty file behind, and treating that
     # as finished produces a broken image later on.
+    # A file from an older checkout can hold another version, which would put the wrong
+    # runtime in the image. 25.0.2 unpacks to graalvm-community-openjdk-25.0.2+10.1/,
+    # 25.5.5.0.3 to graalvm-community-25.5.5.0.3+1.1/.
     if [ -s "$output" ]; then
-        echo "Already downloaded: ${output}"
-        continue
+        if tar -tzf "$output" 2>/dev/null | head -1 | grep -qE "^graalvm-community-(openjdk-)?${version//./\\.}\+"; then
+            echo "Already downloaded: ${output}"
+            continue
+        fi
+        echo "Removing ${output}: it is not GraalVM ${version}"
+        rm -f "$output"
     fi
 
     echo "Downloading GraalVM JDK ${version} for ${docker_arch}"
@@ -94,6 +100,7 @@ GraalVM Community ${version} is not published as a tarball under the URL above, 
 Docker image cannot be built. See https://github.com/graalvm/graalvm-ce-builds/releases
 for what exists. Note that Maven Central also has 25.0.x versions after 25.0.2 (25.0.3,
 25.0.5.0.3, ...). Those are only libraries: there is no GraalVM Community runtime for them.
+Set <graalvm.version> in pom.xml to a version that has a runtime.
 EOF
     exit 1
 fi

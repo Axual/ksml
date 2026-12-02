@@ -8,7 +8,7 @@ KSML is a Java-based wrapper around Apache Kafka Streams that allows users to de
 
 ## Commands
 
-GraalVM is required to build and run KSML, because Python functions run on GraalPy. The project compiles for Java 23, and `.graalvm-jdk-version` names the GraalVM version that CI and the image use.
+GraalVM is required to build and run KSML, because Python functions run on GraalPy. The project compiles for Java 23, and `<graalvm.version>` in `pom.xml` names the GraalVM version of the libraries and of the runtime that CI and the image use.
 
 ```bash
 # Build all modules

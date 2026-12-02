@@ -20,14 +20,19 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      # Needs a second commit that changes .graalvm-jdk-version too.
+      # GraalVM bumps come in their own PR, because they often need work.
       # See developerdocs/graalvm-version-pinning.md.
+      # The exclude-patterns below are needed: Dependabot does not use the first
+      # group that matches. It gives a group without "patterns" a higher score
+      # than "org.graalvm.*", so without them GraalVM goes into prod-deps.
       graalvm:
         patterns: [ "org.graalvm.*" ]
       dev-deps:
         dependency-type: "development"
+        exclude-patterns: [ "org.graalvm.*" ]
       prod-deps:
         dependency-type: "production"
+        exclude-patterns: [ "org.graalvm.*" ]
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
