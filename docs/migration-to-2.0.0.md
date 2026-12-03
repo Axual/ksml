@@ -31,6 +31,7 @@ Before you upgrade, check each item below:
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
 * Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds local 1.x state of a store that the definition no longer uses. It checks only the local `storageDirectory`: with an empty one, for example on a new pod, it starts without an error. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 * If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names).
+* If a step writes its internal topics with a schema registry notation and the application can't register schemas (auto-register is off), register the subjects of the new and renamed internal topics before the upgrade: the subject follows the topic name. See [Other effects of the new names](#other-effects-of-the-new-names).
 * Add `store: {type: keyValue}` to a `toTable` or foreign-key join whose table a later step reads, other than the next step, for example a join in another pipeline through `as:`, or KSML stops. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 * Give a `name:` to the stateful steps of a pipeline that has more than one of the same type, such as two `count` steps, and to the stateful steps in a branch, or KSML stops. See [More than one step of the same type without a name](#more-than-one-step-of-the-same-type-without-a-name).
 * Check that no two steps have the same `name:` when one of them has a store, also across pipelines. In 1.x the second step got the suffix `_001`, and now KSML stops. See [Two steps with the same name](#two-steps-with-the-same-name).
@@ -630,6 +631,11 @@ internal topic doesn't need a `name:`, because its state can't move.
 * If topics are created by hand or need ACLs in your cluster, create the new changelog, repartition and subscription
   topics, or allow the application to create them, before the upgrade. KSML checks at startup that every internal
   topic name fits in 249 characters, also with the topic prefix of Axual Platform.
+* Internal topics use the notation of their step. With a schema registry notation, such as Avro or Protobuf, the
+  subject of an internal topic follows its name (`TopicNameStrategy` in Confluent, `TopicIdStrategy` in Apicurio),
+  so the new and renamed internal topics need new subjects. When the application registers schemas itself, this
+  happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
+  first record fails.
 * KSML now builds the store of a step without `store` itself, so that it gets a stable name. This store is always a
   persistent RocksDB store, and the Kafka Streams setting `dsl.store.suppliers.class` (or the older
   `default.dsl.store`) no longer applies to it. In 1.x Kafka Streams built these stores, so with this setting they
