@@ -474,7 +474,7 @@ What you need to do:
 
 In KSML 1.x, a dict made from a struct, such as an Avro record, had two extra keys: `@type` (the schema name) and `@schema` (the full schema). Release 1.2.0 deprecated them. Since 1.2.0, KSML ignores both keys when a dict comes back. In 1.1 and older, they could choose the schema of a returned dict.
 
-In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises `KeyError: '@type'`.
+In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises `KeyError: '@type'`. With the default error handling, KSML stops at the first record that reaches this code.
 
 What you need to do: remove the code that deletes, reads or sets `@type` or `@schema`.
 
