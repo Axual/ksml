@@ -40,6 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
+import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -63,6 +64,7 @@ public class TopologyGenerator implements AutoCloseable {
     private final List<StateStoreDefinition> userStateStores = new ArrayList<>();
     private final List<StateStoreDefinition> upgradeCheckedStores = new ArrayList<>();
     private final List<SharedJoinStore> sharedJoinStores = new ArrayList<>();
+    private final List<GeneratedTableStore> generatedTableStores = new ArrayList<>();
     // The contexts of all topologies that this generator created, closed by close()
     private final List<TopologyBuildContext> buildContexts = new ArrayList<>();
 
@@ -113,6 +115,26 @@ public class TopologyGenerator implements AutoCloseable {
         return List.copyOf(sharedJoinStores);
     }
 
+    /**
+     * A store that Kafka Streams made for a table without a {@code store}, because an operation such as a join or a
+     * {@code groupBy} needs the table's data.
+     *
+     * @param topic the input topic of the table
+     * @param store the generated name of the store, {@code <topic>-STATE-STORE-<counter>}
+     */
+    public record GeneratedTableStore(String topic, String store) {
+    }
+
+    /**
+     * The stores that Kafka Streams made for tables without a {@code store} in the last {@link #create}, when
+     * {@code topology.optimization} does not reuse table input topics. Such a store has its own changelog, and its
+     * generated name moves when a table is added, so the table can lose its state. Empty when the stores restore from
+     * their input topic.
+     */
+    public List<GeneratedTableStore> generatedTableStores() {
+        return List.copyOf(generatedTableStores);
+    }
+
     /** Closes the Python contexts of the topologies that this generator created. */
     @Override
     public void close() {
@@ -124,6 +146,7 @@ public class TopologyGenerator implements AutoCloseable {
         userStateStores.clear();
         upgradeCheckedStores.clear();
         sharedJoinStores.clear();
+        generatedTableStores.clear();
         if (definitions.isEmpty()) return null;
 
         final var stores = new TreeMap<String, StateStoreDefinition>();
@@ -150,6 +173,7 @@ public class TopologyGenerator implements AutoCloseable {
         });
 
         final var topology = build(streamsBuilder);
+        if (!reusesTableSourceTopics()) collectGeneratedTableStores(topology, generatedTableStores);
         final var analysis = TopologyAnalyzer.analyze(topology, applicationId);
 
         StringBuilder summary = new StringBuilder("\n\n");
@@ -342,6 +366,25 @@ public class TopologyGenerator implements AutoCloseable {
             if (topic instanceof GlobalTableDefinition globalTable && globalTable.store() != null)
                 sourceTopicStores.add(globalTable.store().name());
         });
+    }
+
+    // A table without a store gets a store from Kafka Streams only when an operation needs it. Kafka Streams names it
+    // with the prefix "<topic>-" and adds it to the processor right after the table's source node.
+    private static void collectGeneratedTableStores(Topology topology, List<GeneratedTableStore> result) {
+        topology.describe().subtopologies().forEach(subtopology -> subtopology.nodes().forEach(node -> {
+            if (!(node instanceof TopologyDescription.Processor processor)) return;
+            processor.predecessors().forEach(predecessor -> {
+                if (!(predecessor instanceof TopologyDescription.Source source) || source.topicSet() == null) return;
+                source.topicSet().forEach(topic -> processor.stores().forEach(store -> {
+                    if (isGeneratedStoreName(store, topic)) result.add(new GeneratedTableStore(topic, store));
+                }));
+            });
+        }));
+    }
+
+    private static boolean isGeneratedStoreName(String store, String topic) {
+        final var prefix = topic + "-STATE-STORE-";
+        return store.startsWith(prefix) && store.substring(prefix.length()).matches("\\d+");
     }
 
     // Parsed as Kafka Streams does when it builds the topology

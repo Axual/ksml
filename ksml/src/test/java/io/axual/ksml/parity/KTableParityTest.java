@@ -68,13 +68,13 @@ class KTableParityTest {
                 .pipe("t_in", "k3", "{\"amount\":50}", 4000)
                 .pipe("t_in", "k3", null, 5000)
                 .pipe("t_in", "k4", null, 6000)
-                .knownDifference("F16", "KSML always materializes a source table, so KTable.filter sends fewer tombstones (by design)", 20)
                 .check();
     }
 
     @Test
-    void c18bTableFilterOnMaterializedSource() {
-        ParityCase.of("C18b", "KTable filter when the Kafka Streams source table is materialized too (KSML always does this)")
+    void c18bTableFilterWithSourceStore() {
+        // A table with a store keeps its store, so it is materialized like a Kafka Streams Materialized table.
+        ParityCase.of("C18b", "KTable filter when the source table has a store: KSML materializes it like Kafka Streams")
                 .input("t_in").output("out_store").output("out_plain").store("filter_store")
                 .reference(builder -> {
                     final var table = builder.table("t_in", CONSUMED, Materialized.<String, String, KeyValueStore<Bytes, byte[]>>as("t_in")
@@ -84,7 +84,7 @@ class KTableParityTest {
                             .toStream().to("out_store", PRODUCED);
                     table.filter((k, v) -> isBig(v)).toStream().to("out_plain", PRODUCED);
                 })
-                .ksml("parity/c18-table-filter.yaml")
+                .ksml("parity/c18b-table-filter-source-store.yaml")
                 .pipe("t_in", "k1", "{\"amount\":20}", 1000)
                 .pipe("t_in", "k1", "{\"amount\":5}", 2000)
                 .pipe("t_in", "k2", "{\"amount\":3}", 3000)
@@ -249,6 +249,9 @@ class KTableParityTest {
         return Json.str(result);
     };
 
+    private static final String FK_JOIN_ORDER_NOT_FIXED = "the join runs in two tasks, and Docker mode writes all input before "
+            + "the start, so the order between customer and order updates is not fixed on real Kafka, also in Kafka Streams";
+
     private static void fkJoinReference(StreamsBuilder builder) {
         final var orders = builder.table("t_orders", CONSUMED);
         final var customers = builder.table("t_customers", CONSUMED);
@@ -260,8 +263,7 @@ class KTableParityTest {
     void c36ForeignKeyJoin() {
         ParityCase.of("C36", "foreign-key join and leftJoin: the foreign key changes, the other side is deleted, a null foreign key")
                 .input("t_orders").input("t_customers").output("out_fk").output("out_fk_left")
-                .skipInDocker("the join runs in two tasks, and Docker mode writes all input before the start, so the order "
-                        + "between customer and order updates is not fixed on real Kafka, also in Kafka Streams")
+                .skipInDocker(FK_JOIN_ORDER_NOT_FIXED)
                 .reference(KTableParityTest::fkJoinReference)
                 .ksml("parity/c36-fk-join.yaml")
                 .pipe("t_customers", "c1", "{\"name\":\"Ann\"}", 1000)
@@ -333,6 +335,7 @@ class KTableParityTest {
         // delete, so the updates and deletes check that the key reaches the extractor on these paths too.
         ParityCase.of("C38", "foreign-key extractor that reads the key (BiFunction, Kafka Streams 4.x): join and leftJoin, late customer, updates, deletes")
                 .input("t_orders").input("t_customers").output("out_fk").output("out_fk_left")
+                .skipInDocker(FK_JOIN_ORDER_NOT_FIXED)
                 .reference(builder -> {
                     final var orders = builder.table("t_orders", CONSUMED);
                     final var customers = builder.table("t_customers", CONSUMED);

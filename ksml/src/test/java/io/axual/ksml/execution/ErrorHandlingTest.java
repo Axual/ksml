@@ -20,13 +20,17 @@ package io.axual.ksml.execution;
  * =========================LICENSE_END==================================
  */
 
+import com.microsoft.kiota.ApiException;
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.streams.errors.DeserializationExceptionHandler;
 import org.apache.kafka.streams.errors.ErrorHandlerContext;
 import org.apache.kafka.streams.errors.ProcessingExceptionHandler;
 import org.apache.kafka.streams.errors.ProductionExceptionHandler;
+import org.apache.kafka.streams.errors.ProductionExceptionHandler.SerializationExceptionOrigin;
 import org.apache.kafka.streams.errors.StreamsException;
 import org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler.StreamThreadExceptionResponse;
 import org.apache.kafka.streams.processor.api.Record;
@@ -34,13 +38,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.net.SocketException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
 
 import static io.axual.ksml.execution.ErrorHandler.HandlerType.CONTINUE_ON_FAIL;
 import static io.axual.ksml.execution.ErrorHandler.HandlerType.RETRY_ON_FAIL;
@@ -141,6 +151,25 @@ class ErrorHandlingTest {
     }
 
     @Test
+    @DisplayName("a continue-on-fail process handler returns FAIL for an error from Kafka Streams, such as a write that the produce handler stopped")
+    void processingContinueOnFailStopsOnStreamsError() {
+        errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var exception = new RuntimeException("python error", new StreamsException("Error encountered sending record"));
+        final var log = captureStdErr(() -> assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), exception).result())
+                .isEqualTo(ProcessingExceptionHandler.Result.FAIL));
+        assertThat(log).contains("KSML stops instead of skipping it");
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail process handler returns FAIL for a schema registry or network error, because the record may be fine")
+    void processingContinueOnFailStopsOnRegistryError() {
+        errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var exception = new RuntimeException("could not serialize", new SerializationException(new UnknownHostException("registry")));
+        assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), exception).result())
+                .isEqualTo(ProcessingExceptionHandler.Result.FAIL);
+    }
+
+    @Test
     @DisplayName("a process handler accepts a missing record, as Kafka Streams passes for an error in a punctuation")
     void processingWithoutRecord() {
         errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
@@ -198,6 +227,119 @@ class ErrorHandlingTest {
         errorHandling.setProduceHandler(handler(true, true, RETRY_ON_FAIL));
         assertThat(errorHandling.handle(context, producerRecord(), new RuntimeException("boom")).result())
                 .isEqualTo(ProductionExceptionHandler.Result.RETRY);
+    }
+
+    // --- serialization ---------------------------------------------------------------------------
+
+    private static ProducerRecord<Object, Object> unserializedRecord() {
+        return new ProducerRecord<>("target-topic", "the-key", "the-value");
+    }
+
+    private static Exception serializationError() {
+        return new RuntimeException("could not serialize", new IllegalArgumentException("not a valid enum symbol"));
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail produce handler resumes after a serialization error")
+    void serializationContinueOnFail() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.RESUME);
+    }
+
+    @Test
+    @DisplayName("a stop-on-fail produce handler fails after a serialization error")
+    void serializationStopOnFail() {
+        errorHandling.setProduceHandler(handler(true, false, STOP_ON_FAIL));
+        assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL);
+    }
+
+    @Test
+    @DisplayName("a retry-on-fail produce handler fails after a serialization error, because a retry gives the same error")
+    void serializationRetryOnFailStops() {
+        errorHandling.setProduceHandler(handler(false, false, RETRY_ON_FAIL));
+        assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL);
+    }
+
+    @Test
+    @DisplayName("a retry-on-fail produce handler with log: false logs nothing for a serialization error")
+    void serializationRetryOnFailWithoutLog() {
+        errorHandling.setProduceHandler(handler(false, false, RETRY_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE));
+        assertThat(log).isEmpty();
+    }
+
+    static Stream<Exception> registryOrNetworkErrors() {
+        return Stream.of(
+                new SerializationException("Error serializing", new UnknownHostException("registry")),
+                new RuntimeException(new RuntimeException(new SocketException("Network is unreachable"))),
+                new SerializationException(new TimeoutException("registry too slow")),
+                new SerializationException(new RestClientException("denied", 401, 40101)),
+                new RuntimeException(new ApiException("denied") {
+                    // Like the Apicurio ProblemDetails, a subclass of the Kiota ApiException
+                }));
+    }
+
+    @ParameterizedTest
+    @MethodSource("registryOrNetworkErrors")
+    @DisplayName("a continue-on-fail produce handler stops for an error of the schema registry or the network")
+    void serializationContinueOnFailStopsForRegistryOrNetworkError(Exception exception) {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), exception, SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL));
+        assertThat(log).contains("KSML stops instead of skipping it");
+        assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", exception, SerializationExceptionOrigin.VALUE)).isFalse();
+    }
+
+    @Test
+    @DisplayName("a data error is not an error of the schema registry or the network")
+    void dataErrorIsNotRegistryOrNetworkError() {
+        assertThat(ErrorHandling.isRegistryOrNetworkError(serializationError())).isFalse();
+    }
+
+    @Test
+    @DisplayName("the serialization error log names the target topic and the reason, and masks the payload")
+    void serializationLogWithoutPayload() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.VALUE));
+        assertThat(log)
+                .contains("could not serialize the record value for topic target-topic: IllegalArgumentException: not a valid enum symbol")
+                .contains("key=*****", "value=*****")
+                .doesNotContain("the-key", "the-value");
+    }
+
+    @Test
+    @DisplayName("the serialization error log shows the payload when logPayload is true")
+    void serializationLogWithPayload() {
+        errorHandling.setProduceHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.handleSerializationError(context, unserializedRecord(), serializationError(), SerializationExceptionOrigin.KEY));
+        assertThat(log)
+                .contains("could not serialize the record key for topic target-topic")
+                .contains("key=(string)the-key", "value=(string)the-value");
+    }
+
+    @Test
+    @DisplayName("a KSML producer skips a record that can not be serialized only with continue-on-fail")
+    void producerSerializationError() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", serializationError(), SerializationExceptionOrigin.VALUE)).isTrue();
+        errorHandling.setProduceHandler(handler(true, false, STOP_ON_FAIL));
+        assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", serializationError(), SerializationExceptionOrigin.VALUE)).isFalse();
+        errorHandling.setProduceHandler(handler(true, false, RETRY_ON_FAIL));
+        assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", serializationError(), SerializationExceptionOrigin.VALUE)).isFalse();
+    }
+
+    @Test
+    @DisplayName("the KSML producer serialization error log names the producer, the topic and the reason")
+    void producerSerializationErrorLog() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.skipUnserializableRecord("my_producer", "target-topic", "the-key", "the-value", serializationError(), SerializationExceptionOrigin.VALUE));
+        assertThat(log)
+                .contains("could not serialize the record value for topic target-topic: IllegalArgumentException: not a valid enum symbol")
+                .contains("producer=my_producer")
+                .doesNotContain("the-key", "the-value");
     }
 
     // --- uncaught exceptions ---------------------------------------------------------------------

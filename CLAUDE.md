@@ -8,7 +8,7 @@ KSML is a Java-based wrapper around Apache Kafka Streams that allows users to de
 
 ## Commands
 
-GraalVM is required to build and run KSML, because Python functions run on GraalPy. The project compiles for Java 23, and `.graalvm-jdk-version` names the GraalVM version that CI and the image use.
+GraalVM is required to build and run KSML, because Python functions run on GraalPy. The project compiles for Java 23, and `<graalvm.version>` in `pom.xml` names the GraalVM version of the libraries and of the runtime that CI and the image use.
 
 ```bash
 # Build all modules
@@ -81,7 +81,7 @@ The syntax is defined in `docs/ksml-language-spec.json` as a JSON Schema. A synt
 The parity tests compare KSML with plain Kafka Streams. See `developerdocs/parity-tests.md`.
 
 - When fixing a finding (Fxx), run `mvn test -pl ksml -am -Dtest='*ParityTest' -Dsurefire.failIfNoSpecifiedTests=false`.
-- If a case says "known difference Fxx is gone", check the report to confirm both sides write records, then remove the marker in the same PR.
+- If a case says "known difference Fxx is gone", check the report to confirm both sides write records, then remove the marker and set Fxx to `Fixed` in the Findings table of `developerdocs/parity-tests.md`, in the same PR.
 - If a case says "known difference Fxx changed", read the report. If the change is right, update the number in the marker, and the text if the reason changed.
 - A new or changed operation needs a parity case.
 - After changing `ParityCase` or `DockerParity`, run one case in Docker mode, because test driver mode cannot show class path problems of the reference app. Build the image with `./build-local-docker.sh`, delete `ksml/target/parity-report-docker/`, and run the case with `-Dparity.mode=docker`. Docker mode never fails a test, so read `ksml/target/parity-report-docker/summary.tsv` and look for `DIFF`, `HARNESS-ERROR` or `MARKER-GONE`. Stop the brokers afterwards (see `developerdocs/parity-tests.md`).

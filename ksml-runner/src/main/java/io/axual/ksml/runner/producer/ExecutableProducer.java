@@ -45,6 +45,7 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.Serializer;
+import org.apache.kafka.streams.errors.ProductionExceptionHandler.SerializationExceptionOrigin;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -217,13 +218,19 @@ public class ExecutableProducer {
     private List<GeneratedMessage> generateBatch() {
         final var result = new ArrayList<GeneratedMessage>();
         var keepGenerating = true;
-        for (var index = 0; index < producerStrategy.batchSize() && keepGenerating; index++) {
+        final var batchSize = producerStrategy.batchSize();
+        for (var index = 0; index < batchSize && keepGenerating; index++) {
             final var message = generateMessageWithRetries();
             if (message == null) {
                 log.warn("Could not generate a valid message after {} tries, skipping...", MAX_GENERATE_RETRIES);
             } else {
-                // Add the serialized message to the batch
-                result.add(serializeMessage(message));
+                // Add the serialized message to the batch, unless it is skipped after a serialization error
+                final var serialized = serializeMessage(message);
+                if (serialized != null) {
+                    result.add(serialized);
+                } else {
+                    producerStrategy.skippedOneMessage();
+                }
 
                 // Stop after this message when the strategy says it should be the last one produced
                 if (!producerStrategy.continueAfterMessage(message.left(), message.right())) {
@@ -246,7 +253,12 @@ public class ExecutableProducer {
         return null;
     }
 
-    /** Logs and serializes a generated (key, value) message into a {@link GeneratedMessage}. */
+    /**
+     * Logs and serializes a generated (key, value) message into a {@link GeneratedMessage}.
+     *
+     * @return the serialized message, or {@code null} when the produce error handler skips a message
+     * that can not be serialized
+     */
     private GeneratedMessage serializeMessage(Pair<DataObject, DataObject> message) {
         final var key = message.left();
         final var value = message.right();
@@ -258,9 +270,26 @@ public class ExecutableProducer {
 
         // Serialize the message
         final var headers = new RecordHeaders();
-        final var serializedKey = keySerializer.serialize(topic, headers, key);
-        final var serializedValue = valueSerializer.serialize(topic, headers, value);
+        final byte[] serializedKey;
+        final byte[] serializedValue;
+        try {
+            serializedKey = keySerializer.serialize(topic, headers, key);
+        } catch (RuntimeException e) {
+            return skipOrThrow(key, value, e, SerializationExceptionOrigin.KEY);
+        }
+        try {
+            serializedValue = valueSerializer.serialize(topic, headers, value);
+        } catch (RuntimeException e) {
+            return skipOrThrow(key, value, e, SerializationExceptionOrigin.VALUE);
+        }
         return new GeneratedMessage(headers, serializedKey, serializedValue);
+    }
+
+    private GeneratedMessage skipOrThrow(DataObject key, DataObject value, RuntimeException exception, SerializationExceptionOrigin origin) {
+        if (ExecutionContext.INSTANCE.errorHandling().skipUnserializableRecord(name, topic, key, value, exception, origin)) {
+            return null;
+        }
+        throw exception;
     }
 
     private Pair<DataObject, DataObject> generateMessage() {

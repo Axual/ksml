@@ -259,13 +259,15 @@ public class TopologyBuildContext implements AutoCloseable {
         if (def instanceof TableDefinition tableDefinition) {
             final var streamKey = new StreamDataType(tableDefinition.keyType(), true);
             final var streamValue = new StreamDataType(tableDefinition.valueType(), false);
-            final var store = tableDefinition.store() != null
-                    ? tableDefinition.store().with(tableDefinition.keyType(), tableDefinition.valueType())
-                    // Set up a store for tables, mapping to the topic itself, so we don't require an extra state store topic
-                    : new KeyValueStateStoreDefinition(tableDefinition.topic(), false, false, false, Duration.ofSeconds(900), Duration.ofSeconds(60), streamKey.userType(), streamValue.userType(), false, false);
-            final var mat = StoreUtil.materialize(store, headersStoreFormat);
-            final var consumed = consumedOf(name, mat.keySerde(), mat.valueSerde(), def.tsExtractor(), def.resetPolicy());
-            return new KTableWrapper(builder.table(tableDefinition.topic(), consumed, mat.materialized()), streamKey, streamValue);
+            // Like Kafka Streams, materialize a source table only when it has a store (parity F16, case C18)
+            if (tableDefinition.store() != null) {
+                final var store = tableDefinition.store().with(tableDefinition.keyType(), tableDefinition.valueType());
+                final var mat = StoreUtil.materialize(store, headersStoreFormat);
+                final var consumed = consumedOf(name, mat.keySerde(), mat.valueSerde(), def.tsExtractor(), def.resetPolicy());
+                return new KTableWrapper(builder.table(tableDefinition.topic(), consumed, mat.materialized()), streamKey, streamValue);
+            }
+            final var consumed = consumedOf(name, streamKey.serde(), streamValue.serde(), def.tsExtractor(), def.resetPolicy());
+            return new KTableWrapper(builder.table(tableDefinition.topic(), consumed), streamKey, streamValue);
         }
 
         if (def instanceof GlobalTableDefinition globalTableDefinition) {

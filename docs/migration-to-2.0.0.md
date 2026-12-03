@@ -1,6 +1,6 @@
 # Upgrading to KSML 2.0.0
 
-KSML 2.0.0 is a major release. It upgrades the core libraries that KSML is built on: Jackson (2 to 3), Apicurio Registry (2 to 3), Protobuf (4.x), Wire (6.x) and the Confluent serdes (8.x). It also upgrades Kafka Streams and the Kafka clients from 4.3 to 4.4.0. And it upgrades GraalVM from 25.0.2 to 25.5.5.0.3, which moves your Python code from Python 3.12 to 3.13.
+KSML 2.0.0 is a major release. It upgrades the core libraries that KSML is built on: Jackson (2 to 3), Apicurio Registry (2 to 3), Protobuf (4.x), Wire (6.x) and the Confluent serdes (8.x). It also upgrades Kafka Streams and the Kafka clients from 4.3 to 4.4.0. And it upgrades GraalVM from 25.0.2 to 25.6.5.1, which moves your Python code from Python 3.12 to 3.13.
 
 Most of these upgrades are internal, but a few of them change how you configure KSML. Please read this page before you upgrade a running deployment.
 
@@ -31,8 +31,13 @@ Before you upgrade, check each item below:
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
 * If you rely on every update of an `aggregate`, `count`, `reduce` or table being emitted, set `caching: false` on its store.
 * If Python code calls `put` or `remove` on a session store, check that each session key is a dict with `key`, `start` and `end`, with `int` times. A session key that is not valid now raises an error instead of being ignored.
+* If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.x stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
+* If you set `errorHandling.process.handler: continueOnFail`, check that you can lose records: KSML now skips a record when a function or an operation in a pipeline fails, where 1.x stopped. See [Errors in functions and operations](reference/configuration-reference.md#errors-in-functions-and-operations).
+* If you set `processing.exception.handler` in the `kafka` section, move it to `errorHandling.process`: KSML now sets this Kafka Streams setting itself, and logs a warning that it ignores yours. For example, `LogAndContinueProcessingExceptionHandler` becomes `handler: continueOnFail`.
 * Check `reduce` and `aggregate` functions that handle `None`, and functions that return `None`: tombstones are now handled like in Kafka Streams.
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
+* Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records; or a `count`, `aggregate` or `reduce` without a `store` comes after it and you want to keep that state on the upgrade. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
+* If you set `topology.optimization: none`, add a `store` to each table that a join or `groupBy` uses. Without one, KSML does not start. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
 * If you build your own code on top of the KSML libraries, update the Jackson package names.
@@ -341,7 +346,7 @@ In KSML 1.x, a store you declared was kept in memory, had no changelog topic, wa
 | `timestamped` | `false` | `true` |
 | `caching` | `false` | `true` when an operation such as `aggregate`, `count`, `reduce` or a table materializes the store, `false` when Python functions use it |
 
-This applies to stores under `stores` and to stores declared inside an operation or on a table. Tables and globalTables without a `store`, and operations without a `store`, do not change. An option you set explicitly keeps its value.
+This applies to stores under `stores` and to stores declared inside an operation or on a table. Operations and globalTables without a `store` do not change. For tables without a `store`, see [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store). An option you set explicitly keeps its value.
 
 What changes for a running application:
 
@@ -383,6 +388,51 @@ stores:
 ```
 
 A store that was in memory without a changelog in 1.x started empty after every restart. After the upgrade, it starts empty once more, because there is no earlier state to restore, and from then on it keeps its state.
+
+## Source tables are only materialized when they have a store
+
+On the 1.x line, KSML gave every table its own state store, also when the table had no `store` field. That store was in memory and had no changelog. Kafka Streams does not give a source table a store unless an operation needs one, and the extra store changed KSML's output. From 2.0.0 a table without a `store` field is no longer materialized by KSML. It behaves like `builder.table(topic)` in Kafka Streams.
+
+Three things change. Add a `store` to a table (`store: {type: keyValue}` is enough) to keep the 1.x behaviour for that table.
+
+**1. A `filter`, `mapValues` or `toStream` directly on the table sends more records.** The table now forwards a result for every input record: the value when it passes, a tombstone (a `None` value) when it does not, also for a key that never matched and for a delete. In 1.x the materialized table forwarded a change only when the filtered value changed, so it sent fewer records. A function after `toStream` (`forEach`, `peek`, `mapValues`, ...) now gets `None` for these tombstones. Guard your Python code against `None`, or add a `store`:
+
+```python
+# A function after a table filter + toStream now gets None for records that do not pass
+if value is None:
+    return None
+```
+
+**2. When an operation needs the table's data (a join, `groupBy`), Kafka Streams materializes the table with its own defaults.** The join still gives the same result as Kafka Streams, but:
+
+* The store is a persistent RocksDB store, where 1.x used an in-memory store. The application uses more disk under `ksml.storageDirectory`. With the Helm chart, check `store.emptyDir.sizeLimit` or set `store.spec`. A stream-table join is also somewhat slower than with the 1.x in-memory store.
+* The store is cached. Results come at `commit.interval.ms` (30 seconds by default), only the last value per key is sent, and the same result can come twice. The 1.x store was not cached and sent every update at once. Add `store: {type: keyValue, caching: false}` to the table to get every update at once.
+* With `topology.optimization: all` (the runner default, also in 1.x) Kafka Streams uses the input topic as the changelog, so it creates **no** new changelog topic. The store has a generated name (`<topic>-STATE-STORE-<number>`), which can change when you add or remove a table. That is safe, because the store is rebuilt from the input topic. Keep all keys in the input topic (a compacted topic does that), or the rebuilt table misses rows.
+* With `topology.optimization: none` the store gets its own changelog topic, named after the generated store name. When that name changes, the table starts empty and misses rows, without an error. So KSML does not start when a join or `groupBy` uses a table without a `store` under `topology.optimization: none`. The error names the tables. Add a `store` to each of them (`store: {type: keyValue}`). The store is then named after the topic, and its name does not change. Note that a table with a `store` is materialized, so a `filter` on it sends the 1.x output of point 1.
+
+**3. Generated store names shift, which loses state on an upgrade.** `builder.table(topic, consumed)` takes a generated store name from the Kafka Streams name counter, which the 1.x named store did not. This moves the generated name of every later unnamed store: a `count`, `aggregate` or `reduce` without a `store` that comes after a table without a `store` gets a new store name, so its changelog topic name changes and Kafka Streams does not restore its state after the upgrade. There is no error and no warning. To keep the state, add `store:` to each table without one (this also keeps the 1.x output of point 1).
+
+**`ksml-query`.** A table without a `store` can no longer be read through the REST API. A table with a `store` is read by its **topic** name, because KSML names a table's store after the topic (the `name` in the `store` field is ignored for a table):
+
+```yaml
+# Before (KSML 1.x): queryable at /state/keyValue/user_profiles/ with no store field
+tables:
+  user_profiles:
+    topic: user_profiles
+    keyType: string
+    valueType: json
+
+# After (KSML 2.0.0): add a store; it stays queryable at /state/keyValue/user_profiles/
+tables:
+  user_profiles:
+    topic: user_profiles
+    keyType: string
+    valueType: json
+    store:
+      type: keyValue
+```
+
+Global tables are not affected: Kafka Streams always materializes a `GlobalKTable`.
 
 ## Tombstones are handled like in Kafka Streams
 
@@ -514,7 +564,7 @@ Existing functions work without changes, with three exceptions:
 
 ## Python 3.13 and C extension modules
 
-KSML 2.0.0 runs on GraalVM 25.5.5.0.3. Your Python code now runs on Python 3.13 instead of 3.12. Python 3.13 removed some old modules, for example `cgi`, `telnetlib`, `imghdr` and `pipes`. Check your Python code and your `modulePath` modules for them.
+KSML 2.0.0 runs on GraalVM 25.6.5.1. Your Python code now runs on Python 3.13 instead of 3.12. Python 3.13 removed some old modules, for example `cgi`, `telnetlib`, `imghdr` and `pipes`. Check your Python code and your `modulePath` modules for them.
 
 With `allowNativeAccess: true`, only one Python context in a KSML process can load C extension modules, such as `ctypes`, `sqlite3` and `termios`. Before, `ctypes` worked in every context. KSML creates one context for the pipelines and one for the producers of each definition file, so even one file with both can hit this limit. See [Python Context Configuration](reference/configuration-reference.md#python-context-configuration).
 

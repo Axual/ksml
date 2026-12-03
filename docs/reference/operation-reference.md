@@ -438,6 +438,8 @@ A record with a `null` key is skipped by the next `count`, `reduce` or `aggregat
 
 Redistributes records across partitions, optionally using custom partitioning logic. This operation allows you to control data distribution for performance optimization or to meet specific processing requirements.
 
+Records with a `null` key are dropped without a log line, as in Kafka Streams.
+
 #### Parameters
 
 | Parameter | Type   | Required | Description                       |
@@ -1111,8 +1113,10 @@ Records from the input still pass every operation once.
 - The punctuator runs on the stream thread. No records are processed while it runs, and a long run can exceed
   `max.poll.interval.ms`. Keep punctuators short, and iterate over stores with the store iterators instead of
   loading everything at once.
-- An error in the punctuator stops KSML, like an error in any other function, also with `errorHandling.process`
-  set to `continueOnFail`. It is logged with the operation name and the punctuation timestamp. Records forwarded
+- An error in the punctuator follows `errorHandling.process`, like an error in any other function. With
+  `stopOnFail` (the default), KSML stops. With `continueOnFail`, an error in the punctuator code skips the rest of
+  that run, and the next run happens as planned. A forwarded record that fails in a later operation is skipped, and
+  the punctuator goes on. The error is logged with the operation name and the punctuation timestamp. Records forwarded
   before the error stay forwarded.
 
 #### Example

@@ -1,0 +1,17 @@
+# A repartition step without numberOfPartitions and without partitioner uses the serdes of the stream
+streams:
+  input:
+    topic: input_topic
+    keyType: string
+    valueType: json
+  output:
+    topic: output_topic
+    keyType: string
+    valueType: json
+
+pipelines:
+  main:
+    from: input
+    via:
+      - type: repartition
+    to: output

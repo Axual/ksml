@@ -22,8 +22,10 @@ package io.axual.ksml.runner.backend;
 
 
 import io.axual.ksml.TopologyGenerator;
+import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.definition.StateStoreDefinition;
+import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.ExecutionErrorHandler;
 import io.axual.ksml.generator.TopologyDefinition;
@@ -160,6 +162,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         final Topology topology;
         try {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
+            checkGeneratedTableStores(topologyGenerator.generatedTableStores());
             checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores());
         } catch (RuntimeException e) {
             topologyGenerator.close();
@@ -176,6 +179,21 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         kafkaStreams = kafkaStreamsFactory.apply(topology, mapToProperties(streamsProps));
         kafkaStreams.setStateListener(this::logStreamsStateChange);
         kafkaStreams.setUncaughtExceptionHandler(ExecutionContext.INSTANCE.errorHandling()::uncaughtException);
+    }
+
+    /**
+     * Stops the start when Kafka Streams made a store with its own changelog for a table without a {@code store}.
+     * The generated store name moves when a table is added, and then the table silently starts empty.
+     *
+     * @param stores the stores, see {@link TopologyGenerator#generatedTableStores()}
+     */
+    static void checkGeneratedTableStores(List<GeneratedTableStore> stores) {
+        if (stores.isEmpty()) return;
+        final var topics = stores.stream().map(GeneratedTableStore::topic).distinct().sorted().toList();
+        final var names = stores.stream().map(GeneratedTableStore::store).distinct().sorted().toList();
+        throw new TopologyException("The tables on topics " + topics + " need a store for a join or groupBy. "
+                + "With topology.optimization: none, Kafka Streams gives them a store with a generated name " + names
+                + " and its own changelog, and this name can change. Add store: {type: keyValue} to each of these tables.");
     }
 
     /**
@@ -320,7 +338,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * <ul>
      *     <li>Copies the initial configuration if provided</li>
      *     <li>Sets default values for optimization if not explicitly configured</li>
-     *     <li>Sets exception handlers for production and deserialization errors</li>
+     *     <li>Sets exception handlers for deserialization, processing and production errors</li>
      *     <li>Adds cleanup interceptors to all consumer configurations</li>
      *     <li>Sets the state directory for Kafka Streams, and warns when the Kafka config sets another one</li>
      *     <li>Configures the application server if enabled</li>
@@ -336,9 +354,16 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         // Set default value if not explicitly configured
         result.putIfAbsent(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE);
 
-        // Explicit configs can overwrite those from the map
-        result.put(StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
-        result.put(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
+        // KSML handles these errors as set in ksml.errorHandling, so these values replace any in the kafka config
+        for (final var handlerConfig : List.of(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG,
+                StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG,
+                StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG)) {
+            final var configured = result.put(handlerConfig, ExecutionErrorHandler.class);
+            if (configured != null && !configured.equals(ExecutionErrorHandler.class) && !configured.equals(ExecutionErrorHandler.class.getName())) {
+                log.warn("Ignoring {} '{}' in the kafka config: KSML handles these errors as set in ksml.errorHandling",
+                        handlerConfig, configured);
+            }
+        }
 
         // Make sure that all consumers have an interceptor configuration
         addCleanupInterceptor(StreamsConfig.CONSUMER_PREFIX, result, true);

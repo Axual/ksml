@@ -43,6 +43,7 @@ import io.axual.ksml.definition.FunctionDefinition;
 import io.axual.ksml.definition.ParameterDefinition;
 import io.axual.ksml.definition.ProducerDefinition;
 import io.axual.ksml.definition.PythonSource;
+import io.axual.ksml.execution.ErrorHandler;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.metric.MetricTags;
 import io.axual.ksml.type.UserType;
@@ -482,6 +483,84 @@ class ExecutableProducerTest {
         assertThat(mockProducer.history().get(0).topic()).isEqualTo(TOPIC);
         // A single-shot producer should not ask to be rescheduled.
         assertThat(producer.shouldReschedule()).isFalse();
+    }
+
+    /** A producer whose generator returns good1, bad and good2; the value serializer fails for "bad". */
+    private static ExecutableProducer producerWithUnserializableMessage() {
+        final var messages = new DataList();
+        messages.add(new DataTuple(new DataString("k1"), new DataString("good1")));
+        messages.add(new DataTuple(new DataString("k2"), new DataString("bad")));
+        messages.add(new DataTuple(new DataString("k3"), new DataString("good2")));
+        final Serializer<Object> failingSerializer = (topic, data) -> {
+            if (new DataString("bad").equals(data)) throw new IllegalArgumentException("value does not match the schema");
+            return data.toString().getBytes(StandardCharsets.UTF_8);
+        };
+        final var tags = new MetricTags();
+        final var target = new ExecutableProducer.ProducerTarget(
+                TOPIC, STRING_TYPE, STRING_TYPE, passthroughSerializer(), failingSerializer);
+        // count: 3 and batchSize: 3, so one call handles all three messages
+        final var strategy = new ProducerStrategy(null, "gen", tags, new ProducerDefinition(null, null, null, null, 3L, 3L, null));
+        return new ExecutableProducer(generatorReturning(messages), strategy, tags, null, target);
+    }
+
+    private static void setProduceHandler(ErrorHandler.HandlerType type) {
+        ExecutionContext.INSTANCE.errorHandling().setProduceHandler(new ErrorHandler(true, "ProduceError", false, type));
+    }
+
+    @Test
+    @DisplayName("produceMessages skips a message that can not be serialized when the produce handler is continueOnFail")
+    void produceMessagesSkipsUnserializableMessageOnContinue() {
+        setProduceHandler(ErrorHandler.HandlerType.CONTINUE_ON_FAIL);
+        final var producer = producerWithUnserializableMessage();
+        final var mockProducer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
+
+        producer.produceMessages(mockProducer);
+
+        assertThat(mockProducer.history())
+                .extracting(r -> new String(r.value(), StandardCharsets.UTF_8))
+                .containsExactly(new DataString("good1").toString(), new DataString("good2").toString());
+        // The skipped message counts for count: 3, so the producer is done
+        assertThat(producer.shouldReschedule()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a producer with a count ends when all its messages can not be serialized")
+    void producerWithOnlyUnserializableMessagesEnds() {
+        setProduceHandler(ErrorHandler.HandlerType.CONTINUE_ON_FAIL);
+        final Serializer<Object> alwaysFailing = (topic, data) -> {
+            throw new IllegalArgumentException("value does not match the schema");
+        };
+        final var tags = new MetricTags();
+        final var target = new ExecutableProducer.ProducerTarget(TOPIC, STRING_TYPE, STRING_TYPE, passthroughSerializer(), alwaysFailing);
+        final var strategy = new ProducerStrategy(null, "gen", tags, new ProducerDefinition(null, null, null, null, 3L, 1L, null));
+        final var producer = new ExecutableProducer(generatorReturning(sampleTuple()), strategy, tags, null, target);
+        final var mockProducer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
+
+        var runs = 0;
+        do {
+            producer.produceMessages(mockProducer);
+            runs++;
+        } while (producer.shouldReschedule() && runs < 10);
+
+        assertThat(runs).isEqualTo(3);
+        assertThat(mockProducer.history()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("produceMessages throws for a message that can not be serialized when the produce handler is stopOnFail")
+    void produceMessagesThrowsForUnserializableMessageOnStop() {
+        setProduceHandler(ErrorHandler.HandlerType.STOP_ON_FAIL);
+        try {
+            final var producer = producerWithUnserializableMessage();
+            final var mockProducer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
+
+            assertThatThrownBy(() -> producer.produceMessages(mockProducer))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("value does not match the schema");
+            assertThat(mockProducer.history()).isEmpty();
+        } finally {
+            setProduceHandler(ErrorHandler.HandlerType.CONTINUE_ON_FAIL);
+        }
     }
 
     @Test

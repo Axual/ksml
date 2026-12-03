@@ -57,6 +57,19 @@ class TopologyParityTest {
     }
 
     @Test
+    void c09cRepartitionWithoutOptions() {
+        ParityCase.of("C09c", "repartition without numberOfPartitions or partitioner")
+                .input("in").output("out").compareShape()
+                .reference(builder -> builder.stream("in", CONSUMED)
+                        .repartition(Repartitioned.with(Serdes.String(), Serdes.String()))
+                        .to("out", PRODUCED))
+                .ksml("parity/c09c-repartition-no-options.yaml")
+                .pipe("in", "k1", "{\"n\":1}", 1000)
+                .pipe("in", "k2", "{\"n\":2}", 2000)
+                .check();
+    }
+
+    @Test
     void c41OptimizationMergesRepartitionTopics() {
         ParityCase.of("C41", "two aggregations on one re-keyed stream: optimization 'all' merges the repartition topics")
                 .input("in").output("out_count", Format.STRING, Format.LONG).output("out_reduce").compareShape()

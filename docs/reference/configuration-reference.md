@@ -191,9 +191,38 @@ ksml:
       handler: continueOnFail
 ```
 
+#### Errors in functions and operations
+
+The `process` handler decides what happens when a Python function or an operation in a pipeline fails, for example when a `mapper` divides by zero. This includes errors in a `punctuator`. It does not apply to producers (`producers:`).
+
+| Handler          | A function or operation that fails                                                                                                    |
+|------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| `stopOnFail`     | KSML logs the error and stops.                                                                                                        |
+| `continueOnFail` | KSML logs the error, skips the record and goes on with the next one. When the punctuator code itself fails, KSML skips the rest of that run. |
+
+With `continueOnFail`, KSML still stops when the error comes from the schema registry or the network, or when KSML could not write a record and the `produce` handler chose to stop. The record itself may be fine in that case, so KSML does not skip it, and processes it again after a restart.
+
+KSML does not undo what happened before the error. Records that earlier steps or the punctuator already sent on stay sent, and store updates stay.
+
+The log line names the topic, partition, offset and the processor. It shows the key and the value only when `logPayload` is `true`. For an error in a punctuator there is no record, so the topic is `<null>`, and the key and the value are `<no record>`.
+
+#### Records that KSML can not write
+
+The `produce` handler also decides what happens to a record that KSML can not serialize, in a pipeline (`to`, `toTopicNameExtractor`) and in a producer (`producers:`). This happens, for example, when a value does not match the Avro schema of the topic.
+
+| Handler          | A record that can not be serialized                                                                                                                                 |
+|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `stopOnFail`     | KSML logs the error and stops.                                                                                                                                      |
+| `continueOnFail` | KSML logs the error, skips the record and goes on with the next one. In a producer, a skipped record counts for `count`.                                           |
+| `retryOnFail`    | KSML logs the error and stops, like `stopOnFail`. A retry would give the same error. In a pipeline, `retryOnFail` still retries a record that the broker did not accept for a temporary reason. |
+
+With `continueOnFail`, KSML still stops when the error comes from the schema registry or the network, for example when the registry can not be reached or refuses the login. The record itself is fine in that case, so KSML does not skip it, and writes it after a restart.
+
+The log line names the topic and the reason. It shows the key and the value only when `logPayload` is `true`.
+
 ### Stopping KSML
 
-When an error stops processing, KSML closes Kafka Streams and exits with code 1, so Docker or Kubernetes can restart it. This happens with the `stopOnFail` handler, and with errors KSML cannot handle, for example in a producer. Errors handled with `continueOnFail` or `retryOnFail` do not stop KSML.
+When an error stops processing, KSML closes Kafka Streams and exits with code 1, so Docker or Kubernetes can restart it. This happens with the `stopOnFail` handler, with `retryOnFail` for a record that can not be serialized, and with errors KSML cannot handle, for example when a producer can not send a record. Errors handled with `continueOnFail` do not stop KSML.
 
 On SIGTERM (for example `docker stop` or a Kubernetes pod stop), KSML commits the offsets of processed records and closes Kafka Streams before it exits. This can take up to 25 seconds, so give the container enough time:
 
@@ -243,7 +272,7 @@ ksml:
     modulePath: /ksml
 ```
 
-KSML runs Python 3.13 (GraalPy 25.5). With `allowNativeAccess: true`, Python code can load C extension modules, such as `ctypes`, `sqlite3` and `termios` (which `getpass`, `tty` and `pty` load). Only one Python context per KSML process can do this. KSML creates one context for the pipelines of a definition file and one for its producers, and both load all functions of the file. A second context that imports such a module gets a `SystemError`. In `globalCode`, this stops KSML at startup. Which context is first does not follow the order in the runner config.
+KSML runs Python 3.13 (GraalPy 25.6). With `allowNativeAccess: true`, Python code can load C extension modules, such as `ctypes`, `sqlite3` and `termios` (which `getpass`, `tty` and `pty` load). Only one Python context per KSML process can do this. KSML creates one context for the pipelines of a definition file and one for its producers, and both load all functions of the file. A second context that imports such a module gets a `SystemError`. In `globalCode`, this stops KSML at startup. Which context is first does not follow the order in the runner config.
 
 ### Schema Registry Configuration
 
