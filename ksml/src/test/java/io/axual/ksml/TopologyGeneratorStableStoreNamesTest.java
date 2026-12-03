@@ -541,9 +541,10 @@ class TopologyGeneratorStableStoreNamesTest {
 
         assertThat(storeNamesOf(description(definition + joinClicks))).contains("customers", "regions");
         final var withPipelineAbove = storeNamesOf(description(definition + joinPages + joinClicks));
-        assertThat(withPipelineAbove).contains("customers", "regions");
         // A table without a store gets a store with a generated name from Kafka Streams, rebuilt from its topic
-        assertThat(withPipelineAbove).anyMatch(name -> name.matches("other_customers-STATE-STORE-\\d{10}"));
+        assertThat(withPipelineAbove)
+                .contains("customers", "regions")
+                .anyMatch(name -> name.matches("other_customers-STATE-STORE-\\d{10}"));
     }
 
     private static final String LOG_SINK = """
