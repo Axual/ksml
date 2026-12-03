@@ -20,7 +20,12 @@ package io.axual.ksml;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.exception.TopologyException;
+import io.axual.ksml.generator.TopologyDefinition;
+import io.axual.ksml.generator.YAMLObjectMapper;
+import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.apache.kafka.streams.TopologyDescription;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -29,12 +34,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import static io.axual.ksml.testutil.TopologyTestUtil.APPLICATION_ID;
 import static io.axual.ksml.testutil.TopologyTestUtil.description;
 import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -545,6 +553,28 @@ class TopologyGeneratorStableStoreNamesTest {
         assertThat(withPipelineAbove)
                 .contains("customers", "regions")
                 .anyMatch(name -> name.matches("other_customers-STATE-STORE-\\d{10}"));
+    }
+
+    @Test
+    @DisplayName("Two definitions that make the same operation name fail with the names of both definitions")
+    void sameOperationNameInTwoDefinitions() {
+        // The namespace and the pipeline are joined with "_", so the steps of both are named a_b_c_<type>, such as a_b_c_count
+        final var first = definition("a", STREAMS + COUNT_CLICKS.replace("count_clicks:", "b_c:"));
+        final var second = definition("a_b", STREAMS + COUNT_PAGES.replace("count_pages:", "c:"));
+        final var definitions = new LinkedHashMap<String, TopologyDefinition>();
+        definitions.put("a", first);
+        definitions.put("a_b", second);
+
+        try (final var generator = new TopologyGenerator(APPLICATION_ID)) {
+            assertThatThrownBy(() -> generator.create(TestStreamsBuilder.create(), definitions))
+                    .isInstanceOf(TopologyException.class)
+                    .hasMessageMatching(".*Operation name \"a_b_c_\\w+\" is used in definition \"a\" and in definition \"a_b\"\\..*");
+        }
+    }
+
+    private static TopologyDefinition definition(String namespace, String yaml) {
+        return new TopologyDefinitionParser(namespace)
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), namespace));
     }
 
     private static final String LOG_SINK = """

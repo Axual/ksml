@@ -85,6 +85,7 @@ public class TopologyDefinitionParser extends DefinitionParser<TopologyDefinitio
                 new MapParser<>(PRODUCER, "producer definition", new ProducerDefinitionParser(resources)).parse(node.get(PRODUCERS)).forEach(result::register);
                 // The parser names the operations on its own resources, the definition keeps them for the startup log and checks
                 result.storeOperationIndex().addAll(resources.storeOperationIndex());
+                result.addOperationNames(resources.operationNames());
                 return result;
             }
 

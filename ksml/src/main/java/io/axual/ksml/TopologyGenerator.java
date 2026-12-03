@@ -47,6 +47,7 @@ import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -174,6 +175,7 @@ public class TopologyGenerator implements AutoCloseable {
         storeNames = Set.of();
         internalTopics = List.of();
         if (definitions.isEmpty()) return null;
+        checkOperationNames(definitions);
 
         final var stores = new TreeMap<String, StateStoreDefinition>();
         final var storesWithoutChangelog = new HashSet<String>();
@@ -235,6 +237,21 @@ public class TopologyGenerator implements AutoCloseable {
         storeNames = storeNamesOf(description);
 
         return topology;
+    }
+
+    // Each definition checks its own operation names, but two definitions can still make the same name, because the
+    // namespace and the pipeline are joined with "_": definition "a" with pipeline "b_c" and definition "a_b" with
+    // pipeline "c" both name their count "a_b_c_count". Kafka Streams would only say that the processor is already added.
+    private static void checkOperationNames(Map<String, TopologyDefinition> definitions) {
+        final var definitionOf = new HashMap<String, String>();
+        definitions.forEach((name, definition) -> definition.operationNames().forEach(operation -> {
+            final var other = definitionOf.putIfAbsent(operation, name);
+            if (other != null) {
+                throw new TopologyException("Operation name \"" + operation + "\" is used in definition \"" + other + "\" and in definition \"" + name + "\"."
+                        + " Kafka Streams names processors, stores and internal topics after it, so the definitions can't run together."
+                        + " Set a different name: on the operation in one of them, or rename its pipeline.");
+            }
+        }));
     }
 
     private static Set<String> storeNamesOf(TopologyDescription description) {

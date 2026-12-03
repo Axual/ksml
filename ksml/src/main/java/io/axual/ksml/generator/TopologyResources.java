@@ -31,6 +31,7 @@ import io.axual.ksml.metric.MetricTags;
 import lombok.Getter;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -87,6 +88,15 @@ public class TopologyResources extends TopologyBaseResources {
 
     public void registerSavedName(String name, MetricTags tags) {
         savedNames.put(name, pipelineOf(tags));
+    }
+
+    // The names of all operations, which Kafka Streams uses for processors, stores and internal topics
+    public Set<String> operationNames() {
+        return Collections.unmodifiableSet(operationNames);
+    }
+
+    public void addOperationNames(Set<String> names) {
+        operationNames.addAll(names);
     }
 
     public boolean isSavedName(String name) {
