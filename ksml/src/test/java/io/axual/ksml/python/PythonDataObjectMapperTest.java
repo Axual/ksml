@@ -370,12 +370,15 @@ class PythonDataObjectMapperTest {
                 new StructSchema.Field("field1", DataSchema.INTEGER_SCHEMA)
         ));
         final var structType = new StructType(schema);
-        final var val = context.eval("python", "{'field1': 10, 'field2': 'test'}");
+        final var val = context.eval("python", "{'field1': 10, 'field2': 'test', '@type': 'X', '@schema': 'S'}");
         final var result = mapper.toDataObject(structType, val);
         assertThat(result).isInstanceOf(DataStruct.class);
         final var struct = (DataStruct) result;
         assertThat(struct.get("field1")).isEqualTo(new DataInteger(10));
         assertThat(struct.get("field2")).isEqualTo(new DataString("test"));
+        // @type and @schema are ordinary keys, also on a type with a schema
+        assertThat(struct.get("@type")).isEqualTo(new DataString("X"));
+        assertThat(struct.get("@schema")).isEqualTo(new DataString("S"));
     }
 
     @Test
@@ -520,6 +523,21 @@ class PythonDataObjectMapperTest {
         struct.put("numbers", numbers);
         context.getBindings("python").putMember("data", mapper.fromDataObject(struct));
         assertThat(context.eval("python", "sum(data['numbers'])").asInt()).isEqualTo(6);
+    }
+
+    // Regression test for #447: deleting from a list inside a struct failed
+    @Test
+    @DisplayName("Python can delete an element from a list inside a struct")
+    void deleteFromNestedListInPython() {
+        final var numbers = new DataList(DataInteger.DATATYPE);
+        numbers.add(new DataInteger(1), new DataInteger(2), new DataInteger(3));
+        final var struct = new DataStruct();
+        struct.put("numbers", numbers);
+        context.getBindings("python").putMember("data", mapper.fromDataObject(struct));
+
+        context.eval("python", "del data['numbers'][0]");
+
+        assertThat(context.eval("python", "data['numbers']")).hasToString("[2, 3]");
     }
 
     @Test

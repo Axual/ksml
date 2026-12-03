@@ -64,7 +64,7 @@ class KSMLFieldModificationTest {
 
         // The pipeline should:
         // 1. Change owner to "Zack"
-        // 2. Remove the "color" field from the schema
+        // 2. Delete "color"; the resultType SensorDataNoColor has no "color" field
         assertThat(outputTopic.isEmpty()).as("Output topic should have a record").isFalse();
 
         GenericRecord outputRecord = outputTopic.readValue();
@@ -74,7 +74,7 @@ class KSMLFieldModificationTest {
                 .as("Owner should be changed to 'Zack'")
                 .isEqualTo("Zack");
 
-        // Verify color field is removed from the output schema
+        // Verify the output schema has no "color" field
         assertThat(outputRecord.getSchema().getField("color"))
                 .as("Color field should be removed from output schema")
                 .isNull();

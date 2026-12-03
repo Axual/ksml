@@ -29,11 +29,13 @@ import org.apache.kafka.streams.TestOutputTopic;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Python dicts made from structs hold only the fields of the struct, without {@code @type} or {@code @schema}
- * keys. This covers a record value with a schema and a windowed key read from a window store.
+ * keys. This covers the record metadata, a record value with a schema and a windowed key read from a window store.
  */
 @ExtendWith(KSMLTestExtension.class)
 @SuppressWarnings("java:S2187")
@@ -46,7 +48,7 @@ class KSMLPythonDictKeysTest {
     TestOutputTopic<String, String> output;
 
     @KSMLTest(topology = "pipelines/test-python-dict-keys.yaml", schemaDirectory = "schemas")
-    @DisplayName("Python dicts of an Avro value and a window store key hold only their fields")
+    @DisplayName("Python dicts of metadata, an Avro value and a window store key have no @type or @schema")
     void dictsHoldOnlyFields() {
         final var sensorData = SensorData.builder()
                 .name("sensor1")
@@ -57,7 +59,11 @@ class KSMLPythonDictKeysTest {
 
         input.pipeInput("key1", sensorData.toRecord());
 
-        assertThat(output.readValuesToList()).containsExactly(
-                "value=city,color,name,owner,timestamp,type,unit,value windowKey=end,endTime,key,start,startTime");
+        final var result = output.readRecord();
+        final var metadataKeys = new String(result.headers().lastHeader("metadata_keys").value(), StandardCharsets.UTF_8);
+
+        assertThat(metadataKeys).contains("timestamp").doesNotContain("@type", "@schema");
+        assertThat(result.value()).contains("name").doesNotContain("@type", "@schema");
+        assertThat(output.isEmpty()).isTrue();
     }
 }

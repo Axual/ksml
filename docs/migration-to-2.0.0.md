@@ -422,9 +422,9 @@ What you need to do:
 
 ## Python dicts no longer have `@type` and `@schema`
 
-On the 1.x line, a struct that KSML gave to Python as a dict, such as an Avro record, had two extra keys: `@type` with the schema name and `@schema` with the full schema. KSML removed both keys again when the dict came back, and never used them. Release 1.2.0 deprecated them.
+In KSML 1.x, a dict made from a struct, such as an Avro record, had two extra keys: `@type` (the schema name) and `@schema` (the full schema). Release 1.2.0 deprecated them. Since 1.2.0, KSML ignores both keys when a dict comes back. In 1.1 and older, they could choose the schema of a returned dict.
 
-In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and keys and values read from state stores, such as the windowed keys of a window store. Python code that deletes the keys now raises `KeyError: '@type'`.
+In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises `KeyError: '@type'`.
 
 What you need to do: remove the code that deletes, reads or sets `@type` or `@schema`.
 
@@ -440,7 +440,7 @@ sensordata = value1
 
 If the same code must also run on 1.x, use `value.pop("@type", None)` and `value.pop("@schema", None)`, which do not fail when the key is missing.
 
-A key called `@type` or `@schema` that your code adds to a dict is now an ordinary field, so for example a `json` value gets it on the topic. To change the type of the output, set the `resultType` of the function. Editing `@schema` never changed the output, because KSML always used the `resultType`.
+A key called `@type` or `@schema` that your code adds to a dict is now an ordinary field, so for example a `json` value gets it on the topic. To choose the type of the output, set the `resultType` of the function.
 
 ## Avro logical types
 
