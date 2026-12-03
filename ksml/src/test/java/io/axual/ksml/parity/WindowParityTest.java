@@ -165,6 +165,25 @@ class WindowParityTest {
     }
 
     @Test
+    void c27cSessionAggregateStoreWithoutRetention() {
+        ParityCase.of("C27c", "session window aggregate, KSML store with only name and type: retention of the session windows")
+                .input("in").output("out", Format.STRING, Format.LONG)
+                .reference(builder -> builder.stream("in", CONSUMED)
+                        .groupByKey(GROUPED)
+                        .windowedBy(SessionWindows.ofInactivityGapAndGrace(Duration.ofSeconds(5), Duration.ZERO))
+                        .aggregate(() -> 0L, (k, v, agg) -> agg + Json.num(v, "amount"), (k, a1, a2) -> a1 + a2,
+                                Materialized.with(Serdes.String(), Serdes.Long()))
+                        .toStream(WindowParityTest::windowKey)
+                        .to("out", PRODUCED_LONG))
+                .ksml("parity/c27c-session-aggregate-store-without-retention.yaml")
+                .pipe("in", "a", "{\"amount\":1}", 1000)
+                .pipe("in", "a", "{\"amount\":2}", 10000)
+                .pipe("in", "a", "{\"amount\":4}", 5500)
+                .pipe("in", "a", "{\"amount\":8}", 30000)
+                .check();
+    }
+
+    @Test
     void c23SuppressUntilWindowCloses() {
         ParityCase.of("C23", "windowed count + suppress untilWindowCloses: one final result per window")
                 .input("in").output("out", Format.STRING, Format.LONG)

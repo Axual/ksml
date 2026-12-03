@@ -25,7 +25,11 @@ import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.python.PythonContextConfig;
 import io.axual.ksml.testutil.TestStreamsBuilder;
+import org.apache.kafka.streams.StreamsBuilder;
+import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.TopologyConfig;
 import org.apache.kafka.streams.TopologyDescription;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -38,14 +42,18 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import static io.axual.ksml.testutil.TopologyTestUtil.APPLICATION_ID;
 import static io.axual.ksml.testutil.TopologyTestUtil.description;
+import static io.axual.ksml.testutil.TopologyTestUtil.parse;
 import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Stores and internal topics keep their names when other parts of the definition change (AXPD-12452). */
@@ -766,6 +774,102 @@ class TopologyGeneratorStableStoreNamesTest {
         final var before = namesOf(description(JOIN_STREAMS + pipeline), "clicks");
         assertNotGenerated(before);
         assertThat(namesOf(description(JOIN_STREAMS + above + pipeline), "clicks")).isEqualTo(before);
+    }
+
+    /**
+     * Every table, toTable and foreign-key join has a store, and the other stateful steps have none: a key change
+     * before a count and a stream-table join, so Kafka Streams repartitions their input.
+     */
+    private static final String ALL_TABLES_WITH_STORE = """
+            streams:
+              clicks:
+                topic: clicks
+                keyType: string
+                valueType: string
+              pages:
+                topic: pages
+                keyType: string
+                valueType: string
+              click_counts:
+                topic: click_counts
+                keyType: string
+                valueType: long
+              out_clicks:
+                topic: out_clicks
+                keyType: string
+                valueType: string
+              out_pages:
+                topic: out_pages
+                keyType: string
+                valueType: string
+            tables:
+              customers:
+                topic: customers
+                keyType: string
+                valueType: string
+                store:
+                  type: keyValue
+            pipelines:
+              count_clicks:
+                from: clicks
+                via:
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: value
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream
+                to: click_counts
+              join_clicks:
+                from: clicks
+                via:
+                  - type: toTable
+                    store:
+                      type: keyValue
+                  - type: join
+                    table: customers
+                    foreignKeyExtractor:
+                      resultType: string
+                      expression: value
+                    valueJoiner:
+                      resultType: string
+                      expression: str(value1) + str(value2)
+                    store:
+                      type: keyValue
+                  - type: toStream
+                to: out_clicks
+              join_pages:
+                from: pages
+                via:
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: value
+                  - type: join
+                    table: customers
+                    valueJoiner:
+                      resultType: string
+                      expression: str(value1) + str(value2)
+                to: out_pages
+            """;
+
+    @ParameterizedTest
+    @ValueSource(strings = {StreamsConfig.OPTIMIZE, StreamsConfig.NO_OPTIMIZATION})
+    @DisplayName("with a store on every table, toTable and foreign-key join, Kafka Streams names nothing, as the docs promise for ensure.explicit.internal.resource.naming")
+    void buildsWithExplicitInternalResourceNaming(String optimization) {
+        // As the runner builds it, without the allow-list of TestStreamsBuilder
+        final var props = new Properties();
+        props.put(StreamsConfig.APPLICATION_ID_CONFIG, APPLICATION_ID);
+        props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:9092");
+        props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, optimization);
+        props.put(StreamsConfig.ENSURE_EXPLICIT_INTERNAL_RESOURCE_NAMING_CONFIG, true);
+        final var streamsBuilder = new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)));
+
+        try (final var generator = new TopologyGenerator(APPLICATION_ID, optimization, PythonContextConfig.builder().build())) {
+            assertThatCode(() -> generator.create(streamsBuilder, Map.of("definition", parse(ALL_TABLES_WITH_STORE))))
+                    .doesNotThrowAnyException();
+        }
     }
 
     /** The names of the pipeline that reads {@code clicks} don't change when a {@code peek} is added, and are not generated by Kafka Streams. */
