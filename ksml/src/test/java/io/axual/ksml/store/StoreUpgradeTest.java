@@ -91,7 +91,7 @@ class StoreUpgradeTest {
     }
 
     private void prepare(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
-        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, topologyStores(stores, sharedJoinStores), false);
+        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, topologyStores(stores, sharedJoinStores), false, false);
     }
 
     // As in a topology that has only the given stores
@@ -104,7 +104,7 @@ class StoreUpgradeTest {
     }
 
     private void prepareWithExactlyOnce(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
-        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, topologyStores(stores, sharedJoinStores), true);
+        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, topologyStores(stores, sharedJoinStores), true, false);
     }
 
     private Path createWindowStore(String task, String store) throws IOException {
@@ -400,7 +400,7 @@ class StoreUpgradeTest {
         final var window = createWindowStore("1_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000007");
 
         // As for a count without store: its generated store is left out of the stores to check
-        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_click_counter"), false))
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_click_counter"), false, false))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000003' has local state in task 0_0, 0_1, but no step uses it.")
                 .hasMessageContaining("set 'store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000003, type: ... }' on it to keep the data, or delete "
@@ -433,7 +433,7 @@ class StoreUpgradeTest {
         final var suffixed = createKeyValueStore("1_0", "myapp_step2_001-subscription-store");
 
         // As for a foreign-key join without name:, whose subscription store KSML now names after the pipeline
-        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_orders_join-subscription-store"), false))
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_orders_join-subscription-store"), false, false))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("Store 'myapp_step2-subscription-store' has local state in task 1_0, but no step uses it.")
                 .hasMessageContaining("Set 'name: step2' on the join to keep the data, or delete " + subscription + " to start it empty.")
@@ -452,7 +452,7 @@ class StoreUpgradeTest {
         createKeyValueStore("1_0", "myapp_enrich-subscription-store");
         createKeyValueStore("1_0", "myapp_orders_join-subscription-store");
 
-        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false, false);
 
         // Without persistent stores to check, it changes no state, and marks the tasks
         assertThat(marker()).exists();
@@ -463,10 +463,10 @@ class StoreUpgradeTest {
     void ignoresStepNamedSubscriptionStoreAfterTheFirstStart() throws IOException {
         // A foreign-key join with name: step2 in 2.0, without persistent stores to check
         final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
-        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false, false);
 
         // The join is renamed, and its old state is left behind
-        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_enrich-subscription-store"), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_enrich-subscription-store"), false, false);
 
         assertThat(subscription).exists();
         assertThat(marker()).exists();
@@ -476,14 +476,32 @@ class StoreUpgradeTest {
     @DisplayName("after a first start without tasks, doesn't take a 2.0 subscription store named after a step for 1.x state")
     void ignoresStepNamedSubscriptionStoreAfterAFirstStartWithoutTasks() throws IOException {
         // A new app with a foreign-key join with name: step2 in 2.0: on the first start it has no tasks yet
-        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_step2-subscription-store"), false, false);
         final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
 
         // The join is renamed, and its old state is left behind
-        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_enrich-subscription-store"), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_enrich-subscription-store"), false, false);
 
         assertThat(subscription).exists();
         assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("on a first start without tasks, marks the state directory when the generated stores are persistent")
+    void marksFirstStartWithoutTasksWithPersistentGeneratedStores() {
+        // A count without store: Kafka Streams makes its generated store persistent by default
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_count_clicks_count"), false, false);
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("on a first start without tasks, leaves the state directory alone when dsl.store.suppliers.class makes the generated stores in-memory")
+    void leavesStateDirectoryAloneWithInMemoryGeneratedStores() {
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), List.of("myapp_count_clicks_count"), false, true);
+
+        // As Kafka Streams, which makes no state directory for in-memory stores
+        assertThat(applicationDirectory()).doesNotExist();
     }
 
     @Test
@@ -629,7 +647,7 @@ class StoreUpgradeTest {
         final var dslStore = createWindowStore("0_0", "window_dsl");
         final var store = windowStore("window_dsl", true, true, true);
 
-        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(), List.of(), List.of(store.name()), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(), List.of(), List.of(store.name()), false, false);
 
         assertThat(dslStore).exists();
         assertThat(marker()).exists();

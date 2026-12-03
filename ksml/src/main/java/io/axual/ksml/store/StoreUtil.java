@@ -225,6 +225,17 @@ public class StoreUtil {
         return materialize(mat, store);
     }
 
+    /**
+     * Builds the store of a step that declares none. It sets only the name and the serdes, so Kafka Streams chooses
+     * the rest as for a store it names itself: the store type ({@code dsl.store.suppliers.class}), the format
+     * ({@code dsl.store.format}), the retention of a window or session store, caching and logging.
+     */
+    public static <V, S extends StateStore> Materialized<Object, V, S> materializeGenerated(StateStoreDefinition store) {
+        final var keySerde = new StreamDataType(store.keyType(), true).serde();
+        @SuppressWarnings("unchecked") final var valueSerde = (Serde<V>) new StreamDataType(store.valueType(), false).serde();
+        return Materialized.<Object, V, S>as(store.name()).withKeySerde(keySerde).withValueSerde(valueSerde);
+    }
+
     private static <V, S extends StateStore> MaterializedStore<V, S> materialize(Materialized<Object, V, S> mat, StateStoreDefinition store) {
         final var keySerde = new StreamDataType(store.keyType(), true).serde();
         @SuppressWarnings("unchecked") final var valueSerde = (Serde<V>) new StreamDataType(store.valueType(), false).serde();

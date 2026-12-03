@@ -102,7 +102,8 @@ public class WindowByTimeOperation extends BaseOperation {
         throw new TopologyException("Operation " + name + ". Error applying WINDOW BY to " + input);
     }
 
-    // Kafka Streams: window size = time difference for sliding windows (SlidingWindowStoreMaterializer), size for
+    // The window size and retention of a declared window store that leaves them out, as Kafka Streams sets them for a
+    // store it builds. Window size = time difference for sliding windows (SlidingWindowStoreMaterializer), size for
     // others (WindowStoreMaterializer)
     private Duration windowSize() {
         return Duration.ofMillis(slidingWindows != null ? slidingWindows.timeDifferenceMs() : timeWindows.size());

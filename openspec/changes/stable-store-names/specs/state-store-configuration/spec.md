@@ -153,12 +153,16 @@ Before Kafka Streams starts, the runner SHALL check that every internal topic na
 - **WHEN** every internal topic name with the prefix has at most 249 characters
 - **THEN** the runner starts, and the names are not shortened
 
-### Requirement: Generated stores use the declared store defaults
-A store that KSML generates for an operation without a declared store SHALL be built like a declared store without options, with the operation's key and value types. A `toTable` and a foreign-key join without a declared store SHALL get a generated store only when the next step reads their table, because a store changes the output of a filter on the table. When Kafka Streams still builds their store, because a later step reads the table, the topology SHALL fail with an error that names the step.
+### Requirement: Generated stores use the Kafka Streams defaults
+A store that KSML generates for an operation without a declared store SHALL be built from its name and the serdes of the operation's key and value types only, so that Kafka Streams chooses its type (`dsl.store.suppliers.class`), format (`dsl.store.format`), retention, caching and logging, as for a store without a name. A `toTable` and a foreign-key join without a declared store SHALL get a generated store only when the next step reads their table, because a store changes the output of a filter on the table. When Kafka Streams still builds their store, because a later step reads the table, the topology SHALL fail with an error that names the step.
 
 #### Scenario: Count without a store
 - **WHEN** a `count` operation declares no store
 - **THEN** its store is persistent, timestamped, cached and logs to a changelog topic
+
+#### Scenario: Count without a store, with in-memory DSL stores
+- **WHEN** a `count` operation declares no store, and `dsl.store.suppliers.class` is the in-memory supplier of Kafka Streams
+- **THEN** its store is an in-memory store, as on `main`, and the upgrade check makes no state directory for it
 
 #### Scenario: toTable without a store
 - **WHEN** a `toTable` operation declares no store, and the next step does not read its table

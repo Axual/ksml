@@ -51,6 +51,9 @@ import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyConfig;
+import org.apache.kafka.streams.kstream.Materialized;
+import org.apache.kafka.streams.state.BuiltInDslStoreSuppliers;
+import org.apache.kafka.streams.state.DslStoreSuppliers;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -243,7 +246,23 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
                                      Collection<? extends StateStoreDefinition> pythonStores,
                                      Collection<SharedJoinStore> sharedJoinStores,
                                      Collection<String> topologyStores) {
-        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topologyStores, wipesTasks(streamsConfig));
+        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topologyStores,
+                wipesTasks(streamsConfig), dslStoresInMemory(streamsConfig));
+    }
+
+    /**
+     * Whether the stores that Kafka Streams chooses the type of, such as the generated stores of steps without
+     * {@code store}, are in-memory. Kafka Streams decides it the same way: {@code dsl.store.suppliers.class}, or the
+     * older {@code default.dsl.store} when only that one is set. A custom supplier class counts as persistent.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @return {@code true} when these stores are in-memory
+     */
+    static boolean dslStoresInMemory(StreamsConfig streamsConfig) {
+        final var suppliers = new TopologyConfig(streamsConfig).resolveDslStoreSuppliers()
+                .orElseGet(() -> streamsConfig.getConfiguredInstance(StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, DslStoreSuppliers.class, streamsConfig.originals()));
+        // default.dsl.store resolves to Materialized.StoreType, which also implements DslStoreSuppliers
+        return suppliers instanceof BuiltInDslStoreSuppliers.InMemoryDslStoreSuppliers || suppliers == Materialized.StoreType.IN_MEMORY;
     }
 
     /**

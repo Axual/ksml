@@ -636,10 +636,6 @@ internal topic doesn't need a `name:`, because its state can't move.
   so the new and renamed internal topics need new subjects. When the application registers schemas itself, this
   happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
   first record fails.
-* KSML now builds the store of a step without `store` itself, so that it gets a stable name. This store is always a
-  persistent RocksDB store, and the Kafka Streams setting `dsl.store.suppliers.class` (or the older
-  `default.dsl.store`) no longer applies to it. In 1.x Kafka Streams built these stores, so with this setting they
-  could be in-memory stores. To keep such a store in memory, declare a store with `persistent: false`.
 
 ### Delete the old topics
 

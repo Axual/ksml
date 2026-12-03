@@ -41,6 +41,7 @@ import org.apache.kafka.streams.CloseOptions;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
+import org.apache.kafka.streams.state.BuiltInDslStoreSuppliers;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
@@ -991,5 +992,29 @@ class KafkaStreamsRunnerTest {
         if (storeFormat != null) props.put(StreamsConfig.DSL_STORE_FORMAT_CONFIG, storeFormat);
 
         assertThat(KafkaStreamsRunner.headersStoreFormat(new StreamsConfig(props))).isEqualTo(expected);
+    }
+
+    // default.dsl.store is deprecated, but Kafka Streams still reads it, so the test uses its name
+    static Stream<Arguments> dslStoresInMemoryData() {
+        final var inMemory = BuiltInDslStoreSuppliers.InMemoryDslStoreSuppliers.class.getName();
+        final var rocksDb = BuiltInDslStoreSuppliers.RocksDBDslStoreSuppliers.class.getName();
+        return Stream.of(
+                Arguments.of(named("not set", Map.of()), false),
+                Arguments.of(named("in-memory suppliers", Map.of(StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, inMemory)), true),
+                Arguments.of(named("RocksDB suppliers", Map.of(StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, rocksDb)), false),
+                Arguments.of(named("default.dsl.store in_memory", Map.of("default.dsl.store", "in_memory")), true),
+                Arguments.of(named("suppliers class over default.dsl.store", Map.of(
+                        StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, rocksDb,
+                        "default.dsl.store", "in_memory")), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("dslStoresInMemoryData")
+    @DisplayName("knows when Kafka Streams makes the stores it chooses the type of in-memory")
+    void dslStoresInMemory(Map<String, Object> config, boolean expected) {
+        final var props = new HashMap<String, Object>(INPUT_CONFIG_WITHOUT_PATTERNS);
+        props.putAll(config);
+
+        assertThat(KafkaStreamsRunner.dslStoresInMemory(new StreamsConfig(props))).isEqualTo(expected);
     }
 }

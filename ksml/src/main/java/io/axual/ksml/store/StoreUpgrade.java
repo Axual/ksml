@@ -98,7 +98,7 @@ public final class StoreUpgrade {
      * is marked already. Throws when state would be lost, and changes nothing then. Otherwise it deletes the 1.x
      * state of timestamped window stores for Python that have a changelog, and marks the directory. Without
      * persistent stores to check it only marks the directory, and only when it has tasks or the topology has stores
-     * that are not in-memory, such as generated stores.
+     * that may not be in-memory, such as generated stores.
      *
      * @param applicationDirectory the state directory of the application: {@code <state.dir>/<application.id>}
      * @param stores               the stores to check, see {@code TopologyGenerator.upgradeCheckedStores()}
@@ -110,13 +110,18 @@ public final class StoreUpgrade {
      * @param wipesTasks           whether Kafka Streams deletes a whole task when a logged store in it has local
      *                             state but no changelog offset: with exactly-once processing, without transactional
      *                             state stores
+     * @param dslStoresInMemory    whether the stores that Kafka Streams chooses the type of are in-memory, as
+     *                             {@code dsl.store.suppliers.class} or {@code default.dsl.store} can ask for: the
+     *                             generated stores of steps without {@code store}, and the stores that Kafka Streams
+     *                             makes itself
      */
     public static void prepare(Path applicationDirectory,
                                Collection<? extends StateStoreDefinition> stores,
                                Collection<? extends StateStoreDefinition> pythonStores,
                                Collection<SharedJoinStore> sharedJoinStores,
                                Collection<String> topologyStores,
-                               boolean wipesTasks) {
+                               boolean wipesTasks,
+                               boolean dslStoresInMemory) {
         final var marker = applicationDirectory.resolve(MARKER_FILE);
         if (Files.exists(marker)) return;
         final List<Path> tasks;
@@ -128,14 +133,15 @@ public final class StoreUpgrade {
             throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
         }
         // No 1.x state can exist. Mark the directory, so that the check doesn't later take 2.0 state for 1.x state.
-        // The checked stores leave out generated stores, which are persistent, so they can get state after a first
+        // The checked stores leave out the stores that Kafka Streams chooses the type of, such as generated stores.
+        // Unless dsl.store.suppliers.class makes them in-memory, they are persistent and can get state after a first
         // start without tasks. With only in-memory stores leave the state directory alone, as Kafka Streams does
         if (unusedStores.isEmpty()
                 && stores.stream().noneMatch(StateStoreDefinition::persistent)
                 && sharedJoinStores.stream().noneMatch(SharedJoinStore::persistent)) {
             final var inMemoryStores = Stream.concat(stores.stream().map(StateStoreDefinition::name), sharedJoinStores.stream().map(SharedJoinStore::name))
                     .collect(Collectors.toSet());
-            if (!tasks.isEmpty() || !inMemoryStores.containsAll(topologyStores)) writeMarker(applicationDirectory, marker);
+            if (!tasks.isEmpty() || (!dslStoresInMemory && !inMemoryStores.containsAll(topologyStores))) writeMarker(applicationDirectory, marker);
             return;
         }
 

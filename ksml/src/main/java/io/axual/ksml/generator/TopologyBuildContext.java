@@ -58,7 +58,9 @@ import org.apache.kafka.streams.state.WindowStore;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 // This is a supporting class during topology building/generation. It contains the main reference to Kafka Streams'
 // StreamsBuilder and serves as the lookup point for topology resources. It also contains the Python context in which
@@ -80,6 +82,8 @@ public class TopologyBuildContext implements AutoCloseable {
     private final Map<String, StreamWrapper> streamWrappersByTopic = new HashMap<>();
     // The stores of the tables and global tables, with whether they are logged. A global table is never logged
     private final Map<String, Boolean> tableStores = new HashMap<>();
+    // The stores of steps that declare none. Kafka Streams chooses their type and format, as on main
+    private final Set<String> generatedStores = new HashSet<>();
 
     public TopologyBuildContext(StreamsBuilder builder,
                                 TopologyResources resources,
@@ -131,32 +135,38 @@ public class TopologyBuildContext implements AutoCloseable {
         return operationName;
     }
 
-    // A store for an operation that declares none: only the name and the types, so it gets the same defaults as a
-    // declared store without options (persistent, timestamped, logged, and cached because the operation materializes it)
+    // A store for an operation that declares none: only the name and the types. Kafka Streams builds it from the name
+    // and the serdes (StoreUtil.materializeGenerated), so its type, format, caching and logging are as on main
     public KeyValueStateStoreDefinition generatedKeyValueStore(String operationName, UserType keyType, UserType valueType) {
         final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, null, null, true, null);
-        resources.registerGenerated(store);
+        registerGeneratedStore(store);
         return store;
     }
 
-    // A window store for an operation in time windows that declares none, with the window size and retention that
-    // Kafka Streams would give it, and otherwise the defaults of a declared store without options
+    // A window store for an operation in time windows that declares none. The window size and retention are those
+    // that Kafka Streams gives it, which sets them itself when it builds the store
     public WindowStateStoreDefinition generatedWindowStore(String operationName, UserType keyType, UserType valueType, Duration windowSize, Duration retention) {
         final var store = new WindowStateStoreDefinition(generatedStoreName(operationName), null, null, retention, windowSize, false, keyType, valueType, null, null, true, null);
-        resources.registerGenerated(store);
+        registerGeneratedStore(store);
         return store;
     }
 
-    // A session store for an operation in session windows that declares none, with the retention that Kafka Streams
-    // would give it, and otherwise the defaults of a declared store without options
+    // A session store for an operation in session windows that declares none. The retention is the one that Kafka
+    // Streams gives it, which sets it itself when it builds the store
     public SessionStateStoreDefinition generatedSessionStore(String operationName, UserType keyType, UserType valueType, Duration retention) {
         final var store = new SessionStateStoreDefinition(generatedStoreName(operationName), null, null, retention, keyType, valueType, null, null, true, null);
-        resources.registerGenerated(store);
+        registerGeneratedStore(store);
         return store;
+    }
+
+    private void registerGeneratedStore(StateStoreDefinition store) {
+        resources.registerGenerated(store);
+        generatedStores.add(store.name());
     }
 
     public <V> Materialized<Object, V, KeyValueStore<Bytes, byte[]>> materialize(KeyValueStateStoreDefinition store) {
         register(store);
+        if (generatedStores.contains(store.name())) return StoreUtil.materializeGenerated(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 
@@ -167,6 +177,7 @@ public class TopologyBuildContext implements AutoCloseable {
     // Registers the store as declared, and builds it with the defaults of its windows (StoreOperation.materializedOf)
     public <V> Materialized<Object, V, SessionStore<Bytes, byte[]>> materialize(SessionStateStoreDefinition declared, SessionStateStoreDefinition store) {
         register(declared);
+        if (generatedStores.contains(declared.name())) return StoreUtil.materializeGenerated(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 
@@ -176,6 +187,7 @@ public class TopologyBuildContext implements AutoCloseable {
 
     public <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materialize(WindowStateStoreDefinition declared, WindowStateStoreDefinition store) {
         register(declared);
+        if (generatedStores.contains(declared.name())) return StoreUtil.materializeGenerated(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 

@@ -26,12 +26,18 @@ import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.testutil.TestStreamsBuilder;
+import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.TopologyTestDriver;
+import org.apache.kafka.streams.processor.StateStore;
+import org.apache.kafka.streams.state.BuiltInDslStoreSuppliers;
+import org.apache.kafka.streams.state.TimestampedKeyValueStoreWithHeaders;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
+import java.util.Properties;
 
 import static io.axual.ksml.testutil.TopologyTestUtil.describe;
 import static io.axual.ksml.testutil.TopologyTestUtil.registerBinaryNotation;
@@ -360,6 +366,71 @@ class GeneratedOperationStoreTest {
                 .rootCause()
                 .hasMessageContaining("Operation name \"stable_clicks per user_groupByKey\" is not valid")
                 .hasMessageContaining("Change the pipeline name, or set a valid name: on the step");
+    }
+
+    private static final String COUNTS = """
+              counts:
+                from: clicks
+                via:
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream
+                forEach:
+                  code: log.info("count - key={}", key)
+              windowed_counts:
+                from: clicks
+                via:
+                  - type: groupByKey
+                  - type: windowByTime
+                    windowType: tumbling
+                    duration: 1m
+                    grace: 10s
+                  - type: count
+                  - type: toStream
+                forEach:
+                  code: log.info("windowed - key={}", key)
+            """;
+
+    @Test
+    @DisplayName("Kafka Streams makes the store of a step without store persistent by default")
+    void generatedStoresArePersistentByDefault() {
+        final var stores = generatedStores(new Properties(), false);
+
+        assertThat(stores.get("stable_counts_count").persistent()).isTrue();
+        assertThat(stores.get("stable_windowed_counts_count").persistent()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the store of a step without store follows dsl.store.suppliers.class, as on main")
+    void generatedStoresFollowDslStoreSuppliers() {
+        final var config = new Properties();
+        config.put(StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, BuiltInDslStoreSuppliers.InMemoryDslStoreSuppliers.class);
+
+        final var stores = generatedStores(config, false);
+
+        assertThat(stores.get("stable_counts_count").persistent()).isFalse();
+        assertThat(stores.get("stable_windowed_counts_count").persistent()).isFalse();
+    }
+
+    @Test
+    @DisplayName("the store of a step without store follows dsl.store.format")
+    void generatedStoresFollowDslStoreFormat() {
+        final var config = new Properties();
+        config.put(StreamsConfig.DSL_STORE_FORMAT_CONFIG, StreamsConfig.DSL_STORE_FORMAT_HEADERS);
+
+        assertThat(generatedStores(config, true).get("stable_counts_count")).isInstanceOf(TimestampedKeyValueStoreWithHeaders.class);
+        assertThat(generatedStores(new Properties(), false).get("stable_counts_count")).isNotInstanceOf(TimestampedKeyValueStoreWithHeaders.class);
+    }
+
+    // The stores of COUNTS as the test driver builds them with these Kafka Streams settings. The topology reads some
+    // settings when it is built, and the driver the others when it starts
+    private static Map<String, StateStore> generatedStores(Properties config, boolean headersStoreFormat) {
+        final var definition = new TopologyDefinitionParser("stable")
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(STREAMS + COUNTS, JsonNode.class), "stable"));
+        try (final var generator = new TopologyGenerator("stable.app", null, null, headersStoreFormat);
+             final var driver = new TopologyTestDriver(generator.create(TestStreamsBuilder.create(config), Map.of("definition", definition)), config)) {
+            return Map.copyOf(driver.getAllStateStores());
+        }
     }
 
     private static Map<String, StateStoreDefinition> stateStores(String yaml) {

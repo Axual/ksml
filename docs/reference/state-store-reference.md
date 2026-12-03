@@ -102,8 +102,9 @@ headers-aware when they are persistent. With the default value
 [Headers-Aware Stores](#headers-aware-stores). The [KSML test runner](../getting-started/testing-your-pipeline.md)
 always uses `DEFAULT`.
 
-A `count` or `reduce` (also in windows) without a `store`, and a `toTable` or foreign-key join without a `store` whose next step reads its table, get a store that KSML builds like a declared store without options, so
-`dsl.store.format` applies to them in the same way. Tables and globalTables without a `store` keep an in-memory store, which is not
+A `count` or `reduce` (also in windows) without a `store`, and a `toTable` or foreign-key join without a `store` whose next step reads its table, get a store that Kafka Streams builds from its name only, as for a store
+without a name. So `dsl.store.format` applies to them as in Kafka Streams, and so does `dsl.store.suppliers.class`, which
+can make them in-memory stores. Tables and globalTables without a `store` keep an in-memory store, which is not
 headers-aware.
 
 **Changing the format of a running application:** a store keeps its data on disk and in its changelog topic in the
