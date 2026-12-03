@@ -162,7 +162,7 @@ A store that KSML generates for an operation without a declared store SHALL be b
 
 #### Scenario: Count without a store, with in-memory DSL stores
 - **WHEN** a `count` operation declares no store, and `dsl.store.suppliers.class` is the in-memory supplier of Kafka Streams
-- **THEN** its store is an in-memory store, as on `main`, and the upgrade check makes no state directory for it
+- **THEN** its store is an in-memory store, as Kafka Streams builds it, and the upgrade check makes no state directory for it
 
 #### Scenario: toTable without a store
 - **WHEN** a `toTable` operation declares no store, and the next step does not read its table

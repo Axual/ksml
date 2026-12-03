@@ -128,15 +128,20 @@ class UnnamedStoreMigrationUpgradeIT {
             // This version without the 1.x names has only the changelogs, as on a new pod. It finds them unused and
             // stops before Kafka Streams starts, so it counts nothing
             produceClicks(bootstrapServers, windowStart + 3_000, "a", "b");
-            final var unpinnedExitCode = runThisVersionUnpinned();
+            final var unpinned = runThisVersionUnpinned();
             readRecords(consumer, counts, 0, OUTPUT_TIMEOUT, "this version without the 1.x names");
 
             // This version counts a, b more, with the 1.x names set, from the changelogs only
             runThisVersion(bootstrapServers, consumer, counts, 6);
 
             final var softly = new SoftAssertions();
-            // KSMLRunner returns 1 for every failure; that it wrote no counts above shows it stopped before Kafka Streams started
-            softly.assertThat(unpinnedExitCode).as("exit code of this version without the 1.x names").contains(1);
+            // KSMLRunner returns 1 for every failure, so the output shows that the check stopped it; that it wrote no
+            // counts above shows it stopped before Kafka Streams started
+            softly.assertThat(unpinned.exitCode()).as("exit code of this version without the 1.x names").contains(1);
+            for (final var store : KSML_1X_STORES) {
+                softly.assertThat(unpinned.output()).as("output of this version without the 1.x names")
+                        .contains("Store '" + store + "' has the changelog topic '" + changelog(store) + "', but no step uses it.");
+            }
             for (final var processor : KSML_1X_PROCESSORS) {
                 softly.assertThat(ksml1Log).as("startup log of KSML 1.x").contains(processor);
             }
@@ -186,34 +191,55 @@ class UnnamedStoreMigrationUpgradeIT {
             ksml1.start();
             ksml1Log = ksml1.getLogs();
         }
-        final var unpinnedExitCode = runThisVersionUntilExit("processor-1x-suppress.yaml", SUPPRESS_APPLICATION_ID, Duration.ofSeconds(60));
-        final var pinnedExitCode = runThisVersionUntilExit("processor-suppress-pinned.yaml", SUPPRESS_APPLICATION_ID, Duration.ofSeconds(20));
+        final var unpinned = runThisVersionUntilExit("processor-1x-suppress.yaml", SUPPRESS_APPLICATION_ID, Duration.ofSeconds(60));
+        final var pinned = runThisVersionUntilExit("processor-suppress-pinned.yaml", SUPPRESS_APPLICATION_ID, Duration.ofSeconds(20));
+        final var suppressChangelog = SUPPRESS_APPLICATION_ID + "-" + KSML1_SUPPRESS_STORE + "-changelog";
 
         final var softly = new SoftAssertions();
         softly.assertThat(ksml1Log).as("startup log of KSML 1.x").contains("(stores: [" + KSML1_SUPPRESS_STORE + "])");
         softly.assertThat(changelogTopics(SharedKsmlInfra.kafka().getBootstrapServers(), SUPPRESS_APPLICATION_ID)).as("changelog topics of KSML 1.x")
-                .contains(SUPPRESS_APPLICATION_ID + "-" + KSML1_SUPPRESS_STORE + "-changelog");
-        softly.assertThat(unpinnedExitCode).as("exit code of this version without the 1.x name").contains(1);
-        softly.assertThat(pinnedExitCode).as("this version with the 1.x name still runs").isEmpty();
+                .contains(suppressChangelog);
+        softly.assertThat(unpinned.exitCode()).as("exit code of this version without the 1.x name").contains(1);
+        // KSMLRunner returns 1 for every failure, so the output shows that the check stopped it
+        softly.assertThat(unpinned.output()).as("output of this version without the 1.x name")
+                .contains("Store '" + KSML1_SUPPRESS_STORE + "' has the changelog topic '" + suppressChangelog + "', but no step uses it.")
+                .contains("Set 'name: pipelines_windowed_via_step4_suppress' on the suppress step");
+        softly.assertThat(pinned.exitCode()).as("this version with the 1.x name still runs").isEmpty();
         softly.assertAll();
     }
 
     /**
      * Runs this version on the definition with the application id, on an empty state directory, and returns its exit
-     * code, or nothing when it still runs after the timeout. Stops it then.
+     * code, or nothing when it still runs after the timeout, with its output. Stops it then.
      */
-    private Optional<Integer> runThisVersionUntilExit(String definition, String applicationId, Duration timeout) throws Exception {
+    private Run runThisVersionUntilExit(String definition, String applicationId, Duration timeout) throws Exception {
         deleteRecursively(workDirectory.resolve("state"));
         KSMLRunnerTestUtil.prepareTestEnvironment(workDirectory, RESOURCES, new String[]{RUNNER_CONFIG}, SharedKsmlInfra.kafka().getBootstrapServers(), null, null);
         replaceInRunnerConfig("application.id: " + APPLICATION_ID, "application.id: " + applicationId);
         copyResource(definition, DEFINITION);
-        runner = new KSMLRunnerWrapper(workDirectory.resolve(RUNNER_CONFIG), Map.of());
+        return runUntilExit(timeout);
+    }
+
+    // The exit code of a run of this version, or nothing when it still ran at the timeout, and what it wrote
+    private record Run(Optional<Integer> exitCode, String output) {
+    }
+
+    /**
+     * Runs this version on the runner config and definition in the work directory until it exits or the timeout
+     * passes, and stops it then. Its output goes to a file, which the test log shows afterwards.
+     */
+    private Run runUntilExit(Duration timeout) throws Exception {
+        final var outputFile = workDirectory.resolve("runner-output.log");
+        Files.deleteIfExists(outputFile);
+        runner = new KSMLRunnerWrapper(workDirectory.resolve(RUNNER_CONFIG), Map.of(), outputFile);
         runner.start();
         final var exitCode = runner.waitForExit(timeout);
         // Does nothing when KSML stopped by itself; stops it when it still runs
         runner.stop();
         runner = null;
-        return exitCode;
+        final var output = Files.readString(outputFile);
+        log.info("Output of this version:\n{}", output);
+        return new Run(exitCode, output);
     }
 
     private static void deleteRecursively(Path path) throws IOException {
@@ -274,18 +300,12 @@ class UnnamedStoreMigrationUpgradeIT {
 
     /**
      * Runs this version on {@code processor-1x.yaml}, without the names of the 1.x stores, on an empty state
-     * directory, and returns its exit code.
+     * directory, and returns its exit code and output.
      */
-    private Optional<Integer> runThisVersionUnpinned() throws Exception {
+    private Run runThisVersionUnpinned() throws Exception {
         KSMLRunnerTestUtil.prepareTestEnvironment(workDirectory, RESOURCES, new String[]{RUNNER_CONFIG}, SharedKsmlInfra.kafka().getBootstrapServers(), null, null);
         copyResource("processor-1x.yaml", DEFINITION);
-        runner = new KSMLRunnerWrapper(workDirectory.resolve(RUNNER_CONFIG), Map.of());
-        runner.start();
-        final var exitCode = runner.waitForExit(Duration.ofSeconds(60));
-        // Does nothing when KSML stopped by itself; kills it when it did not
-        runner.stop();
-        runner = null;
-        return exitCode;
+        return runUntilExit(Duration.ofSeconds(60));
     }
 
     /** Runs this version on {@code processor-pinned.yaml} until it has written the given number of counts, and stops it. */

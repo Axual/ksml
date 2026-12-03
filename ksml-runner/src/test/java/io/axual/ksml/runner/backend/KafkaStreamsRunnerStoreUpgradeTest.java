@@ -31,7 +31,13 @@ import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.type.UserType;
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.KafkaAdminClient;
+import org.apache.kafka.clients.admin.ListTopicsOptions;
+import org.apache.kafka.clients.admin.ListTopicsResult;
+import org.apache.kafka.clients.admin.TopicListing;
 import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.KafkaFuture;
+import org.apache.kafka.common.Uuid;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
@@ -47,13 +53,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.when;
 
 /**
  * The runner checks the KSML 1.x local state with the stores of the topology that it built, before Kafka Streams
@@ -226,6 +236,30 @@ class KafkaStreamsRunnerStoreUpgradeTest {
     }
 
     @Test
+    @DisplayName("with a topic pattern, removes the prefix from the topics before the check, so it finds the 1.x changelog topic")
+    void stopsForUnusedKsml1ChangelogWithTopicPattern() {
+        final var topologies = new ArrayList<Topology>();
+        final var changelog = APPLICATION_ID + "-" + KSML1_STORE + "-changelog";
+        // The admin client needs a bootstrap server that resolves, also when it is mocked
+        final var patternConfig = Map.of("axual.topic.pattern", "{tenant}-{topic}", "tenant", "acme",
+                StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+
+        // The admin client of the client supplier, a ResolvingAdmin, wraps this one, which lists the topics of the cluster
+        try (var _ = mockConstruction(KafkaAdminClient.class, (admin, _) -> {
+            final var result = mock(ListTopicsResult.class);
+            when(result.namesToListings()).thenReturn(KafkaFuture.completedFuture(
+                    Map.of("acme-" + changelog, new TopicListing("acme-" + changelog, Uuid.randomUuid(), false))));
+            when(admin.listTopics(any(ListTopicsOptions.class))).thenReturn(result);
+        })) {
+            assertThatThrownBy(() -> start(COUNT.formatted(""), topologies, patternConfig, KafkaStreamsRunner::createAdmin))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageContaining("Store '" + KSML1_STORE + "' has the changelog topic '" + changelog + "', but no step uses it.");
+        }
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
     @DisplayName("starts on an empty state directory when a step pins the store to the name of the 1.x changelog topic")
     void startsForChangelogOfStorePinnedToKsml1Name() throws Exception {
         final var topologies = new ArrayList<Topology>();
@@ -280,13 +314,20 @@ class KafkaStreamsRunnerStoreUpgradeTest {
     }
 
     private void start(String yaml, List<Topology> topologies, boolean allowUnusedKsml1State, Function<StreamsConfig, Admin> adminFactory) throws Exception {
+        start(yaml, topologies, allowUnusedKsml1State, Map.of(), adminFactory);
+    }
+
+    // As above, with more Kafka settings, such as a topic pattern
+    private void start(String yaml, List<Topology> topologies, Map<String, String> kafkaConfig, Function<StreamsConfig, Admin> adminFactory) throws Exception {
+        start(yaml, topologies, false, kafkaConfig, adminFactory);
+    }
+
+    private void start(String yaml, List<Topology> topologies, boolean allowUnusedKsml1State, Map<String, String> kafkaConfig, Function<StreamsConfig, Admin> adminFactory) throws Exception {
         final var definition = new TopologyDefinitionParser("test")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "test"));
         final var config = KafkaStreamsRunner.Config.builder()
                 .definitions(Map.<String, TopologyDefinition>of("definition", definition))
-                .kafkaConfig(Map.of(
-                        StreamsConfig.APPLICATION_ID_CONFIG, APPLICATION_ID,
-                        StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "mock:9092"))
+                .kafkaConfig(kafkaConfigWith(kafkaConfig))
                 .storageDirectory(stateDirectory.toString())
                 .allowUnusedKsml1State(allowUnusedKsml1State)
                 .build();
@@ -294,6 +335,14 @@ class KafkaStreamsRunnerStoreUpgradeTest {
             topologies.add(topology);
             return mock(KafkaStreams.class);
         }, adminFactory);
+    }
+
+    private static Map<String, String> kafkaConfigWith(Map<String, String> kafkaConfig) {
+        final var result = new HashMap<String, String>();
+        result.put(StreamsConfig.APPLICATION_ID_CONFIG, APPLICATION_ID);
+        result.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "mock:9092");
+        result.putAll(kafkaConfig);
+        return result;
     }
 
     // KSML 1.x local state of a key-value store in task 0_0, as RocksDB leaves it with data

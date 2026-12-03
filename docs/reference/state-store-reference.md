@@ -104,8 +104,9 @@ always uses `DEFAULT`.
 
 A `count` or `reduce` (also in windows) without a `store`, and a `toTable` or foreign-key join without a `store` whose next step reads its table, get a store that Kafka Streams builds from its name only, as for a store
 without a name. So `dsl.store.format` applies to them as in Kafka Streams, and so does `dsl.store.suppliers.class`, which
-can make them in-memory stores. Tables and globalTables without a `store` keep an in-memory store, which is not
-headers-aware.
+can make them in-memory stores. A table without a `store` gets no KSML store: Kafka Streams builds its store, with
+`dsl.store.format`, only where an operation needs it. A globalTable without a `store` keeps an in-memory store, which is
+not headers-aware.
 
 **Changing the format of a running application:** a store keeps its data on disk and in its changelog topic in the
 format it was created with. Before you switch `dsl.store.format` on an application that already has state, reset the
@@ -300,6 +301,13 @@ differ only in `.` and `_`, the definition doesn't start. The same holds for the
 a `name:` that is already used by another step, or that is equal to a generated operation name, stops the definition
 too. KSML doesn't add a suffix like `_001`, because the stores and topics would then depend on the order of the
 pipelines.
+
+KSML leaves only two names for Kafka Streams to generate: the store of a table without a `store`
+(`<topic>-STATE-STORE-<number>`), which Kafka Streams rebuilds from the topic, and the store of a `toTable` or
+foreign-key join without a `store` that Kafka Streams doesn't build. When every table, `toTable` and foreign-key join
+has a `store`, you can set `ensure.explicit.internal.resource.naming: true` in the `kafka` section of the runner
+config. Kafka Streams then stops when an internal topic or store would get a generated name. KSML doesn't set it by
+default.
 
 ### Name Length
 

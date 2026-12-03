@@ -17,6 +17,7 @@ KSML already gives operations stable processor names from the pipeline and step.
 - Generated stores are built from their name and serdes only (`Materialized.as(name)`), so Kafka Streams chooses the store type (`dsl.store.suppliers.class`), the format, caching and logging, as it does without a `Materialized`: by default persistent, logged, timestamped and cached. Only the name changes.
 - KSML logs every generated store and internal topic name at startup (INFO), so users can find them and pin them with an explicit name.
 - Every store that KSML 1.x left unnamed can be named in YAML, so users can keep its state on the upgrade by setting the old `KSTREAM-...` name. Where a store can't be named, the docs say that it resets.
+- On the first start, KSML stops when KSML 1.x left state, local files or a changelog topic, of a store that no step uses, and names the setting that keeps it. `ksml.allowUnusedKsml1State: true` starts without that state on purpose. On every start, KSML warns about internal topics of the application that no step uses.
 - The KSML tests run with `ensure.explicit.internal.resource.naming=true`, so a store or topic that Kafka Streams still names fails the build. The runner doesn't set it; users can enable it in their Kafka config.
 - Documentation explains how names are generated, which changes keep state, why naming stores is still the safest choice, and how to keep the state of unnamed 1.x stores.
 
@@ -28,7 +29,7 @@ None.
 
 ### Modified Capabilities
 
-- `state-store-configuration`: adds how KSML names stores and internal topics that the definition doesn't name, and leaves generated stores out of the upgrade check.
+- `state-store-configuration`: adds how KSML names stores and internal topics that the definition doesn't name, leaves generated stores out of the upgrade check, and checks the state that KSML 1.x left under its names.
 
 ## Impact
 

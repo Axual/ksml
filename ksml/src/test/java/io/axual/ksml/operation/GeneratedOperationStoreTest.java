@@ -292,6 +292,41 @@ class GeneratedOperationStoreTest {
     }
 
     @Test
+    @DisplayName("toTable without a store fails when other pipelines join the table saved with as:, as test-join-saved-table-left-outer.yaml did before")
+    void toTableSavedWithAsReadByOtherPipelinesFails() {
+        assertThatThrownBy(() -> describe(STREAMS + """
+                  saved_clicks:
+                    from: clicks
+                    via:
+                      - type: toTable
+                    as: clicks_table
+                  left_join_with_saved:
+                    from: clicks
+                    via:
+                      - type: leftJoin
+                        table: clicks_table
+                        valueJoiner:
+                          resultType: long
+                          expression: value1
+                    forEach:
+                      code: log.info("left - key={}", key)
+                  outer_join_with_saved:
+                    from: visits
+                    via:
+                      - type: outerJoin
+                        table: clicks_table
+                        valueJoiner:
+                          resultType: long
+                          expression: value1
+                      - type: toStream
+                    forEach:
+                      code: log.info("outer - key={}", key)
+                """))
+                .hasMessageContaining("Add store: {type: keyValue} to each of them")
+                .hasMessageMatching("(?s).*pipeline \"saved_clicks\", step1 \\(toTable\\): store KSTREAM-TOTABLE-STATE-STORE-\\d{10}.*");
+    }
+
+    @Test
     @DisplayName("a store declared on toTable keeps its caching, so it can turn the cache on")
     void declaredToTableStoreKeepsItsCaching() {
         final var stores = stateStores(STREAMS + """
