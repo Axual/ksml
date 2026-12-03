@@ -150,14 +150,14 @@ public final class FieldParsers {
 
         @Override
         public V parse(ParseNode node) {
+            if (node == null) return null;
+            final var child = node.get(field.name());
+            if (child == null) return null;
             try {
-                if (node == null) return null;
-                final var child = node.get(field.name());
-                if (child == null) return null;
                 if (valueParser instanceof StructsParser<?> structsParser) checkKnownFields(child, structsParser);
                 return valueParser.parse(child);
-            } catch (Exception e) {
-                throw new ParseException(node, e.getMessage(), e);
+            } catch (RuntimeException e) {
+                throw ParseException.withLocation(child, e);
             }
         }
     }
@@ -178,8 +178,8 @@ public final class FieldParsers {
         public V parse(ParseNode node) {
             try {
                 return valueParser.parse(node);
-            } catch (Exception e) {
-                throw new ParseException(node, e.getMessage(), e);
+            } catch (RuntimeException e) {
+                throw ParseException.withLocation(node, e);
             }
         }
     }

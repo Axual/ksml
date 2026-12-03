@@ -68,6 +68,6 @@ public class TopologyResourceFields {
     // An unknown name must be an "as" name of an earlier pipeline, the same rule as when building
     public <T extends TopicDefinition> TopologyResource<T> requireDefinedOrSaved(ParseNode node, TopologyResource<T> target, String kind, String section) {
         if (target == null || target.definition() != null || resources.isSavedName(target.name())) return target;
-        throw new ParseException(node, "Unknown " + kind + " \"" + target.name() + "\". Define it under \"" + section + "\", or save a " + kind + " with \"as: " + target.name() + "\" " + TopologyResources.SAVED_EARLIER);
+        throw new ParseException(node.appendName(kind), "Unknown " + kind + " \"" + target.name() + "\". Define it under \"" + section + "\", or save a " + kind + " with \"as: " + target.name() + "\" " + TopologyResources.SAVED_EARLIER);
     }
 }

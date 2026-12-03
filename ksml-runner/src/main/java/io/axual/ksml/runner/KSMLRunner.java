@@ -33,6 +33,7 @@ import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidatio
 import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationOption;
 import io.axual.ksml.client.serde.ResolvingDeserializer;
 import io.axual.ksml.client.serde.ResolvingSerializer;
+import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.NotationContext;
@@ -92,6 +93,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -258,9 +260,12 @@ public class KSMLRunner {
                     }
                 }
         } catch (Throwable t) {
-            log.error("KSML Stopping because of unhandled exception");
+            // A runner fails through a CompletableFuture, whose CompletionException only repeats the cause
+            final var error = t instanceof CompletionException && t.getCause() != null ? t.getCause() : t;
             // report() logs the error; the exit code makes Docker or Kubernetes restart the process
-            FatalError.report(t);
+            FatalError.report(error);
+            // The first line is enough here: the full text is in the block above
+            log.error("KSML Stopping because of unhandled exception: {}", BaseException.reasonOf(error).lines().findFirst().orElse(""));
             return 1;
         }
         return 0;

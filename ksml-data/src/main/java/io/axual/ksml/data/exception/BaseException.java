@@ -31,6 +31,7 @@ package io.axual.ksml.data.exception;
 public abstract class BaseException extends RuntimeException {
     private static final String PREFIX = "KSML ";
     private static final String POSTFIX = " error: ";
+    private final String reason;
 
     /**
      * Create an exception with a standardized prefix based on the activity.
@@ -40,6 +41,7 @@ public abstract class BaseException extends RuntimeException {
      */
     protected BaseException(String activity, String message) {
         super(PREFIX + activity + POSTFIX + message);
+        this.reason = message;
     }
 
     /**
@@ -51,5 +53,19 @@ public abstract class BaseException extends RuntimeException {
      */
     protected BaseException(String activity, String message, Throwable t) {
         super(PREFIX + activity + POSTFIX + message, t);
+        this.reason = message;
+    }
+
+    /**
+     * The message of an exception without the "KSML {activity} error: " prefix, so it can be put
+     * into another message without repeating the prefix.
+     *
+     * @param t the exception
+     * @return the message without the prefix for a KSML exception, else the plain message, or the
+     * exception class when there is no message
+     */
+    public static String reasonOf(Throwable t) {
+        if (t instanceof BaseException base) return base.reason;
+        return t.getMessage() != null ? t.getMessage() : t.toString();
     }
 }

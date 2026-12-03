@@ -21,6 +21,7 @@ package io.axual.ksml.runner.backend;
  */
 
 import io.axual.ksml.client.producer.ResolvingProducer;
+import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.python.PythonContext;
 import io.axual.ksml.python.PythonContextConfig;
@@ -129,7 +130,7 @@ public class KafkaProducerRunner implements Runner, AutoCloseable {
             });
         } catch (Exception e) {
             setState(State.FAILED);
-            throw new RunnerException("Error while registering functions and producers", e);
+            throw new RunnerException("Error while registering functions and producers: " + BaseException.reasonOf(e), e);
         }
     }
 

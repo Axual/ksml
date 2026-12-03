@@ -21,6 +21,7 @@ package io.axual.ksml.execution;
  */
 
 import io.apicurio.registry.rest.client.models.ProblemDetails;
+import io.axual.ksml.data.exception.BaseException;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -44,9 +45,15 @@ public class FatalError {
     }
 
     private static void printExceptionDetails(StringBuilder messageBuilder, Throwable t) {
-        // A cause that report() already logged is not printed again
-        if (t.getCause() != null && !(t.getCause() instanceof ReportedError)) {
-            printExceptionDetails(messageBuilder, t.getCause());
+        // Skip causes whose text this message already holds, but keep the stack trace of the deepest one
+        var traced = t;
+        var cause = t.getCause();
+        while (isPrintable(cause) && repeats(t, cause)) {
+            traced = cause;
+            cause = cause.getCause();
+        }
+        if (isPrintable(cause)) {
+            printExceptionDetails(messageBuilder, cause);
             messageBuilder.append(LOG_ITEM_SEPARATOR).append(NEW_LINE);
             messageBuilder.append("Above error caused: ").append(t.getMessage()).append(NEW_LINE);
         } else {
@@ -58,9 +65,18 @@ public class FatalError {
             messageBuilder.append("Description: ").append(message).append(NEW_LINE);
         }
         messageBuilder.append("Stack trace: ").append(NEW_LINE);
-        for (var ste : t.getStackTrace()) {
+        for (var ste : traced.getStackTrace()) {
             messageBuilder.append("  %s::%s @ %s:%s".formatted(ste.getClassName(), ste.getMethodName(), ste.getFileName(), ste.getLineNumber())).append(NEW_LINE);
         }
+    }
+
+    // A cause that report() already logged is not printed again
+    private static boolean isPrintable(Throwable cause) {
+        return cause != null && !(cause instanceof ReportedError);
+    }
+
+    private static boolean repeats(Throwable t, Throwable cause) {
+        return t.getMessage() != null && t.getMessage().contains(BaseException.reasonOf(cause));
     }
 
     private static final class ReportedError extends RuntimeException {

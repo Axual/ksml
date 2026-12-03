@@ -33,4 +33,17 @@ public class ParseException extends BaseException {
     public ParseException(ParseNode node, String message, Throwable cause) {
         super(ACTIVITY, "Error in input node " + (node != null ? node.toString() : "<root>") + ": " + message, cause);
     }
+
+    /**
+     * Adds the location of the node to an error. A {@code ParseException} already has a more exact
+     * location and is returned as it is.
+     *
+     * @param node the node that was parsed when the error happened
+     * @param e    the error
+     * @return the error with a location
+     */
+    public static ParseException withLocation(ParseNode node, RuntimeException e) {
+        if (e instanceof ParseException parseException) return parseException;
+        return new ParseException(node, reasonOf(e), e);
+    }
 }

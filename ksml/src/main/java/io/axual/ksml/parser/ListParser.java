@@ -41,10 +41,8 @@ public class ListParser<V> implements Parser<List<V>> {
     public List<V> parse(ParseNode node) {
         List<V> result = new ArrayList<>();
         if (node != null) {
-            var index = 0;
             for (ParseNode childNode : node.children(childTagKey, childTagValuePrefix)) {
                 try {
-                    index++;
                     if (valueParser instanceof NamedObjectParser nop) {
                         nop.defaultShortName(childNode.name());
                         nop.defaultLongName(childNode.longName());
@@ -52,7 +50,7 @@ public class ListParser<V> implements Parser<List<V>> {
                     if (valueParser instanceof StructsParser<?> structsParser) FieldParsers.checkKnownFields(childNode, structsParser);
                     result.add(valueParser.parse(childNode));
                 } catch (RuntimeException e) {
-                    throw new ParseException(node, "Error in " + childTagValuePrefix + " entry " + index, e);
+                    throw ParseException.withLocation(childNode, e);
                 }
             }
         }

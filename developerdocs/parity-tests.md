@@ -172,7 +172,7 @@ the cases or tests in the last column.
 | F12 | `optimization: all` does not merge repartition topics after a KSML `selectKey` | Open | C41 |
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
 | F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result | Open | C27 |
-| F15 | Error messages hide the real reason of a mistake | Open | u01, u02 |
+| F15 | Error messages hide the real reason of a mistake | Partly fixed (#803): parse errors; errors found while building the topology are still open (u05, u06, u08, u10, u13) | u01, u02 |
 | F16 | KSML always materialized a source table, so a KTable filter sent fewer tombstones | Fixed (#795) | C18, C18b |
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
 | F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
@@ -181,7 +181,7 @@ the cases or tests in the last column.
 | F21 | The foreign-key extractor could not read the key | Fixed (#787) | C38 |
 | F22 | Unknown fields in a definition were ignored without a message | Fixed (#766) | `UnknownFieldsTest` |
 | F23 | Gaps in the docs | Open | No case |
-| F24 | A Python error points at a line of generated code, not at the definition | Open | u04 |
+| F24 | A Python error points at a line of generated code, not at the definition | Fixed (#803) for errors while loading a function; errors while running still have no user line | u04 |
 | F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
 | F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |
 | F27 | The runner did not close Kafka Streams on SIGTERM, so a static member could not join again | Fixed (#750) | C53 (Docker), `RunnerShutdownIT` |

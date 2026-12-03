@@ -57,18 +57,14 @@ class StructsParserLazyTest {
     }
 
     @Test
-    void lazy_wrapsParseExceptionsAsFatalError() throws Exception {
+    void lazy_passesParseExceptionsOn() throws Exception {
+        final var error = new IllegalStateException("boom");
         final StructsParser<String> lazy = StructsParser.lazy(() -> StructsParser.of(node -> {
-            throw new IllegalStateException("boom");
+            throw error;
         }, List.<StructSchema>of()));
 
         final var node = nodeOf("value: 1");
-        assertThatThrownBy(() -> lazy.parse(node))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessage("boom")
-                .cause()
-                .isExactlyInstanceOf(IllegalStateException.class)
-                .hasMessage("boom");
+        assertThatThrownBy(() -> lazy.parse(node)).isSameAs(error);
     }
 
     @Test
