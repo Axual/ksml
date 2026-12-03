@@ -31,13 +31,7 @@ import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.type.UserType;
 import org.apache.kafka.clients.admin.Admin;
-import org.apache.kafka.clients.admin.KafkaAdminClient;
-import org.apache.kafka.clients.admin.ListTopicsOptions;
-import org.apache.kafka.clients.admin.ListTopicsResult;
-import org.apache.kafka.clients.admin.TopicListing;
 import org.apache.kafka.common.KafkaException;
-import org.apache.kafka.common.KafkaFuture;
-import org.apache.kafka.common.Uuid;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
@@ -60,9 +54,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 /**
@@ -236,25 +228,18 @@ class KafkaStreamsRunnerStoreUpgradeTest {
     }
 
     @Test
-    @DisplayName("with a topic pattern, removes the prefix from the topics before the check, so it finds the 1.x changelog topic")
+    @DisplayName("with a topic pattern, removes the prefix from the topics before the check, so it finds the 1.x changelog topic among other topics")
     void stopsForUnusedKsml1ChangelogWithTopicPattern() {
         final var topologies = new ArrayList<Topology>();
         final var changelog = APPLICATION_ID + "-" + KSML1_STORE + "-changelog";
-        // The admin client needs a bootstrap server that resolves, also when it is mocked
-        final var patternConfig = Map.of("axual.topic.pattern", "{tenant}-{topic}", "tenant", "acme",
-                StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+        final var patternConfig = Map.of("axual.topic.pattern", "{tenant}-{topic}", "tenant", "acme");
+        // With a topic outside the pattern and a topic of another tenant, which the listing leaves out
+        final var topics = List.of("acme-" + changelog, "offsets", "other-" + changelog);
 
-        // The admin client of the client supplier, a ResolvingAdmin, wraps this one, which lists the topics of the cluster
-        try (var _ = mockConstruction(KafkaAdminClient.class, (admin, _) -> {
-            final var result = mock(ListTopicsResult.class);
-            when(result.namesToListings()).thenReturn(KafkaFuture.completedFuture(
-                    Map.of("acme-" + changelog, new TopicListing("acme-" + changelog, Uuid.randomUuid(), false))));
-            when(admin.listTopics(any(ListTopicsOptions.class))).thenReturn(result);
-        })) {
-            assertThatThrownBy(() -> start(COUNT.formatted(""), topologies, patternConfig, KafkaStreamsRunner::createAdmin))
-                    .isInstanceOf(ExecutionException.class)
-                    .hasMessageContaining("Store '" + KSML1_STORE + "' has the changelog topic '" + changelog + "', but no step uses it.");
-        }
+        assertThatThrownBy(() -> start(COUNT.formatted(""), topologies, patternConfig, TestAdmins.withPatternTopics(topics)))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store '" + KSML1_STORE + "' has the changelog topic '" + changelog + "', but no step uses it.")
+                .hasMessageNotContaining("Could not list");
         assertThat(topologies).as("Kafka Streams is not created").isEmpty();
         assertThat(marker()).doesNotExist();
     }

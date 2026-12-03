@@ -20,14 +20,19 @@ package io.axual.ksml.runner.backend;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.client.admin.ResolvingListTopicsResult;
+import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.ListTopicsResult;
+import org.apache.kafka.clients.admin.TopicListing;
 import org.apache.kafka.common.KafkaFuture;
+import org.apache.kafka.common.Uuid;
 import org.apache.kafka.streams.StreamsConfig;
 
 import java.util.Collection;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -43,6 +48,20 @@ final class TestAdmins {
             final var admin = mock(Admin.class);
             final var result = mock(ListTopicsResult.class);
             when(result.names()).thenReturn(KafkaFuture.completedFuture(Set.copyOf(topics)));
+            when(admin.listTopics()).thenReturn(result);
+            return admin;
+        };
+    }
+
+    // An admin client of a cluster with the given topics, which removes the prefix of the topic pattern from them as
+    // the ResolvingAdmin of the client supplier does. KafkaStreamsRunnerTest checks that createAdmin makes that one.
+    static Function<StreamsConfig, Admin> withPatternTopics(Collection<String> topics) {
+        return config -> {
+            final var resolver = new ResolvingClientConfig(config.getAdminConfigs("test")).topicResolver();
+            final var listings = topics.stream()
+                    .collect(Collectors.toMap(topic -> topic, topic -> new TopicListing(topic, Uuid.randomUuid(), false)));
+            final var admin = mock(Admin.class);
+            final var result = new ResolvingListTopicsResult(KafkaFuture.completedFuture(listings), resolver);
             when(admin.listTopics()).thenReturn(result);
             return admin;
         };

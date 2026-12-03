@@ -43,13 +43,25 @@ public class ResolvingListTopicsResult extends ExtendableListTopicsResult {
         return super.namesToListings().thenApply(rawResult -> {
             Map<String, TopicListing> result = new HashMap<>();
             for (var entry : rawResult.entrySet()) {
-                var unresolvedTopic = entry.getValue().isInternal() ? entry.getKey() : resolver.unresolve(entry.getKey());
+                var unresolvedTopic = entry.getValue().isInternal() ? entry.getKey() : unresolveOwnTopic(entry.getKey());
                 if (unresolvedTopic != null) {
                     result.put(unresolvedTopic, new TopicListing(unresolvedTopic, entry.getValue().topicId(), entry.getValue().isInternal()));
                 }
             }
             return result;
         });
+    }
+
+    // The unresolved name of a topic of this client, or null for another topic of the cluster. A pattern resolver
+    // throws for a name that doesn't match the pattern, and unresolves a topic of another tenant or environment to a
+    // name of this client, so only a name that resolves back to the topic counts.
+    private String unresolveOwnTopic(String topic) {
+        try {
+            final var unresolved = resolver.unresolve(topic);
+            return unresolved != null && topic.equals(resolver.resolve(unresolved)) ? unresolved : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     @Override
