@@ -281,7 +281,7 @@ Steps and stores with a name are not in this log. When a pipeline has more than 
 `name:`, KSML stops with an error that lists these steps, because their names follow their order:
 
 ```
-These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order. Adding or removing one of them would move the data of the others without an error, so set name: on them. The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved: give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:
+These steps of the same type in a pipeline have no name:. Their names follow their order, so adding or removing one would move the data of the others. Set name: on them (the name: after the arrow keeps the current names; if you added or removed one since the last start, use the names from that startup log, and give a new step a new name):
   pipeline "count_clicks", step2 (count): store myapp_count_clicks_count -> name: count_clicks_count
   pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2 -> name: count_clicks_count_2
 ```

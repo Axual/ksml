@@ -38,14 +38,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** KSML logs the store and topic names it generates, with their pipeline and step, so users can see and pin them (AXPD-12452). */
 class TopologyGeneratorGeneratedNamesLogTest {
     private static final String HEADER = "Generated store and topic names. To keep them when you change the definition, set the name: after the arrow on the step (changelog topic: stable.app-<store>-changelog):";
-    private static final String NUMBERED_ERROR = "These steps of the same type in a pipeline have no name:, so their stores and topics are named by their order."
-            + " Adding or removing one of them would move the data of the others without an error, so set name: on them."
-            + " The name: after the arrow keeps the current names. If you added or removed such a step since the last start, the names moved:"
-            + " give the other steps the name: they had at the last start instead (see the startup log of that start), and a new step a new name:";
-    private static final String BRANCH_ERROR = "These steps in a branch have no name:, so their stores and topics are named by the position of the branch."
-            + " Adding or removing a branch before them would move their data to another branch without an error, so set name: on them."
-            + " The name: after the arrow keeps the current names. If you added or removed a branch since the last start, the names moved:"
-            + " give the steps the name: they had at the last start instead (see the startup log of that start), and the steps of a new branch a new name:";
+    private static final String NUMBERED_ERROR = "These steps of the same type in a pipeline have no name:. Their names follow their order, so adding or removing one"
+            + " would move the data of the others. Set name: on them (the name: after the arrow keeps the current names; if you added"
+            + " or removed one since the last start, use the names from that startup log, and give a new step a new name):";
+    private static final String BRANCH_ERROR = "These steps in a branch have no name:. Their names follow the position of the branch, so adding or removing a branch"
+            + " would move their data. Set name: on them (the name: after the arrow keeps the current names; if you added or removed"
+            + " a branch since the last start, use the names from that startup log, and give the steps of a new branch a new name):";
 
     private static final String STREAMS = """
             streams:
