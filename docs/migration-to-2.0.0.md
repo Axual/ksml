@@ -534,52 +534,23 @@ once, in the same deploy as the upgrade:
 The pinned names are fixed strings, so they stay the same from now on. KSML logs the names it still generates at
 startup, see [Store Names](reference/state-store-reference.md#name-your-stores).
 
-On the first start, a store pinned to a name that Kafka Streams generated, such as
-`KSTREAM-AGGREGATE-STATE-STORE-0000000003`, keeps its local state: it had a changelog in 1.x. A store that was
-declared without `name` in 1.x, such as `step2`, had no changelog, so it follows the first-start check of
+On the first start, KSML stops and changes nothing when the definition no longer uses state that KSML 1.x left: the
+local files, or the changelog topic `<application.id>-<store>-changelog`, of a store that Kafka Streams named
+(`KSTREAM-AGGREGATE-STATE-STORE-0000000003`), of a store declared without `name` (`step2`), of the subscription store
+of a foreign-key join without `name:` (`myapp_step2-subscription-store`), or of the buffer of a `suppress` without
+`name:`. The error names each store, where its state is, and the name to set (steps 2 and 3 above). A store with its
+1.x name keeps its state; one that was declared without `name` also goes through the check of
 [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults).
 
-If you leave such a store without `name`, KSML stops on the first start when it finds local state under its 1.x
-name, because the store would start empty and the state can't be restored. The error names the store, its 1.x name
-and the files. Set `name: step2` on the store to keep the data, or delete the files to start it empty.
+To find the changelog topics, KSML lists the topics that it may describe. On the first start it also stops when it
+can't list them within `default.api.timeout.ms`, because it can't tell whether state would be lost. To start without
+the 1.x state on purpose, delete the local files, or set `allowUnusedKsml1State: true` in the `ksml` section of the
+runner config (`ksmlRunnerConfig.allowUnusedKsml1State` in the Helm chart); the other first-start checks still run.
+On an `emptyDir` every start is a first start, so keep this setting until you have deleted the old changelog topics.
 
-In the same way, KSML stops on the first start when it finds local state of a store that Kafka Streams named in 1.x,
-such as `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, and that the definition no longer uses. The error names the store,
-its tasks and the files. Find the step of the store in the 1.x topology log and set the name with `store` (step 2
-above), or delete the files to start the store empty. It does the same for the subscription store of a foreign-key
-join that had no `name:` in 1.x, such as `myapp_step2-subscription-store`: set `name: step2` on the join (step 3
-above), or delete the files. KSML counts any files of such a store as state, also RocksDB files without data, because the
-data can be in the changelog topic only.
-
-KSML also looks for the changelog topics of these stores, because they hold the 1.x state when the
-`storageDirectory` is empty, for example on a new pod or in the `emptyDir` of the Helm chart. It lists the topics of
-the cluster and stops when it finds a topic `<application.id>-<store>-changelog` of a store that Kafka Streams named
-in 1.x, of a subscription store of a foreign-key join without `name:`, of the buffer store of a `suppress` without
-`name:` (`myapp_pipelines_<pipeline>_via_step4_suppress-store`), or of a store declared without `name`, and no step
-uses that store. The error names the store and the topic, and what to set to keep the data. A topology without
-stores skips this check.
-
-* The application needs the right to describe its internal topics, which Kafka Streams needs anyway. KSML only sees
-  the topics that it may describe.
-* When KSML can't list the topics on the first start, for example after a timeout, it stops too, because it can't
-  tell whether state would be lost.
-* To start without the 1.x state of these stores on purpose, set `allowUnusedKsml1State: true` in the `ksml` section
-  of the runner configuration (`ksmlRunnerConfig.allowUnusedKsml1State` in the Helm chart). KSML then skips this
-  check and the local check of these stores, and only warns about the old changelog topics, see below. The other
-  checks on the first start still run. KSML doesn't delete the old changelog topics: delete them yourself when you
-  no longer need them.
-* On a persistent volume the check runs once, like the other first-start checks. On an `emptyDir` the marker file
-  is lost on every restart, so the check runs on every start. Set the names, or keep `allowUnusedKsml1State: true`
-  until you have deleted the old changelog topics.
-
-On every start that doesn't stop, also after the first one, KSML compares the topics of the application with the
-internal topics that the definition creates, and logs one warning with the topics that no step uses: changelog,
-repartition and subscription topics that start with `<application.id>-`. These can be the repartition and
-foreign-key join topics of 1.x, whose records not read yet are lost, or the changelog topic of a store whose
-pipeline you renamed in 2.0.0, which starts empty. Stop the 1.x application once it has no consumer lag, so these
-topics are empty, set the old names to keep their data, or delete the topics. The warning also names topics of
-another application whose `application.id` starts with `<application.id>-`: ignore those. When KSML can't list
-the topics after the first start, it logs a warning and starts.
+On every start, KSML also warns about the internal topics that start with `<application.id>-` and that no step uses,
+such as the repartition and foreign-key join topics of 1.x, or the changelog topic of a renamed pipeline. Ignore the
+topics of another application whose `application.id` starts with yours.
 
 ### Two steps with the same name
 
@@ -618,33 +589,12 @@ its suffix in full there (step 3 above).
 
 ### More than one step of the same type without a name
 
-In 2.0.0, a pipeline can have only one step of each type without `name:` that gets a store or an internal topic, such
-as `count`, `reduce`, `aggregate`, `groupBy`, `toTable`, or a `groupByKey` or join that repartitions. Their generated
-names follow their order, so adding or removing one of them would move the data of the others without an error. With
-more of them, KSML stops with an error that lists the steps:
-
-```
-These steps of the same type in a pipeline have no name:, ...
-  pipeline "count_clicks", step2 (count): store myapp_count_clicks_count -> name: count_clicks_count
-  pipeline "count_clicks", step5 (count): store myapp_count_clicks_count_2 -> name: count_clicks_count_2
-```
-
-A `groupByKey` or a join gets a repartition topic only after a step that changes the key, such as `selectKey` or
-`map`. So adding such a step before a second `groupByKey` or join without `name:` stops a definition that started
-before.
-
-A step in a branch that gets a store or an internal topic needs a `name:` too, also when it is the only one.
-Branches are named by their position (`myapp_count_clicks_branch1_count`), so adding or removing a branch before it
-would move its data to another branch without an error. KSML stops with an error that lists these steps in the same way:
-
-```
-These steps in a branch have no name:, ...
-  pipeline "count_clicks" (branch1), step2 (count): store myapp_count_clicks_branch1_count -> name: count_clicks_branch1_count
-```
-
-Set a `name:` on these steps. On the upgrade, use the 1.x names from the steps above, or the names after the arrow
-when the steps may start with new names. A step whose stores all have their 1.x name in `store` and that has no
-internal topic doesn't need a `name:`, because its state can't move.
+A pipeline can have only one stateful step of each type without `name:`, and a stateful step in a branch needs a
+`name:`, or KSML stops with an error that lists the steps. Their generated names follow their order or the position
+of the branch, so adding or removing one would move the data of the others. Set a `name:` on these steps: on the
+upgrade, the 1.x names from [Keep the state of unnamed stores](#keep-the-state-of-unnamed-stores), or the names after
+the arrow in the error when the steps may start with new names. See
+[Name Your Stores](reference/state-store-reference.md#name-your-stores) for the rules.
 
 ### Other effects of the new names
 
