@@ -537,11 +537,9 @@ kafka:
   bootstrap.servers: "${env:KAFKA_BROKERS}"
 ```
 
-`${env:NAME}` also works inside a longer value, such as `sasl.jaas.config`.
-
-Keep `application.id` and the Axual pattern keys (`tenant`, `instance`, `environment` and the `axual.*.pattern` keys)
-as plain values. KSML reads them before Kafka replaces the variables, so topic names, schema subjects and the
-`ksml_app` metric would get the text `${env:...}`.
+`${env:NAME}` works in every value of the `kafka` section, also in `application.id` and the Axual pattern keys
+(`tenant`, `instance`, `environment` and the `axual.*.pattern` keys), and inside a longer value, such as
+`sasl.jaas.config`.
 
 There is no default value: `${env:NAME:-default}` stops KSML with `Path is not supported for EnvVarConfigProvider`.
 If the variable is not set, the value stays the text `${env:NAME}`. For `bootstrap.servers`, KSML then stops with
