@@ -1,0 +1,35 @@
+tables:
+  users:
+    topic: users_topic
+    keyType: string
+    valueType: json
+
+streams:
+  region_sums:
+    topic: region_sums_topic
+    keyType: string
+    valueType: long
+
+pipelines:
+  sum_per_region:
+    from: users
+    via:
+      - type: groupBy
+        mapper:
+          expression: (value["region"], value)
+          resultType: (string, json)
+      - type: aggregate
+        store:
+          name: region_sum_store
+          type: keyValue
+        initializer:
+          expression: 0
+          resultType: long
+        adder:
+          expression: aggregatedValue + value["amount"]
+          resultType: long
+        subtractor:
+          expression: aggregatedValue - value["amount"]
+          resultType: long
+      - type: toStream
+    to: region_sums

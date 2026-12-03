@@ -29,6 +29,7 @@ import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.apache.kafka.streams.state.KeyValueStore;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -51,6 +52,12 @@ public class KSMLReduceTest {
 
     @KSMLTopic(topic = "count_topic", valueSerde = KSMLTopic.SerdeType.LONG)
     TestOutputTopic<String, Long> countTopic;
+
+    @KSMLTopic(topic = "users_topic")
+    TestInputTopic<String, String> usersTopic;
+
+    @KSMLTopic(topic = "region_sums_topic", valueSerde = KSMLTopic.SerdeType.LONG)
+    TestOutputTopic<String, Long> regionSumsTopic;
 
     @KSMLDriver
     TopologyTestDriver testDriver;
@@ -110,5 +117,23 @@ public class KSMLReduceTest {
                 new KeyValue<>("a", 1L),
                 new KeyValue<>("a", 2L),
                 new KeyValue<>("a", 3L));
+    }
+
+    @KSMLTest(topology = "pipelines/test-reduce-table-subtractor.yaml")
+    @DisplayName("reduce on a table should subtract the old value when a value moves to another group or is deleted")
+    void testTableReduceWithSubtractor() {
+        // given two users in eu, one of them moves to us, then the other one is deleted
+        usersTopic.pipeInput("u1", "{\"region\": \"eu\", \"amount\": 10}");
+        usersTopic.pipeInput("u2", "{\"region\": \"eu\", \"amount\": 5}");
+        usersTopic.pipeInput("u1", "{\"region\": \"us\", \"amount\": 10}");
+        usersTopic.pipeInput("u2", (String) null);
+
+        // the subtractor takes the old value from its old region, and the adder adds it to the new one
+        assertThat(regionSumsTopic.readKeyValuesToList()).containsExactly(
+                new KeyValue<>("eu", 10L),
+                new KeyValue<>("eu", 15L),
+                new KeyValue<>("eu", 5L),
+                new KeyValue<>("us", 10L),
+                new KeyValue<>("eu", 0L));
     }
 }

@@ -1,8 +1,8 @@
 ## 1. Failing tests first
 
-- [ ] 1.1 Add a `@KSMLTest` pipeline test for a table `aggregate` with `json` values and a `long` sum: `u1` and `u2` in `eu`, `u1` moves to `us`, then a tombstone for `u2`. Expect `eu=10`, `eu=15`, `eu=5`, `us=10`, `eu=0`
-- [ ] 1.2 Add a `@KSMLTest` pipeline test for a table `reduce` with an `adder` and a `subtractor`, where a record moves to another group
-- [ ] 1.3 Run both tests and show that the aggregate test fails with the subtractor type error, and that the reduce test passes
+- [x] 1.1 Add a `@KSMLTest` pipeline test for a table `aggregate` with `json` values and a `long` sum: `u1` and `u2` in `eu`, `u1` moves to `us`, then a tombstone for `u2`. Expect `eu=10`, `eu=15`, `eu=5`, `us=10`, `eu=0`
+- [x] 1.2 Add a `@KSMLTest` pipeline test for a table `reduce` with an `adder` and a `subtractor`, where a record moves to another group
+- [x] 1.3 Run both tests and show that the aggregate test fails with the subtractor type error, and that the reduce test passes
 
 ## 2. Fix
 
