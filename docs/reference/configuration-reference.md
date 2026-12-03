@@ -318,10 +318,10 @@ ksml:
         schema.registry.ssl.protocol: TLSv1.3
         schema.registry.ssl.keystore.location: /path/to/keystore.jks
         schema.registry.ssl.keystore.type: JKS
-        schema.registry.ssl.keystore.password: "${KEYSTORE_PASSWORD}"
+        schema.registry.ssl.keystore.password: "${env:KEYSTORE_PASSWORD}"
         schema.registry.ssl.truststore.location: /path/to/truststore.jks
         schema.registry.ssl.truststore.type: JKS
-        schema.registry.ssl.truststore.password: "${TRUSTSTORE_PASSWORD}"
+        schema.registry.ssl.truststore.password: "${env:TRUSTSTORE_PASSWORD}"
 
     apicurio_secure:
       config:
@@ -334,6 +334,11 @@ ksml:
         apicurio.registry.tls.truststore.type: JKS
         apicurio.registry.tls.truststore.password: "${TRUSTSTORE_PASSWORD}"
 ```
+
+The `${env:...}` values need the config provider in the `kafka` section, see
+[Environment Variables in the Kafka Configuration](#environment-variables-in-the-kafka-configuration). They work in
+Confluent registry settings, because KSML passes the `kafka` section to the Confluent serializer. Apicurio settings
+do not support them.
 
 ### Notation Configuration
 
@@ -475,12 +480,15 @@ kafka:
   ssl.endpoint.identification.algorithm: ""
   ssl.keystore.type: JKS
   ssl.keystore.location: /path/to/ksml.keystore.jks
-  ssl.keystore.password: "${KEYSTORE_PASSWORD}"
-  ssl.key.password: "${KEY_PASSWORD}"
+  ssl.keystore.password: "${env:KEYSTORE_PASSWORD}"
+  ssl.key.password: "${env:KEY_PASSWORD}"
   ssl.truststore.type: JKS
   ssl.truststore.location: /path/to/ksml.truststore.jks
-  ssl.truststore.password: "${TRUSTSTORE_PASSWORD}"
+  ssl.truststore.password: "${env:TRUSTSTORE_PASSWORD}"
 ```
+
+The `${env:...}` values need the config provider, see
+[Environment Variables in the Kafka Configuration](#environment-variables-in-the-kafka-configuration).
 
 ### SASL Configuration
 
@@ -490,8 +498,11 @@ For SASL authentication:
 kafka:
   security.protocol: SASL_SSL
   sasl.mechanism: PLAIN
-  sasl.jaas.config: "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"${KAFKA_USERNAME}\" password=\"${KAFKA_PASSWORD}\";"
+  sasl.jaas.config: "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"${env:KAFKA_USERNAME}\" password=\"${env:KAFKA_PASSWORD}\";"
 ```
+
+The `${env:...}` values need the config provider, see
+[Environment Variables in the Kafka Configuration](#environment-variables-in-the-kafka-configuration).
 
 ### Axual Platform Configuration
 
@@ -527,7 +538,18 @@ kafka:
   bootstrap.servers: "${env:KAFKA_BROKERS}"
 ```
 
-The Helm chart sets the two `config.providers` lines for you.
+`${env:NAME}` also works inside a longer value, such as `sasl.jaas.config`.
+
+Keep `application.id` and the Axual pattern keys (`tenant`, `instance`, `environment` and the `axual.*.pattern` keys)
+as plain values. KSML reads them before Kafka replaces the variables, so topic names, schema subjects and the
+`ksml_app` metric would get the text `${env:...}`.
+
+There is no default value: `${env:NAME:-default}` stops KSML with `Path is not supported for EnvVarConfigProvider`.
+If the variable is not set, the value stays the text `${env:NAME}`. For `bootstrap.servers`, KSML then stops with
+`Invalid url in bootstrap.servers: ${env:KAFKA_BROKERS}`.
+
+The Helm chart already sets the two `config.providers` lines. Do not add them to `ksmlRunnerConfig.kafka`: KSML then
+stops with `Duplicate Object property "config.providers"`.
 
 ## Complete Configuration Example
 
@@ -579,7 +601,7 @@ ksml:
   schemaRegistries:
     confluent:
       config:
-        schema.registry.url: "${SCHEMA_REGISTRY_URL}"
+        schema.registry.url: "${env:SCHEMA_REGISTRY_URL}"
 
   notations:
     avro:
@@ -594,10 +616,12 @@ ksml:
     user_events: user-event-pipeline.yaml
 
 kafka:
-  bootstrap.servers: "${KAFKA_BROKERS}"
-  application.id: "${APP_ID}"
-  group.instance.id: "${INSTANCE_ID}"
-  security.protocol: "${SECURITY_PROTOCOL:-PLAINTEXT}"
+  config.providers: env
+  config.providers.env.class: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+  bootstrap.servers: "${env:KAFKA_BROKERS}"
+  application.id: "my-ksml-app"
+  group.instance.id: "${env:INSTANCE_ID}"
+  security.protocol: PLAINTEXT
   auto.offset.reset: earliest
   acks: all
 ```
@@ -606,7 +630,8 @@ kafka:
 
 ### Configuration Management
 
-- Use environment variables for environment-specific values (URLs, passwords, IDs)
+- Use environment variables for environment-specific values (URLs, passwords), see
+  [Environment Variables in the Kafka Configuration](#environment-variables-in-the-kafka-configuration)
 - Keep sensitive information out of configuration files
 - Use different configuration files for different environments (dev, staging, prod)
 - Version control your configuration files (excluding secrets)
