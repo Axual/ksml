@@ -490,7 +490,7 @@ sensordata = value1
 
 If the same code must also run on 1.x, use `value.pop("@type", None)` and `value.pop("@schema", None)`, which do not fail when the key is missing.
 
-A key called `@type` or `@schema` that your code adds to a dict is now an ordinary field, so for example a `json` value gets it on the topic. To choose the type of the output, set the `resultType` of the function.
+A key called `@type` or `@schema` that your code adds to a dict is now an ordinary field, so for example a `json` value gets it on the topic. KSML 1.x removed these keys, but 2.0.0 keeps them and logs nothing, so only a consumer of the topic notices the extra field, for example one with a strict JSON schema. To choose the type of the output, set the `resultType` of the function.
 
 ## Avro logical types
 
