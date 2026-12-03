@@ -2048,6 +2048,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#python-dicts-no-longer-have-type-and-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python dicts no longer have @type and @schema
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#avro-logical-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2479,6 +2490,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#python-dicts-no-longer-have-type-and-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python dicts no longer have @type and @schema
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#avro-logical-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2625,6 +2647,7 @@
 <li>Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.</li>
 <li>Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.</li>
 <li>If you read an Avro <code>decimal</code> field in Python, change the code to expect a string instead of bytes.</li>
+<li>Remove Python code that deletes, reads or sets the <code>@type</code> or <code>@schema</code> keys of a dict. See <a href="#python-dicts-no-longer-have-type-and-schema">Python dicts no longer have <code>@type</code> and <code>@schema</code></a>.</li>
 <li>If a <code>streamPartitioner</code>, <code>valueJoiner</code> or <code>foreignKeyExtractor</code> function uses a global variable called <code>headers</code>, <code>mappedKey</code> or <code>key</code>, rename it.</li>
 <li>If a <code>foreignKeyExtractor</code> declares its own parameter called <code>key</code>, rename it. KSML now fills it with the record key.</li>
 <li>If Python code calls a <code>streamPartitioner</code> function by position, pass <code>headers</code> before <code>numPartitions</code>, or call it by name.</li>
@@ -2651,6 +2674,7 @@
 <li>If you use <code>KeyValueIteratorProxy</code> or <code>WindowStoreIteratorProxy</code>, use <code>StoreIteratorProxy</code> instead, and create store proxies with <code>ProxyUtil.wrapStateStore</code>.</li>
 <li>If you extend <code>OperationProcessor</code> or <code>FixedKeyOperationProcessor</code>, implement <code>processRecord</code> instead of <code>process</code>.</li>
 <li>If you create a <code>TimestampedKeyValueStoreProxy</code> or <code>TimestampedWindowStoreProxy</code> yourself, pass a <code>LongSupplier</code> that gives the timestamp of the record that is being processed.</li>
+<li>If you use <code>NativeDataObjectMapperWithSchema</code> or <code>new PythonDataObjectMapper(true)</code>, use <code>PythonDataObjectMapper</code> with the constructor without a <code>boolean</code>.</li>
 <li>If you create a <code>TopologyBuildContext</code> yourself, or call <code>StoreUtil.getStoreBuilder</code>, <code>StoreUtil.materialize</code> or <code>StoreUtil.validatedWindowStore</code>, pass <code>headersStoreFormat</code>: <code>true</code> when <code>dsl.store.format</code> is <code>HEADERS</code>, and the same value for the whole topology. If you call <code>BaseOperation.streamJoinedOf</code> in a subclass, pass the <code>TopologyBuildContext</code> first, and last whether the join has a shared store: <code>true</code> for a <code>leftJoin</code> or <code>outerJoin</code>, <code>false</code> for a <code>join</code>.</li>
 <li>If you call <code>StateStoreDefinition.caching()</code>, handle <code>null</code>: it means the definition does not set <code>caching</code>.</li>
 <li>If you call <code>TimestampedWindowStoreProxy.put(key, ValueAndTimestamp, windowStart)</code>, call <code>put(key, value, windowStart, timestamp)</code> instead. A <code>ValueAndTimestamp</code> still compiles as the value, but is then stored inside another <code>ValueAndTimestamp</code>.</li>
@@ -2973,6 +2997,20 @@ application or after a reset, because existing state keeps its old format. See
 <li>If a <code>json</code> or union table can get empty values, check that functions that read the table, like a <code>valueJoiner</code>, accept <code>None</code>.</li>
 <li>State built by 1.x is not recomputed: counts that include tombstones and joined rows that were not deleted stay as they are. If they must be correct, reset the application and process the input again.</li>
 </ul>
+<h2 id="python-dicts-no-longer-have-type-and-schema">Python dicts no longer have <code>@type</code> and <code>@schema</code></h2>
+<p>In KSML 1.x, a dict made from a struct, such as an Avro record, had two extra keys: <code>@type</code> (the schema name) and <code>@schema</code> (the full schema). Release 1.2.0 deprecated them. Since 1.2.0, KSML ignores both keys when a dict comes back. In 1.1 and older, they could choose the schema of a returned dict.</p>
+<p>In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises <code>KeyError: '@type'</code>. With the default error handling, KSML stops at the first record that reaches this code.</p>
+<p>What you need to do: remove the code that deletes, reads or sets <code>@type</code> or <code>@schema</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># Before (KSML 1.x)</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">sensordata</span> <span class="o">=</span> <span class="n">value1</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="k">del</span> <span class="n">sensordata</span><span class="p">[</span><span class="s2">"@type"</span><span class="p">]</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="k">del</span> <span class="n">sensordata</span><span class="p">[</span><span class="s2">"@schema"</span><span class="p">]</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="c1"># After (KSML 2.0.0)</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="n">sensordata</span> <span class="o">=</span> <span class="n">value1</span>
+</code></pre></div>
+<p>If the same code must also run on 1.x, use <code>value.pop("@type", None)</code> and <code>value.pop("@schema", None)</code>, which do not fail when the key is missing.</p>
+<p>A key called <code>@type</code> or <code>@schema</code> that your code adds to a dict is now an ordinary field, so for example a <code>json</code> value gets it on the topic. KSML 1.x removed these keys, but 2.0.0 keeps them and logs nothing, so only a consumer of the topic notices the extra field, for example one with a strict JSON schema. To choose the type of the output, set the <code>resultType</code> of the function.</p>
 <h2 id="avro-logical-types">Avro logical types</h2>
 <p>KSML now understands Avro logical types (<code>uuid</code>, <code>decimal</code>, <code>date</code>, <code>time-millis</code>, <code>time-micros</code>,
 <code>timestamp-millis</code>, <code>timestamp-micros</code>, <code>local-timestamp-millis</code>, <code>local-timestamp-micros</code>). It keeps
@@ -2980,11 +3018,11 @@ the logical type when it reads and writes a record. One of these changes what yo
 <h3 id="a-decimal-is-now-a-string">A decimal is now a string</h3>
 <p>An Avro <code>decimal</code> used to arrive in Python as raw bytes, because KSML treated it as its base <code>bytes</code>
 type. It is now a string holding the exact number.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
 </code></pre></div>
 <p>What you need to do: if a Python function reads a <code>decimal</code> field, treat it as a string. Use
 <code>float(value["amount"])</code> or Python's <code>decimal.Decimal</code> when you need to calculate with it. When you
