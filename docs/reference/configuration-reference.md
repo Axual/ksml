@@ -328,11 +328,10 @@ ksml:
         apicurio.registry.url: "https://apicurio:8080/apis/registry/v3"
         apicurio.registry.tls.keystore.location: /path/to/keystore.jks
         apicurio.registry.tls.keystore.type: JKS
-        apicurio.registry.tls.keystore.password: "${KEYSTORE_PASSWORD}"
-        apicurio.registry.tls.key.password: password
+        apicurio.registry.tls.keystore.password: password
         apicurio.registry.tls.truststore.location: /path/to/truststore.jks
         apicurio.registry.tls.truststore.type: JKS
-        apicurio.registry.tls.truststore.password: "${TRUSTSTORE_PASSWORD}"
+        apicurio.registry.tls.truststore.password: password
 ```
 
 The `${env:...}` values need the config provider in the `kafka` section, see
