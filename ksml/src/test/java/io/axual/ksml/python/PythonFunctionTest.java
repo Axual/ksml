@@ -373,6 +373,22 @@ class PythonFunctionTest {
                 .hasMessage("KSML execution error: Error in function test.broken: " + expected);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "'x = 1\\nif x > (:'  | SyntaxError: '(' was never closed (bad_module.py, line 2), in line 1 of \"globalCode\": import bad_module",
+            "'a = 1\\nx = \"\"\"abc' | SyntaxError: unterminated triple-quoted string literal (detected at line 2) (bad_module.py, line 2), in line 1 of \"globalCode\": import bad_module"
+    })
+    void errorInModuleKeepsTheFileAndLineOfTheModule(String module, String expected, @TempDir Path moduleDir) throws IOException {
+        Files.writeString(moduleDir.resolve("bad_module.py"), module.replace("\\n", "\n"));
+        try (var moduleContext = new PythonContext(PythonContextConfig.builder().modulePath(moduleDir.toString()).build())) {
+            final var definition = FunctionDefinition.as(KSMLDSL.Functions.TYPE_GENERIC, "test", "broken", params,
+                    PythonSource.of("import bad_module", "", "one"), resultType, null, null);
+            assertThatThrownBy(() -> PythonFunction.forFunction(moduleContext, definition))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessage("KSML execution error: Error in function test.broken: " + expected);
+        }
+    }
+
     @Test
     void loadErrorWithoutUserLineKeepsTheCause() {
         final var closed = new PythonContext(PythonContextConfig.builder().build());

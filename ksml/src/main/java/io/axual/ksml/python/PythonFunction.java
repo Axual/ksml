@@ -57,8 +57,8 @@ public class PythonFunction extends UserFunction {
     private static final String CALLER_SUFFIX = "_caller";
     private static final String GLOBAL_CODE_MARKER = "# global Python code goes here (first argument)";
     private static final String FUNCTION_MARKER = "# function definition and expression go here (second argument)";
-    // The "(source, line N)" at the end of a Python error, which is about the generated code
-    private static final Pattern PYTHON_SOURCE_SUFFIX = Pattern.compile("\\s*\\([^()]*, line \\d+\\)$");
+    // The "(source, line N)" at the end of a Python syntax error
+    private static final Pattern PYTHON_SOURCE_SUFFIX = Pattern.compile("\\(([^(),]*+), line \\d++\\)$");
     // Line numbers that Python puts inside the text, like "on line 14" or "(detected at line 28)"
     private static final Pattern PYTHON_INNER_LINE = Pattern.compile(" on line (\\d+)| \\(detected at line (\\d+)\\)");
     private final DataObjectConverter converter;
@@ -97,21 +97,28 @@ public class PythonFunction extends UserFunction {
             if (result != null) return result;
             throw new ExecutionException("Error in function " + functionName + ": the Python code does not define " + definition.name() + CALLER_SUFFIX);
         } catch (RuntimeException e) {
-            final var line = e instanceof PolyglotException pe ? errorLine(pe, definition.name() + CALLER_SUFFIX + PythonContext.PY_EXTENSION) : 0;
+            final var sourceName = definition.name() + CALLER_SUFFIX + PythonContext.PY_EXTENSION;
+            final var line = e instanceof PolyglotException pe ? errorLine(pe, sourceName) : 0;
             final var userLine = userLine(definition, pyCode, line);
             if (userLine == null || log.isDebugEnabled()) logGeneratedCode(definition, pyCode, userLine == null);
             final var hint = context.nativeModuleHint(e);
-            final var message = "Error in function " + functionName + ": " + pythonMessage(definition, pyCode, e)
+            final var message = "Error in function " + functionName + ": " + pythonMessage(definition, pyCode, sourceName, e)
                     + (userLine != null ? ", " + userLine : "")
                     + (hint != null ? ". " + hint : "");
+            if (userLine != null) log.debug("Python error of function {}", functionName, e);
             // The cause only when the user's line is not known: its line numbers are about the generated code
             throw new ExecutionException(message, userLine == null ? e : null);
         }
     }
 
-    // The Python message, with the line numbers of the generated code changed into lines of the user's code
-    private static String pythonMessage(FunctionDefinition definition, String pyCode, RuntimeException e) {
-        final var message = PYTHON_SOURCE_SUFFIX.matcher(String.valueOf(e.getMessage())).replaceFirst("");
+    // The Python message, with the line numbers of the generated code changed into lines of the user's code.
+    // An error in another file, like a module of the user, keeps its message: its line numbers are about that file.
+    private static String pythonMessage(FunctionDefinition definition, String pyCode, String sourceName, RuntimeException e) {
+        final var original = String.valueOf(e.getMessage());
+        final var suffix = PYTHON_SOURCE_SUFFIX.matcher(original);
+        final var found = suffix.find();
+        if (found && !sourceName.equals(suffix.group(1))) return original;
+        final var message = found ? original.substring(0, suffix.start()).stripTrailing() : original;
         return PYTHON_INNER_LINE.matcher(message).replaceAll(match -> {
             final var detected = match.group(2) != null;
             final var place = userPlace(definition, pyCode, Integer.parseInt(match.group(detected ? 2 : 1)));
