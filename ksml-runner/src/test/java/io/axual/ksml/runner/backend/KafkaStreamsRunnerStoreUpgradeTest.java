@@ -30,6 +30,7 @@ import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.type.UserType;
+import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
@@ -47,6 +48,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -208,8 +210,56 @@ class KafkaStreamsRunnerStoreUpgradeTest {
         assertThat(store).exists();
     }
 
-    // Creates a runner for the definition, and collects the topologies that Kafka Streams gets
+    @Test
+    @DisplayName("stops the start on an empty state directory when the changelog topic of a store that Kafka Streams named in 1.x is left that no step uses")
+    void stopsForUnusedKsml1Changelog() {
+        final var topologies = new ArrayList<Topology>();
+        final var changelog = APPLICATION_ID + "-" + KSML1_STORE + "-changelog";
+
+        assertThatThrownBy(() -> start(COUNT.formatted(""), topologies, false, TestAdmins.withTopics(List.of(changelog, "clicks", "counts"))))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store '" + KSML1_STORE + "' has the changelog topic '" + changelog + "', but no step uses it.")
+                .hasMessageContaining("set 'allowUnusedKsml1State: true' in the 'ksml' section of the runner configuration to start it empty.");
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts on an empty state directory when a step pins the store to the name of the 1.x changelog topic")
+    void startsForChangelogOfStorePinnedToKsml1Name() throws Exception {
+        final var topologies = new ArrayList<Topology>();
+
+        start(COUNT.formatted("""
+                        store:
+                          name: %s
+                          type: keyValue
+                """.formatted(KSML1_STORE).stripTrailing()), topologies, false, TestAdmins.withTopics(List.of(APPLICATION_ID + "-" + KSML1_STORE + "-changelog")));
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("with allowUnusedKsml1State, starts without the unused 1.x state and lists no topics")
+    void allowUnusedKsml1StateStartsWithoutListing() throws Exception {
+        final var store = createKeyValueStore(KSML1_STORE);
+        final var topologies = new ArrayList<Topology>();
+
+        start(COUNT.formatted(""), topologies, true, _ -> {
+            throw new AssertionError("listed the topics");
+        });
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThat(store).exists();
+        assertThat(marker()).exists();
+    }
+
+    // Creates a runner for the definition in a cluster without topics, and collects the topologies that Kafka Streams gets
     private void start(String yaml, List<Topology> topologies) throws Exception {
+        start(yaml, topologies, false, TestAdmins.withoutTopics());
+    }
+
+    private void start(String yaml, List<Topology> topologies, boolean allowUnusedKsml1State, Function<StreamsConfig, Admin> adminFactory) throws Exception {
         final var definition = new TopologyDefinitionParser("test")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "test"));
         final var config = KafkaStreamsRunner.Config.builder()
@@ -218,11 +268,12 @@ class KafkaStreamsRunnerStoreUpgradeTest {
                         StreamsConfig.APPLICATION_ID_CONFIG, APPLICATION_ID,
                         StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "mock:9092"))
                 .storageDirectory(stateDirectory.toString())
+                .allowUnusedKsml1State(allowUnusedKsml1State)
                 .build();
         new KafkaStreamsRunner(config, (topology, _) -> {
             topologies.add(topology);
             return mock(KafkaStreams.class);
-        });
+        }, adminFactory);
     }
 
     // KSML 1.x local state of a key-value store in task 0_0, as RocksDB leaves it with data

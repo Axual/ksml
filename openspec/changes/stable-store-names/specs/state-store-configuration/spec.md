@@ -213,8 +213,12 @@ The check of KSML 1.x local state on the first start SHALL check a store that an
 - **THEN** KSML stops, and the error asks to set `name: step2` on the store to keep the data, or to delete the files that it names to start the store empty
 
 #### Scenario: No local state under the 1.x name
-- **WHEN** this version starts for the first time, and a `count` declares a store without a name that has no local state under its 1.x name
+- **WHEN** this version starts for the first time, and a `count` declares a store without a name that has no files under its 1.x name and no changelog topic `<application.id>-step2-changelog`
 - **THEN** the start goes on
+
+#### Scenario: RocksDB files without data under the 1.x name
+- **WHEN** this version starts for the first time, a `count` at step 2 declares a store without a name, and the state directory has RocksDB files of a store `step2` without `.sst` files
+- **THEN** KSML stops as for local state, because the data of the store can be in its changelog topic only
 
 ### Requirement: KSML 1.x stores that no step uses stop the first start
 The check of KSML 1.x local state on the first start SHALL stop before Kafka Streams starts, and change nothing, when a task has local state of a store that the topology doesn't have, and whose name KSML 1.x built from the topology: a name that Kafka Streams generated, or the subscription store of a foreign-key join without a `name:`. KSML 2.0 renames these stores, so they would start empty without an error.
@@ -231,6 +235,32 @@ The check of KSML 1.x local state on the first start SHALL stop before Kafka Str
 - **WHEN** this version starts for the first time, the state directory has local state of `KSTREAM-AGGREGATE-STATE-STORE-0000000003` and of `myapp_step2-subscription-store`, and the definition pins the first with `store.name` and sets `name: step2` on the foreign-key join
 - **THEN** the start goes on, and the stores keep their local state
 
-#### Scenario: Empty state directory
-- **WHEN** this version starts for the first time on an empty state directory, and a `count` that had no store in KSML 1.x still has none
-- **THEN** the start goes on, and the store starts empty
+#### Scenario: Files without data
+- **WHEN** this version starts for the first time, a `count` has no store, and the state directory has a folder of a store `KSTREAM-AGGREGATE-STATE-STORE-0000000003` that the topology doesn't have, without `.sst` files
+- **THEN** KSML stops as for local state, because the data of the store can be in its changelog topic only
+
+### Requirement: Changelog topics of KSML 1.x stores that no step uses stop the first start
+On the first start of a topology with stores, KSML SHALL list the topics of the cluster, and SHALL stop before Kafka Streams starts when it finds a topic `<application.id>-<store>-changelog` of a store with a KSML 1.x name (as in the requirements above) that the topology doesn't have. These topics hold the 1.x state when the state directory is empty. When KSML can't list the topics, it SHALL stop, and the error SHALL name `allowUnusedKsml1State`.
+
+#### Scenario: Empty state directory with a 1.x changelog topic
+- **WHEN** this version starts for the first time on an empty state directory, a `count` that had no store in KSML 1.x still has none, and the topic `<application.id>-KSTREAM-AGGREGATE-STATE-STORE-0000000001-changelog` exists
+- **THEN** KSML stops, and the error names the store and the topic, and asks to set `store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000001, type: ... }` on the step to keep the data, or `allowUnusedKsml1State: true` to start the store empty
+
+#### Scenario: Store pinned to the name of the 1.x changelog topic
+- **WHEN** this version starts for the first time on an empty state directory, and the `count` sets `store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000001, type: keyValue }`
+- **THEN** the start goes on, and Kafka Streams restores the store from the changelog topic
+
+#### Scenario: Topics can't be listed
+- **WHEN** this version starts for the first time, the topology has stores, and listing the topics fails, for example after a timeout
+- **THEN** KSML stops, and the error names `allowUnusedKsml1State`
+
+### Requirement: allowUnusedKsml1State starts without the unused KSML 1.x state
+When `ksml.allowUnusedKsml1State` is `true`, the check on the first start SHALL leave out the state of stores that KSML 1.x named and the topology doesn't use, local and in changelog topics, and SHALL NOT list the topics. The other checks on the first start SHALL still run. KSML SHALL NOT delete the old changelog topics.
+
+#### Scenario: Start without the unused 1.x state
+- **WHEN** this version starts for the first time with `allowUnusedKsml1State: true`, and the state directory has local state of `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, which the topology doesn't have
+- **THEN** the start goes on, KSML lists no topics, and the store of the step starts empty
+
+#### Scenario: Other checks still run
+- **WHEN** this version starts for the first time with `allowUnusedKsml1State: true`, and a persistent store that leaves out `logging` has local state
+- **THEN** KSML stops, as without the setting

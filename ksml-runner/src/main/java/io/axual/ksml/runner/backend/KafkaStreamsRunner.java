@@ -25,6 +25,7 @@ import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.definition.StateStoreDefinition;
+import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.ExecutionErrorHandler;
@@ -42,7 +43,9 @@ import io.axual.utils.headers.cleaning.AxualHeaderCleaningInterceptor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.common.utils.Utils;
 import org.apache.kafka.streams.CloseOptions;
@@ -66,6 +69,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Implementation of the Runner interface that manages Kafka Streams applications.
@@ -110,19 +115,22 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param appServer           Configuration for the application server (used for interactive queries)
      * @param kafkaConfig         Kafka configuration properties
      * @param pythonContextConfig Configuration for the Python execution context
+     * @param allowUnusedKsml1State Whether to start without the KSML 1.x state that no store of the topology uses
      */
     @Builder
     public record Config(Map<String, TopologyDefinition> definitions,
                          String storageDirectory,
                          ApplicationServerConfig appServer,
                          Map<String, String> kafkaConfig,
-                         PythonContextConfig pythonContextConfig) {
+                         PythonContextConfig pythonContextConfig,
+                         boolean allowUnusedKsml1State) {
         public Config(
                 final Map<String, TopologyDefinition> definitions,
                 final String storageDirectory,
                 final ApplicationServerConfig appServer,
                 final Map<String, String> kafkaConfig,
-                final PythonContextConfig pythonContextConfig) {
+                final PythonContextConfig pythonContextConfig,
+                final boolean allowUnusedKsml1State) {
             this.definitions = definitions;
             this.storageDirectory = storageDirectory;
             this.appServer = appServer;
@@ -135,6 +143,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             }
             this.kafkaConfig = processedKafkaConfig;
             this.pythonContextConfig = pythonContextConfig;
+            this.allowUnusedKsml1State = allowUnusedKsml1State;
         }
     }
 
@@ -144,16 +153,18 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param config The configuration for the Kafka Streams application
      */
     public KafkaStreamsRunner(Config config) {
-        this(config, KafkaStreams::new);
+        this(config, KafkaStreams::new, KafkaStreamsRunner::createAdmin);
     }
 
     /**
-     * Package private constructor that allows tests to inject a factory for creating KafkaStreams instances.
+     * Package private constructor that allows tests to inject factories for creating KafkaStreams instances and the
+     * admin client of the KSML 1.x state check.
      *
      * @param config              The configuration for the Kafka Streams application
      * @param kafkaStreamsFactory Factory function for creating KafkaStreams instances
+     * @param adminFactory        Factory function for the admin client that lists the topics
      */
-    KafkaStreamsRunner(Config config, BiFunction<Topology, Properties, KafkaStreams> kafkaStreamsFactory) {
+    KafkaStreamsRunner(Config config, BiFunction<Topology, Properties, KafkaStreams> kafkaStreamsFactory, Function<StreamsConfig, Admin> adminFactory) {
         log.info("Constructing Kafka Backend");
 
         final var streamsProps = getStreamsConfig(config.kafkaConfig, config.storageDirectory, config.appServer);
@@ -171,7 +182,8 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
             checkGeneratedTableStores(topologyGenerator.generatedTableStores());
             checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
-            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.storeNames());
+            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.storeNames(),
+                    config.allowUnusedKsml1State(), () -> listTopics(streamsConfig, adminFactory));
         } catch (RuntimeException e) {
             topologyGenerator.close();
             throw e;
@@ -230,24 +242,66 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     }
 
     /**
-     * Checks the local state that KSML 1.x left, before Kafka Streams opens it. Stops when the state would be lost,
-     * and clears window store state that this version can't read, so Kafka Streams restores it from the changelog.
-     * This happens once per application state directory.
+     * Checks the state that KSML 1.x left, local and in changelog topics, before Kafka Streams opens it. Stops when the
+     * state would be lost, and clears window store state that this version can't read, so Kafka Streams restores it
+     * from the changelog. This happens once per application state directory.
      *
-     * @param streamsConfig    the validated Kafka Streams configuration, with the state directory
-     * @param applicationId    the application id, which names the state directory of the application
-     * @param stores           the stores to check, see {@link TopologyGenerator#upgradeCheckedStores()}
-     * @param pythonStores     the stores built for Python functions
-     * @param sharedJoinStores the shared stores of stream-stream left and outer joins
-     * @param topologyStores   the names of all stores of the topology, see {@link TopologyGenerator#storeNames()}
+     * @param streamsConfig         the validated Kafka Streams configuration, with the state directory
+     * @param applicationId         the application id, which names the state directory of the application
+     * @param stores                the stores to check, see {@link TopologyGenerator#upgradeCheckedStores()}
+     * @param pythonStores          the stores built for Python functions
+     * @param sharedJoinStores      the shared stores of stream-stream left and outer joins
+     * @param topologyStores        the names of all stores of the topology, see {@link TopologyGenerator#storeNames()}
+     * @param allowUnusedKsml1State whether to start without the KSML 1.x state that no store of the topology uses
+     * @param topics                lists the topics of the cluster, only when the check needs them
      */
+    @SuppressWarnings("java:S107") // The lists of the topology generator, and the settings of the check
     static void checkKsml1StoreState(StreamsConfig streamsConfig, String applicationId,
                                      Collection<? extends StateStoreDefinition> stores,
                                      Collection<? extends StateStoreDefinition> pythonStores,
                                      Collection<SharedJoinStore> sharedJoinStores,
-                                     Collection<String> topologyStores) {
-        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topologyStores,
-                wipesTasks(streamsConfig), dslStoresInMemory(streamsConfig));
+                                     Collection<String> topologyStores,
+                                     boolean allowUnusedKsml1State,
+                                     Supplier<Collection<String>> topics) {
+        final var settings = new StoreUpgrade.Settings(wipesTasks(streamsConfig), dslStoresInMemory(streamsConfig), allowUnusedKsml1State, topics);
+        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topologyStores, settings);
+    }
+
+    /**
+     * Lists the topics of the cluster for the KSML 1.x state check, without the prefix of the topic pattern. Stops
+     * the start when it can't, because the check can't tell then whether KSML 1.x state would be lost.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @param adminFactory  creates the admin client
+     * @return the names of the topics that the application may describe
+     */
+    static Collection<String> listTopics(StreamsConfig streamsConfig, Function<StreamsConfig, Admin> adminFactory) {
+        try (final var admin = adminFactory.apply(streamsConfig)) {
+            return admin.listTopics().names().get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw listTopicsFailed(e);
+        } catch (java.util.concurrent.ExecutionException | KafkaException e) {
+            throw listTopicsFailed(e);
+        }
+    }
+
+    private static ExecutionException listTopicsFailed(Exception cause) {
+        return new ExecutionException("Could not list the topics to check for the changelog topics of KSML 1.x stores that no step uses."
+                + " Give the application the right to describe its internal topics, or set '" + StoreUpgrade.ALLOW_UNUSED_KSML1_STATE + ": true'"
+                + " in the 'ksml' section of the runner configuration to start without that state.", cause);
+    }
+
+    /**
+     * Creates the admin client of the KSML 1.x state check, with the client supplier and the admin configuration that
+     * Kafka Streams uses, so it has the same security settings and topic pattern.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @return the admin client
+     */
+    static Admin createAdmin(StreamsConfig streamsConfig) {
+        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
+        return streamsConfig.getKafkaClientSupplier().getAdmin(streamsConfig.getAdminConfigs(clientId));
     }
 
     /**

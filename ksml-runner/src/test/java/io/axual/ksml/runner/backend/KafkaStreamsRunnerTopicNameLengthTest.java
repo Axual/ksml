@@ -239,6 +239,6 @@ class KafkaStreamsRunnerTopicNameLengthTest {
         new KafkaStreamsRunner(config, (topology, _) -> {
             topologies.add(topology);
             return mock(KafkaStreams.class);
-        });
+        }, TestAdmins.withoutTopics());
     }
 }

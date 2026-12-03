@@ -50,6 +50,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
@@ -119,11 +120,18 @@ class UnnamedStoreMigrationUpgradeIT {
             assertThat(counts).as("counts of KSML 1.x").containsExactlyEntriesOf(new TreeMap<>(Map.of(
                     "count:a", 2L, "count:b", 1L, "tumbling:a", 2L, "tumbling:b", 1L, "session:a", 2L, "session:b", 1L)));
 
-            // This version counts a, b more, with the 1.x names set, from the changelogs only
+            // This version without the 1.x names has only the changelogs, as on a new pod. It finds them unused and
+            // stops before Kafka Streams starts, so it counts nothing
             produceClicks(bootstrapServers, windowStart + 3_000, "a", "b");
+            final var unpinnedExitCode = runThisVersionUnpinned();
+            readRecords(consumer, counts, 0, OUTPUT_TIMEOUT, "this version without the 1.x names");
+
+            // This version counts a, b more, with the 1.x names set, from the changelogs only
             runThisVersion(bootstrapServers, consumer, counts, 6);
 
             final var softly = new SoftAssertions();
+            // KSMLRunner returns 1 for every failure; that it wrote no counts above shows it stopped before Kafka Streams started
+            softly.assertThat(unpinnedExitCode).as("exit code of this version without the 1.x names").contains(1);
             for (final var processor : KSML_1X_PROCESSORS) {
                 softly.assertThat(ksml1Log).as("startup log of KSML 1.x").contains(processor);
             }
@@ -200,6 +208,22 @@ class UnnamedStoreMigrationUpgradeIT {
         final var text = Files.readString(config);
         assertThat(text).as(RUNNER_CONFIG).contains(from);
         Files.writeString(config, text.replace(from, to));
+    }
+
+    /**
+     * Runs this version on {@code processor-1x.yaml}, without the names of the 1.x stores, on an empty state
+     * directory, and returns its exit code.
+     */
+    private Optional<Integer> runThisVersionUnpinned() throws Exception {
+        KSMLRunnerTestUtil.prepareTestEnvironment(workDirectory, RESOURCES, new String[]{RUNNER_CONFIG}, SharedKsmlInfra.kafka().getBootstrapServers(), null, null);
+        copyResource("processor-1x.yaml", DEFINITION);
+        runner = new KSMLRunnerWrapper(workDirectory.resolve(RUNNER_CONFIG), Map.of());
+        runner.start();
+        final var exitCode = runner.waitForExit(Duration.ofSeconds(60));
+        // Does nothing when KSML stopped by itself; kills it when it did not
+        runner.stop();
+        runner = null;
+        return exitCode;
     }
 
     /** Runs this version on {@code processor-pinned.yaml} until it has written the given number of counts, and stops it. */

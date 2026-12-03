@@ -212,13 +212,21 @@ Those stores, and the subscription stores of foreign-key joins, would also lose 
 
 Where the 1.x names come from: in the code of tag `1.3.2`, `OperationParser.storeField` gives a store declared without a name the step (`stateStoreParser.defaultShortName(node.name())`), without the namespace, and `BaseOperation.tableJoinedOf` always names the `TableJoined` of a foreign-key join after the operation (`withName(name)`), so Kafka Streams names the subscription store `<operation>-subscription-store`. `UnnamedStoreMigrationUpgradeIT.ksml1NamesOfDeclaredAndSubscriptionStores` checks both in the startup log of the KSML 1.3.2 image: `Processor: processor_step2 (stores: [step2])` and `processor_step2_001-subscription-store`, where the `_001` comes from a count at step2 in another pipeline (review 08 of AXPD-12452).
 
-Other names are left alone: a subscription store named after a 1.x `name:` keeps its name in 2.0, and a missing one is a change of the definition, not of the upgrade. The check only sees the local state directory: on an empty one, for example on a new pod, the stores start empty without an error, and the migration guide says so. The old changelog topics keep the data, so pinning the names restores it there too.
+Other names are left alone: a subscription store named after a 1.x `name:` keeps its name in 2.0, and a missing one is a change of the definition, not of the upgrade.
+
+Any folder of such a store counts as local state, also one without `.sst` files: the store is unused, so 2.0 never opened it, and its data can be in the changelog only (review of PR #794, comment 3, option A).
+
+The local check misses an empty state directory, for example a new pod or the `emptyDir` of the Helm chart, where the 1.x state is only in the changelog topics. So on the first start `KafkaStreamsRunner` also lists the topics of the cluster, with the client supplier and admin configuration of Kafka Streams (`ResolvingAdmin` strips the Axual topic prefix), and `StoreUpgrade` stops when a topic `<application.id>-<store>-changelog` belongs to a store of the three kinds above (generated name, 1.x subscription store, 1.x name of a store declared without a name) that the topology doesn't have, and that has no local files (those the local check names with their files). Repartition and subscription topics hold no state, so they are left out. A topology without stores lists nothing. `UnnamedStoreMigrationUpgradeIT` checks it against the changelogs of KSML 1.3.2 (review of PR #794, comment 3, option B, user decisions):
+
+- When the listing fails (a timeout, no rights), KSML stops: it can't tell whether state would be lost. Kafka Streams lists only the topics that the application may describe, so missing rights hide topics instead of failing; Kafka Streams needs to describe its internal topics anyway.
+- `ksml.allowUnusedKsml1State: true` starts without that state on purpose, like Flink's `--allowNonRestoredState`. It covers all stores, skips the topic listing and the local check of these stores, and leaves the other first-start checks on. Without it, a user who drops the state on purpose has to delete the topics, which they may not be allowed to do, and on an `emptyDir` the marker is lost on every restart, so the check would stop every start.
+- Strict mode, which stops when a stateful step has no name (like Flink `pipeline.auto-generate-uids: false`), is a follow-up.
 
 ### D6. 1.x compatibility: document, and check local state on the first start
 
 The rename happens once, on the upgrade to 2.0. KSML documents a migration procedure that pins the old names (Migration Plan), and doesn't keep the 1.x state by itself. At runtime it only stops the first start when it finds local 1.x state that would be lost (D5), so the user follows the procedure or deletes the state on purpose:
 
-- No startup warning for old `KSTREAM-*` changelog topics: it can't save the state, only report it lost, and it needs topic listing that ACLs may block.
+- No automatic rename of old `KSTREAM-*` changelog topics: Kafka Streams has no store rename. KSML only stops on the first start when it finds one that no step uses (D5), and `allowUnusedKsml1State` starts without it.
 - No `legacyStoreNaming` flag: it would keep the bug.
 
 #### Why KSML doesn't keep the state by itself: renaming in plain Kafka Streams

@@ -94,6 +94,10 @@ public class KSMLConfig {
     @JsonPropertyDescription("Toggle to enable or disable the creation of pipelines in the KSML definitions. Default value is true")
     private boolean enablePipelines = true;
 
+    @JsonProperty(value = "allowUnusedKsml1State", required = false, defaultValue = "false")
+    @JsonPropertyDescription("Start without the KSML 1.x state that no store uses any more, local or in a changelog topic. That state is then lost. Default value is false")
+    private boolean allowUnusedKsml1State = false;
+
     @JsonProperty(value = "errorHandling", required = false)
     @JsonPropertyDescription("Configures how different types of errors are handled")
     private ErrorHandlingConfig errorHandlingConfig = new ErrorHandlingConfig();
