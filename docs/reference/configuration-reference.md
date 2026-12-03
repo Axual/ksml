@@ -248,11 +248,11 @@ ksml:
 
 ### Upgrading from KSML 1.x
 
-On the first start, KSML stops when KSML 1.x left state of a store that no step uses any more, in the local `storageDirectory` or in a changelog topic. To find the changelog topics, it lists the topics of the cluster. See [Stores and internal topics without a name get new names](../migration-to-2.0.0.md#stores-and-internal-topics-without-a-name-get-new-names).
+On the first start, KSML stops when KSML 1.x left state of a store that no step uses any more, in the local `storageDirectory` or in a changelog topic. To find the changelog topics, it lists the topics of the cluster. On every start it also warns about the internal topics of the application that no step uses. See [Stores and internal topics without a name get new names](../migration-to-2.0.0.md#stores-and-internal-topics-without-a-name-get-new-names).
 
 | Property                | Type    | Default | Description                                                                                                                                            |
 |-------------------------|---------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `allowUnusedKsml1State` | Boolean | false   | Start without the KSML 1.x state of stores that no step uses any more. KSML then doesn't list the topics. That state is lost to the application. |
+| `allowUnusedKsml1State` | Boolean | false   | Start without the KSML 1.x state of stores that no step uses any more. KSML then only warns about their changelog topics. That state is lost to the application. |
 
 ```yaml
 ksml:

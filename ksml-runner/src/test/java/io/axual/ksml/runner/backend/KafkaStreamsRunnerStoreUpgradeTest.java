@@ -31,6 +31,7 @@ import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.type.UserType;
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
@@ -240,18 +241,37 @@ class KafkaStreamsRunnerStoreUpgradeTest {
     }
 
     @Test
-    @DisplayName("with allowUnusedKsml1State, starts without the unused 1.x state and lists no topics")
-    void allowUnusedKsml1StateStartsWithoutListing() throws Exception {
+    @DisplayName("with allowUnusedKsml1State, starts without the unused 1.x state, also when the changelog topic is left")
+    void allowUnusedKsml1StateStartsWithoutUnusedState() throws Exception {
         final var store = createKeyValueStore(KSML1_STORE);
         final var topologies = new ArrayList<Topology>();
 
-        start(COUNT.formatted(""), topologies, true, _ -> {
-            throw new AssertionError("listed the topics");
-        });
+        start(COUNT.formatted(""), topologies, true, TestAdmins.withTopics(List.of(APPLICATION_ID + "-" + KSML1_STORE + "-changelog")));
 
         assertThat(topologies).as("Kafka Streams is created").hasSize(1);
         assertThat(store).exists();
         assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("stops the first start when it can't list the topics, and starts when the state directory is marked")
+    void stopsFirstStartWhenTopicsCantBeListed() throws Exception {
+        final var topologies = new ArrayList<Topology>();
+        final Function<StreamsConfig, Admin> failingAdmin = _ -> {
+            throw new KafkaException("Failed to create new KafkaAdminClient");
+        };
+
+        assertThatThrownBy(() -> start(COUNT.formatted(""), topologies, false, failingAdmin))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Could not list the topics to check for the changelog topics of KSML 1.x stores that no step uses.")
+                .hasMessageContaining("set 'allowUnusedKsml1State: true'");
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
+
+        Files.createDirectories(marker().getParent());
+        Files.writeString(marker(), "checked");
+        start(COUNT.formatted(""), topologies, false, failingAdmin);
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
     }
 
     // Creates a runner for the definition in a cluster without topics, and collects the topologies that Kafka Streams gets

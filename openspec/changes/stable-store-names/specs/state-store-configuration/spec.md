@@ -240,7 +240,7 @@ The check of KSML 1.x local state on the first start SHALL stop before Kafka Str
 - **THEN** KSML stops as for local state, because the data of the store can be in its changelog topic only
 
 ### Requirement: Changelog topics of KSML 1.x stores that no step uses stop the first start
-On the first start of a topology with stores, KSML SHALL list the topics of the cluster, and SHALL stop before Kafka Streams starts when it finds a topic `<application.id>-<store>-changelog` of a store with a KSML 1.x name (as in the requirements above) that the topology doesn't have. These topics hold the 1.x state when the state directory is empty. When KSML can't list the topics, it SHALL stop, and the error SHALL name `allowUnusedKsml1State`.
+On the first start of a topology with stores, KSML SHALL list the topics of the cluster, and SHALL stop before Kafka Streams starts when it finds a topic `<application.id>-<store>-changelog` of a store with a KSML 1.x name (as in the requirements above, or the buffer store `<namespace>_pipelines_<pipeline>_via_step<n>_suppress-store` of a `suppress` without a `name:`) that the topology doesn't have. These topics hold the 1.x state when the state directory is empty. The names that KSML 1.x gave after the step SHALL only match with a namespace of the topology at the start. When KSML can't list the topics, it SHALL stop, and the error SHALL name `allowUnusedKsml1State`.
 
 #### Scenario: Empty state directory with a 1.x changelog topic
 - **WHEN** this version starts for the first time on an empty state directory, a `count` that had no store in KSML 1.x still has none, and the topic `<application.id>-KSTREAM-AGGREGATE-STATE-STORE-0000000001-changelog` exists
@@ -250,16 +250,39 @@ On the first start of a topology with stores, KSML SHALL list the topics of the 
 - **WHEN** this version starts for the first time on an empty state directory, and the `count` sets `store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000001, type: keyValue }`
 - **THEN** the start goes on, and Kafka Streams restores the store from the changelog topic
 
+#### Scenario: Buffer store of a 1.x suppress
+- **WHEN** this version starts for the first time on an empty state directory, a `suppress` at step 4 of pipeline `windowed` has no `name:`, and the topic `<application.id>-myapp_pipelines_windowed_via_step4_suppress-store-changelog` exists
+- **THEN** KSML stops, and the error asks to set `name: pipelines_windowed_via_step4_suppress` on the suppress step to keep the data, or `allowUnusedKsml1State: true` to start it empty
+
+#### Scenario: 1.x names of another application
+- **WHEN** this version of application `orders` starts for the first time, and the topic `orders-v2-myapp_step2-subscription-store-changelog` of application `orders-v2` exists
+- **THEN** the start goes on, because `v2-myapp_step2-subscription-store` doesn't start with a namespace of the topology, and KSML warns about the topic as below
+
 #### Scenario: Topics can't be listed
 - **WHEN** this version starts for the first time, the topology has stores, and listing the topics fails, for example after a timeout
 - **THEN** KSML stops, and the error names `allowUnusedKsml1State`
 
+### Requirement: Internal topics that no step uses give a warning on every start
+On every start that the check doesn't stop, also after the first one, KSML SHALL list the topics of the cluster when the topology has stores or internal topics, and SHALL log one warning that names every topic that starts with `<application.id>-`, ends with `-changelog`, `-repartition`, `-subscription-registration-topic` or `-subscription-response-topic`, and that the topology doesn't create. When KSML can't list the topics after the first start, it SHALL log a warning and go on.
+
+#### Scenario: 1.x repartition and subscription topics
+- **WHEN** this version starts, and the topics `<application.id>-myapp_step2-repartition` and `<application.id>-myapp_step4-subscription-registration-topic` of KSML 1.x exist
+- **THEN** the start goes on, and KSML warns that no step uses them
+
+#### Scenario: Renamed pipeline
+- **WHEN** this version starts after the first start, and the pipeline of a `reduce` without a store was renamed from `reduced` to `reduced2`
+- **THEN** the start goes on, and KSML warns that no step uses `<application.id>-myapp_reduced_reduce-changelog`
+
+#### Scenario: Topics can't be listed after the first start
+- **WHEN** this version starts after the first start, and listing the topics fails
+- **THEN** KSML logs a warning and the start goes on
+
 ### Requirement: allowUnusedKsml1State starts without the unused KSML 1.x state
-When `ksml.allowUnusedKsml1State` is `true`, the check on the first start SHALL leave out the state of stores that KSML 1.x named and the topology doesn't use, local and in changelog topics, and SHALL NOT list the topics. The other checks on the first start SHALL still run. KSML SHALL NOT delete the old changelog topics.
+When `ksml.allowUnusedKsml1State` is `true`, the check on the first start SHALL leave out the state of stores that KSML 1.x named and the topology doesn't use, local and in changelog topics, and SHALL only warn about these changelog topics, as about other internal topics that no step uses. The other checks on the first start SHALL still run. KSML SHALL NOT delete the old changelog topics.
 
 #### Scenario: Start without the unused 1.x state
 - **WHEN** this version starts for the first time with `allowUnusedKsml1State: true`, and the state directory has local state of `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, which the topology doesn't have
-- **THEN** the start goes on, KSML lists no topics, and the store of the step starts empty
+- **THEN** the start goes on, KSML warns about the changelog topic of the old store if it exists, and the store of the step starts empty
 
 #### Scenario: Other checks still run
 - **WHEN** this version starts for the first time with `allowUnusedKsml1State: true`, and a persistent store that leaves out `logging` has local state

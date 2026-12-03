@@ -38,6 +38,7 @@ import io.axual.ksml.operation.OuterJoinWithStreamOperation;
 import io.axual.ksml.operation.StoreOperation;
 import io.axual.ksml.operation.OperationChain;
 import io.axual.ksml.python.PythonContextConfig;
+import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.store.StoreUpgrade.SharedJoinStore;
 import io.axual.ksml.stream.StreamWrapper;
 import lombok.extern.slf4j.Slf4j;
@@ -51,9 +52,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Generates a Kafka Streams topology from KSML definitions. Each definition gets its own Python context, which the
@@ -74,6 +77,8 @@ public class TopologyGenerator implements AutoCloseable {
     private Set<String> storeNames = Set.of();
     // The internal topics of the last created topology, for the name length check of the runner
     private List<InternalTopics.Topic> internalTopics = List.of();
+    // The names of the last created topology for the upgrade check of the runner
+    private StoreUpgrade.TopologyNames upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
     // The contexts of all topologies that this generator created, closed by close()
     private final List<TopologyBuildContext> buildContexts = new ArrayList<>();
 
@@ -155,6 +160,15 @@ public class TopologyGenerator implements AutoCloseable {
         return storeNames;
     }
 
+    /**
+     * The names of the last {@link #create} that the upgrade check compares with the state that KSML 1.x left: the
+     * stores, every internal topic that Kafka Streams may create for the topology, and the namespaces of the
+     * definitions, which KSML 1.x put at the start of the names it gave.
+     */
+    public StoreUpgrade.TopologyNames upgradeTopologyNames() {
+        return upgradeTopologyNames;
+    }
+
     /** Closes the Python contexts of the topologies that this generator created. */
     @Override
     public void close() {
@@ -174,6 +188,7 @@ public class TopologyGenerator implements AutoCloseable {
         generatedTableStores.clear();
         storeNames = Set.of();
         internalTopics = List.of();
+        upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
         if (definitions.isEmpty()) return null;
         checkOperationNames(definitions);
 
@@ -235,6 +250,8 @@ public class TopologyGenerator implements AutoCloseable {
         GeneratedNames.checkUnnamedTableStores(description, index, stores.keySet());
         internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);
         storeNames = storeNamesOf(description);
+        final var namespaces = definitions.values().stream().map(TopologyDefinition::namespace).filter(Objects::nonNull).collect(Collectors.toSet());
+        upgradeTopologyNames = new StoreUpgrade.TopologyNames(storeNames, InternalTopics.namesOf(description, applicationId), namespaces);
 
         return topology;
     }

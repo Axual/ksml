@@ -1,0 +1,38 @@
+# A suppress without a name: (AXPD-12452). KSML 1.x named it after its position, and Kafka Streams named the buffer
+# store and its changelog topic after it: processor_pipelines_windowed_via_step4_suppress-store. The count has a
+# store with a name, so the buffer store is the only store that gets a new name in this version.
+streams:
+  clicks:
+    topic: unnamed_suppress_clicks
+    keyType: string
+    valueType: string
+  counts:
+    topic: unnamed_suppress_counts
+    keyType: string
+    valueType: long
+
+pipelines:
+  windowed:
+    from: clicks
+    via:
+      - type: groupByKey
+      - type: windowByTime
+        windowType: tumbling
+        duration: 1m
+        grace: 10s
+      - type: count
+        store:
+          name: suppress_counts
+          type: window
+          windowSize: 1m
+          retention: 5m
+          persistent: false
+          logging: false
+      - type: suppress
+        until: windowCloses
+      - type: toStream
+      - type: mapKey
+        mapper:
+          expression: '"suppressed:" + key["key"]'
+          resultType: string
+    to: counts

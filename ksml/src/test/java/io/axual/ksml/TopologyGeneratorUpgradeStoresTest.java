@@ -28,6 +28,7 @@ import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
+import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
@@ -209,6 +210,25 @@ class TopologyGeneratorUpgradeStoresTest {
             assertThat(generator.storeNames())
                     .contains("python_store", "count_store", "this_store", "other_store", "this_store-outer-shared-join-store")
                     .containsAll(generator.upgradeCheckedStores().stream().map(StateStoreDefinition::name).toList());
+        }
+    }
+
+    @Test
+    @DisplayName("the upgrade check gets every internal topic that the topology can create, and the namespaces of the definitions (AXPD-12452)")
+    void upgradeTopologyNames() throws Exception {
+        try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition("pipelines/test-upgrade-topology-names.yaml")));
+            final var names = generator.upgradeTopologyNames();
+
+            assertThat(names.stores()).isEqualTo(generator.storeNames());
+            assertThat(names.internalTopics())
+                    .containsAll(generator.internalTopics().stream().map(InternalTopics.Topic::name).toList())
+                    .containsAll(generator.storeNames().stream().map(store -> "upgrade_stores.app-" + store + "-changelog").toList())
+                    .anyMatch(topic -> topic.endsWith("-repartition"))
+                    .anyMatch(topic -> topic.endsWith("-subscription-registration-topic"))
+                    .anyMatch(topic -> topic.endsWith("-subscription-response-topic"))
+                    .allMatch(topic -> topic.startsWith("upgrade_stores.app-"));
+            assertThat(names.namespaces()).containsExactly("test");
         }
     }
 

@@ -25,6 +25,7 @@ import org.apache.kafka.streams.TopologyDescription;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * The internal topics of a topology, changelog, repartition and foreign-key join topics, each with the step or store
@@ -62,5 +63,16 @@ public final class InternalTopics {
             }
         });
         return result.entrySet().stream().map(entry -> new Topic(entry.getKey(), entry.getValue())).toList();
+    }
+
+    /**
+     * The names of every internal topic that Kafka Streams may create for the built topology: the changelog topic of
+     * every store, also of stores that have none, and every topic with the suffix of an internal topic. A topic of the
+     * application that is not among them belongs to no step.
+     */
+    public static Set<String> namesOf(TopologyDescription description, String applicationId) {
+        final var result = new TreeSet<String>();
+        GeneratedNames.forEachStoreAndInternalTopic(description, (name, isStore) -> result.add(applicationId + "-" + name + (isStore ? "-changelog" : "")));
+        return result;
     }
 }

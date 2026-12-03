@@ -29,7 +29,7 @@ Before you upgrade, check each item below:
 * Check every store you declare under `stores` or in an operation: it is now persistent, timestamped and has a changelog topic unless it sets `persistent`, `timestamped` or `logging` to `false`. Make sure the application can create the changelog topics (or create them yourself) and that `ksml.storageDirectory` is on a volume that has room for RocksDB. On the first start, KSML stops if a persistent store with local state leaves out `logging`, or if the persistent `thisStore` of a `leftJoin` or `outerJoin` between two streams doesn't set `logging: true`, until you set it. See [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults).
 * Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`.
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
-* Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds 1.x state of a store that the definition no longer uses, in the local `storageDirectory` or in a changelog topic, also with an empty `storageDirectory`, for example on a new pod. To start without that state on purpose, set `ksml.allowUnusedKsml1State: true`. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
+* Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds 1.x state of a store that the definition no longer uses, in the local `storageDirectory` or in a changelog topic, also with an empty `storageDirectory`, for example on a new pod. To start without that state on purpose, set `ksml.allowUnusedKsml1State: true`. On every start, KSML warns about the internal topics of the application that no step uses, such as the 1.x repartition topics. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 * If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names).
 * If a step writes its internal topics with a schema registry notation and the application can't register schemas (auto-register is off), register the subjects of the new and renamed internal topics before the upgrade: the subject follows the topic name. See [Other effects of the new names](#other-effects-of-the-new-names).
 * Add `store: {type: keyValue}` to a `toTable` or foreign-key join whose table a later step reads, other than the next step, for example a join in another pipeline through `as:`, or KSML stops. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
@@ -554,21 +554,32 @@ data can be in the changelog topic only.
 KSML also looks for the changelog topics of these stores, because they hold the 1.x state when the
 `storageDirectory` is empty, for example on a new pod or in the `emptyDir` of the Helm chart. It lists the topics of
 the cluster and stops when it finds a topic `<application.id>-<store>-changelog` of a store that Kafka Streams named
-in 1.x, of a subscription store of a foreign-key join without `name:`, or of a store declared without `name`, and no
-step uses that store. The error names the store and the topic, and what to set to keep the data. A topology without
+in 1.x, of a subscription store of a foreign-key join without `name:`, of the buffer store of a `suppress` without
+`name:` (`myapp_pipelines_<pipeline>_via_step4_suppress-store`), or of a store declared without `name`, and no step
+uses that store. The error names the store and the topic, and what to set to keep the data. A topology without
 stores skips this check.
 
 * The application needs the right to describe its internal topics, which Kafka Streams needs anyway. KSML only sees
   the topics that it may describe.
-* When KSML can't list the topics, for example after a timeout, it stops too, because it can't tell whether state
-  would be lost.
+* When KSML can't list the topics on the first start, for example after a timeout, it stops too, because it can't
+  tell whether state would be lost.
 * To start without the 1.x state of these stores on purpose, set `allowUnusedKsml1State: true` in the `ksml` section
   of the runner configuration (`ksmlRunnerConfig.allowUnusedKsml1State` in the Helm chart). KSML then skips this
-  check and the local check of these stores, and doesn't list the topics. The other checks on the first start still
-  run. KSML doesn't delete the old changelog topics: delete them yourself when you no longer need them.
+  check and the local check of these stores, and only warns about the old changelog topics, see below. The other
+  checks on the first start still run. KSML doesn't delete the old changelog topics: delete them yourself when you
+  no longer need them.
 * On a persistent volume the check runs once, like the other first-start checks. On an `emptyDir` the marker file
   is lost on every restart, so the check runs on every start. Set the names, or keep `allowUnusedKsml1State: true`
   until you have deleted the old changelog topics.
+
+On every start that doesn't stop, also after the first one, KSML compares the topics of the application with the
+internal topics that the definition creates, and logs one warning with the topics that no step uses: changelog,
+repartition and subscription topics that start with `<application.id>-`. These can be the repartition and
+foreign-key join topics of 1.x, whose records not read yet are lost, or the changelog topic of a store whose
+pipeline you renamed in 2.0.0, which starts empty. Stop the 1.x application once it has no consumer lag, so these
+topics are empty, set the old names to keep their data, or delete the topics. The warning also names topics of
+another application whose `application.id` starts with `<application.id>-`: ignore those. When KSML can't list
+the topics after the first start, it logs a warning and starts.
 
 ### Two steps with the same name
 

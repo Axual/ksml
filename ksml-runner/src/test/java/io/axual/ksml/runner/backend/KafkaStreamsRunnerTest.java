@@ -961,7 +961,8 @@ class KafkaStreamsRunnerTest {
         props.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());
         final var windowStore = new WindowStateStoreDefinition("window_store", true, true, Duration.ofHours(1), Duration.ofMinutes(1), false, UserType.UNKNOWN, UserType.UNKNOWN, false, true);
 
-        KafkaStreamsRunner.checkKsml1StoreState(new StreamsConfig(props), "test-id", List.of(windowStore), List.of(windowStore), List.of(), List.of(windowStore.name()), false, List::of);
+        KafkaStreamsRunner.checkKsml1StoreState(new StreamsConfig(props), "test-id", List.of(windowStore), List.of(windowStore), List.of(),
+                new StoreUpgrade.TopologyNames(List.of(windowStore.name()), List.of(), List.of("test")), false, List::of);
 
         assertThat(stateDirectory.resolve("test-id").resolve(StoreUpgrade.MARKER_FILE)).exists();
     }
@@ -996,14 +997,13 @@ class KafkaStreamsRunnerTest {
 
     @ParameterizedTest
     @MethodSource("listTopicsFailures")
-    @DisplayName("stops the start when it can't list the topics, and names the setting that starts without the KSML 1.x state")
-    void stopsWhenTopicsCantBeListed(Function<StreamsConfig, Admin> adminFactory) {
+    @DisplayName("throws a KSML error when it can't list the topics, for the KSML 1.x state check to handle")
+    void throwsWhenTopicsCantBeListed(Function<StreamsConfig, Admin> adminFactory) {
         final var streamsConfig = new StreamsConfig(INPUT_CONFIG_WITHOUT_PATTERNS);
 
         assertThatThrownBy(() -> KafkaStreamsRunner.listTopics(streamsConfig, adminFactory))
                 .isInstanceOf(io.axual.ksml.exception.ExecutionException.class)
-                .hasMessageContaining("Could not list the topics to check for the changelog topics of KSML 1.x stores")
-                .hasMessageContaining("set 'allowUnusedKsml1State: true'");
+                .hasMessageMatching(".*Could not list the topics of the cluster: (not allowed|Failed to create new KafkaAdminClient)");
     }
 
     @Test

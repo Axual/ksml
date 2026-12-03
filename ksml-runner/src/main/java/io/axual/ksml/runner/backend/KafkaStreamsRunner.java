@@ -182,7 +182,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
             checkGeneratedTableStores(topologyGenerator.generatedTableStores());
             checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
-            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.storeNames(),
+            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.upgradeTopologyNames(),
                     config.allowUnusedKsml1State(), () -> listTopics(streamsConfig, adminFactory));
         } catch (RuntimeException e) {
             topologyGenerator.close();
@@ -244,32 +244,33 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     /**
      * Checks the state that KSML 1.x left, local and in changelog topics, before Kafka Streams opens it. Stops when the
      * state would be lost, and clears window store state that this version can't read, so Kafka Streams restores it
-     * from the changelog. This happens once per application state directory.
+     * from the changelog. This happens once per application state directory. On every start it also warns about the
+     * internal topics of the application that no step uses.
      *
      * @param streamsConfig         the validated Kafka Streams configuration, with the state directory
      * @param applicationId         the application id, which names the state directory of the application
      * @param stores                the stores to check, see {@link TopologyGenerator#upgradeCheckedStores()}
      * @param pythonStores          the stores built for Python functions
      * @param sharedJoinStores      the shared stores of stream-stream left and outer joins
-     * @param topologyStores        the names of all stores of the topology, see {@link TopologyGenerator#storeNames()}
+     * @param topology              the names of the topology, see {@link TopologyGenerator#upgradeTopologyNames()}
      * @param allowUnusedKsml1State whether to start without the KSML 1.x state that no store of the topology uses
-     * @param topics                lists the topics of the cluster, only when the check needs them
+     * @param topics                lists the topics of the cluster, when the topology has stores or internal topics
      */
     @SuppressWarnings("java:S107") // The lists of the topology generator, and the settings of the check
     static void checkKsml1StoreState(StreamsConfig streamsConfig, String applicationId,
                                      Collection<? extends StateStoreDefinition> stores,
                                      Collection<? extends StateStoreDefinition> pythonStores,
                                      Collection<SharedJoinStore> sharedJoinStores,
-                                     Collection<String> topologyStores,
+                                     StoreUpgrade.TopologyNames topology,
                                      boolean allowUnusedKsml1State,
                                      Supplier<Collection<String>> topics) {
         final var settings = new StoreUpgrade.Settings(wipesTasks(streamsConfig), dslStoresInMemory(streamsConfig), allowUnusedKsml1State, topics);
-        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topologyStores, settings);
+        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topology, settings);
     }
 
     /**
-     * Lists the topics of the cluster for the KSML 1.x state check, without the prefix of the topic pattern. Stops
-     * the start when it can't, because the check can't tell then whether KSML 1.x state would be lost.
+     * Lists the topics of the cluster for the KSML 1.x state check, without the prefix of the topic pattern. The check
+     * decides what happens when it can't: the first start stops, a later start warns.
      *
      * @param streamsConfig the validated Kafka Streams configuration
      * @param adminFactory  creates the admin client
@@ -287,9 +288,9 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     }
 
     private static ExecutionException listTopicsFailed(Exception cause) {
-        return new ExecutionException("Could not list the topics to check for the changelog topics of KSML 1.x stores that no step uses."
-                + " Give the application the right to describe its internal topics, or set '" + StoreUpgrade.ALLOW_UNUSED_KSML1_STATE + ": true'"
-                + " in the 'ksml' section of the runner configuration to start without that state.", cause);
+        // The future wraps the error of the admin client
+        final var reason = cause instanceof java.util.concurrent.ExecutionException && cause.getCause() != null ? cause.getCause() : cause;
+        return new ExecutionException("Could not list the topics of the cluster: " + reason.getMessage(), cause);
     }
 
     /**

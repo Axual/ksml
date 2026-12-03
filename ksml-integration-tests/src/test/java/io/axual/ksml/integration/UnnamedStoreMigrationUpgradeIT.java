@@ -48,6 +48,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,6 +91,10 @@ class UnnamedStoreMigrationUpgradeIT {
     private static final String NAMES_APPLICATION_ID = "io.ksml.unnamed.store.names.test";
     private static final List<String> NAMES_TOPICS = List.of("unnamed_names_pages", "unnamed_names_page_counts",
             "unnamed_names_orders", "unnamed_names_enriched_orders", "unnamed_names_customers");
+    // processor-1x-suppress.yaml runs with its own application id, with the buffer store that KSML 1.x named
+    private static final String SUPPRESS_APPLICATION_ID = "io.ksml.unnamed.store.suppress.test";
+    private static final List<String> SUPPRESS_TOPICS = List.of("unnamed_suppress_clicks", "unnamed_suppress_counts");
+    private static final String KSML1_SUPPRESS_STORE = "processor_pipelines_windowed_via_step4_suppress-store";
     private static final Duration OUTPUT_TIMEOUT = Duration.ofSeconds(90);
     private static final Duration PROCESSING_TIMEOUT = Duration.ofMinutes(2);
 
@@ -160,6 +165,63 @@ class UnnamedStoreMigrationUpgradeIT {
             assertThat(ksml1.getLogs()).as("startup log of KSML 1.x")
                     .contains("Processor: processor_step2 (stores: [step2])")
                     .contains("(stores: [processor_step2_001-subscription-store])");
+        }
+    }
+
+    /**
+     * The first-start check finds the changelog topic of the buffer store of a suppress without a name:, under the
+     * name that KSML 1.x gave it ({@code StoreUpgrade.KSML1_SUPPRESS_STORE_NAME}), with an empty state directory. It
+     * stops the start until the suppress gets its 1.x name.
+     */
+    @Test
+    void ksml1SuppressBufferStopsTheStartUntilNamed() throws Exception {
+        createTopics(SharedKsmlInfra.kafka().getBootstrapServers(), SUPPRESS_TOPICS);
+        copyResource(RUNNER_CONFIG, RUNNER_CONFIG);
+        copyResource("processor-1x-suppress.yaml", DEFINITION);
+        replaceInRunnerConfig("application.id: " + APPLICATION_ID, "application.id: " + SUPPRESS_APPLICATION_ID);
+
+        // Kafka Streams creates the changelog topics before it runs
+        final String ksml1Log;
+        try (var ksml1 = ksml1Container()) {
+            ksml1.start();
+            ksml1Log = ksml1.getLogs();
+        }
+        final var unpinnedExitCode = runThisVersionUntilExit("processor-1x-suppress.yaml", SUPPRESS_APPLICATION_ID, Duration.ofSeconds(60));
+        final var pinnedExitCode = runThisVersionUntilExit("processor-suppress-pinned.yaml", SUPPRESS_APPLICATION_ID, Duration.ofSeconds(20));
+
+        final var softly = new SoftAssertions();
+        softly.assertThat(ksml1Log).as("startup log of KSML 1.x").contains("(stores: [" + KSML1_SUPPRESS_STORE + "])");
+        softly.assertThat(changelogTopics(SharedKsmlInfra.kafka().getBootstrapServers(), SUPPRESS_APPLICATION_ID)).as("changelog topics of KSML 1.x")
+                .contains(SUPPRESS_APPLICATION_ID + "-" + KSML1_SUPPRESS_STORE + "-changelog");
+        softly.assertThat(unpinnedExitCode).as("exit code of this version without the 1.x name").contains(1);
+        softly.assertThat(pinnedExitCode).as("this version with the 1.x name still runs").isEmpty();
+        softly.assertAll();
+    }
+
+    /**
+     * Runs this version on the definition with the application id, on an empty state directory, and returns its exit
+     * code, or nothing when it still runs after the timeout. Stops it then.
+     */
+    private Optional<Integer> runThisVersionUntilExit(String definition, String applicationId, Duration timeout) throws Exception {
+        deleteRecursively(workDirectory.resolve("state"));
+        KSMLRunnerTestUtil.prepareTestEnvironment(workDirectory, RESOURCES, new String[]{RUNNER_CONFIG}, SharedKsmlInfra.kafka().getBootstrapServers(), null, null);
+        replaceInRunnerConfig("application.id: " + APPLICATION_ID, "application.id: " + applicationId);
+        copyResource(definition, DEFINITION);
+        runner = new KSMLRunnerWrapper(workDirectory.resolve(RUNNER_CONFIG), Map.of());
+        runner.start();
+        final var exitCode = runner.waitForExit(timeout);
+        // Does nothing when KSML stopped by itself; stops it when it still runs
+        runner.stop();
+        runner = null;
+        return exitCode;
+    }
+
+    private static void deleteRecursively(Path path) throws IOException {
+        if (!Files.exists(path)) return;
+        try (var paths = Files.walk(path)) {
+            for (final var file : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
         }
     }
 
