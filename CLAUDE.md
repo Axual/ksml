@@ -47,11 +47,15 @@ The script builds the jars, downloads GraalVM and runs the Docker build. Do not 
 
 - **ksml** - Core module that parses KSML YAML definitions and builds Kafka Streams topologies
 - **ksml-data** - Core data type and schema logic
-- **ksml-data-*** - Data format modules (avro, json, xml, csv, protobuf, binary, soap)
+- **ksml-data-*** - Data format modules (avro, json, jsonschema, xml, csv, protobuf, binary), with `-apicurio` and `-confluent` variants for the schema registries
 - **ksml-kafka-clients** - Custom Kafka clients with namespace support
 - **ksml-runner** - Standalone application to run KSML definitions
 - **ksml-query** - REST API for querying Kafka Streams state stores
-- **ksml-reporting** - Reporting and metrics functionality
+- **ksml-test-runner** - Runs YAML test definitions for KSML pipelines
+- **ksml-integration-tests** - Integration tests with real Kafka and schema registries (Testcontainers)
+- **ksml-examples-test** - Automated tests for the definitions in `examples/`
+- **ksml-docs-test** - Checks the definition and runner YAML files in the docs and the modules against the KSML schemas
+- **ksml-reporting** - Combines the JaCoCo coverage reports of all modules
 
 ### Key Design Patterns
 
