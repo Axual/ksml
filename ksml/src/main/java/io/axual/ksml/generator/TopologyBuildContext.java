@@ -143,18 +143,18 @@ public class TopologyBuildContext implements AutoCloseable {
         return store;
     }
 
-    // A window store for an operation in time windows that declares none. The window size and retention are those
-    // that Kafka Streams gives it, which sets them itself when it builds the store
-    public WindowStateStoreDefinition generatedWindowStore(String operationName, UserType keyType, UserType valueType, Duration windowSize, Duration retention) {
-        final var store = new WindowStateStoreDefinition(generatedStoreName(operationName), null, null, retention, windowSize, false, keyType, valueType, null, null, true, null);
+    // A window store for an operation in time windows that declares none. It has no window size and retention:
+    // Kafka Streams sets them itself when it builds the store
+    public WindowStateStoreDefinition generatedWindowStore(String operationName, UserType keyType, UserType valueType) {
+        final var store = new WindowStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, false, keyType, valueType, null, null, true, null);
         registerGeneratedStore(store);
         return store;
     }
 
-    // A session store for an operation in session windows that declares none. The retention is the one that Kafka
-    // Streams gives it, which sets it itself when it builds the store
-    public SessionStateStoreDefinition generatedSessionStore(String operationName, UserType keyType, UserType valueType, Duration retention) {
-        final var store = new SessionStateStoreDefinition(generatedStoreName(operationName), null, null, retention, keyType, valueType, null, null, true, null);
+    // A session store for an operation in session windows that declares none. It has no retention: Kafka Streams
+    // sets it itself when it builds the store
+    public SessionStateStoreDefinition generatedSessionStore(String operationName, UserType keyType, UserType valueType) {
+        final var store = new SessionStateStoreDefinition(generatedStoreName(operationName), null, null, null, keyType, valueType, null, null, true, null);
         registerGeneratedStore(store);
         return store;
     }

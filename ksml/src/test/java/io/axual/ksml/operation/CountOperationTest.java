@@ -91,7 +91,7 @@ class CountOperationTest extends OperationTestBase {
     }
 
     @Test
-    @DisplayName("count on a session-windowed stream without a store generates a session store with the retention of the windows")
+    @DisplayName("count on a session-windowed stream without a store generates a session store, whose retention Kafka Streams sets")
     @SuppressWarnings("unchecked")
     void applyToSessionWindowedCallsCount() {
         final SessionWindowedKStream<Object, Object> windowed = mock(SessionWindowedKStream.class);
@@ -99,12 +99,12 @@ class CountOperationTest extends OperationTestBase {
         final var context = mockContextWithGeneratedStores();
 
         assertThat(operation().apply(input, context)).isInstanceOf(KTableWrapper.class);
-        verify(context).generatedSessionStore(eq("count"), any(), any(), eq(Duration.ofMinutes(5)));
+        verify(context).generatedSessionStore(eq("count"), any(), any());
         verify(windowed).count(any(Named.class), any(Materialized.class));
     }
 
     @Test
-    @DisplayName("count on a time-windowed stream without a store generates a window store with the size and retention of the windows")
+    @DisplayName("count on a time-windowed stream without a store generates a window store, whose size and retention Kafka Streams sets")
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCallsCount() {
         final TimeWindowedKStream<Object, Object> windowed = mock(TimeWindowedKStream.class);
@@ -112,7 +112,7 @@ class CountOperationTest extends OperationTestBase {
         final var context = mockContextWithGeneratedStores();
 
         assertThat(operation().apply(input, context)).isInstanceOf(KTableWrapper.class);
-        verify(context).generatedWindowStore(eq("count"), any(), any(), eq(Duration.ofMinutes(1)), eq(Duration.ofMinutes(5)));
+        verify(context).generatedWindowStore(eq("count"), any(), any());
         verify(windowed).count(any(Named.class), any(Materialized.class));
     }
 

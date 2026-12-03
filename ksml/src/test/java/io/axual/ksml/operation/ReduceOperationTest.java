@@ -100,7 +100,7 @@ class ReduceOperationTest extends OperationTestBase {
     }
 
     @Test
-    @DisplayName("reduce on a session-windowed stream without a store generates a session store with the retention of the windows")
+    @DisplayName("reduce on a session-windowed stream without a store generates a session store, whose retention Kafka Streams sets")
     @SuppressWarnings("unchecked")
     void applyToSessionWindowedCallsReduce() {
         final SessionWindowedKStream<Object, Object> windowed = mock(SessionWindowedKStream.class);
@@ -109,12 +109,12 @@ class ReduceOperationTest extends OperationTestBase {
         final var context = mockContextWithGeneratedStores();
 
         assertThat(operation.apply(input, context)).isInstanceOf(KTableWrapper.class);
-        verify(context).generatedSessionStore(eq("reduce"), any(), any(), eq(Duration.ofMinutes(5)));
+        verify(context).generatedSessionStore(eq("reduce"), any(), any());
         verify(windowed).reduce(any(Reducer.class), any(Named.class), any(Materialized.class));
     }
 
     @Test
-    @DisplayName("reduce on a time-windowed stream without a store generates a window store with the size and retention of the windows")
+    @DisplayName("reduce on a time-windowed stream without a store generates a window store, whose size and retention Kafka Streams sets")
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCallsReduce() {
         final TimeWindowedKStream<Object, Object> windowed = mock(TimeWindowedKStream.class);
@@ -123,7 +123,7 @@ class ReduceOperationTest extends OperationTestBase {
         final var context = mockContextWithGeneratedStores();
 
         assertThat(operation.apply(input, context)).isInstanceOf(KTableWrapper.class);
-        verify(context).generatedWindowStore(eq("reduce"), any(), any(), eq(Duration.ofMinutes(1)), eq(Duration.ofMinutes(5)));
+        verify(context).generatedWindowStore(eq("reduce"), any(), any());
         verify(windowed).reduce(any(Reducer.class), any(Named.class), any(Materialized.class));
     }
 

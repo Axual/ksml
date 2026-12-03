@@ -93,7 +93,7 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var sessionStore = sessionStoreOrGenerated(context, k, vr, input.retention);
+        final var sessionStore = sessionStoreOrGenerated(context, k, vr);
         final Materialized<Object, Long, SessionStore<Bytes, byte[]>> mat = materializedOf(context, sessionStore, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Long> output;
@@ -113,7 +113,7 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var windowStore = windowStoreOrGenerated(context, k, vr, input.windowSize, input.retention);
+        final var windowStore = windowStoreOrGenerated(context, k, vr);
         final Materialized<Object, Long, WindowStore<Bytes, byte[]>> mat = materializedOf(context, windowStore, input.windowSize, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Long> output;

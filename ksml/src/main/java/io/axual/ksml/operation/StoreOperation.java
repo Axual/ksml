@@ -67,14 +67,14 @@ public class StoreOperation extends BaseOperation {
         return context.generatedKeyValueStore(name, keyType.userType(), valueType.userType());
     }
 
-    protected WindowStateStoreDefinition windowStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType, Duration windowSize, Duration retention) {
+    protected WindowStateStoreDefinition windowStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType) {
         final var result = validateWindowStore(store, keyType, valueType);
-        return result != null ? result : context.generatedWindowStore(name, keyType.userType(), valueType.userType(), windowSize, retention);
+        return result != null ? result : context.generatedWindowStore(name, keyType.userType(), valueType.userType());
     }
 
-    protected SessionStateStoreDefinition sessionStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType, Duration retention) {
+    protected SessionStateStoreDefinition sessionStoreOrGenerated(TopologyBuildContext context, StreamDataType keyType, StreamDataType valueType) {
         final var result = validateSessionStore(store, keyType, valueType);
-        return result != null ? result : context.generatedSessionStore(name, keyType.userType(), valueType.userType(), retention);
+        return result != null ? result : context.generatedSessionStore(name, keyType.userType(), valueType.userType());
     }
 
     // A store without retention or window size gets those of the windows, so it can be declared with only a name.

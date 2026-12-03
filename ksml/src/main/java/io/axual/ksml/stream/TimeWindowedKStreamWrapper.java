@@ -30,7 +30,7 @@ import java.time.Duration;
 
 public class TimeWindowedKStreamWrapper extends BaseStreamWrapper {
     public final TimeWindowedKStream<Object, Object> timeWindowedKStream;
-    // The window size and retention of the store that Kafka Streams builds for these windows, for a generated store
+    // The window size and retention of the store that Kafka Streams builds for these windows, for a declared store without them
     public final Duration windowSize;
     public final Duration retention;
 
