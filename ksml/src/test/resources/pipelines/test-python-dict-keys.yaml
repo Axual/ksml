@@ -1,0 +1,49 @@
+# $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
+
+# Python dicts made from structs hold only the fields of the struct. Python functions list the keys of the record
+# metadata in a header, and the keys of an Avro value and of a windowed key read back from a window store in the value.
+streams:
+  dict_keys_input:
+    topic: ksml_sensordata_avro
+    keyType: string
+    valueType: avro:SensorData
+  dict_keys_output:
+    topic: dict_keys_output
+    keyType: string
+    valueType: string
+
+stores:
+  dict_keys_window:
+    type: window
+    keyType: string
+    valueType: string
+    retention: 1h
+    windowSize: 1m
+
+functions:
+  list_metadata_keys:
+    type: metadataTransformer
+    code: |
+      metadata["headers"] = metadata["headers"] + [{"key": "metadata_keys", "value": ",".join(sorted(metadata.keys()))}]
+    expression: metadata
+
+  list_dict_keys:
+    type: valueTransformer
+    code: |
+      dict_keys_window.put(key, value["name"], 0)
+      window_key = [e["key"] for e in dict_keys_window.all()][0]
+      result = "value=" + ",".join(sorted(value.keys())) + " windowKey=" + ",".join(sorted(window_key.keys()))
+    expression: result
+    resultType: string
+    stores:
+      - dict_keys_window
+
+pipelines:
+  dict_keys_pipeline:
+    from: dict_keys_input
+    via:
+      - type: transformMetadata
+        mapper: list_metadata_keys
+      - type: transformValue
+        mapper: list_dict_keys
+    to: dict_keys_output

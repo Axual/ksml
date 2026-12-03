@@ -17,6 +17,7 @@ Before you upgrade, check each item below:
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
+* Remove Python code that deletes, reads or sets the `@type` or `@schema` keys of a dict. See [Python dicts no longer have `@type` and `@schema`](#python-dicts-no-longer-have-type-and-schema).
 * If a `streamPartitioner`, `valueJoiner` or `foreignKeyExtractor` function uses a global variable called `headers`, `mappedKey` or `key`, rename it.
 * If a `foreignKeyExtractor` declares its own parameter called `key`, rename it. KSML now fills it with the record key.
 * If Python code calls a `streamPartitioner` function by position, pass `headers` before `numPartitions`, or call it by name.
@@ -43,6 +44,7 @@ Before you upgrade, check each item below:
 * If you use `KeyValueIteratorProxy` or `WindowStoreIteratorProxy`, use `StoreIteratorProxy` instead, and create store proxies with `ProxyUtil.wrapStateStore`.
 * If you extend `OperationProcessor` or `FixedKeyOperationProcessor`, implement `processRecord` instead of `process`.
 * If you create a `TimestampedKeyValueStoreProxy` or `TimestampedWindowStoreProxy` yourself, pass a `LongSupplier` that gives the timestamp of the record that is being processed.
+* If you use `NativeDataObjectMapperWithSchema` or `new PythonDataObjectMapper(true)`, use `PythonDataObjectMapper` with the constructor without a `boolean`.
 * If you create a `TopologyBuildContext` yourself, or call `StoreUtil.getStoreBuilder`, `StoreUtil.materialize` or `StoreUtil.validatedWindowStore`, pass `headersStoreFormat`: `true` when `dsl.store.format` is `HEADERS`, and the same value for the whole topology. If you call `BaseOperation.streamJoinedOf` in a subclass, pass the `TopologyBuildContext` first, and last whether the join has a shared store: `true` for a `leftJoin` or `outerJoin`, `false` for a `join`.
 * If you call `StateStoreDefinition.caching()`, handle `null`: it means the definition does not set `caching`.
 * If you call `TimestampedWindowStoreProxy.put(key, ValueAndTimestamp, windowStart)`, call `put(key, value, windowStart, timestamp)` instead. A `ValueAndTimestamp` still compiles as the value, but is then stored inside another `ValueAndTimestamp`.
@@ -468,6 +470,28 @@ What you need to do:
 * If a pipeline passes on empty `json` or union keys or values to a topic, check that the consumers accept them. They got `null` keys or tombstones before.
 * If a `json` or union table can get empty values, check that functions that read the table, like a `valueJoiner`, accept `None`.
 * State built by 1.x is not recomputed: counts that include tombstones and joined rows that were not deleted stay as they are. If they must be correct, reset the application and process the input again.
+
+## Python dicts no longer have `@type` and `@schema`
+
+In KSML 1.x, a dict made from a struct, such as an Avro record, had two extra keys: `@type` (the schema name) and `@schema` (the full schema). Release 1.2.0 deprecated them. Since 1.2.0, KSML ignores both keys when a dict comes back. In 1.1 and older, they could choose the schema of a returned dict.
+
+In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises `KeyError: '@type'`. With the default error handling, KSML stops at the first record that reaches this code.
+
+What you need to do: remove the code that deletes, reads or sets `@type` or `@schema`.
+
+```python
+# Before (KSML 1.x)
+sensordata = value1
+del sensordata["@type"]
+del sensordata["@schema"]
+
+# After (KSML 2.0.0)
+sensordata = value1
+```
+
+If the same code must also run on 1.x, use `value.pop("@type", None)` and `value.pop("@schema", None)`, which do not fail when the key is missing.
+
+A key called `@type` or `@schema` that your code adds to a dict is now an ordinary field, so for example a `json` value gets it on the topic. KSML 1.x removed these keys, but 2.0.0 keeps them and logs nothing, so only a consumer of the topic notices the extra field, for example one with a strict JSON schema. To choose the type of the output, set the `resultType` of the function.
 
 ## Avro logical types
 

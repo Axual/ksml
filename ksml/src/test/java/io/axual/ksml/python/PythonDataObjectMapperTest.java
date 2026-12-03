@@ -114,7 +114,7 @@ class PythonDataObjectMapperTest {
         context = Context.newBuilder("python")
                 .allowHostAccess(HostAccess.EXPLICIT)
                 .build();
-        mapper = new PythonDataObjectMapper(true, context);
+        mapper = new PythonDataObjectMapper(context);
     }
 
     @AfterEach
@@ -340,8 +340,8 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
-    @DisplayName("toDataObject - Struct with @type")
-    void toDataObjectStructWithType() throws IOException, SchemaException {
+    @DisplayName("toDataObject - Struct with a schema from a notation")
+    void toDataObjectStructWithNotationSchema() throws IOException, SchemaException {
         final var schemaName = "MyAvroSchema";
         final var schemaContent = "{\"type\":\"record\",\"name\":\"MyAvroSchema\",\"fields\":[]}";
         Files.writeString(tempDir.resolve(schemaName + ".avsc"), schemaContent);
@@ -355,9 +355,8 @@ class PythonDataObjectMapperTest {
 
         ExecutionContext.INSTANCE.notationLibrary().register("avro", new MockNotation("avro", Notation.SchemaUsage.SCHEMA_REQUIRED, ".avsc", mockParser));
 
-        // Test a dict with @type, should preserve field1
         final var structType = new UserTypeParser().parse("avro:" + schemaName).result().dataType();
-        final var val = context.eval("python", "{'field1': 10, '@type': 'MyAvroSchema'}");
+        final var val = context.eval("python", "{'field1': 10}");
         final var result = mapper.toDataObject(structType, val);
         assertThat(result).isInstanceOf(DataStruct.class);
         final var struct = (DataStruct) result;
@@ -365,27 +364,21 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
-    @DisplayName("toDataObject - Struct with @type and additional keys")
-    void toDataObjectStructWithTypeAndAdditionalKeys() {
-        // Setup schema in library
+    @DisplayName("toDataObject - Struct with a schema keeps keys that are not in the schema")
+    void toDataObjectStructWithAdditionalKeys() {
         final var schema = new StructSchema("ns", "MyStruct", "doc", Collections.singletonList(
                 new StructSchema.Field("field1", DataSchema.INTEGER_SCHEMA)
         ));
-        // We need to inject the schema into the ExecutionContext's SchemaLibrary
-        // Since SchemaLibrary uses TreeMap<String, Map<String, NamedSchema>>, we need to know the notation name.
-        // But getSchema(schemaName, false) iterates over all notations.
-
-        // Let's use a simpler approach for testing: bypass ExecutionContext if possible,
-        // but it's hard-coded in PythonDataObjectMapper.
-
-        // For now, let's test a Struct without @type (plain map to struct)
         final var structType = new StructType(schema);
-        final var val = context.eval("python", "{'field1': 10, 'field2': 'test'}");
+        final var val = context.eval("python", "{'field1': 10, 'field2': 'test', '@type': 'X', '@schema': 'S'}");
         final var result = mapper.toDataObject(structType, val);
         assertThat(result).isInstanceOf(DataStruct.class);
         final var struct = (DataStruct) result;
         assertThat(struct.get("field1")).isEqualTo(new DataInteger(10));
         assertThat(struct.get("field2")).isEqualTo(new DataString("test"));
+        // @type and @schema are ordinary keys, also on a type with a schema
+        assertThat(struct.get("@type")).isEqualTo(new DataString("X"));
+        assertThat(struct.get("@schema")).isEqualTo(new DataString("S"));
     }
 
     @Test
@@ -532,6 +525,21 @@ class PythonDataObjectMapperTest {
         assertThat(context.eval("python", "sum(data['numbers'])").asInt()).isEqualTo(6);
     }
 
+    // Regression test for #447: deleting from a list inside a struct failed
+    @Test
+    @DisplayName("Python can delete an element from a list inside a struct")
+    void deleteFromNestedListInPython() {
+        final var numbers = new DataList(DataInteger.DATATYPE);
+        numbers.add(new DataInteger(1), new DataInteger(2), new DataInteger(3));
+        final var struct = new DataStruct();
+        struct.put("numbers", numbers);
+        context.getBindings("python").putMember("data", mapper.fromDataObject(struct));
+
+        context.eval("python", "del data['numbers'][0]");
+
+        assertThat(context.eval("python", "data['numbers']")).hasToString("[2, 3]");
+    }
+
     @Test
     @DisplayName("a struct handed to Python supports assignment from Python")
     void structSupportsAssignmentFromPython() {
@@ -540,6 +548,38 @@ class PythonDataObjectMapperTest {
         context.getBindings("python").putMember("data", mapper.fromDataObject(struct));
         context.eval("python", "data['new_key'] = 'new_value'");
         assertThat(context.eval("python", "data['new_key']").asString()).isEqualTo("new_value");
+    }
+
+    private static final StructSchema INNER_SCHEMA = new StructSchema("ns", "Inner", null,
+            List.of(new StructSchema.Field("x", DataSchema.LONG_SCHEMA)));
+    private static final StructSchema OUTER_SCHEMA = new StructSchema("ns", "Outer", null,
+            List.of(new StructSchema.Field("name", DataSchema.STRING_SCHEMA), new StructSchema.Field("inner", INNER_SCHEMA)));
+
+    @Test
+    @DisplayName("a struct with a schema handed to Python holds only its fields, also when nested")
+    void structWithSchemaHoldsOnlyItsFields() {
+        final var inner = new DataStruct(INNER_SCHEMA);
+        inner.put("x", new DataLong(1L));
+        final var outer = new DataStruct(OUTER_SCHEMA);
+        outer.put("name", new DataString("a"));
+        outer.put("inner", inner);
+
+        context.getBindings("python").putMember("data", mapper.fromDataObject(outer));
+
+        assertThat(context.eval("python", "sorted(data.keys())")).hasToString("['inner', 'name']");
+        assertThat(context.eval("python", "sorted(data['inner'].keys())")).hasToString("['x']");
+    }
+
+    @Test
+    @DisplayName("toDataObject - a dict with an @type key keeps that key as a field")
+    void dictWithTypeKeyKeepsTheKey() {
+        final var val = context.eval("python", "{'city': 'Leiden', '@type': 'Settings', '@schema': 'S'}");
+
+        final var result = (DataStruct) mapper.toDataObject(new StructType(), val);
+
+        assertThat(result.get("city")).isEqualTo(new DataString("Leiden"));
+        assertThat(result.get("@type")).isEqualTo(new DataString("Settings"));
+        assertThat(result.get("@schema")).isEqualTo(new DataString("S"));
     }
 
     private static final String CONVERSION_SCHEMA = """
@@ -578,6 +618,6 @@ class PythonDataObjectMapperTest {
         assertThat(type.isAssignableFrom(result).isAssignable()).isTrue();
         assertThat(converted).isEqualTo(result);
         ((DataStruct) result).forEach((field, value) ->
-                assertThat(((DataObject) ((DataStruct) converted).get(field)).type()).as(field).isEqualTo(((DataObject) value).type()));
+                assertThat(((DataStruct) converted).get(field).type()).as(field).isEqualTo(value.type()));
     }
 }

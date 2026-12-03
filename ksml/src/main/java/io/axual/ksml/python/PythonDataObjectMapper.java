@@ -21,6 +21,7 @@ package io.axual.ksml.python;
  */
 
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.mapper.NativeDataObjectMapper;
 import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.type.DataType;
@@ -32,17 +33,16 @@ import org.graalvm.polyglot.Value;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-public class PythonDataObjectMapper extends NativeDataObjectMapperWithSchema {
+public class PythonDataObjectMapper extends NativeDataObjectMapper {
     private static final PythonNativeMapper NATIVE_MAPPER = new PythonNativeMapper();
     // null means: look up the current context lazily instead
     private final Context context;
 
-    public PythonDataObjectMapper(boolean includeSchemaInfo) {
-        this(includeSchemaInfo, null);
+    public PythonDataObjectMapper() {
+        this(null);
     }
 
-    public PythonDataObjectMapper(boolean includeSchemaInfo, Context context) {
-        super(includeSchemaInfo, includeSchemaInfo ? new PythonDataObjectMapper(false, context) : null);
+    public PythonDataObjectMapper(Context context) {
         this.context = context;
     }
 

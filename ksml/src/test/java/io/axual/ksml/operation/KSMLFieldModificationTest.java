@@ -33,9 +33,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Test for field modification example that modifies schema fields at runtime.
- * This test verifies that Python code can delete elements from schema field lists
- * using 'del schema["fields"][index]'.
+ * Test for the field modification example. Python code changes a field and deletes another one, and the
+ * resultType of the function decides the schema of the output.
  */
 @Slf4j
 @ExtendWith({KSMLTestExtension.class})
@@ -49,7 +48,7 @@ class KSMLFieldModificationTest {
     protected TestOutputTopic<String, GenericRecord> outputTopic;
 
     @KSMLTest(topology = "pipelines/test-field-modification.yaml", schemaDirectory = "schemas")
-    @DisplayName("Schema fields can be modified and removed at runtime")
+    @DisplayName("Fields can be modified and removed, and the output has the schema of the resultType")
     void testFieldModification() {
         log.debug("testFieldModification()");
 
@@ -65,7 +64,7 @@ class KSMLFieldModificationTest {
 
         // The pipeline should:
         // 1. Change owner to "Zack"
-        // 2. Remove the "color" field from the schema
+        // 2. Delete "color"; the resultType SensorDataNoColor has no "color" field
         assertThat(outputTopic.isEmpty()).as("Output topic should have a record").isFalse();
 
         GenericRecord outputRecord = outputTopic.readValue();
@@ -75,7 +74,7 @@ class KSMLFieldModificationTest {
                 .as("Owner should be changed to 'Zack'")
                 .isEqualTo("Zack");
 
-        // Verify color field is removed from the output schema
+        // Verify the output schema has no "color" field
         assertThat(outputRecord.getSchema().getField("color"))
                 .as("Color field should be removed from output schema")
                 .isNull();

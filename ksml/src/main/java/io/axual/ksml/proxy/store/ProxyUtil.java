@@ -64,7 +64,7 @@ public class ProxyUtil {
     private static final String VALUE_FIELD = "value";
     private static final DataObjectFlattener FLATTENER = new DataObjectFlattener();
     private static final PythonNativeMapper NATIVE_MAPPER = new PythonNativeMapper();
-    private static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper(true);
+    private static final PythonDataObjectMapper DATA_OBJECT_MAPPER = new PythonDataObjectMapper();
     /** Serializes {@code prefixScan} prefixes as UTF-8. */
     static final Serializer<String> PREFIX_SERIALIZER = new StringSerializer();
 
@@ -78,18 +78,17 @@ public class ProxyUtil {
      * @return a proxy object, a genuine Python value, or another wrapper that Python can directly use
      */
     public static Object toPython(Object object) {
-        if (object == null) return null;
-        if (object instanceof ValueAndTimestamp<?> vat) return resultFrom(vat);
-        if (object instanceof VersionedRecord<?> vr) return resultFrom(vr);
-        if (object instanceof KeyValue<?, ?> kv) return resultFrom(kv);
-        if (object instanceof KeyValueIterator<?, ?> kvi) return StoreIteratorProxy.toPython(new StoreIteratorProxy(kvi));
-
-        // Normal processing, ensuring flattened data structures
-        if (object instanceof Windowed<?> windowed)
-            object = FLATTENER.toDataObject(windowed);
-        if (object instanceof DataObject dataObject)
-            return DATA_OBJECT_MAPPER.fromDataObject(dataObject);
-        return NATIVE_MAPPER.toRealPythonValue(object);
+        return switch (object) {
+            case null -> null;
+            case ValueAndTimestamp<?> vat -> resultFrom(vat);
+            case VersionedRecord<?> vr -> resultFrom(vr);
+            case KeyValue<?, ?> kv -> resultFrom(kv);
+            case KeyValueIterator<?, ?> kvi -> StoreIteratorProxy.toPython(new StoreIteratorProxy(kvi));
+            // Windowed keys are flattened to a struct first
+            case Windowed<?> windowed -> DATA_OBJECT_MAPPER.fromDataObject(FLATTENER.toDataObject(windowed));
+            case DataObject dataObject -> DATA_OBJECT_MAPPER.fromDataObject(dataObject);
+            default -> NATIVE_MAPPER.toRealPythonValue(object);
+        };
     }
 
     /** Converts a ValueAndTimestamp to a Python value. */
@@ -243,7 +242,7 @@ public class ProxyUtil {
      * Python {@code ValueError}, because there is no record timestamp to use.
      */
     public static StateStore wrapStateStore(StateStore store) {
-        return wrapStateStore(store, (StateStoreDefinition) null);
+        return wrapStateStore(store, null);
     }
 
     /** Like {@link #wrapStateStore(StateStore)}, and converts keys and values to the types the definition declares. */
