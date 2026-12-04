@@ -38,7 +38,6 @@ import io.axual.ksml.runner.config.ErrorHandlingConfig;
 import io.axual.ksml.runner.config.ErrorHandlingConfig.ErrorTypeHandlingConfig;
 import io.axual.ksml.runner.config.ErrorHandlingConfig.ErrorTypeHandlingConfig.Handler;
 import io.axual.ksml.runner.config.KSMLConfig;
-import io.axual.ksml.runner.config.KSMLRunnerConfig;
 import io.axual.ksml.runner.config.NotationConfig;
 import io.axual.ksml.runner.config.NotationConfig.NotationType;
 import io.axual.ksml.runner.config.PrometheusConfig;
@@ -393,17 +392,10 @@ class KSMLRunnerHelpersTest {
 
     // ---- runner / rest-server factories --------------------------------------------------------
 
-    private static KSMLRunnerConfig runnerConfig() {
-        final var config = new KSMLRunnerConfig();
-        config.setKafkaConfig(new KSMLRunnerConfig.KafkaConfig());
-        config.setKsmlConfig(new KSMLConfig());
-        return config;
-    }
-
     @Test
     @DisplayName("createProducerRunner returns null when there are no producer definitions")
     void createProducerRunnerNullWhenEmpty() {
-        assertThat(KSMLRunner.createProducerRunner(Map.of(), runnerConfig(), new KSMLConfig())).isNull();
+        assertThat(KSMLRunner.createProducerRunner(Map.of(), Map.of(), new KSMLConfig())).isNull();
     }
 
     @Test
@@ -411,7 +403,7 @@ class KSMLRunnerHelpersTest {
     void createProducerRunnerBuildsRunner() {
         final var definitions = Map.of("ns", mock(TopologyDefinition.class));
 
-        final var runner = KSMLRunner.createProducerRunner(definitions, runnerConfig(), new KSMLConfig());
+        final var runner = KSMLRunner.createProducerRunner(definitions, Map.of(), new KSMLConfig());
 
         assertThat(runner).isNotNull();
         assertThat(runner.getState()).isEqualTo(Runner.State.CREATED);
@@ -420,7 +412,7 @@ class KSMLRunnerHelpersTest {
     @Test
     @DisplayName("createStreamsRunner returns null when there are no pipeline definitions")
     void createStreamsRunnerNullWhenEmpty() {
-        assertThat(KSMLRunner.createStreamsRunner(Map.of(), runnerConfig(), new KSMLConfig())).isNull();
+        assertThat(KSMLRunner.createStreamsRunner(Map.of(), Map.of(), new KSMLConfig())).isNull();
     }
 
     @Test
