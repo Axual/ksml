@@ -416,6 +416,19 @@ class KSMLRunnerHelpersTest {
     }
 
     @Test
+    @DisplayName("createStreamsRunner gives the Kafka config to the runner")
+    void createStreamsRunnerUsesGivenKafkaConfig() {
+        final var definitions = Map.of("ns", mock(TopologyDefinition.class));
+        final var kafkaConfig = Map.of("bootstrap.servers", "localhost:9092");
+        final var ksmlConfig = new KSMLConfig();
+
+        // The config has no application.id, so the runner can only fail on it when it got this config
+        assertThatThrownBy(() -> KSMLRunner.createStreamsRunner(definitions, kafkaConfig, ksmlConfig))
+                .isInstanceOf(org.apache.kafka.common.config.ConfigException.class)
+                .hasMessageContaining("application.id");
+    }
+
+    @Test
     @DisplayName("createRestServer returns null when the application server is disabled")
     void createRestServerNullWhenDisabled() {
         // A default ApplicationServerConfig is disabled, so no server is started.
