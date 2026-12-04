@@ -45,7 +45,7 @@ public class FilterOperationParser extends OperationParser<FilterOperation> {
                 storeField(false, "Materialized view of the filtered table (only applies to tables, ignored for streams)", StoreType.KEYVALUE_STORE),
                 (name, pred, store, tags) -> {
                     if (pred != null)
-                        return new FilterOperation(storeOperationConfig(name, tags, store), pred);
+                        return new FilterOperation(optionalStoreOperationConfig(name, tags, store), pred);
                     throw new ExecutionException("Predicate not defined for " + type + " operation");
                 });
     }

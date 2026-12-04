@@ -26,6 +26,9 @@ import io.axual.ksml.definition.GlobalTableDefinition;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.TableDefinition;
 import io.axual.ksml.exception.TopologyException;
+import io.axual.ksml.generator.GeneratedNames;
+import io.axual.ksml.generator.InternalTopics;
+import io.axual.ksml.generator.StoreOperationIndex;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyDefinition;
@@ -35,6 +38,7 @@ import io.axual.ksml.operation.OuterJoinWithStreamOperation;
 import io.axual.ksml.operation.StoreOperation;
 import io.axual.ksml.operation.OperationChain;
 import io.axual.ksml.python.PythonContextConfig;
+import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.store.StoreUpgrade.SharedJoinStore;
 import io.axual.ksml.stream.StreamWrapper;
 import lombok.extern.slf4j.Slf4j;
@@ -44,12 +48,15 @@ import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Generates a Kafka Streams topology from KSML definitions. Each definition gets its own Python context, which the
@@ -66,6 +73,12 @@ public class TopologyGenerator implements AutoCloseable {
     private final List<StateStoreDefinition> upgradeCheckedStores = new ArrayList<>();
     private final List<SharedJoinStore> sharedJoinStores = new ArrayList<>();
     private final List<GeneratedTableStore> generatedTableStores = new ArrayList<>();
+    // All stores of the last created topology, also those that Kafka Streams creates itself
+    private Set<String> storeNames = Set.of();
+    // The internal topics of the last created topology, for the name length check of the runner
+    private List<InternalTopics.Topic> internalTopics = List.of();
+    // The names of the last created topology for the upgrade check of the runner
+    private StoreUpgrade.TopologyNames upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
     // The contexts of all topologies that this generator created, closed by close()
     private final List<TopologyBuildContext> buildContexts = new ArrayList<>();
 
@@ -102,7 +115,10 @@ public class TopologyGenerator implements AutoCloseable {
     /**
      * The declared stores that the last {@link #create} built, without the stores whose KSML 1.x local state has a
      * changelog whatever {@code logging} says: Kafka Streams always logged the window stores of stream-stream joins,
-     * and a table restores from its input topic with topology optimization, as a global table always does.
+     * and a table restores from its input topic with topology optimization, as a global table always does. Stores
+     * with a generated name are left out too: the name is new in 2.0, so KSML 1.x has no state under it. A store
+     * declared in an operation without a name stays in, with the name KSML 1.x gave it
+     * ({@link StateStoreDefinition#ksml1Name()}).
      */
     public List<StateStoreDefinition> upgradeCheckedStores() {
         return List.copyOf(upgradeCheckedStores);
@@ -136,6 +152,23 @@ public class TopologyGenerator implements AutoCloseable {
         return List.copyOf(generatedTableStores);
     }
 
+    /**
+     * The names of all stores of the last {@link #create}, also the stores that Kafka Streams creates itself, such as
+     * the shared stores of joins. The upgrade check uses them to find KSML 1.x state that no store uses any more.
+     */
+    public Set<String> storeNames() {
+        return storeNames;
+    }
+
+    /**
+     * The names of the last {@link #create} that the upgrade check compares with the state that KSML 1.x left: the
+     * stores, every internal topic that Kafka Streams may create for the topology, and the namespaces of the
+     * definitions, which KSML 1.x put at the start of the names it gave.
+     */
+    public StoreUpgrade.TopologyNames upgradeTopologyNames() {
+        return upgradeTopologyNames;
+    }
+
     /** Closes the Python contexts of the topologies that this generator created. */
     @Override
     public void close() {
@@ -143,14 +176,24 @@ public class TopologyGenerator implements AutoCloseable {
         buildContexts.clear();
     }
 
+    /** The internal topics of the last created topology, for the name length check of the runner. */
+    public List<InternalTopics.Topic> internalTopics() {
+        return internalTopics;
+    }
+
     public Topology create(StreamsBuilder streamsBuilder, Map<String, TopologyDefinition> definitions) {
         userStateStores.clear();
         upgradeCheckedStores.clear();
         sharedJoinStores.clear();
         generatedTableStores.clear();
+        storeNames = Set.of();
+        internalTopics = List.of();
+        upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
         if (definitions.isEmpty()) return null;
+        checkOperationNames(definitions);
 
         final var stores = new TreeMap<String, StateStoreDefinition>();
+        final var storesWithoutChangelog = new HashSet<String>();
 
         definitions.forEach((_, definition) -> {
             // Log the start of the processor
@@ -168,17 +211,28 @@ public class TopologyGenerator implements AutoCloseable {
             collectStreamJoinStores(definition, restorableStores);
             collectSourceTopicStores(definition, restorableStores);
             definition.stateStores().forEach((name, store) -> {
-                if (!restorableStores.contains(name)) upgradeCheckedStores.add(store);
+                // A store with a generated name is new in 2.0, so it has no KSML 1.x state, unless it was
+                // declared without a name: KSML 1.x named it after the step, and the check looks for state under that name
+                if (!restorableStores.contains(name) && (!store.generatedName() || store.ksml1Name() != null)) upgradeCheckedStores.add(store);
             });
             collectSharedJoinStores(definition, sharedJoinStores);
+            collectStoresWithoutChangelog(definition, context, storesWithoutChangelog);
         });
 
         final var topology = build(streamsBuilder);
-        if (!reusesTableSourceTopics()) collectGeneratedTableStores(topology, generatedTableStores);
+        final var tableStores = new ArrayList<GeneratedTableStore>();
+        collectGeneratedTableStores(topology, tableStores);
+        if (reusesTableSourceTopics()) {
+            // Kafka Streams restores these stores from the table's input topic, so they have no changelog topic
+            tableStores.forEach(store -> storesWithoutChangelog.add(store.store()));
+        } else {
+            generatedTableStores.addAll(tableStores);
+        }
         final var analysis = TopologyAnalyzer.analyze(topology, applicationId);
 
+        final var description = topology.describe();
         StringBuilder summary = new StringBuilder("\n\n");
-        summary.append(topology != null ? topology.describe() : "null");
+        summary.append(description);
         summary.append("\n");
 
         appendTopics(summary, "Input topics", analysis.inputTopics());
@@ -189,8 +243,41 @@ public class TopologyGenerator implements AutoCloseable {
         appendStores(summary, "Registered state stores", stores);
 
         log.info("\n{}", summary);
+        final var index = StoreOperationIndex.of(definitions.values());
+        final var generatedNames = GeneratedNames.of(description, applicationId, index);
+        GeneratedNames.log(generatedNames, applicationId);
+        GeneratedNames.checkOrderDependent(generatedNames);
+        GeneratedNames.checkUnnamedTableStores(description, index, stores.keySet());
+        internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);
+        storeNames = storeNamesOf(description);
+        final var namespaces = definitions.values().stream().map(TopologyDefinition::namespace).filter(Objects::nonNull).collect(Collectors.toSet());
+        upgradeTopologyNames = new StoreUpgrade.TopologyNames(storeNames, InternalTopics.namesOf(description, applicationId), namespaces);
 
         return topology;
+    }
+
+    // Each definition checks its own operation names, but two definitions can still make the same name, because the
+    // namespace and the pipeline are joined with "_": definition "a" with pipeline "b_c" and definition "a_b" with
+    // pipeline "c" both name their count "a_b_c_count". Kafka Streams would only say that the processor is already added.
+    private static void checkOperationNames(Map<String, TopologyDefinition> definitions) {
+        final var definitionOf = new HashMap<String, String>();
+        definitions.forEach((name, definition) -> definition.operationNames().forEach(operation -> {
+            final var other = definitionOf.putIfAbsent(operation, name);
+            if (other != null) {
+                throw new TopologyException("Operation name \"" + operation + "\" is used in definition \"" + other + "\" and in definition \"" + name + "\"."
+                        + " Kafka Streams names processors, stores and internal topics after it, so the definitions can't run together."
+                        + " Set a different name: on the operation in one of them, or rename its pipeline.");
+            }
+        }));
+    }
+
+    private static Set<String> storeNamesOf(TopologyDescription description) {
+        final var result = new HashSet<String>();
+        description.subtopologies().forEach(subtopology -> subtopology.nodes().forEach(node -> {
+            if (node instanceof TopologyDescription.Processor processor) result.addAll(processor.stores());
+        }));
+        description.globalStores().forEach(globalStore -> result.addAll(globalStore.processor().stores()));
+        return Set.copyOf(result);
     }
 
     private Topology build(StreamsBuilder streamsBuilder) {
@@ -386,6 +473,20 @@ public class TopologyGenerator implements AutoCloseable {
     private static boolean isGeneratedStoreName(String store, String topic) {
         final var prefix = topic + "-STATE-STORE-";
         return store.startsWith(prefix) && store.substring(prefix.length()).matches("\\d+");
+    }
+
+    // The stores that Kafka Streams builds without a changelog topic: a global table, a table when Kafka Streams reuses
+    // its topic, and a store with logging off. Kafka Streams always logs the window stores of stream-stream joins
+    private void collectStoresWithoutChangelog(TopologyDefinition definition, TopologyBuildContext context, Set<String> storesWithoutChangelog) {
+        final var reuseTableSourceTopics = reusesTableSourceTopics();
+        context.tableStores().forEach((name, logged) -> {
+            if (reuseTableSourceTopics || Boolean.FALSE.equals(logged)) storesWithoutChangelog.add(name);
+        });
+        final var streamJoinStores = new HashSet<String>();
+        collectStreamJoinStores(definition, streamJoinStores);
+        definition.stateStores().forEach((name, store) -> {
+            if (!store.logging() && !streamJoinStores.contains(name)) storesWithoutChangelog.add(name);
+        });
     }
 
     // Parsed as Kafka Streams does when it builds the topology

@@ -30,6 +30,7 @@ import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.serialization.LongDeserializer;
@@ -65,7 +66,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Slf4j
 class TopologyGeneratorBasicTest {
-    private final StreamsBuilder streamsBuilder = new StreamsBuilder();
+    private final StreamsBuilder streamsBuilder = TestStreamsBuilder.create();
     // Closed after each test, to free the Python contexts of the topologies
     private final List<TopologyGenerator> generators = new ArrayList<>();
 

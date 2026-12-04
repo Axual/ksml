@@ -35,27 +35,48 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Checks the local state that KSML 1.x left, once per application state directory, before Kafka Streams starts.
- * Stops when state would be lost, and clears 1.x window store state that has a changelog.
+ * Checks the state that KSML 1.x left, local and in changelog topics, once per application state directory, before
+ * Kafka Streams starts. Stops when state would be lost, and clears 1.x window store state that has a changelog.
+ * On every start it also warns about the internal topics of the application that no step uses.
  * See "Declared stores use the Kafka Streams defaults" in the migration guide.
  */
 @Slf4j
 public final class StoreUpgrade {
     /** Marks an application state directory as checked. */
     public static final String MARKER_FILE = ".ksml-store-format";
+    /** The runner setting that starts without the KSML 1.x state that no store uses. */
+    public static final String ALLOW_UNUSED_KSML1_STATE = "allowUnusedKsml1State";
     private static final String CHECKPOINT_FILE = ".checkpoint";
     private static final String POSITION_FILE_SUFFIX = ".position";
     private static final String SST_FILE_SUFFIX = ".sst";
     private static final String BLOB_FILE_SUFFIX = ".blob";
+    private static final String STORE_PROBLEM = "- Store '";
+    private static final String TO_START_EMPTY = " to start it empty.";
+    private static final String CHANGELOG_SUFFIX = "-changelog";
+    private static final List<String> INTERNAL_TOPIC_SUFFIXES = List.of(CHANGELOG_SUFFIX, "-repartition", "-subscription-registration-topic", "-subscription-response-topic");
     // Kafka Streams keeps key-value and versioned stores in this subdirectory of the task, other stores in the task
     private static final String KEY_VALUE_STORE_DIRECTORY = "rocksdb";
     // Kafka Streams names task directories <subtopology>_<partition>
     private static final Pattern TASK_DIRECTORY = Pattern.compile("\\d+_\\d+");
+    // Kafka Streams names a store it generates <processor type>-STATE-STORE-<10 digits>, for example
+    // KSTREAM-AGGREGATE-STATE-STORE-0000000001, and gives it a changelog
+    private static final Pattern GENERATED_STORE_NAME = Pattern.compile("(KSTREAM|KTABLE)-[A-Z-]+-STATE-STORE-\\d{10}");
+    // KSML 1.x named a foreign-key join without a name: after its step, with a suffix for the same step in another
+    // pipeline, and Kafka Streams named its subscription store after it: myapp_step2_001-subscription-store
+    private static final String KSML1_SUBSCRIPTION_STORE_NAME = "(step\\d+(?:_\\d{3,})?)-subscription-store";
+    // KSML 1.x named a suppress without a name: after its position, and Kafka Streams named its buffer store after it:
+    // myapp_pipelines_windowed_via_step4_suppress-store
+    private static final String KSML1_SUPPRESS_STORE_NAME = "(pipelines_.+_via_step\\d+_suppress)-store";
+    // Matches no name, for a topology without namespaces
+    private static final Pattern NO_NAME = Pattern.compile("[^\\s\\S](.)");
 
     private StoreUpgrade() {
     }
@@ -85,29 +106,149 @@ public final class StoreUpgrade {
     }
 
     /**
-     * Checks the KSML 1.x local state of the stores in every task directory, unless the application state directory
-     * is marked already. Throws when state would be lost, and changes nothing then. Otherwise it deletes the 1.x
-     * state of timestamped window stores for Python that have a changelog, and marks the directory. Without
-     * persistent stores it does nothing.
+     * The names of the topology that the check compares with the state that KSML 1.x left.
+     *
+     * @param stores         the names of all stores of the topology, see {@code TopologyGenerator.storeNames()}: state
+     *                       of a store that Kafka Streams or KSML 1.x named, that is not among them, is lost
+     * @param internalTopics every internal topic that Kafka Streams may create for the topology, with the application
+     *                       id, without the prefix of the topic pattern: a topic of the application that is not among
+     *                       them belongs to no step
+     * @param namespaces     the namespaces of the definitions, which start the names that KSML 1.x gave
+     */
+    public record TopologyNames(Collection<String> stores, Collection<String> internalTopics, Collection<String> namespaces) {
+    }
+
+    /**
+     * How the runner starts, as it resolves it from its configuration.
+     *
+     * @param wipesTasks            whether Kafka Streams deletes a whole task when a logged store in it has local
+     *                              state but no changelog offset: with exactly-once processing, without transactional
+     *                              state stores
+     * @param dslStoresInMemory     whether the stores that Kafka Streams chooses the type of are in-memory, as
+     *                              {@code dsl.store.suppliers.class} or {@code default.dsl.store} can ask for: the
+     *                              generated stores of steps without {@code store}, and the stores that Kafka Streams
+     *                              makes itself
+     * @param allowUnusedKsml1State whether the start goes on when KSML 1.x left state, local or in a changelog topic,
+     *                              under a store name that no store of the topology uses. That state is then lost
+     * @param topics                lists the topics of the cluster, without the prefix of the topic pattern; throws
+     *                              when it can't list. Not called for a topology without stores and internal topics
+     */
+    public record Settings(boolean wipesTasks, boolean dslStoresInMemory, boolean allowUnusedKsml1State, Supplier<Collection<String>> topics) {
+    }
+
+    /**
+     * Checks the KSML 1.x state of the stores, unless the application state directory is marked already: the local
+     * state in every task directory, and the changelog topics of stores that KSML 1.x named and the topology no
+     * longer has. Throws when state would be lost, and changes nothing then. Otherwise it deletes the 1.x state of
+     * timestamped window stores for Python that have a changelog, and marks the directory. Without persistent stores
+     * to check it only marks the directory, and only when it has tasks or the topology has stores that may not be
+     * in-memory, such as generated stores.
+     * <p>
+     * On every start that it doesn't stop, also when the directory is marked, it logs a warning for the internal
+     * topics of the application that no step uses, such as the repartition topics of KSML 1.x, or the changelog
+     * topic of a pipeline that was renamed.
      *
      * @param applicationDirectory the state directory of the application: {@code <state.dir>/<application.id>}
      * @param stores               the stores to check, see {@code TopologyGenerator.upgradeCheckedStores()}
      * @param pythonStores         the stores among them that are built for Python functions
      * @param sharedJoinStores     the shared stores of stream-stream left and outer joins
-     * @param wipesTasks           whether Kafka Streams deletes a whole task when a logged store in it has local
-     *                             state but no changelog offset: with exactly-once processing, without transactional
-     *                             state stores
+     * @param topology             the names of the topology, see {@code TopologyGenerator.upgradeTopologyNames()}
+     * @param settings             how the runner starts
      */
     public static void prepare(Path applicationDirectory,
                                Collection<? extends StateStoreDefinition> stores,
                                Collection<? extends StateStoreDefinition> pythonStores,
                                Collection<SharedJoinStore> sharedJoinStores,
-                               boolean wipesTasks) {
+                               TopologyNames topology,
+                               Settings settings) {
+        final var applicationId = applicationDirectory.getFileName().toString();
+        final var firstStart = !Files.exists(applicationDirectory.resolve(MARKER_FILE));
+        // A topology without stores loses no state. With an empty or a new state directory the changelog topics are
+        // the only place that still has the 1.x state, so the first start stops when it can't list them
+        final var checksChangelogs = firstStart && !settings.allowUnusedKsml1State() && !topology.stores().isEmpty();
+        final var topics = checksChangelogs ? listTopics(settings) : listTopicsOrWarn(topology, settings);
+        if (firstStart) check(applicationDirectory, stores, pythonStores, sharedJoinStores, topology, settings, checksChangelogs ? topics : List.of());
+        warnUnusedTopics(applicationId, topology, topics);
+    }
+
+    private static Collection<String> listTopics(Settings settings) {
+        try {
+            return settings.topics().get();
+        } catch (RuntimeException e) {
+            throw new ExecutionException("Could not list the topics to check for the changelog topics of KSML 1.x stores that no step uses."
+                    + " Check that KSML can reach Kafka, or set '" + ALLOW_UNUSED_KSML1_STATE + ": true' in the 'ksml' section of the runner"
+                    + " configuration to start without that state.", e);
+        }
+    }
+
+    // Only for the warning: a start that can't list the topics goes on without it
+    private static Collection<String> listTopicsOrWarn(TopologyNames topology, Settings settings) {
+        if (topology.stores().isEmpty() && topology.internalTopics().isEmpty()) return List.of();
+        try {
+            return settings.topics().get();
+        } catch (RuntimeException e) {
+            log.warn("Could not list the topics to look for internal topics that no step uses: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * Warns about the topics of the application with the suffix of an internal topic that the topology doesn't
+     * create. Kafka Streams doesn't read them, so their data is lost to the application. A changelog topic that the
+     * check stops for is not among them: the start stops first.
+     */
+    private static void warnUnusedTopics(String applicationId, TopologyNames topology, Collection<String> topics) {
+        final var prefix = applicationId + "-";
+        final var internalTopics = Set.copyOf(topology.internalTopics());
+        final var unused = topics.stream()
+                .filter(topic -> topic.startsWith(prefix) && INTERNAL_TOPIC_SUFFIXES.stream().anyMatch(topic::endsWith))
+                .filter(topic -> !internalTopics.contains(topic))
+                .sorted()
+                .toList();
+        if (unused.isEmpty()) return;
+        log.warn("No step uses the internal topics {}. KSML 1.x may have left them, or a step, pipeline or store was renamed or removed."
+                        + " A store whose changelog topic is among them started empty, and records left in a repartition or subscription topic are not read."
+                        + " To keep the data, set the old name on the step or store, see the guide 'Upgrading to 2.0.0'. Otherwise delete the topics once you"
+                        + " no longer need them. Ignore the topics of another application whose application.id starts with '{}'.",
+                unused, prefix);
+    }
+
+    private static void check(Path applicationDirectory,
+                              Collection<? extends StateStoreDefinition> stores,
+                              Collection<? extends StateStoreDefinition> pythonStores,
+                              Collection<SharedJoinStore> sharedJoinStores,
+                              TopologyNames topology,
+                              Settings settings,
+                              Collection<String> topics) {
         final var marker = applicationDirectory.resolve(MARKER_FILE);
-        if (Files.exists(marker)) return;
-        // No 1.x state can exist, so leave the state directory alone, as Kafka Streams does
-        if (stores.stream().noneMatch(StateStoreDefinition::persistent)
-                && sharedJoinStores.stream().noneMatch(SharedJoinStore::persistent)) return;
+        final var allowUnused = settings.allowUnusedKsml1State();
+        final var topologyStores = topology.stores();
+        final var ksml1Names = Ksml1Names.of(topology.namespaces());
+        // Declared without a name: KSML 1.x named them after the step, so their 1.x state is under that name
+        final List<StateStoreDefinition> renamedStores = allowUnused
+                ? List.of()
+                : stores.stream().filter(store -> store.ksml1Name() != null).map(StateStoreDefinition.class::cast).toList();
+        final List<Path> tasks;
+        final Map<String, List<Path>> unusedStores;
+        try {
+            tasks = taskDirectories(applicationDirectory);
+            unusedStores = allowUnused ? Map.of() : unusedKsml1Stores(tasks, topologyStores, ksml1Names);
+        } catch (IOException e) {
+            throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
+        }
+        final var unusedChangelogs = unusedKsml1Changelogs(applicationDirectory.getFileName().toString(), topics, topologyStores, ksml1Names, renamedStores, tasks);
+        // No 1.x state can exist. Mark the directory, so that the check doesn't later take 2.0 state for 1.x state.
+        // The checked stores leave out the stores that Kafka Streams chooses the type of, such as generated stores.
+        // Unless dsl.store.suppliers.class makes them in-memory, they are persistent and can get state after a first
+        // start without tasks. With only in-memory stores leave the state directory alone, as Kafka Streams does
+        if (unusedStores.isEmpty() && unusedChangelogs.isEmpty()
+                && stores.stream().noneMatch(StateStoreDefinition::persistent)
+                && sharedJoinStores.stream().noneMatch(SharedJoinStore::persistent)) {
+            final var inMemoryStores = Stream.concat(stores.stream().map(StateStoreDefinition::name), sharedJoinStores.stream().map(SharedJoinStore::name))
+                    .collect(Collectors.toSet());
+            if (!tasks.isEmpty() || (!settings.dslStoresInMemory() && !inMemoryStores.containsAll(topologyStores))) writeMarker(applicationDirectory, marker);
+            return;
+        }
 
         final var unreadableStores = pythonStores.stream()
                 .filter(WindowStateStoreDefinition.class::isInstance)
@@ -116,6 +257,8 @@ public final class StoreUpgrade {
         final var unreadableNames = unreadableStores.stream().map(StateStoreDefinition::name).collect(Collectors.toSet());
         final var unloggedStores = stores.stream()
                 .filter(store -> store.persistent() && store.declaredLogging() == null)
+                // A store pinned to the name that Kafka Streams generated for it in 1.x had a changelog then
+                .filter(store -> !GENERATED_STORE_NAME.matcher(store.name()).matches())
                 .filter(store -> !unreadableNames.contains(store.name()))
                 .toList();
         final var unloggedSharedJoinStores = sharedJoinStores.stream()
@@ -123,25 +266,35 @@ public final class StoreUpgrade {
                 .toList();
 
         try {
-            final var tasks = taskDirectories(applicationDirectory);
             final var restorable = restorableTasks(unreadableStores, tasks);
             final var problems = new ArrayList<String>();
             problems.addAll(unreadableProblems(unreadableStores, tasks));
-            final WipeWarning wipeWarning = wipesTasks
+            problems.addAll(renamedProblems(renamedStores, tasks));
+            unusedStores.forEach((store, storeTasks) -> problems.add(unusedProblem(store, storeTasks, ksml1Names)));
+            unusedChangelogs.forEach((store, topic) -> problems.add(unusedChangelogProblem(store, topic, renamedStores, ksml1Names)));
+            final WipeWarning wipeWarning = settings.wipesTasks()
                     ? (store, storeTasks) -> wipeWarning(store, storeTasks, stores, sharedJoinStores)
                     : (store, storeTasks) -> "";
             problems.addAll(unloggedProblems(unloggedStores, tasks, wipeWarning));
             problems.addAll(unloggedSharedJoinProblems(unloggedSharedJoinStores, tasks, wipeWarning));
-            if (wipesTasks) problems.addAll(wipedTaskProblems(restorable, stores, sharedJoinStores));
+            if (settings.wipesTasks()) problems.addAll(wipedTaskProblems(restorable, stores, sharedJoinStores));
             if (!problems.isEmpty()) {
-                throw new ExecutionException("KSML 1.x left local state in " + applicationDirectory
-                        + " that this version would lose. Nothing was changed. Fix these stores and start again, see the guide 'Upgrading to 2.0.0':\n"
+                throw new ExecutionException("KSML 1.x left state that this version would lose, in " + applicationDirectory
+                        + " or in changelog topics. Nothing was changed. Fix these stores and start again, see the guide 'Upgrading to 2.0.0':\n"
                         + String.join("\n", problems));
             }
 
             for (final var entry : restorable.entrySet()) {
                 deleteWindowState(entry.getKey(), entry.getValue());
             }
+        } catch (IOException e) {
+            throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
+        }
+        writeMarker(applicationDirectory, marker);
+    }
+
+    private static void writeMarker(Path applicationDirectory, Path marker) {
+        try {
             Files.createDirectories(applicationDirectory);
             Files.writeString(marker, "KSML 1.x store state checked.\n");
         } catch (IOException e) {
@@ -156,6 +309,68 @@ public final class StoreUpgrade {
         }
     }
 
+    /**
+     * The store names that KSML 1.x gave after the topology, which KSML now gives after the pipeline or the step: the
+     * stores that Kafka Streams named (KSTREAM-AGGREGATE-STATE-STORE-0000000003), which KSML 1.x let it name for
+     * operations without a store, also of steps with a name:, and the subscription stores of foreign-key joins and
+     * the buffer stores of suppress steps without a name:, which start with the namespace.
+     */
+    private record Ksml1Names(Pattern subscriptionStore, Pattern suppressStore) {
+        static Ksml1Names of(Collection<String> namespaces) {
+            if (namespaces.isEmpty()) return new Ksml1Names(NO_NAME, NO_NAME);
+            final var namespace = namespaces.stream().sorted().map(Pattern::quote).collect(Collectors.joining("|", "(?:", ")_"));
+            return new Ksml1Names(Pattern.compile(namespace + KSML1_SUBSCRIPTION_STORE_NAME), Pattern.compile(namespace + KSML1_SUPPRESS_STORE_NAME));
+        }
+
+        boolean matches(String store) {
+            return GENERATED_STORE_NAME.matcher(store).matches()
+                    || subscriptionStore.matcher(store).matches()
+                    || suppressStore.matcher(store).matches();
+        }
+    }
+
+    /**
+     * The stores with local files in the tasks that KSML 1.x named after the topology and that the topology no longer
+     * has, with their tasks, see {@link Ksml1Names}.
+     */
+    private static Map<String, List<Path>> unusedKsml1Stores(List<Path> tasks, Collection<String> topologyStores, Ksml1Names ksml1Names) throws IOException {
+        final var result = new TreeMap<String, List<Path>>();
+        for (final var task : tasks) {
+            for (final var directory : List.of(task, task.resolve(KEY_VALUE_STORE_DIRECTORY))) {
+                if (!Files.isDirectory(directory)) continue;
+                try (var paths = Files.list(directory)) {
+                    paths.map(path -> path.getFileName().toString())
+                            .filter(name -> ksml1Names.matches(name) && !topologyStores.contains(name))
+                            .forEach(name -> result.computeIfAbsent(name, _ -> new ArrayList<>()).add(task));
+                }
+            }
+        }
+        result.replaceAll((_, storeTasks) -> storeTasks.stream().distinct().toList());
+        return result;
+    }
+
+    /**
+     * The changelog topics of the stores that KSML 1.x named and that the topology no longer has, by store: the
+     * stores of {@link #unusedKsml1Stores}, and the stores declared without a name. Leaves out the stores with local
+     * files, which the local check names with their files.
+     */
+    private static Map<String, String> unusedKsml1Changelogs(String applicationId, Collection<String> topics, Collection<String> topologyStores,
+                                                             Ksml1Names ksml1Names, List<StateStoreDefinition> renamedStores, List<Path> tasks) {
+        final var renamedNames = renamedStores.stream().map(StateStoreDefinition::ksml1Name).collect(Collectors.toSet());
+        final var prefix = applicationId + "-";
+        final var result = new TreeMap<String, String>();
+        for (final var topic : topics) {
+            if (!topic.startsWith(prefix) || !topic.endsWith(CHANGELOG_SUFFIX)) continue;
+            final var store = topic.substring(prefix.length(), topic.length() - CHANGELOG_SUFFIX.length());
+            if ((ksml1Names.matches(store) || renamedNames.contains(store))
+                    && !topologyStores.contains(store)
+                    && tasks.stream().noneMatch(task -> hasStoreFiles(task, store))) {
+                result.put(store, topic);
+            }
+        }
+        return result;
+    }
+
     private static boolean isTaskDirectory(Path path) {
         return Files.isDirectory(path) && TASK_DIRECTORY.matcher(path.getFileName().toString()).matches();
     }
@@ -163,6 +378,11 @@ public final class StoreUpgrade {
     // Any files of the store, which the delete before the restore clears
     private static boolean hasWindowState(Path task, String store) {
         return Files.exists(task.resolve(store)) || Files.exists(task.resolve(store + POSITION_FILE_SUFFIX));
+    }
+
+    // Any files of a store that the topology doesn't use, also without data: its data can be in the changelog only
+    private static boolean hasStoreFiles(Path task, String store) {
+        return Files.exists(task.resolve(store)) || Files.exists(task.resolve(KEY_VALUE_STORE_DIRECTORY).resolve(store));
     }
 
     // Data that would be lost. RocksDB creates its other files when it opens a store, also an empty one
@@ -202,6 +422,15 @@ public final class StoreUpgrade {
             if (Boolean.TRUE.equals(store.declaredLogging())) continue;
             final var storeTasks = tasks.stream().filter(task -> hasLocalState(task, store.name())).toList();
             if (!storeTasks.isEmpty()) problems.add(unreadableProblem(store, storeTasks));
+        }
+        return problems;
+    }
+
+    private static List<String> renamedProblems(List<? extends StateStoreDefinition> renamedStores, List<Path> tasks) {
+        final var problems = new ArrayList<String>();
+        for (final var store : renamedStores) {
+            final var storeTasks = tasks.stream().filter(task -> hasStoreFiles(task, store.ksml1Name())).toList();
+            if (!storeTasks.isEmpty()) problems.add(renamedProblem(store, storeTasks));
         }
         return problems;
     }
@@ -271,9 +500,68 @@ public final class StoreUpgrade {
     }
 
     private static String unloggedProblem(StateStoreDefinition store, List<Path> tasks) {
-        return "- Store '" + store.name() + "'" + hasLocalStateIn(tasks)
+        return STORE_PROBLEM + store.name() + "'" + hasLocalStateIn(tasks)
                 + " and leaves out 'logging'. In KSML 1.x it had no changelog, now it gets a new, empty one."
                 + " Set 'logging: false' to keep the KSML 1.x behavior, or 'logging: true' to accept a changelog without the old data.";
+    }
+
+    private static String renamedProblem(StateStoreDefinition store, List<Path> tasks) {
+        return renamedProblem(store, hasLocalStateIn(tasks), "delete " + storePaths(store.ksml1Name(), tasks));
+    }
+
+    private static String renamedProblem(StateStoreDefinition store, String state, String toStartEmpty) {
+        final var ksml1Name = store.ksml1Name();
+        return STORE_PROBLEM + store.name() + "' is declared without a name. KSML 1.x named it '" + ksml1Name + "', which"
+                + state + ". KSML now names it after the pipeline, so it would start empty."
+                + " Set 'name: " + ksml1Name + "' on the store to keep the data, or " + toStartEmpty + TO_START_EMPTY;
+    }
+
+    private static String unusedProblem(String store, List<Path> tasks, Ksml1Names ksml1Names) {
+        return unusedProblem(store, hasLocalStateIn(tasks), "delete " + storePaths(store, tasks), ksml1Names);
+    }
+
+    private static String unusedProblem(String store, String state, String toStartEmpty, Ksml1Names ksml1Names) {
+        final var suppressStore = ksml1Names.suppressStore().matcher(store);
+        if (suppressStore.matches()) {
+            final var ksml1Name = suppressStore.group(1);
+            return STORE_PROBLEM + store + "'" + state + ", but no step uses it."
+                    + " KSML 1.x gave this name to the buffer store of a suppress step without a 'name:'."
+                    + " KSML now names it after the pipeline, so it would start empty, and the results it holds back would be lost."
+                    + " Set 'name: " + ksml1Name + "' on the suppress step to keep the data, or " + toStartEmpty + TO_START_EMPTY;
+        }
+        final var subscriptionStore = ksml1Names.subscriptionStore().matcher(store);
+        if (subscriptionStore.matches()) {
+            final var ksml1Name = subscriptionStore.group(1);
+            return STORE_PROBLEM + store + "'" + state + ", but no step uses it."
+                    + " KSML 1.x gave this name to the subscription store of the foreign-key join at " + ksml1Name + " without a 'name:'."
+                    + " KSML now names it after the pipeline, so it would start empty, and updates of the other table would miss the records that joined before."
+                    + " Set 'name: " + ksml1Name + "' on the join to keep the data, or " + toStartEmpty + TO_START_EMPTY;
+        }
+        return STORE_PROBLEM + store + "'" + state + ", but no step uses it."
+                + " Kafka Streams gave this name in KSML 1.x to the store of a step without 'store', also when the step has a 'name:'."
+                + " KSML now names the store after the pipeline or the step, so it would start empty."
+                + " Find the step of the store in the topology log of KSML 1.x and set 'store: { name: " + store + ", type: ... }' on it"
+                + " to keep the data, or " + toStartEmpty + TO_START_EMPTY;
+    }
+
+    // The 1.x state is only in the changelog topic, for example with a new or an emptyDir state directory
+    private static String unusedChangelogProblem(String store, String topic, List<StateStoreDefinition> renamedStores, Ksml1Names ksml1Names) {
+        final var state = " has the changelog topic '" + topic + "'";
+        final var toStartEmpty = "set '" + ALLOW_UNUSED_KSML1_STATE + ": true' in the 'ksml' section of the runner configuration";
+        return renamedStores.stream()
+                .filter(renamed -> store.equals(renamed.ksml1Name()))
+                .findFirst()
+                .map(renamed -> renamedProblem(renamed, state, toStartEmpty))
+                .orElseGet(() -> unusedProblem(store, state, toStartEmpty, ksml1Names));
+    }
+
+    // The files of the store in the tasks, for the user to delete
+    private static String storePaths(String store, List<Path> tasks) {
+        return tasks.stream()
+                .flatMap(task -> Stream.of(task.resolve(store), task.resolve(store + POSITION_FILE_SUFFIX), task.resolve(KEY_VALUE_STORE_DIRECTORY).resolve(store)))
+                .filter(Files::exists)
+                .map(Path::toString)
+                .collect(Collectors.joining(", "));
     }
 
     private static String unreadableProblem(StateStoreDefinition store, List<Path> tasks) {

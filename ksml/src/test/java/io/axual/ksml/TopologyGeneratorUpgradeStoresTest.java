@@ -28,12 +28,13 @@ import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
+import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade.SharedJoinStore;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
-import org.apache.kafka.streams.StreamsBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("without reuse of table input topics, the upgrade check gets the declared stores, also of a table, but not the window stores of stream-stream joins or a global table")
     void upgradeCheckedStores(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("upgrade_stores.app", optimization, null)) {
-            generator.create(new StreamsBuilder(), Map.of("definition", definition()));
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
 
             assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name)
                     .containsExactlyInAnyOrder("python_store", "count_store", "table_input");
@@ -83,7 +84,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("when Kafka Streams reuses table input topics as changelogs, the upgrade check leaves out the table store")
     void upgradeCheckedStoresWithTableSourceTopicReuse(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("upgrade_stores.app", optimization, null)) {
-            generator.create(new StreamsBuilder(), Map.of("definition", definition()));
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
 
             assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name)
                     .containsExactlyInAnyOrder("python_store", "count_store");
@@ -94,7 +95,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("the upgrade check gets the shared stores of left and outer joins, with the names that Kafka Streams gives them")
     void sharedJoinStores() throws Exception {
         try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
-            final var topology = generator.create(new StreamsBuilder(), Map.of("definition", definition()));
+            final var topology = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
 
             assertThat(generator.sharedJoinStores())
                     .extracting(SharedJoinStore::name, store -> store.thisStore().name(), store -> store.otherStore().name())
@@ -113,7 +114,7 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("without reuse of table input topics, the generator lists the stores that Kafka Streams made for a joined or grouped table without a store")
     void generatedTableStores(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("generated_table_stores.app", optimization, null)) {
-            final var topology = generator.create(new StreamsBuilder(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
+            final var topology = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
 
             assertThat(generator.generatedTableStores()).extracting(GeneratedTableStore::topic)
                     .containsExactlyInAnyOrder("customers", "regions");
@@ -130,9 +131,104 @@ class TopologyGeneratorUpgradeStoresTest {
     @DisplayName("when Kafka Streams reuses table input topics as changelogs, the generator lists no generated table stores")
     void generatedTableStoresWithTableSourceTopicReuse(String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("generated_table_stores.app", optimization, null)) {
-            generator.create(new StreamsBuilder(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition("pipelines/test-generated-table-stores.yaml")));
 
             assertThat(generator.generatedTableStores()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("stores with a generated name are new in 2.0, so the upgrade check leaves them out, but a store pinned to its 1.x name, and a store declared without a name, with the name 1.x gave it, stay in (AXPD-12452)")
+    void generatedStoresAreNotUpgradeChecked() throws Exception {
+        final var yaml = """
+                streams:
+                  clicks:
+                    topic: clicks
+                    keyType: string
+                    valueType: string
+                  pages:
+                    topic: pages
+                    keyType: string
+                    valueType: string
+                  views:
+                    topic: views
+                    keyType: string
+                    valueType: string
+                pipelines:
+                  count_clicks:
+                    from: clicks
+                    via:
+                      - type: groupByKey
+                      - type: count
+                      - type: toStream
+                    forEach:
+                      code: log.info("key={}", key)
+                  count_pages:
+                    from: pages
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        store:
+                          type: keyValue
+                          persistent: true
+                      - type: toStream
+                    forEach:
+                      code: log.info("key={}", key)
+                  count_views:
+                    from: views
+                    via:
+                      - type: groupByKey
+                      - type: count
+                        store:
+                          name: KSTREAM-AGGREGATE-STATE-STORE-0000000001
+                          type: keyValue
+                      - type: toStream
+                    forEach:
+                      code: log.info("key={}", key)
+                """;
+        final var definition = new TopologyDefinitionParser("test")
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "upgrade_stores"));
+        try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
+            final var topology = generator.create(TestStreamsBuilder.create(), Map.of("definition", definition));
+
+            // The topology has the generated stores, so the names below are the ones the check would have seen
+            assertThat(topology.describe().toString()).contains("test_count_clicks_count", "test_count_pages_count");
+            assertThat(generator.upgradeCheckedStores()).extracting(StateStoreDefinition::name, StateStoreDefinition::ksml1Name)
+                    .containsExactlyInAnyOrder(
+                            tuple("test_count_pages_count", "step2"),
+                            tuple("KSTREAM-AGGREGATE-STATE-STORE-0000000001", null));
+            assertThat(generator.userStateStores()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("the upgrade check gets the names of all stores of the topology, also generated stores and the stores that Kafka Streams creates (AXPD-12452)")
+    void storeNames() throws Exception {
+        try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition()));
+
+            assertThat(generator.storeNames())
+                    .contains("python_store", "count_store", "this_store", "other_store", "this_store-outer-shared-join-store")
+                    .containsAll(generator.upgradeCheckedStores().stream().map(StateStoreDefinition::name).toList());
+        }
+    }
+
+    @Test
+    @DisplayName("the upgrade check gets every internal topic that the topology can create, and the namespaces of the definitions (AXPD-12452)")
+    void upgradeTopologyNames() throws Exception {
+        try (final var generator = new TopologyGenerator("upgrade_stores.app")) {
+            generator.create(TestStreamsBuilder.create(), Map.of("definition", definition("pipelines/test-upgrade-topology-names.yaml")));
+            final var names = generator.upgradeTopologyNames();
+
+            assertThat(names.stores()).isEqualTo(generator.storeNames());
+            assertThat(names.internalTopics())
+                    .containsAll(generator.internalTopics().stream().map(InternalTopics.Topic::name).toList())
+                    .containsAll(generator.storeNames().stream().map(store -> "upgrade_stores.app-" + store + "-changelog").toList())
+                    .anyMatch(topic -> topic.endsWith("-repartition"))
+                    .anyMatch(topic -> topic.endsWith("-subscription-registration-topic"))
+                    .anyMatch(topic -> topic.endsWith("-subscription-response-topic"))
+                    .allMatch(topic -> topic.startsWith("upgrade_stores.app-"));
+            assertThat(names.namespaces()).containsExactly("test");
         }
     }
 

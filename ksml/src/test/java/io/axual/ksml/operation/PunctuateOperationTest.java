@@ -28,6 +28,7 @@ import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.LongDeserializer;
@@ -35,7 +36,6 @@ import org.apache.kafka.common.serialization.LongSerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.KeyValue;
-import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.Topology;
@@ -91,7 +91,7 @@ class PunctuateOperationTest {
     private static Topology topology(String yaml) {
         final var definition = YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class);
         final var definitions = ImmutableMap.of("definition", new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(definition, "test")));
-        return new TopologyGenerator("punctuate.app", null, null).create(new StreamsBuilder(), definitions);
+        return new TopologyGenerator("punctuate.app", null, null).create(TestStreamsBuilder.create(), definitions);
     }
 
     private void start(String yaml) {

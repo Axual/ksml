@@ -121,18 +121,11 @@ public class JoinWithTableOperation extends StoreOperation {
         // TableJoined calls the other partitioner with keys of the other table, and no value
         final var userOtherPart = userStreamPartitionerOf(context, otherPartitioner, otherTable.keyType(), v);
         final var tableJoined = tableJoinedOf(userPart, userOtherPart);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        final var kvStore = keyValueStoreOrGeneratedWhenRead(context, k, vr);
         final var mat = materializedOf(context, kvStore);
-        final KTable<Object, Object> output;
-        if (tableJoined != null) {
-            output = mat != null
-                    ? input.table.join(otherTable.table, userFkExtract, userJoiner, tableJoined, mat)
-                    : input.table.join(otherTable.table, userFkExtract, userJoiner, tableJoined);
-        } else {
-            output = mat != null
-                    ? input.table.join(otherTable.table, userFkExtract, userJoiner, mat)
-                    : input.table.join(otherTable.table, userFkExtract, userJoiner);
-        }
+        final KTable<Object, Object> output = mat != null
+                ? input.table.join(otherTable.table, userFkExtract, userJoiner, tableJoined, mat)
+                : input.table.join(otherTable.table, userFkExtract, userJoiner, tableJoined);
         return new KTableWrapper(output, k, vr);
     }
 

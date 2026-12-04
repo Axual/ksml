@@ -149,7 +149,7 @@ public class KSMLTestExtension implements ExecutionCondition, BeforeAllCallback,
     @Override
     public void beforeEach(final ExtensionContext extensionContext) throws Exception {
         var modulesDirectory = "";
-        final var streamsBuilder = new StreamsBuilder();
+        final var streamsBuilder = TestStreamsBuilder.create();
         if (extensionContext.getTestMethod().isEmpty()) {
             return;
         }

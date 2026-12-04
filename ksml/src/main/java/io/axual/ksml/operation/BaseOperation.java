@@ -52,6 +52,7 @@ import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserFunction;
 import io.axual.ksml.user.UserStreamPartitioner;
 import io.axual.ksml.user.UserValueJoiner;
+import io.axual.ksml.util.KafkaNames;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -89,23 +90,6 @@ public abstract class BaseOperation implements StreamOperation {
     private static final String ERROR_IN_TOPOLOGY = "Error in topology";
     private static final String PARTITIONER_NAME = "Partitioner";
 
-    private static class NameValidator extends Named {
-        // Satisfy compiler with dummy constructor
-        private NameValidator() {
-            super("nonsense");
-        }
-
-        // Define a static method that calls the protected validate method in Named
-        public static String validateNameAndReturnError(String name) {
-            try {
-                if (name != null) Named.validate(name);
-                return null;
-            } catch (org.apache.kafka.streams.errors.TopologyException e) {
-                return e.getMessage();
-            }
-        }
-    }
-
     private static final DataObjectFlattener DATA_OBJECT_FLATTENER = new DataObjectFlattener();
     protected final String name;
     // The name as written in the definition, or null when it was generated
@@ -113,14 +97,13 @@ public abstract class BaseOperation implements StreamOperation {
     protected final MetricTags tags;
 
     protected BaseOperation(OperationConfig config) {
-        var error = NameValidator.validateNameAndReturnError(config.name());
+        // The name is also the name of the processor, and of the stores and internal topics that are named after it
+        final var error = KafkaNames.validationError(config.name());
         if (error != null) {
-            log.warn("Ignoring name with error '" + config.name() + "': " + error);
-            name = null;
-        } else {
-            name = config.name();
+            throw new TopologyException("Operation name \"" + config.name() + "\" is not valid: " + error + (error.endsWith(".") ? "" : ".") + " Change the pipeline name, or set a valid name: on the step");
         }
-        definedName = name != null ? config.definedName() : null;
+        name = config.name();
+        definedName = config.definedName();
         tags = config.tags().append("operation-name", name);
     }
 
@@ -469,12 +452,12 @@ public abstract class BaseOperation implements StreamOperation {
         return null;
     }
 
+    // Always given, so that Kafka Streams names the repartition topic after the operation and doesn't generate its name
     protected Repartitioned<Object, Object> repartitionedOf(StreamDataType k, StreamDataType v, Integer numberOfPartitions, StreamPartitioner<Object, Object> partitioner) {
         var repartitioned = Repartitioned.with(k.serde(), v.serde());
         if (numberOfPartitions != null) repartitioned = repartitioned.withNumberOfPartitions(numberOfPartitions);
         if (partitioner != null) repartitioned = repartitioned.withStreamPartitioner(partitioner);
-        // Without options the step keeps the generated name, so topic and store names stay as they were
-        if (name != null && (numberOfPartitions != null || partitioner != null)) repartitioned = repartitioned.withName(name);
+        if (name != null) repartitioned = repartitioned.withName(name);
         return repartitioned;
     }
 
@@ -604,7 +587,9 @@ public abstract class BaseOperation implements StreamOperation {
                     storeKeyType,
                     storeValueType,
                     keyValueStore.caching(),
-                    keyValueStore.declaredLogging());
+                    keyValueStore.declaredLogging(),
+                    keyValueStore.generatedName(),
+                    keyValueStore.ksml1Name());
         }
         throw new ExecutionException(this + " requires a  state store of type 'keyValue'");
     }
@@ -627,7 +612,9 @@ public abstract class BaseOperation implements StreamOperation {
                     storeKeyType,
                     storeValueType,
                     sessionStore.caching(),
-                    sessionStore.declaredLogging());
+                    sessionStore.declaredLogging(),
+                    sessionStore.generatedName(),
+                    sessionStore.ksml1Name());
         }
         throw new ExecutionException(this + " requires a  state store of type 'session'");
     }
@@ -652,7 +639,9 @@ public abstract class BaseOperation implements StreamOperation {
                     storeKeyType,
                     storeValueType,
                     windowStore.caching(),
-                    windowStore.declaredLogging());
+                    windowStore.declaredLogging(),
+                    windowStore.generatedName(),
+                    windowStore.ksml1Name());
         }
         throw new ExecutionException(this + " requires a  state store of type 'window'");
     }

@@ -39,8 +39,11 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static io.axual.ksml.testutil.LogCapture.stderrOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +69,15 @@ class StoreUpgradeTest {
         return new KeyValueStateStoreDefinition(name, persistent, null, false, null, null, UNKNOWN, UNKNOWN, false, logging);
     }
 
+    // Stores declared in an operation without a name, which KSML 1.x named after the step
+    private static KeyValueStateStoreDefinition keyValueStoreWithoutName(String name, String ksml1Name) {
+        return new KeyValueStateStoreDefinition(name, true, null, false, null, null, UNKNOWN, UNKNOWN, false, null, true, ksml1Name);
+    }
+
+    private static WindowStateStoreDefinition windowStoreWithoutName(String name, String ksml1Name) {
+        return new WindowStateStoreDefinition(name, true, null, Duration.ofHours(1), Duration.ofMinutes(1), false, UNKNOWN, UNKNOWN, false, null, true, ksml1Name);
+    }
+
     // The shared store of an outer join of the stores 'this_store' and 'other_store'
     private static SharedJoinStore sharedJoinStore(boolean persistent, Boolean thisLogging, Boolean otherLogging) {
         return new SharedJoinStore(SHARED_JOIN_STORE, windowStore("this_store", persistent, null, thisLogging), windowStore("other_store", persistent, null, otherLogging));
@@ -75,13 +87,33 @@ class StoreUpgradeTest {
         return stateDirectory.resolve("app");
     }
 
+    // Settings of a cluster without topics, so the check finds only local state
+    private static StoreUpgrade.Settings settings(boolean wipesTasks, boolean dslStoresInMemory) {
+        return new StoreUpgrade.Settings(wipesTasks, dslStoresInMemory, false, List::of);
+    }
+
     private void prepare(List<? extends StateStoreDefinition> stores) {
         // As in a topology where Python functions use every store
         prepare(stores, List.of());
     }
 
     private void prepare(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
-        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, false);
+        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, names(topologyStores(stores, sharedJoinStores)), settings(false, false));
+    }
+
+    // As in a topology of the namespace 'myapp' with the given stores, each with a changelog topic
+    private static StoreUpgrade.TopologyNames names(Collection<String> stores) {
+        return new StoreUpgrade.TopologyNames(stores, stores.stream().map(store -> "app-" + store + "-changelog").toList(), List.of("myapp"));
+    }
+
+    // As in a topology that has only the given stores
+    private static List<String> topologyStores(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
+        return Stream.concat(stores.stream().map(StateStoreDefinition::name), sharedJoinStores.stream().map(SharedJoinStore::name)).toList();
+    }
+
+    // An empty state directory with the given topics in the cluster
+    private void prepareWithTopics(List<? extends StateStoreDefinition> stores, List<String> topologyStores, List<String> topics) {
+        StoreUpgrade.prepare(applicationDirectory(), stores, List.of(), List.of(), names(topologyStores), new StoreUpgrade.Settings(false, false, false, () -> topics));
     }
 
     private void prepareWithExactlyOnce(List<? extends StateStoreDefinition> stores) {
@@ -89,7 +121,7 @@ class StoreUpgradeTest {
     }
 
     private void prepareWithExactlyOnce(List<? extends StateStoreDefinition> stores, List<SharedJoinStore> sharedJoinStores) {
-        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, true);
+        StoreUpgrade.prepare(applicationDirectory(), stores, stores, sharedJoinStores, names(topologyStores(stores, sharedJoinStores)), settings(true, false));
     }
 
     private Path createWindowStore(String task, String store) throws IOException {
@@ -299,6 +331,34 @@ class StoreUpgradeTest {
     }
 
     @Test
+    @DisplayName("keeps the local state of a store pinned to a name that Kafka Streams generated in KSML 1.x, which had a changelog")
+    void keepsStateOfStorePinnedToGeneratedName() throws IOException {
+        final var count = createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000001");
+        final var tableCount = createKeyValueStore("0_0", "KTABLE-AGGREGATE-STATE-STORE-0000000004");
+        final var windowedCount = createWindowStore("1_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000005");
+
+        prepare(List.of(
+                keyValueStore("KSTREAM-AGGREGATE-STATE-STORE-0000000001", true, null),
+                keyValueStore("KTABLE-AGGREGATE-STATE-STORE-0000000004", true, null),
+                windowStore("KSTREAM-AGGREGATE-STATE-STORE-0000000005", true, null, null)));
+
+        assertThat(count).exists();
+        assertThat(tableCount).exists();
+        assertThat(windowedCount).exists();
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("stops for a store with local state whose name only looks like one that Kafka Streams generated")
+    void stopsForUnloggedStateWithNameLikeGenerated() throws IOException {
+        createKeyValueStore("0_0", "KSTREAM-my-store");
+
+        assertThatThrownBy(() -> prepare(List.of(keyValueStore("KSTREAM-my-store", true, null))))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'KSTREAM-my-store' has local state in task 0_0");
+    }
+
+    @Test
     @DisplayName("stops for a timestamped window store without a changelog, whatever logging says, and names the files to delete")
     void stopsForUnreadableState() throws IOException {
         final var unset = createWindowStore("0_0", "window_unset");
@@ -316,6 +376,174 @@ class StoreUpgradeTest {
         assertThat(unset).exists();
         assertThat(unlogged).exists();
         assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("stops when a store declared without a name has local state under the name KSML 1.x gave it, and changes nothing (AXPD-12452)")
+    void stopsForStateUnderKsml1NameOfStoreDeclaredWithoutName() throws IOException {
+        final var keyValue = createKeyValueStore("0_0", "step2");
+        final var window = createWindowStore("1_0", "step3");
+        final var stores = List.of(
+                keyValueStoreWithoutName("myapp_count_pages_count", "step2"),
+                windowStoreWithoutName("myapp_count_windows_count", "step3"));
+
+        assertThatThrownBy(() -> prepare(stores))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'myapp_count_pages_count' is declared without a name. KSML 1.x named it 'step2', which has local state in task 0_0")
+                .hasMessageContaining("Set 'name: step2' on the store to keep the data, or delete " + keyValue + " to start it empty.")
+                .hasMessageContaining("Store 'myapp_count_windows_count' is declared without a name. KSML 1.x named it 'step3', which has local state in task 1_0")
+                .hasMessageContaining("delete " + window + ", " + applicationDirectory().resolve("1_0").resolve("step3.position") + " to start it empty.");
+        assertThat(keyValue).exists();
+        assertThat(window).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when a store declared without a name has no files under the name KSML 1.x gave it (AXPD-12452)")
+    void startsWithoutStateUnderKsml1Name() throws IOException {
+        createKeyValueStore("0_0", "other_store");
+
+        prepare(List.of(keyValueStoreWithoutName("myapp_count_pages_count", "step2"), keyValueStore("other_store", true, false)));
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("stops when a store declared without a name has RocksDB files without data under the name KSML 1.x gave it: its data can be in the changelog only (AXPD-12452)")
+    void stopsForFilesWithoutDataUnderKsml1Name() throws IOException {
+        final var keyValue = createEmptyRocksDb(applicationDirectory().resolve("0_0").resolve("rocksdb").resolve("step2"));
+
+        assertThatThrownBy(() -> prepare(List.of(keyValueStoreWithoutName("myapp_count_pages_count", "step2"))))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'myapp_count_pages_count' is declared without a name. KSML 1.x named it 'step2', which has local state in task 0_0")
+                .hasMessageContaining("or delete " + keyValue + " to start it empty.");
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("stops when a store that Kafka Streams named in KSML 1.x has local state that no store of the topology uses, and changes nothing (AXPD-12452)")
+    void stopsForStateOfUnusedGeneratedStore() throws IOException {
+        final var keyValue = createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+        createKeyValueStore("0_1", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+        final var window = createWindowStore("1_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000007");
+
+        // As for a count without store: its generated store is left out of the stores to check
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_click_counter")), settings(false, false)))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000003' has local state in task 0_0, 0_1, but no step uses it.")
+                .hasMessageContaining("set 'store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000003, type: ... }' on it to keep the data, or delete "
+                        + keyValue + ", " + applicationDirectory().resolve("0_1").resolve("rocksdb").resolve("KSTREAM-AGGREGATE-STATE-STORE-0000000003") + " to start it empty.")
+                .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000007' has local state in task 1_0")
+                .hasMessageContaining("delete " + window + ", " + applicationDirectory().resolve("1_0").resolve("KSTREAM-AGGREGATE-STATE-STORE-0000000007.position") + " to start it empty.");
+        assertThat(keyValue).exists();
+        assertThat(window).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when a store that Kafka Streams named in KSML 1.x is still in the topology (AXPD-12452)")
+    void startsForGeneratedStoreInTopology() throws IOException {
+        createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+        // A store whose name only looks like one that Kafka Streams generated
+        createKeyValueStore("0_0", "KSTREAM-my-store");
+        final var stores = List.of(keyValueStore("KSTREAM-AGGREGATE-STATE-STORE-0000000003", true, null));
+
+        prepare(stores);
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("stops when a store that Kafka Streams named in KSML 1.x has RocksDB files without data: its data can be in the changelog only (AXPD-12452)")
+    void stopsForFilesWithoutDataOfUnusedGeneratedStore() throws IOException {
+        final var keyValue = createEmptyRocksDb(applicationDirectory().resolve("0_0").resolve("rocksdb").resolve("KSTREAM-REDUCE-STATE-STORE-0000000005"));
+        final var window = Files.createDirectories(applicationDirectory().resolve("1_0").resolve("KSTREAM-AGGREGATE-STATE-STORE-0000000007"));
+
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_click_counter")), settings(false, false)))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'KSTREAM-REDUCE-STATE-STORE-0000000005' has local state in task 0_0, but no step uses it.")
+                .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000007' has local state in task 1_0, but no step uses it.");
+        assertThat(keyValue).exists();
+        assertThat(window).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("stops when the subscription store of a foreign-key join that KSML 1.x named after its step has local state that no store of the topology uses, and changes nothing (AXPD-12452)")
+    void stopsForStateOfUnusedKsml1SubscriptionStore() throws IOException {
+        final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
+        final var suffixed = createKeyValueStore("1_0", "myapp_step2_001-subscription-store");
+
+        // As for a foreign-key join without name:, whose subscription store KSML now names after the pipeline
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_orders_join-subscription-store")), settings(false, false)))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'myapp_step2-subscription-store' has local state in task 1_0, but no step uses it.")
+                .hasMessageContaining("Set 'name: step2' on the join to keep the data, or delete " + subscription + " to start it empty.")
+                .hasMessageContaining("Store 'myapp_step2_001-subscription-store' has local state in task 1_0, but no step uses it.")
+                .hasMessageContaining("Set 'name: step2_001' on the join to keep the data, or delete " + suffixed + " to start it empty.");
+        assertThat(subscription).exists();
+        assertThat(suffixed).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when the subscription store that KSML 1.x named is still in the topology, and doesn't check subscription stores that KSML 1.x didn't name (AXPD-12452)")
+    void startsForKsml1SubscriptionStoreInTopology() throws IOException {
+        createKeyValueStore("1_0", "myapp_step2-subscription-store");
+        // Named after a name: in 1.x, or after the pipeline in 2.0, so a missing one is a change of the definition
+        createKeyValueStore("1_0", "myapp_enrich-subscription-store");
+        createKeyValueStore("1_0", "myapp_orders_join-subscription-store");
+
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_step2-subscription-store")), settings(false, false));
+
+        // Without persistent stores to check, it changes no state, and marks the tasks
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("after a start without persistent stores, doesn't take a 2.0 subscription store named after a step for 1.x state")
+    void ignoresStepNamedSubscriptionStoreAfterTheFirstStart() throws IOException {
+        // A foreign-key join with name: step2 in 2.0, without persistent stores to check
+        final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_step2-subscription-store")), settings(false, false));
+
+        // The join is renamed, and its old state is left behind
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_enrich-subscription-store")), settings(false, false));
+
+        assertThat(subscription).exists();
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("after a first start without tasks, doesn't take a 2.0 subscription store named after a step for 1.x state")
+    void ignoresStepNamedSubscriptionStoreAfterAFirstStartWithoutTasks() throws IOException {
+        // A new app with a foreign-key join with name: step2 in 2.0: on the first start it has no tasks yet
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_step2-subscription-store")), settings(false, false));
+        final var subscription = createKeyValueStore("1_0", "myapp_step2-subscription-store");
+
+        // The join is renamed, and its old state is left behind
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_enrich-subscription-store")), settings(false, false));
+
+        assertThat(subscription).exists();
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("on a first start without tasks, marks the state directory when the generated stores are persistent")
+    void marksFirstStartWithoutTasksWithPersistentGeneratedStores() {
+        // A count without store: Kafka Streams makes its generated store persistent by default
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_count_clicks_count")), settings(false, false));
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("on a first start without tasks, leaves the state directory alone when dsl.store.suppliers.class makes the generated stores in-memory")
+    void leavesStateDirectoryAloneWithInMemoryGeneratedStores() {
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_count_clicks_count")), settings(false, true));
+
+        // As Kafka Streams, which makes no state directory for in-memory stores
+        assertThat(applicationDirectory()).doesNotExist();
     }
 
     @Test
@@ -461,7 +689,7 @@ class StoreUpgradeTest {
         final var dslStore = createWindowStore("0_0", "window_dsl");
         final var store = windowStore("window_dsl", true, true, true);
 
-        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(), List.of(), false);
+        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(), List.of(), names(List.of(store.name())), settings(false, false));
 
         assertThat(dslStore).exists();
         assertThat(marker()).exists();
@@ -562,6 +790,201 @@ class StoreUpgradeTest {
         prepare(List.of());
 
         assertThat(applicationDirectory()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("stops for the changelog topic of a store that Kafka Streams named in KSML 1.x and no store of the topology uses, with an empty state directory (AXPD-12452)")
+    void stopsForChangelogOfUnusedGeneratedStore() {
+        final var topics = List.of(
+                "app-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog",
+                "app-KSTREAM-AGGREGATE-STATE-STORE-0000000003-repartition",
+                "app-myapp_click_counter-changelog",
+                "clicks");
+
+        assertThatThrownBy(() -> prepareWithTopics(List.of(), List.of("myapp_click_counter"), topics))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000003' has the changelog topic 'app-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog', but no step uses it.")
+                .hasMessageContaining("set 'store: { name: KSTREAM-AGGREGATE-STATE-STORE-0000000003, type: ... }' on it to keep the data,"
+                        + " or set 'allowUnusedKsml1State: true' in the 'ksml' section of the runner configuration to start it empty.")
+                .hasMessageNotContaining("myapp_click_counter'");
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("stops for the changelog topics of a store declared without a name and of a subscription store, under the names KSML 1.x gave them (AXPD-12452)")
+    void stopsForChangelogsOfRenamedAndSubscriptionStores() {
+        final var store = keyValueStoreWithoutName("myapp_count_pages_count", "step2");
+        final var topics = List.of("app-step2-changelog", "app-myapp_step4-subscription-store-changelog", "app-myapp_step4-subscription-registration-topic");
+
+        assertThatThrownBy(() -> prepareWithTopics(List.of(store), List.of(store.name(), "myapp_orders_join-subscription-store"), topics))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'myapp_count_pages_count' is declared without a name. KSML 1.x named it 'step2', which has the changelog topic 'app-step2-changelog'.")
+                .hasMessageContaining("Set 'name: step2' on the store to keep the data, or set 'allowUnusedKsml1State: true'")
+                .hasMessageContaining("Store 'myapp_step4-subscription-store' has the changelog topic 'app-myapp_step4-subscription-store-changelog', but no step uses it.")
+                .hasMessageContaining("Set 'name: step4' on the join to keep the data");
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("names a store with both local files and a changelog topic once, with its files (AXPD-12452)")
+    void namesStoreWithFilesAndChangelogOnce() throws IOException {
+        createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+
+        assertThatThrownBy(() -> prepareWithTopics(List.of(), List.of("myapp_click_counter"), List.of("app-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog")))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("has local state in task 0_0")
+                .hasMessageNotContaining("has the changelog topic");
+    }
+
+    @Test
+    @DisplayName("starts when the changelog topics of KSML 1.x belong to stores of the topology or to another application (AXPD-12452)")
+    void startsForUsedChangelogs() {
+        final var topics = List.of(
+                "app-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog",
+                "other-KSTREAM-AGGREGATE-STATE-STORE-0000000001-changelog",
+                "app-step2-changelog");
+
+        prepareWithTopics(List.of(), List.of("KSTREAM-AGGREGATE-STATE-STORE-0000000003", "myapp_click_counter"), topics);
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("lists no topics for a topology without stores and internal topics, and only warns when it can't list them after the first start (AXPD-12452)")
+    void listsNoTopicsWithoutStoresAndWarnsWhenMarked() throws Exception {
+        final Supplier<Collection<String>> failingTopics = () -> {
+            throw new IllegalStateException("can't list the topics");
+        };
+
+        StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of()), new StoreUpgrade.Settings(false, false, false, failingTopics));
+        Files.createDirectories(applicationDirectory());
+        Files.writeString(marker(), "checked");
+        final var log = stderrOf(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_click_counter")),
+                new StoreUpgrade.Settings(false, false, false, failingTopics)));
+
+        assertThat(log).contains("WARN").contains("Could not list the topics to look for internal topics that no step uses: can't list the topics");
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("stops the first start when it can't list the topics, and names the setting that starts without the KSML 1.x state (AXPD-12452)")
+    void stopsFirstStartWhenTopicsCantBeListed() {
+        final Supplier<Collection<String>> failingTopics = () -> {
+            throw new IllegalStateException("can't list the topics");
+        };
+        final var settings = new StoreUpgrade.Settings(false, false, false, failingTopics);
+        final var topology = names(List.of("myapp_click_counter"));
+
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), topology, settings))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Could not list the topics to check for the changelog topics of KSML 1.x stores that no step uses.")
+                .hasMessageContaining("set 'allowUnusedKsml1State: true' in the 'ksml' section of the runner configuration");
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("stops for the changelog topic of the buffer store of a suppress step that KSML 1.x named after its position (AXPD-12452)")
+    void stopsForChangelogOfKsml1SuppressStore() {
+        final var topics = List.of("app-myapp_pipelines_windowed_via_step4_suppress-store-changelog");
+
+        assertThatThrownBy(() -> prepareWithTopics(List.of(), List.of("myapp_windowed_suppress-store"), topics))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'myapp_pipelines_windowed_via_step4_suppress-store' has the changelog topic"
+                        + " 'app-myapp_pipelines_windowed_via_step4_suppress-store-changelog', but no step uses it.")
+                .hasMessageContaining("Set 'name: pipelines_windowed_via_step4_suppress' on the suppress step to keep the data,"
+                        + " or set 'allowUnusedKsml1State: true'");
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when the KSML 1.x names are of another namespace, or of another application whose id starts with this one (AXPD-12452)")
+    void startsForKsml1NamesOfOtherNamespaceOrApplication() throws Exception {
+        final var topics = List.of(
+                "app-v2-myapp_step2-subscription-store-changelog",
+                "app-v2-myapp_pipelines_windowed_via_step4_suppress-store-changelog",
+                "app-v2-KSTREAM-AGGREGATE-STATE-STORE-0000000001-changelog",
+                "app-other_step2-subscription-store-changelog");
+
+        final var log = stderrOf(() -> prepareWithTopics(List.of(), List.of("myapp_click_counter"), topics));
+
+        // Not 1.x names of this application, so it only warns
+        assertThat(log).contains("WARN").contains(String.join(", ", topics.stream().sorted().toList()));
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("warns once about the internal topics of the application that no step uses, such as the repartition and subscription topics of KSML 1.x (AXPD-12452)")
+    void warnsForUnusedInternalTopics() throws Exception {
+        final var topics = List.of(
+                "app-myapp_step2-repartition",
+                "app-KSTREAM-REPARTITION-0000000003-repartition",
+                "app-myapp_step4-subscription-registration-topic",
+                "app-myapp_step4-subscription-response-topic",
+                "app-myapp_click_counter-changelog",
+                "app-myapp_old_count-changelog",
+                "app-output",
+                "other-myapp_step2-repartition");
+
+        final var log = stderrOf(() -> prepareWithTopics(List.of(), List.of("myapp_click_counter"), topics));
+
+        final var warnings = log.lines().filter(line -> line.contains("WARN")).toList();
+        assertThat(warnings).hasSize(1);
+        assertThat(warnings.getFirst())
+                .contains("No step uses the internal topics [app-KSTREAM-REPARTITION-0000000003-repartition, app-myapp_old_count-changelog,"
+                        + " app-myapp_step2-repartition, app-myapp_step4-subscription-registration-topic, app-myapp_step4-subscription-response-topic].")
+                .contains("Ignore the topics of another application whose application.id starts with 'app-'.");
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("after the first start, warns about the changelog topic of a store whose pipeline was renamed (AXPD-12452)")
+    void warnsForRenamedPipelineAfterTheFirstStart() throws Exception {
+        final var topics = List.of("app-myapp_reduced_reduce-changelog");
+        final var firstLog = stderrOf(() -> prepareWithTopics(List.of(), List.of("myapp_reduced_reduce"), topics));
+        assertThat(marker()).exists();
+
+        final var log = stderrOf(() -> prepareWithTopics(List.of(), List.of("myapp_reduced2_reduce"), topics));
+
+        assertThat(firstLog).doesNotContain("WARN");
+        assertThat(log).contains("WARN").contains("No step uses the internal topics [app-myapp_reduced_reduce-changelog].");
+    }
+
+    @Test
+    @DisplayName("with allowUnusedKsml1State, starts and warns about the changelog topics of the unused KSML 1.x stores (AXPD-12452)")
+    void allowUnusedKsml1StateWarnsForUnusedChangelogs() throws Exception {
+        final var topics = List.of("app-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog");
+
+        final var log = stderrOf(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(), List.of(), List.of(), names(List.of("myapp_click_counter")),
+                new StoreUpgrade.Settings(false, false, true, () -> topics)));
+
+        assertThat(log).contains("WARN").contains("No step uses the internal topics [app-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog].");
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("with allowUnusedKsml1State, starts without the unused KSML 1.x state, also when it can't list the topics, and still checks the other stores (AXPD-12452)")
+    void allowUnusedKsml1StateSkipsOnlyTheUnusedState() throws IOException {
+        final var generated = createKeyValueStore("0_0", "KSTREAM-AGGREGATE-STATE-STORE-0000000003");
+        final var renamed = createKeyValueStore("0_0", "step2");
+        final Supplier<Collection<String>> failingTopics = () -> {
+            throw new IllegalStateException("listed the topics");
+        };
+        final var settings = new StoreUpgrade.Settings(false, false, true, failingTopics);
+        final var store = keyValueStoreWithoutName("myapp_count_pages_count", "step2");
+
+        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(), List.of(), names(List.of(store.name())), settings);
+
+        assertThat(generated).exists();
+        assertThat(renamed).exists();
+        assertThat(marker()).exists();
+
+        // The check of a store that keeps its name still runs
+        Files.delete(marker());
+        createKeyValueStore("1_0", "key_value");
+        final var unlogged = keyValueStore("key_value", true, null);
+        assertThatThrownBy(() -> StoreUpgrade.prepare(applicationDirectory(), List.of(unlogged), List.of(), List.of(), names(List.of(unlogged.name())), settings))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'key_value' has local state in task 1_0 and leaves out 'logging'.");
     }
 
     @Test

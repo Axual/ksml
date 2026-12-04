@@ -128,6 +128,9 @@
                 "createStorageDirectory": {
                     "type": "boolean"
                 },
+                "allowUnusedKsml1State": {
+                    "type": "boolean"
+                },
                 "producersEnabled": {
                     "type": "boolean"
                 },

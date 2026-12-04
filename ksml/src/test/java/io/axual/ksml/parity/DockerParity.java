@@ -138,6 +138,12 @@ final class DockerParity {
                 }
                 compose(env, "stop", "-t", "20", "ksml", "reference");
                 ksml.notes.add("both apps were stopped and started again after input step " + restartAt + " (state folders kept)");
+                if (parityCase.ksmlAfterRestartResource != null) {
+                    writeDefinition(parityCase.ksmlAfterRestartResource);
+                    // ReferenceApp builds the changed topology when it finds this file
+                    Files.writeString(RUN_DIR.resolve("ref").resolve(ReferenceApp.CHANGED_MARKER), "");
+                    ksml.notes.add("both apps started again with a changed app: " + parityCase.ksmlAfterRestartResource);
+                }
                 produce(parityCase, restartAt, parityCase.steps.size());
                 compose(env, "start", "ksml", "reference");
                 waitUntilDone(env, parityCase, appId, ref, ksml);
@@ -234,6 +240,11 @@ final class DockerParity {
         }
     }
 
+    private static void writeDefinition(String resource) throws Exception {
+        final var definition = Files.readString(Paths.get(ClassLoader.getSystemResource(resource).toURI()));
+        Files.writeString(RUN_DIR.resolve("ksml").resolve("definition.yaml"), definition);
+    }
+
     private static void prepareRunDir(ParityCase parityCase, String appId) throws Exception {
         deleteRecursively(RUN_DIR);
         // The containers run as another user, so they must be able to write their state here
@@ -241,8 +252,7 @@ final class DockerParity {
             Files.createDirectories(RUN_DIR.resolve(dir));
             Files.setPosixFilePermissions(RUN_DIR.resolve(dir), PosixFilePermissions.fromString("rwxrwxrwx"));
         }
-        final var definition = Files.readString(Paths.get(ClassLoader.getSystemResource(parityCase.ksmlResource).toURI()));
-        Files.writeString(RUN_DIR.resolve("ksml").resolve("definition.yaml"), definition);
+        writeDefinition(parityCase.ksmlResource);
         final var config = new StringBuilder()
                 .append("ksml:\n")
                 .append("  definitions:\n")

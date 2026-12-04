@@ -13,6 +13,7 @@ data:
       createStorageDirectory: {{ .Values.ksmlRunnerConfig.createStorageDirectory  }}
       enableProducers: {{ .Values.ksmlRunnerConfig.producersEnabled }}
       enablePipelines: {{ .Values.ksmlRunnerConfig.pipelinesEnabled }}
+      allowUnusedKsml1State: {{ .Values.ksmlRunnerConfig.allowUnusedKsml1State | default false }}
       errorHandling:
         consume:
           log: {{ .Values.ksmlRunnerConfig.errorHandling.consume.log }}

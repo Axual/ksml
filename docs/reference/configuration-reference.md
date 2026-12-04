@@ -246,6 +246,19 @@ ksml:
   enablePipelines: true
 ```
 
+### Upgrading from KSML 1.x
+
+On the first start, KSML stops when KSML 1.x left state of a store that no step uses any more, in the local `storageDirectory` or in a changelog topic. To find the changelog topics, it lists the topics of the cluster. On every start it also warns about the internal topics of the application that no step uses. See [Stores and internal topics without a name get new names](../migration-to-2.0.0.md#stores-and-internal-topics-without-a-name-get-new-names).
+
+| Property                | Type    | Default | Description                                                                                                                                            |
+|-------------------------|---------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `allowUnusedKsml1State` | Boolean | false   | Start without the KSML 1.x state of stores that no step uses any more. KSML then only warns about their changelog topics. That state is lost to the application. |
+
+```yaml
+ksml:
+  allowUnusedKsml1State: true
+```
+
 ### Python Context Configuration
 
 Control Python execution security and permissions:
@@ -496,6 +509,12 @@ kafka:
   instance: "myinstance"
   environment: "dev"
 ```
+
+The topic pattern also applies to the internal topics of Kafka Streams, such as changelog and repartition topics:
+`<tenant>-<instance>-<environment>-<application.id>-<store name>-changelog`. The prefix counts towards the limit of
+249 characters for a topic name. KSML checks every internal topic name with the prefix at startup, and stops with an
+error that names the pipeline, the step and the topic when one is too long. A shorter `name:` on the step, or a
+shorter store name, fixes it. See [Name Length](state-store-reference.md#name-length).
 
 ## Environment Variable Substitution
 

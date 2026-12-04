@@ -26,12 +26,17 @@ import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.operation.StreamOperation;
 import org.apache.kafka.streams.kstream.SessionWindowedKStream;
 
+import java.time.Duration;
+
 public class SessionWindowedKStreamWrapper extends BaseStreamWrapper {
     public final SessionWindowedKStream<Object, Object> sessionWindowedKStream;
+    // The retention of the store that Kafka Streams builds for these sessions, for a declared store without one
+    public final Duration retention;
 
-    public SessionWindowedKStreamWrapper(SessionWindowedKStream<Object, Object> sessionWindowedKStream, StreamDataType keyType, StreamDataType valueType) {
+    public SessionWindowedKStreamWrapper(SessionWindowedKStream<Object, Object> sessionWindowedKStream, Duration retention, StreamDataType keyType, StreamDataType valueType) {
         super("SessionWindowedStream", keyType, valueType);
         this.sessionWindowedKStream = sessionWindowedKStream;
+        this.retention = retention;
     }
 
     @Override

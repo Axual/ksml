@@ -43,6 +43,9 @@ ksmlRunnerConfig:
   storageDirectory: '/ksml-store/data'
   # -- Create the storageDirectory if it does not exist.
   createStorageDirectory: true
+  # -- Start without the KSML 1.x state of stores that no step uses any more, local or in a changelog topic. That state is then lost.
+  # See https://axual.github.io/ksml/migration-to-2.0.0.html
+  allowUnusedKsml1State: false
 
   # -- KSML Error handling settings. Error Handling can be defined for consume, produce and processing errors.
   errorHandling:

@@ -41,6 +41,7 @@ import org.apache.kafka.streams.kstream.TimeWindowedKStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 
 import static io.axual.ksml.operation.OperationTestSupport.aggregator;
@@ -103,7 +104,7 @@ class AggregateOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToSessionWindowedCallsAggregate() {
         final SessionWindowedKStream<Object, Object> windowed = mock(SessionWindowedKStream.class);
-        final var input = new SessionWindowedKStreamWrapper(windowed, key(), value());
+        final var input = new SessionWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), key(), value());
 
         assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
         verify(windowed).aggregate(any(Initializer.class), any(Aggregator.class), any(Merger.class), any(Named.class));
@@ -114,7 +115,7 @@ class AggregateOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCallsAggregate() {
         final TimeWindowedKStream<Object, Object> windowed = mock(TimeWindowedKStream.class);
-        final var input = new TimeWindowedKStreamWrapper(windowed, key(), value());
+        final var input = new TimeWindowedKStreamWrapper(windowed, Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
 
         assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
         verify(windowed).aggregate(any(Initializer.class), any(Aggregator.class), any(Named.class));
@@ -169,7 +170,7 @@ class AggregateOperationTest extends OperationTestBase {
     @SuppressWarnings("unchecked")
     void applyToTimeWindowedCogroupedCallsAggregate() {
         final TimeWindowedCogroupedKStream<Object, Object> cogrouped = mock(TimeWindowedCogroupedKStream.class);
-        final var input = new TimeWindowedCogroupedKStreamWrapper(cogrouped, cogroupedStream(), key(), value());
+        final var input = new TimeWindowedCogroupedKStreamWrapper(cogrouped, cogroupedStream(), Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
 
         assertThat(operation().apply(input, mockContext())).isInstanceOf(KTableWrapper.class);
         verify(cogrouped).aggregate(any(Initializer.class), any(Named.class));
@@ -228,7 +229,7 @@ class AggregateOperationTest extends OperationTestBase {
         final var context = mockContext();
 
         assertThat(operation(store).apply(sessionWindowed(), context)).isInstanceOf(KTableWrapper.class);
-        verify(context).materialize(store);
+        verify(context).materialize(store, store);
     }
 
     @Test
@@ -238,6 +239,6 @@ class AggregateOperationTest extends OperationTestBase {
         final var context = mockContext();
 
         assertThat(operation(store).apply(timeWindowed(), context)).isInstanceOf(KTableWrapper.class);
-        verify(context).materialize(store);
+        verify(context).materialize(store, store);
     }
 }

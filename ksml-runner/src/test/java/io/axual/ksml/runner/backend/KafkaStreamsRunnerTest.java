@@ -24,6 +24,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.axual.ksml.client.admin.ResolvingAdmin;
 import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.definition.WindowStateStoreDefinition;
 import io.axual.ksml.exception.TopologyException;
@@ -33,14 +34,22 @@ import io.axual.ksml.runner.config.ApplicationServerConfig;
 import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.runner.exception.RunnerException;
+import io.axual.ksml.runner.streams.KSMLClientSupplier;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.type.UserType;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.ListTopicsResult;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.KafkaFuture;
+import org.apache.kafka.common.errors.TopicAuthorizationException;
+import org.apache.kafka.common.internals.KafkaFutureImpl;
 import org.apache.kafka.streams.CloseOptions;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
+import org.apache.kafka.streams.state.BuiltInDslStoreSuppliers;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
@@ -71,6 +80,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -951,9 +961,61 @@ class KafkaStreamsRunnerTest {
         props.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());
         final var windowStore = new WindowStateStoreDefinition("window_store", true, true, Duration.ofHours(1), Duration.ofMinutes(1), false, UserType.UNKNOWN, UserType.UNKNOWN, false, true);
 
-        KafkaStreamsRunner.checkKsml1StoreState(new StreamsConfig(props), "test-id", List.of(windowStore), List.of(windowStore), List.of());
+        KafkaStreamsRunner.checkKsml1StoreState(new StreamsConfig(props), "test-id", List.of(windowStore), List.of(windowStore), List.of(),
+                new StoreUpgrade.TopologyNames(List.of(windowStore.name()), List.of(), List.of("test")), false, List::of);
 
         assertThat(stateDirectory.resolve("test-id").resolve(StoreUpgrade.MARKER_FILE)).exists();
+    }
+
+    @Test
+    @DisplayName("lists the topics of the cluster for the KSML 1.x state check, and closes the admin client")
+    void listsTopics() {
+        final var admin = mock(Admin.class);
+        final var result = mock(ListTopicsResult.class);
+        when(result.names()).thenReturn(KafkaFuture.completedFuture(Set.of("test-id-store-changelog")));
+        when(admin.listTopics()).thenReturn(result);
+
+        assertThat(KafkaStreamsRunner.listTopics(new StreamsConfig(INPUT_CONFIG_WITHOUT_PATTERNS), _ -> admin)).containsExactly("test-id-store-changelog");
+        verify(admin).close();
+    }
+
+    static Stream<Arguments> listTopicsFailures() {
+        return Stream.of(
+                Arguments.of(named("listing fails", (Function<StreamsConfig, Admin>) _ -> {
+                    final var admin = mock(Admin.class);
+                    final var result = mock(ListTopicsResult.class);
+                    final var future = new KafkaFutureImpl<Set<String>>();
+                    future.completeExceptionally(new TopicAuthorizationException("not allowed"));
+                    when(result.names()).thenReturn(future);
+                    when(admin.listTopics()).thenReturn(result);
+                    return admin;
+                })),
+                Arguments.of(named("admin client can't be created", (Function<StreamsConfig, Admin>) _ -> {
+                    throw new KafkaException("Failed to create new KafkaAdminClient");
+                })));
+    }
+
+    @ParameterizedTest
+    @MethodSource("listTopicsFailures")
+    @DisplayName("throws a KSML error when it can't list the topics, for the KSML 1.x state check to handle")
+    void throwsWhenTopicsCantBeListed(Function<StreamsConfig, Admin> adminFactory) {
+        final var streamsConfig = new StreamsConfig(INPUT_CONFIG_WITHOUT_PATTERNS);
+
+        assertThatThrownBy(() -> KafkaStreamsRunner.listTopics(streamsConfig, adminFactory))
+                .isInstanceOf(io.axual.ksml.exception.ExecutionException.class)
+                .hasMessageMatching(".*Could not list the topics of the cluster: (not allowed|Failed to create new KafkaAdminClient)");
+    }
+
+    @Test
+    @DisplayName("creates the admin client of the KSML 1.x state check with the client supplier of Kafka Streams")
+    void createsAdminWithClientSupplierOfKafkaStreams() {
+        final var props = new HashMap<String, Object>(INPUT_CONFIG_WITH_CURRENT_PATTERNS);
+        props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+        props.put(StreamsConfig.DEFAULT_CLIENT_SUPPLIER_CONFIG, KSMLClientSupplier.class.getCanonicalName());
+
+        try (final var admin = KafkaStreamsRunner.createAdmin(new StreamsConfig(props))) {
+            assertThat(admin).isInstanceOf(ResolvingAdmin.class);
+        }
     }
 
     static Stream<Arguments> wipesTasksData() {
@@ -991,5 +1053,29 @@ class KafkaStreamsRunnerTest {
         if (storeFormat != null) props.put(StreamsConfig.DSL_STORE_FORMAT_CONFIG, storeFormat);
 
         assertThat(KafkaStreamsRunner.headersStoreFormat(new StreamsConfig(props))).isEqualTo(expected);
+    }
+
+    // default.dsl.store is deprecated, but Kafka Streams still reads it, so the test uses its name
+    static Stream<Arguments> dslStoresInMemoryData() {
+        final var inMemory = BuiltInDslStoreSuppliers.InMemoryDslStoreSuppliers.class.getName();
+        final var rocksDb = BuiltInDslStoreSuppliers.RocksDBDslStoreSuppliers.class.getName();
+        return Stream.of(
+                Arguments.of(named("not set", Map.of()), false),
+                Arguments.of(named("in-memory suppliers", Map.of(StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, inMemory)), true),
+                Arguments.of(named("RocksDB suppliers", Map.of(StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, rocksDb)), false),
+                Arguments.of(named("default.dsl.store in_memory", Map.of("default.dsl.store", "in_memory")), true),
+                Arguments.of(named("suppliers class over default.dsl.store", Map.of(
+                        StreamsConfig.DSL_STORE_SUPPLIERS_CLASS_CONFIG, rocksDb,
+                        "default.dsl.store", "in_memory")), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("dslStoresInMemoryData")
+    @DisplayName("knows when Kafka Streams makes the stores it chooses the type of in-memory")
+    void dslStoresInMemory(Map<String, Object> config, boolean expected) {
+        final var props = new HashMap<String, Object>(INPUT_CONFIG_WITHOUT_PATTERNS);
+        props.putAll(config);
+
+        assertThat(KafkaStreamsRunner.dslStoresInMemory(new StreamsConfig(props))).isEqualTo(expected);
     }
 }

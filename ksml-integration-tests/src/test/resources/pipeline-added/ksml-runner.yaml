@@ -1,0 +1,18 @@
+ksml:
+  definitions:
+    processor: processor.yaml
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.pipeline.added.test
+  security.protocol: PLAINTEXT
+  auto.offset.reset: earliest
+  acks: all
+  commit.interval.ms: 1000
+  # Without the cache every count is forwarded right away, so the output has one record per input record
+  statestore.cache.max.bytes: 0
+  # Kafka Streams doesn't leave the group when it stops, so the next run waits for the session of the last one to time out
+  session.timeout.ms: 6000
+  heartbeat.interval.ms: 2000

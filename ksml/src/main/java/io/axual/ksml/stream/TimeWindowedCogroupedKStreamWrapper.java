@@ -26,15 +26,22 @@ import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.operation.StreamOperation;
 import org.apache.kafka.streams.kstream.TimeWindowedCogroupedKStream;
 
+import java.time.Duration;
+
 public class TimeWindowedCogroupedKStreamWrapper extends BaseStreamWrapper {
     public final TimeWindowedCogroupedKStream<Object, Object> timeWindowedCogroupedKStream;
     // Source cogroup. Kafka Streams shares its grouped streams with this window
     public final CogroupedKStreamWrapper source;
+    // The window size and retention of the store that Kafka Streams builds for these windows, for a declared store without them
+    public final Duration windowSize;
+    public final Duration retention;
 
-    public TimeWindowedCogroupedKStreamWrapper(TimeWindowedCogroupedKStream<Object, Object> timeWindowedCogroupedKStream, CogroupedKStreamWrapper source, StreamDataType key, StreamDataType value) {
+    public TimeWindowedCogroupedKStreamWrapper(TimeWindowedCogroupedKStream<Object, Object> timeWindowedCogroupedKStream, CogroupedKStreamWrapper source, Duration windowSize, Duration retention, StreamDataType key, StreamDataType value) {
         super("TimeWindowedCogroupedStream", key, value);
         this.timeWindowedCogroupedKStream = timeWindowedCogroupedKStream;
         this.source = source;
+        this.windowSize = windowSize;
+        this.retention = retention;
     }
 
     @Override

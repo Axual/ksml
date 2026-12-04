@@ -29,6 +29,12 @@ Before you upgrade, check each item below:
 * Check every store you declare under `stores` or in an operation: it is now persistent, timestamped and has a changelog topic unless it sets `persistent`, `timestamped` or `logging` to `false`. Make sure the application can create the changelog topics (or create them yourself) and that `ksml.storageDirectory` is on a volume that has room for RocksDB. On the first start, KSML stops if a persistent store with local state leaves out `logging`, or if the persistent `thisStore` of a `leftJoin` or `outerJoin` between two streams doesn't set `logging: true`, until you set it. See [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults).
 * Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`.
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
+* Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds 1.x state of a store that the definition no longer uses, in the local `storageDirectory` or in a changelog topic, also with an empty `storageDirectory`, for example on a new pod. To start without that state on purpose, set `ksml.allowUnusedKsml1State: true`. On every start, KSML warns about the internal topics of the application that no step uses, such as the 1.x repartition topics. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
+* If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names).
+* If a step writes its internal topics with a schema registry notation and the application can't register schemas (auto-register is off), register the subjects of the new and renamed internal topics before the upgrade: the subject follows the topic name. See [Other effects of the new names](#other-effects-of-the-new-names).
+* Add `store: {type: keyValue}` to a `toTable` or foreign-key join whose table a later step reads, other than the next step, for example a join in another pipeline through `as:`, or KSML stops. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
+* Give a `name:` to the stateful steps of a pipeline that has more than one of the same type, such as two `count` steps, and to the stateful steps in a branch, or KSML stops. See [More than one step of the same type without a name](#more-than-one-step-of-the-same-type-without-a-name).
+* Check that no two steps have the same `name:` when one of them has a store, also across pipelines. In 1.x the second step got the suffix `_001`, and now KSML stops. See [Two steps with the same name](#two-steps-with-the-same-name).
 * If you rely on every update of an `aggregate`, `count`, `reduce` or table being emitted, set `caching: false` on its store.
 * If Python code calls `put` or `remove` on a session store, check that each session key is a dict with `key`, `start` and `end`, with `int` times. A session key that is not valid now raises an error instead of being ignored.
 * If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.x stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
@@ -36,7 +42,7 @@ Before you upgrade, check each item below:
 * If you set `processing.exception.handler` in the `kafka` section, move it to `errorHandling.process`: KSML now sets this Kafka Streams setting itself, and logs a warning that it ignores yours. For example, `LogAndContinueProcessingExceptionHandler` becomes `handler: continueOnFail`.
 * Check `reduce` and `aggregate` functions that handle `None`, and functions that return `None`: tombstones are now handled like in Kafka Streams.
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
-* Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records; or a `count`, `aggregate` or `reduce` without a `store` comes after it and you want to keep that state on the upgrade. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
+* Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; or a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * If you set `topology.optimization: none`, add a `store` to each table that a join or `groupBy` uses. Without one, KSML does not start. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
@@ -347,7 +353,7 @@ In KSML 1.x, a store you declared was kept in memory, had no changelog topic, wa
 | `timestamped` | `false` | `true` |
 | `caching` | `false` | `true` when an operation such as `aggregate`, `count`, `reduce` or a table materializes the store, `false` when Python functions use it |
 
-This applies to stores under `stores` and to stores declared inside an operation or on a table. Operations and globalTables without a `store` do not change. For tables without a `store`, see [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store). An option you set explicitly keeps its value.
+This applies to stores under `stores` and to stores declared inside an operation or on a table. Operations and globalTables without a `store` do not change, but the stores of operations without a `store` get new names, see [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names). For tables without a `store`, see [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store). An option you set explicitly keeps its value.
 
 What changes for a running application:
 
@@ -364,7 +370,7 @@ What changes for a running application:
 
 On the first start, KSML checks the local state that 1.x left, before Kafka Streams starts:
 
-* A persistent store that leaves out `logging` had no changelog in 1.x, and a new, empty changelog can't restore its state. So KSML stops when such a store has local state, and changes nothing. Set `logging: false` to keep the 1.x behavior, or `logging: true` to start a changelog with only the new updates. With `exactly_once_v2`, `logging: true` makes Kafka Streams delete the old state of all stores in the same task, until the store has written to its new changelog there: run with `processing.guarantee: at_least_once` until then. The error names these tasks and stores. To keep the old state in the changelog, set `logging: true` while still on 1.x, and upgrade once the changelog has the state you need. For the shared store of a stream-stream `leftJoin` or `outerJoin`, set `logging: false` on both join stores, or `logging: true` on `thisStore`.
+* A persistent store that leaves out `logging` had no changelog in 1.x, and a new, empty changelog can't restore its state. So KSML stops when such a store has local state, and changes nothing. Set `logging: false` to keep the 1.x behavior, or `logging: true` to start a changelog with only the new updates. With `exactly_once_v2`, `logging: true` makes Kafka Streams delete the old state of all stores in the same task, until the store has written to its new changelog there: run with `processing.guarantee: at_least_once` until then. The error names these tasks and stores. To keep the old state in the changelog, set `logging: true` while still on 1.x, and upgrade once the changelog has the state you need. For the shared store of a stream-stream `leftJoin` or `outerJoin`, set `logging: false` on both join stores, or `logging: true` on `thisStore`. This check skips a store that you pinned to a name that Kafka Streams generated in 1.x, such as `KSTREAM-AGGREGATE-STATE-STORE-0000000003`: Kafka Streams gave it a changelog in 1.x.
 * KSML 2.0.0 can't read the 1.x state of a persistent window store for Python with `timestamped: true`. With `logging: true`, KSML deletes this state once, and Kafka Streams restores it from the changelog. Without it, KSML stops: delete the files that the error names, or rename the store. With `exactly_once_v2`, KSML also stops when this delete would take a store with `logging: false` along: start once with `processing.guarantee: at_least_once`.
 * The check runs once. It reads `logging` and `timestamped` in your YAML as the 1.x options, so do the first start with the 1.x options. Then KSML writes `.ksml-store-format` in `<storageDirectory>/<application.id>`. If you go back to 1.x and upgrade again, delete this file first.
 
@@ -394,7 +400,7 @@ A store that was in memory without a changelog in 1.x started empty after every 
 
 On the 1.x line, KSML gave every table its own state store, also when the table had no `store` field. That store was in memory and had no changelog. Kafka Streams does not give a source table a store unless an operation needs one, and the extra store changed KSML's output. From 2.0.0 a table without a `store` field is no longer materialized by KSML. It behaves like `builder.table(topic)` in Kafka Streams.
 
-Three things change. Add a `store` to a table (`store: {type: keyValue}` is enough) to keep the 1.x behaviour for that table.
+Two things change. Add a `store` to a table (`store: {type: keyValue}` is enough) to keep the 1.x behaviour for that table.
 
 **1. A `filter`, `mapValues` or `toStream` directly on the table sends more records.** The table now forwards a result for every input record: the value when it passes, a tombstone (a `None` value) when it does not, also for a key that never matched and for a delete. In 1.x the materialized table forwarded a change only when the filtered value changed, so it sent fewer records. A function after `toStream` (`forEach`, `peek`, `mapValues`, ...) now gets `None` for these tombstones. Guard your Python code against `None`, or add a `store`:
 
@@ -411,7 +417,7 @@ if value is None:
 * With `topology.optimization: all` (the runner default, also in 1.x) Kafka Streams uses the input topic as the changelog, so it creates **no** new changelog topic. The store has a generated name (`<topic>-STATE-STORE-<number>`), which can change when you add or remove a table. That is safe, because the store is rebuilt from the input topic. Keep all keys in the input topic (a compacted topic does that), or the rebuilt table misses rows.
 * With `topology.optimization: none` the store gets its own changelog topic, named after the generated store name. When that name changes, the table starts empty and misses rows, without an error. So KSML does not start when a join or `groupBy` uses a table without a `store` under `topology.optimization: none`. The error names the tables. Add a `store` to each of them (`store: {type: keyValue}`). The store is then named after the topic, and its name does not change. Note that a table with a `store` is materialized, so a `filter` on it sends the 1.x output of point 1.
 
-**3. Generated store names shift, which loses state on an upgrade.** `builder.table(topic, consumed)` takes a generated store name from the Kafka Streams name counter, which the 1.x named store did not. This moves the generated name of every later unnamed store: a `count`, `aggregate` or `reduce` without a `store` that comes after a table without a `store` gets a new store name, so its changelog topic name changes and Kafka Streams does not restore its state after the upgrade. There is no error and no warning. To keep the state, add `store:` to each table without one (this also keeps the 1.x output of point 1).
+The generated name of such a store does not move the names of other stores: KSML names the stores of operations without a `store` after their pipeline, see [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 
 **`ksml-query`.** A table without a `store` can no longer be read through the REST API. A table with a `store` is read by its **topic** name, because KSML names a table's store after the topic (the `name` in the `store` field is ignored for a table):
 
@@ -434,6 +440,198 @@ tables:
 ```
 
 Global tables are not affected: Kafka Streams always materializes a `GlobalKTable`.
+
+## Stores and internal topics without a name get new names
+
+In KSML 1.x, Kafka Streams named a store that you didn't name with a counter over the whole topology, for example
+`KSTREAM-AGGREGATE-STATE-STORE-0000000003`. When you added a pipeline above it, the store got another number and
+started empty, or took over the data of another pipeline. Operations with a store had names like `myapp_step2`, and
+Kafka Streams named some internal topics after them, so those moved too.
+
+KSML 2.0.0 names these stores, internal topics and operations after the namespace, the pipeline and the operation
+type, for example `myapp_count_clicks_count`. They keep their names when you add, remove or reorder pipelines, or add
+a stateless step. See [Store Names](reference/state-store-reference.md#store-names) for the rules and the changes that
+still rename them.
+
+This renames them once, on the upgrade. Without the steps below, these stores start empty in 2.0.0:
+
+| What | KSML 1.x | KSML 2.0.0 |
+|---|---|---|
+| Store of a `count`, `reduce` or `toTable` without `store`, and the result store of a foreign-key join | `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, `KSTREAM-REDUCE-STATE-STORE-...`, `KSTREAM-TOTABLE-STATE-STORE-...`, `KTABLE-...` | `myapp_<pipeline>_count`, `myapp_<pipeline>_reduce`, ... |
+| Store declared in an operation without `name` | `step2` | `myapp_<pipeline>_<type>` |
+| Repartition topic of `groupBy`, `groupByKey` and stream-table joins | `<application.id>-myapp_step2-repartition` | `<application.id>-myapp_<pipeline>_groupBy-repartition`, ... |
+| Repartition topics of joins between two streams | `<application.id>-myapp_step2-left-repartition`, `...-right-repartition` | `<application.id>-myapp_<pipeline>_join-left-repartition`, ... |
+| Subscription store and topics of foreign-key joins | `myapp_step2-subscription-store`, `<application.id>-myapp_step2-subscription-registration-topic`, `...-subscription-response-topic` | `myapp_<pipeline>_join-subscription-store`, ... |
+| Buffer store of `suppress` | `myapp_pipelines_<pipeline>_via_step4_suppress-store` | `myapp_<pipeline>_suppress-store` |
+| Repartition topic of `repartition` with `numberOfPartitions` or `partitioner` | `<application.id>-myapp_pipelines_<pipeline>_via_step1_repartition-repartition` | `<application.id>-myapp_<pipeline>_repartition-repartition` |
+| Repartition topic of `repartition` without these options | `<application.id>-KSTREAM-REPARTITION-0000000003-repartition`, also with a `name:` on the step | `<application.id>-myapp_<pipeline>_repartition-repartition` |
+
+A store has a changelog topic `<application.id>-<store name>-changelog`. A second operation with a store at the same
+step in another pipeline had `_001` in 1.x (`myapp_step2_001`), and so on. In a branch, 2.0.0 adds the branch:
+`myapp_<pipeline>_branch1_count`, and in a nested branch every level: `myapp_<pipeline>_branch1_branch2_count`.
+
+Not renamed: stores with a name, the processor and internal topics of steps with a `name:` (`myapp_<name>`, as in
+1.x), and globalTables and tables with a `store` under `tables:` and `globalTables:`. A table without a `store` no
+longer has a store of its own, see
+[Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store). The store of a step with a `name:` but without
+`store` is renamed: Kafka Streams named it in 1.x (`KSTREAM-AGGREGATE-STATE-STORE-0000000003`), and 2.0.0 names it
+after the step (`myapp_<name>`).
+
+A `toTable` and a foreign-key join without `store` get a store only when a later step reads their table, as in 1.x.
+Without a store, a `filter` after them sends a tombstone for each record that does not match, as in Kafka Streams.
+When the next step reads the table, for example a join, `groupBy` or `suppress`, KSML names the store after the step,
+with a changelog topic. When another later step reads it, for example a join after a `filter`, or a join in another
+pipeline through `as:`, KSML stops at startup and names the step, because Kafka Streams would name the store with a
+counter. Add `store: {type: keyValue}` to that step, or `store` with the 1.x name to keep its state:
+
+```yaml
+- type: toTable
+  store:
+    type: keyValue
+```
+
+### Keep the state of unnamed stores
+
+To keep the data, give the stores and operations their 1.x names in the 2.0.0 definition. Do it for all of them at
+once, in the same deploy as the upgrade:
+
+1. **Find the old names** in the startup log of the 1.x application, running the same definition that you upgrade.
+   KSML logs the topology with each processor and its stores, for example
+   `Processor: myapp_step2 (stores: [KSTREAM-AGGREGATE-STATE-STORE-0000000003])`. The processor name shows the step,
+   not the pipeline: find the pipeline by the `Source:` topic and the other processors of the same sub-topology. The
+   internal topics are in the `Sink:` and `Source:` lines. Check that the changelog topics, such as
+   `<application.id>-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog`, exist.
+2. **Set the old store names** with `store`. A store needs only `name` and `type` (`keyValue`, or `window` or
+   `session` after a `windowByTime` or `windowBySession`):
+
+    ```yaml
+    - type: count
+      store:
+        name: KSTREAM-AGGREGATE-STATE-STORE-0000000003
+        type: keyValue
+    ```
+
+    Do this also for a step with a `name:`: its `name:` doesn't keep the store. A window or session store without
+    `retention` and `windowSize` gets those of its windows, as in 1.x. A store
+    declared without `name` in 1.x gets its old name the same way, with its options: `store: { name: step2, ... }`.
+3. **Set the old operation names** with `name:` on the step, without the namespace, to keep the stores and topics
+   that Kafka Streams names after the operation:
+    * A foreign-key join: `name: step2` (or `step2_001`) keeps its subscription store and topics. Write the name with
+      its suffix in full: two steps with `name: step2` stop the definition, they don't get `_001`. The subscription
+      store is state: without it, an update of the other table doesn't reach the records that joined it before. Set
+      the old name of the result store with `store` too, when the 1.x log lists it.
+    * `suppress`: the 1.x name of the buffer store without the namespace and `-store`, for example
+      `name: pipelines_windowed_via_step4_suppress`.
+    * `groupBy`, `groupByKey`, joins and `repartition`: the name keeps their repartition topics, for example
+      `name: step1`, or `name: pipelines_repartitioned_via_step1_repartition` for a `repartition` with
+      `numberOfPartitions` or `partitioner`. A `repartition` without these options had a topic that Kafka Streams
+      named (`KSTREAM-REPARTITION-...`), which a name can't give back. You can also let them get new names:
+      repartition topics only hold records on their way, so stop the 1.x application once it has no lag.
+4. **Upgrade without other changes**: the same `application.id`, and no other changes to the definition. Stop the 1.x
+   application once it has no consumer lag, see the [Quick checklist](#quick-checklist). KSML 2.0.0 restores the
+   stores from their changelog topics.
+
+The pinned names are fixed strings, so they stay the same from now on. KSML logs the names it still generates at
+startup, see [Store Names](reference/state-store-reference.md#name-your-stores).
+
+On the first start, KSML stops and changes nothing when the definition no longer uses state that KSML 1.x left: the
+local files, or the changelog topic `<application.id>-<store>-changelog`, of a store that Kafka Streams named
+(`KSTREAM-AGGREGATE-STATE-STORE-0000000003`), of a store declared without `name` (`step2`), of the subscription store
+of a foreign-key join without `name:` (`myapp_step2-subscription-store`), or of the buffer of a `suppress` without
+`name:`. The error names each store, where its state is, and the name to set (steps 2 and 3 above). A store with its
+1.x name keeps its state; one that was declared without `name` also goes through the check of
+[Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults).
+
+To find the changelog topics, KSML lists the topics that it may describe. On the first start it also stops when it
+can't list them within `default.api.timeout.ms`, because it can't tell whether state would be lost. To start without
+the 1.x state on purpose, delete the local files, or set `allowUnusedKsml1State: true` in the `ksml` section of the
+runner config (`ksmlRunnerConfig.allowUnusedKsml1State` in the Helm chart); the other first-start checks still run.
+On an `emptyDir` every start is a first start, so keep this setting until you have deleted the old changelog topics.
+
+On every start, KSML also warns about the internal topics that start with `<application.id>-` and that no step uses,
+such as the repartition and foreign-key join topics of 1.x, or the changelog topic of a renamed pipeline. Ignore the
+topics of another application whose `application.id` starts with yours.
+
+### Two steps with the same name
+
+In 1.x, two steps could have the same `name:`, also in different pipelines: the second one got the suffix `_001`.
+Which step got the suffix depended on the order of the pipelines. In 2.0.0, the `name:` of a step with a store, such
+as `count`, `reduce`, `aggregate`, `groupBy`, `toTable` or a join, must be unique. Otherwise KSML stops with
+`Operation name "myapp_counter" is already used`. This also holds when one of the two steps has no store, such as a
+`peek`, and when the step sets `store.name`.
+
+Give each step its own name. To keep the 1.x processor name, and with it the `operation_name` metric label, write
+the suffix that 1.x gave in full. You find it in the 1.x startup log, for example `Processor: myapp_counter_001`:
+
+```yaml
+pipelines:
+  clicks:
+    via:
+      - type: groupByKey
+      - type: count
+        name: counter
+        store:
+          name: KSTREAM-AGGREGATE-STATE-STORE-0000000001
+          type: keyValue
+  views:
+    via:
+      - type: groupByKey
+      - type: count
+        name: counter_001
+        store:
+          name: KSTREAM-AGGREGATE-STATE-STORE-0000000005
+          type: keyValue
+```
+
+The `name:` doesn't keep the store of a `count`: set its 1.x name with `store`, as in step 2 above. For a
+foreign-key join, `suppress` or a repartition, the `name:` does keep stores and topics, so write the 1.x name with
+its suffix in full there (step 3 above).
+
+### More than one step of the same type without a name
+
+A pipeline can have only one stateful step of each type without `name:`, and a stateful step in a branch needs a
+`name:`, or KSML stops with an error that lists the steps. Their generated names follow their order or the position
+of the branch, so adding or removing one would move the data of the others. Set a `name:` on these steps: on the
+upgrade, the 1.x names from [Keep the state of unnamed stores](#keep-the-state-of-unnamed-stores), or the names after
+the arrow in the error when the steps may start with new names. See
+[Name Your Stores](reference/state-store-reference.md#name-your-stores) for the rules.
+
+### Other effects of the new names
+
+* Processors of operations with a store have new names, for example `myapp_count_clicks_count` instead of
+  `myapp_step2`. They show in the topology log, and in the `operation_name` label of the `ksml_execution_time`
+  metric of their functions (see [Metrics Reference](reference/metrics-reference.md)). Update dashboards and alerts
+  that use them. This includes `groupBy` and `groupByKey`, because Kafka Streams names their repartition topic after
+  them.
+* Processors of `filter`, `filterNot` and `mapValues` (also `mapValue` and `transformValue`) have new names too. In
+  1.x they were named like operations with a store (`myapp_step2`). Without a `store` they are now named after their
+  step, like other operations: `myapp_pipelines_<pipeline>_via_step2_filter`. A `mapValues` shows as
+  `transformValue`, like a `map` shows as `transformKeyValue`. With a `store` they are named like operations with a
+  store.
+* If topics are created by hand or need ACLs in your cluster, create the new changelog, repartition and subscription
+  topics, or allow the application to create them, before the upgrade. KSML checks at startup that every internal
+  topic name fits in 249 characters, also with the topic prefix of Axual Platform.
+* Internal topics use the notation of their step. With a schema registry notation, such as Avro or Protobuf, the
+  subject of an internal topic follows its name (`TopicNameStrategy` in Confluent, `TopicIdStrategy` in Apicurio),
+  so the new and renamed internal topics need new subjects. When the application registers schemas itself, this
+  happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
+  first record fails.
+
+### Delete the old topics
+
+Kafka Streams doesn't delete the internal topics of the old names. Once KSML 2.0.0 runs and you don't go back to
+1.x, delete the topics of the names you didn't keep: the old changelog topics
+(`<application.id>-KSTREAM-...-changelog`, and `<application.id>-step2-changelog` when the store set `logging: true` in
+1.x), repartition topics
+(`<application.id>-myapp_step2-repartition`, `<application.id>-myapp_step2-left-repartition`,
+`<application.id>-KSTREAM-REPARTITION-...-repartition`) and foreign-key join topics
+(`<application.id>-myapp_step2-subscription-...`). Compare the topics that start with the `application.id` with the
+topology log of 2.0.0 and its generated names, for example:
+
+```bash
+kafka-topics.sh --bootstrap-server <broker> --list | grep '^<application.id>-'
+kafka-topics.sh --bootstrap-server <broker> --delete --topic '<application.id>-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog'
+```
 
 ## Tombstones are handled like in Kafka Streams
 

@@ -44,7 +44,7 @@ public class ToTableOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var v = input.valueType();
-        final var kvStore = validateKeyValueStore(store(), k, v);
+        final var kvStore = keyValueStoreOrGeneratedWhenRead(context, k, v);
         // Pass serdes also without a store: KSML sets no default serdes, and a stream can lose them (e.g. after filter)
         final Materialized<Object, Object, KeyValueStore<Bytes, byte[]>> mat = kvStore != null
                 ? materializedOf(context, kvStore)

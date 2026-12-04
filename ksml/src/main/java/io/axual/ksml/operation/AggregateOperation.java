@@ -157,7 +157,7 @@ public class AggregateOperation extends StoreOperation {
         final var merg = userFunctionOf(context, MERGER_NAME, merger, vr, superOf(k), equalTo(vr), superOf(vr));
         final var userMerg = new UserMerger(merg, tags);
         final var sessionStore = validateSessionStore(store(), k, vr);
-        final var mat = materializedOf(context, sessionStore);
+        final var mat = materializedOf(context, sessionStore, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
         if (named != null) {
@@ -193,7 +193,7 @@ public class AggregateOperation extends StoreOperation {
         final var aggr = userFunctionOf(context, AGGREGATOR_NAME, aggregator, vr, superOf(k), superOf(v), superOf(vr));
         final var userAggr = new UserAggregator(aggr, tags);
         final var windowStore = validateWindowStore(store(), k, vr);
-        final var mat = materializedOf(context, windowStore);
+        final var mat = materializedOf(context, windowStore, input.windowSize, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
         if (named != null) {
@@ -263,7 +263,7 @@ public class AggregateOperation extends StoreOperation {
         final var merg = userFunctionOf(context, MERGER_NAME, merger, v, superOf(k), equalTo(v), superOf(v));
         final var userMerg = new UserMerger(merg, tags);
         final var sessionStore = validateSessionStore(store(), k, v);
-        final var mat = materializedOf(context, sessionStore);
+        final var mat = materializedOf(context, sessionStore, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
         if (named != null) {
@@ -295,8 +295,8 @@ public class AggregateOperation extends StoreOperation {
         final var v = input.valueType();
         final var init = userFunctionOf(context, INITIALIZER_NAME, initializer, v);
         final var userInit = new UserInitializer(init, tags);
-        final var kvStore = validateWindowStore(store(), k, v);
-        final var mat = materializedOf(context, kvStore);
+        final var windowStore = validateWindowStore(store(), k, v);
+        final var mat = materializedOf(context, windowStore, input.windowSize, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
         if (named != null) {

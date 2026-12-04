@@ -1,0 +1,35 @@
+# A foreign-key join between two tables without a store, then a filter. Kafka Streams builds no result store, so the
+# filter sends a tombstone for each result that does not match.
+tables:
+  orders:
+    topic: t_orders
+    keyType: string
+    valueType: json
+  customers:
+    topic: t_customers
+    keyType: string
+    valueType: json
+
+streams:
+  output:
+    topic: out
+    keyType: string
+    valueType: json
+
+pipelines:
+  main:
+    from: orders
+    via:
+      - type: join
+        table: customers
+        foreignKeyExtractor:
+          resultType: string
+          expression: value.get("customer")
+        valueJoiner:
+          resultType: json
+          expression: '{"amount": value1["amount"], "name": value2["name"] if value2 is not None else None}'
+      - type: filter
+        if:
+          expression: value is not None and value["amount"] > 10
+      - type: toStream
+    to: output

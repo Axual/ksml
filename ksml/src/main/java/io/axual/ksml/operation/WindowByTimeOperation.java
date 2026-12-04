@@ -31,6 +31,8 @@ import io.axual.ksml.stream.TimeWindowedKStreamWrapper;
 import org.apache.kafka.streams.kstream.SlidingWindows;
 import org.apache.kafka.streams.kstream.TimeWindows;
 
+import java.time.Duration;
+
 public class WindowByTimeOperation extends BaseOperation {
     private final SlidingWindows slidingWindows;
     private final TimeWindows timeWindows;
@@ -58,7 +60,7 @@ public class WindowByTimeOperation extends BaseOperation {
              *          final SlidingWindows windows)
              */
 
-            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(slidingWindows), k, v);
+            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(slidingWindows), windowSize(), retention(), k, v);
         }
 
         if (timeWindows != null) {
@@ -67,7 +69,7 @@ public class WindowByTimeOperation extends BaseOperation {
              *          final Windows<W> windows)
              */
 
-            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(timeWindows), k, v);
+            return new TimeWindowedKStreamWrapper(input.groupedStream.windowedBy(timeWindows), windowSize(), retention(), k, v);
         }
 
         throw new TopologyException("Operation " + name + ". Error applying WINDOW BY to " + input);
@@ -85,7 +87,7 @@ public class WindowByTimeOperation extends BaseOperation {
              *          final SlidingWindows windows)
              */
 
-            return new TimeWindowedCogroupedKStreamWrapper(input.cogroupedStream.windowedBy(slidingWindows), input, k, v);
+            return new TimeWindowedCogroupedKStreamWrapper(input.cogroupedStream.windowedBy(slidingWindows), input, windowSize(), retention(), k, v);
         }
 
         if (timeWindows != null) {
@@ -94,9 +96,23 @@ public class WindowByTimeOperation extends BaseOperation {
              *          final Windows<W> windows)
              */
 
-            return new TimeWindowedCogroupedKStreamWrapper(input.cogroupedStream.windowedBy(timeWindows), input, k, v);
+            return new TimeWindowedCogroupedKStreamWrapper(input.cogroupedStream.windowedBy(timeWindows), input, windowSize(), retention(), k, v);
         }
 
         throw new TopologyException("Operation " + name + ". Error applying WINDOW BY to " + input);
+    }
+
+    // The window size and retention of a declared window store that leaves them out, as Kafka Streams sets them for a
+    // store it builds. Window size = time difference for sliding windows (SlidingWindowStoreMaterializer), size for
+    // others (WindowStoreMaterializer)
+    private Duration windowSize() {
+        return Duration.ofMillis(slidingWindows != null ? slidingWindows.timeDifferenceMs() : timeWindows.size());
+    }
+
+    // Kafka Streams: retention = 2 * time difference + grace for sliding windows, size + grace for others
+    private Duration retention() {
+        return slidingWindows != null
+                ? Duration.ofMillis(2 * slidingWindows.timeDifferenceMs() + slidingWindows.gracePeriodMs())
+                : Duration.ofMillis(timeWindows.size() + timeWindows.gracePeriodMs());
     }
 }

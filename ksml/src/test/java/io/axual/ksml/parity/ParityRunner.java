@@ -26,6 +26,7 @@ import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContextConfig;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -82,6 +83,17 @@ final class ParityRunner {
         return new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)));
     }
 
+    /**
+     * The builder for the KSML side, which also fails when Kafka Streams has to make up the name of an internal
+     * resource. The reference side leaves its resources unnamed, like plain Kafka Streams code often does.
+     */
+    private static StreamsBuilder ksmlStreamsBuilder(ParityCase parityCase, String optimization) {
+        final var props = new Properties();
+        props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, optimization);
+        props.putAll(parityCase.config);
+        return TestStreamsBuilder.create(props);
+    }
+
     static SideResult runReference(ParityCase parityCase, String optimization) {
         final var result = new SideResult("kafka-streams");
         result.printFile = parityCase.referencePrintFile;
@@ -111,7 +123,7 @@ final class ParityRunner {
                 final var definition = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
                 final Map<String, TopologyDefinition> definitions = Map.of("definition",
                         new TopologyDefinitionParser("parity").parse(ParseNode.fromRoot(definition, parityCase.id)));
-                topology = generator.create(streamsBuilder(parityCase, optimization), definitions);
+                topology = generator.create(ksmlStreamsBuilder(parityCase, optimization), definitions);
             } catch (Throwable e) {
                 result.buildError = describe(e);
                 return result;

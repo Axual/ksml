@@ -58,12 +58,22 @@ public class KSMLRunnerTestUtil {
     public static class KSMLRunnerWrapper {
         private final Path configPath;
         private final Map<String, String> systemProperties;
+        private final Path outputFile;
         private Process ksmlProcess;
         private volatile boolean isRunning = false;
 
         public KSMLRunnerWrapper(Path configPath, Map<String, String> systemProperties) {
+            this(configPath, systemProperties, null);
+        }
+
+        /**
+         * A runner that writes its standard output and error to the output file instead of the output of the test, so
+         * a test can check what it logged.
+         */
+        public KSMLRunnerWrapper(Path configPath, Map<String, String> systemProperties, Path outputFile) {
             this.configPath = configPath;
             this.systemProperties = systemProperties;
+            this.outputFile = outputFile;
         }
 
         /**
@@ -102,8 +112,13 @@ public class KSMLRunnerTestUtil {
                 ProcessBuilder processBuilder = new ProcessBuilder(command);
                 processBuilder.directory(configPath.getParent().toFile());
 
-                // Inherit IO so we can see logs
-                processBuilder.inheritIO();
+                if (outputFile != null) {
+                    processBuilder.redirectErrorStream(true);
+                    processBuilder.redirectOutput(outputFile.toFile());
+                } else {
+                    // Inherit IO so we can see logs
+                    processBuilder.inheritIO();
+                }
 
                 // Start the process
                 ksmlProcess = processBuilder.start();

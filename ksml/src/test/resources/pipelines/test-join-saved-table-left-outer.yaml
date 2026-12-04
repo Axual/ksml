@@ -33,7 +33,10 @@ pipelines:
   saved_updates:
     from: updates_stream
     via:
+      # Other pipelines read the table, so it needs a store with a stable name
       - type: toTable
+        store:
+          type: keyValue
     as: updates_table
 
   left_join_with_saved:

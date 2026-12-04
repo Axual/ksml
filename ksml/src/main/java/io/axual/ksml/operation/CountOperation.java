@@ -53,19 +53,13 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        final var kvStore = keyValueStoreOrGenerated(context, k, vr);
         final Materialized<Object, Long, KeyValueStore<Bytes, byte[]>> mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Long> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.groupedStream.count(named, mat)
-                    : input.groupedStream.count(named);
-        } else {
-            output = mat != null
-                    ? input.groupedStream.count(mat)
-                    : input.groupedStream.count();
-        }
+        output = named != null
+                ? input.groupedStream.count(named, mat)
+                : input.groupedStream.count(mat);
         return new KTableWrapper((KTable) output, k, vr);
     }
 
@@ -79,19 +73,13 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        final var kvStore = keyValueStoreOrGenerated(context, k, vr);
         final Materialized<Object, Long, KeyValueStore<Bytes, byte[]>> mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Long> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.groupedTable.count(named, mat)
-                    : input.groupedTable.count(named);
-        } else {
-            output = mat != null
-                    ? input.groupedTable.count(mat)
-                    : input.groupedTable.count();
-        }
+        output = named != null
+                ? input.groupedTable.count(named, mat)
+                : input.groupedTable.count(mat);
         return new KTableWrapper((KTable) output, k, vr);
     }
 
@@ -105,19 +93,13 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var sessionStore = validateSessionStore(store(), k, vr);
-        final Materialized<Object, Long, SessionStore<Bytes, byte[]>> mat = materializedOf(context, sessionStore);
+        final var sessionStore = sessionStoreOrGenerated(context, k, vr);
+        final Materialized<Object, Long, SessionStore<Bytes, byte[]>> mat = materializedOf(context, sessionStore, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Long> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.sessionWindowedKStream.count(named, mat)
-                    : input.sessionWindowedKStream.count(named);
-        } else {
-            output = mat != null
-                    ? input.sessionWindowedKStream.count(mat)
-                    : input.sessionWindowedKStream.count();
-        }
+        output = named != null
+                ? input.sessionWindowedKStream.count(named, mat)
+                : input.sessionWindowedKStream.count(mat);
         return new KTableWrapper((KTable) output, windowed(k), vr);
     }
 
@@ -131,19 +113,13 @@ public class CountOperation extends StoreOperation {
 
         final var k = input.keyType();
         final var vr = streamDataTypeOf(new UserType(DataLong.DATATYPE), false);
-        final var windowStore = validateWindowStore(store(), k, vr);
-        final Materialized<Object, Long, WindowStore<Bytes, byte[]>> mat = materializedOf(context, windowStore);
+        final var windowStore = windowStoreOrGenerated(context, k, vr);
+        final Materialized<Object, Long, WindowStore<Bytes, byte[]>> mat = materializedOf(context, windowStore, input.windowSize, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Long> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.timeWindowedKStream.count(named, mat)
-                    : input.timeWindowedKStream.count(named);
-        } else {
-            output = mat != null
-                    ? input.timeWindowedKStream.count(mat)
-                    : input.timeWindowedKStream.count();
-        }
+        output = named != null
+                ? input.timeWindowedKStream.count(named, mat)
+                : input.timeWindowedKStream.count(mat);
         return new KTableWrapper((KTable) output, windowed(k), vr);
     }
 }

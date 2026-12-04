@@ -1,0 +1,51 @@
+# $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
+
+# A groupBy with a count and a foreign-key join, without names or stores, to check which internal topics the KSML 1.x
+# upgrade check expects.
+streams:
+  clicks:
+    topic: clicks
+    keyType: string
+    valueType: string
+  counts:
+    topic: counts
+    keyType: string
+    valueType: long
+  joined:
+    topic: joined
+    keyType: string
+    valueType: string
+tables:
+  orders:
+    topic: orders
+    keyType: string
+    valueType: string
+  customers:
+    topic: customers
+    keyType: string
+    valueType: string
+
+pipelines:
+  count_pages:
+    from: clicks
+    via:
+      - type: groupBy
+        mapper:
+          expression: value
+          resultType: string
+      - type: count
+      - type: toStream
+    to: counts
+  enrich_orders:
+    from: orders
+    via:
+      - type: join
+        table: customers
+        foreignKeyExtractor:
+          expression: value
+          resultType: string
+        valueJoiner:
+          expression: value1 + value2
+          resultType: string
+      - type: toStream
+    to: joined

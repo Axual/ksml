@@ -38,6 +38,7 @@ import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.operation.SensorData;
 import io.axual.ksml.parser.ParseNode;
+import io.axual.ksml.testutil.TestStreamsBuilder;
 import io.axual.ksml.type.UserType;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -64,7 +65,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Slf4j
 @EnabledIf(value = "onGraalVM", disabledReason = "This test needs GraalVM to run")
 class BasicStreamRunTest {
-    private final StreamsBuilder streamsBuilder = new StreamsBuilder();
+    private final StreamsBuilder streamsBuilder = TestStreamsBuilder.create();
 
     @BeforeAll
     static void setup() {

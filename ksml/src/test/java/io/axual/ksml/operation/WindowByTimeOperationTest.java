@@ -62,6 +62,30 @@ class WindowByTimeOperationTest extends OperationTestBase {
     }
 
     @Test
+    @DisplayName("time windows give a generated store the window size and retention of Kafka Streams: size, and size + grace")
+    void timeWindowsStoreDefaults() {
+        final var windows = TimeWindows.ofSizeAndGrace(Duration.ofMinutes(5), Duration.ofSeconds(30)).advanceBy(Duration.ofMinutes(1));
+        final var operation = new WindowByTimeOperation(operationConfig("windowByTime"), windows);
+
+        final var result = (TimeWindowedKStreamWrapper) operation.apply(groupedStream(), mockContext());
+
+        assertThat(result.windowSize).isEqualTo(Duration.ofMinutes(5));
+        assertThat(result.retention).isEqualTo(Duration.ofMinutes(5).plusSeconds(30));
+    }
+
+    @Test
+    @DisplayName("sliding windows give a generated store the window size and retention of Kafka Streams: time difference, and 2 * time difference + grace")
+    void slidingWindowsStoreDefaults() {
+        final var windows = SlidingWindows.ofTimeDifferenceAndGrace(Duration.ofMinutes(2), Duration.ofSeconds(30));
+        final var operation = new WindowByTimeOperation(operationConfig("windowByTime"), windows);
+
+        final var result = (TimeWindowedKStreamWrapper) operation.apply(groupedStream(), mockContext());
+
+        assertThat(result.windowSize).isEqualTo(Duration.ofMinutes(2));
+        assertThat(result.retention).isEqualTo(Duration.ofMinutes(4).plusSeconds(30));
+    }
+
+    @Test
     @DisplayName("windowing a cogrouped stream by time windows produces a time-windowed cogrouped stream")
     void applyTimeWindowsToCogroupedStreamReturnsTimeWindowedCogrouped() {
         final var operation = new WindowByTimeOperation(operationConfig("windowByTime"), timeWindows());

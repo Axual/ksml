@@ -52,13 +52,13 @@ class RepartitionOperationTest extends OperationTestBase {
     }
 
     @Test
-    @DisplayName("repartition without numberOfPartitions and partitioner passes the serdes, and keeps the generated name")
-    void applyWithoutOptionsPassesSerdes() {
+    @DisplayName("repartition without numberOfPartitions and partitioner passes the serdes and the name of the step")
+    void applyWithoutOptionsPassesSerdesAndName() {
         final var repartitioned = repartitionedFor(new RepartitionOperation(operationConfig("my_repartition"), null, null));
         assertThat(repartitioned.keySerde()).isNotNull();
         assertThat(repartitioned.valueSerde()).isNotNull();
-        // A name would change the topic and store names of applications that ran this step with default serdes
-        assertThat(repartitioned.name()).isNull();
+        // A generated name counts over the whole topology, so the topic would change when a pipeline is added above it
+        assertThat(repartitioned.name()).isEqualTo("my_repartition");
     }
 
     @Test

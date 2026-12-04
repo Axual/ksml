@@ -20,6 +20,7 @@ package io.axual.ksml.client.admin;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.client.resolving.TopicPatternResolver;
 import io.axual.ksml.client.testutil.PrefixResolver;
 import org.apache.kafka.clients.admin.TopicListing;
 import org.apache.kafka.common.KafkaFuture;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,5 +51,22 @@ class ResolvingListTopicsResultTest {
         assertThat(result.names().get()).containsExactlyInAnyOrder("orders", "_internal");
         assertThat(result.listings().get()).extracting(TopicListing::name)
                 .containsExactlyInAnyOrder("orders", "_internal");
+    }
+
+    @Test
+    @DisplayName("With a topic pattern, drops topics outside the pattern and topics of another tenant or environment")
+    void patternListingsKeepOnlyOwnTopics() throws Exception {
+        final var patternResolver = new TopicPatternResolver("{tenant}-{instance}-{environment}-{topic}",
+                Map.of("tenant", "acme", "instance", "i1", "environment", "prod"));
+        final Map<String, TopicListing> listings = new HashMap<>();
+        for (final var topic : List.of("acme-i1-prod-orders-changelog", "connect-offsets", "acme-i1-dev-orders-changelog", "other-i1-prod-orders-changelog", "_schemas")) {
+            listings.put(topic, new TopicListing(topic, Uuid.randomUuid(), false));
+        }
+
+        final var result = new ResolvingListTopicsResult(KafkaFuture.completedFuture(listings), patternResolver);
+
+        assertThat(result.names().get()).containsExactlyInAnyOrder("orders-changelog", "_schemas");
+        assertThat(result.namesToListings().get().get("orders-changelog").topicId())
+                .isEqualTo(listings.get("acme-i1-prod-orders-changelog").topicId());
     }
 }

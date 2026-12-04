@@ -327,6 +327,7 @@ public class KSMLRunner {
                 .definitions(pipelineDefinitions)
                 .kafkaConfig(config.getKafkaConfigMap())
                 .pythonContextConfig(ksmlConfig.pythonContextConfig())
+                .allowUnusedKsml1State(ksmlConfig.allowUnusedKsml1State())
                 .build());
     }
 

@@ -42,6 +42,7 @@ import io.axual.ksml.stream.GlobalKTableWrapper;
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.KTableWrapper;
 import io.axual.ksml.stream.StreamWrapper;
+import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserFunction;
 import io.axual.ksml.user.UserTimestampExtractor;
 import lombok.Getter;
@@ -57,7 +58,9 @@ import org.apache.kafka.streams.state.WindowStore;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 // This is a supporting class during topology building/generation. It contains the main reference to Kafka Streams'
 // StreamsBuilder and serves as the lookup point for topology resources. It also contains the Python context in which
@@ -77,6 +80,10 @@ public class TopologyBuildContext implements AutoCloseable {
     // All wrapped KStreams, KTables and KGlobalTables
     private final Map<String, StreamWrapper> streamWrappersByName = new HashMap<>();
     private final Map<String, StreamWrapper> streamWrappersByTopic = new HashMap<>();
+    // The stores of the tables and global tables, with whether they are logged. A global table is never logged
+    private final Map<String, Boolean> tableStores = new HashMap<>();
+    // The stores of steps that declare none. Kafka Streams chooses their type and format, as on main
+    private final Set<String> generatedStores = new HashSet<>();
 
     public TopologyBuildContext(StreamsBuilder builder,
                                 TopologyResources resources,
@@ -102,6 +109,14 @@ public class TopologyBuildContext implements AutoCloseable {
         return streamWrappersByName.containsKey(name);
     }
 
+    /**
+     * The stores of the tables and global tables built so far, with whether Kafka Streams gives them a changelog
+     * topic when it doesn't reuse the table's topic. A global table restores from its topic, so it has none.
+     */
+    public Map<String, Boolean> tableStores() {
+        return Map.copyOf(tableStores);
+    }
+
     /** The definition of a state store, or {@code null} when there is none with this name. */
     public StateStoreDefinition stateStore(String name) {
         return resources.stateStore(name);
@@ -111,19 +126,78 @@ public class TopologyBuildContext implements AutoCloseable {
         return resources.topic(name) != null;
     }
 
+    // A store without a name gets the name of its operation. The operation name already follows the pipeline, the
+    // branch and the type, or the step's name:, and BaseOperation checked it. A processor and a store may share a name.
+    public String generatedStoreName(String operationName) {
+        if (operationName == null) {
+            throw new TopologyException("Can not generate a state store name for an operation without a name. Set a store name");
+        }
+        return operationName;
+    }
+
+    // A store for an operation that declares none: only the name and the types. Kafka Streams builds it from the name
+    // and the serdes (StoreUtil.materializeGenerated), so its type, format, caching and logging are as on main
+    public KeyValueStateStoreDefinition generatedKeyValueStore(String operationName, UserType keyType, UserType valueType) {
+        final var store = new KeyValueStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, null, keyType, valueType, null, null, true, null);
+        registerGeneratedStore(store);
+        return store;
+    }
+
+    // A window store for an operation in time windows that declares none. It has no window size and retention:
+    // Kafka Streams sets them itself when it builds the store
+    public WindowStateStoreDefinition generatedWindowStore(String operationName, UserType keyType, UserType valueType) {
+        final var store = new WindowStateStoreDefinition(generatedStoreName(operationName), null, null, null, null, false, keyType, valueType, null, null, true, null);
+        registerGeneratedStore(store);
+        return store;
+    }
+
+    // A session store for an operation in session windows that declares none. It has no retention: Kafka Streams
+    // sets it itself when it builds the store
+    public SessionStateStoreDefinition generatedSessionStore(String operationName, UserType keyType, UserType valueType) {
+        final var store = new SessionStateStoreDefinition(generatedStoreName(operationName), null, null, null, keyType, valueType, null, null, true, null);
+        registerGeneratedStore(store);
+        return store;
+    }
+
+    private void registerGeneratedStore(StateStoreDefinition store) {
+        resources.registerGenerated(store);
+        generatedStores.add(store.name());
+    }
+
     public <V> Materialized<Object, V, KeyValueStore<Bytes, byte[]>> materialize(KeyValueStateStoreDefinition store) {
-        resources.register(store.name(), store);
+        register(store);
+        if (generatedStores.contains(store.name())) return StoreUtil.materializeGenerated(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 
     public <V> Materialized<Object, V, SessionStore<Bytes, byte[]>> materialize(SessionStateStoreDefinition store) {
-        resources.register(store.name(), store);
+        return materialize(store, store);
+    }
+
+    // Registers the store as declared, and builds it with the defaults of its windows (StoreOperation.materializedOf)
+    public <V> Materialized<Object, V, SessionStore<Bytes, byte[]>> materialize(SessionStateStoreDefinition declared, SessionStateStoreDefinition store) {
+        register(declared);
+        if (generatedStores.contains(declared.name())) return StoreUtil.materializeGenerated(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
     }
 
     public <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materialize(WindowStateStoreDefinition store) {
-        resources.register(store.name(), store);
+        return materialize(store, store);
+    }
+
+    public <V> Materialized<Object, V, WindowStore<Bytes, byte[]>> materialize(WindowStateStoreDefinition declared, WindowStateStoreDefinition store) {
+        register(declared);
+        if (generatedStores.contains(declared.name())) return StoreUtil.materializeGenerated(store);
         return StoreUtil.<V>materialize(store, headersStoreFormat).materialized();
+    }
+
+    // A store with a generated name may not collide with any other store (TopologyBaseResources.registerGenerated)
+    private void register(StateStoreDefinition store) {
+        if (store.generatedName()) {
+            resources.registerGenerated(store);
+        } else {
+            resources.register(store.name(), store);
+        }
     }
 
     public void createUserStateStore(StateStoreDefinition store) {
@@ -263,6 +337,7 @@ public class TopologyBuildContext implements AutoCloseable {
             if (tableDefinition.store() != null) {
                 final var store = tableDefinition.store().with(tableDefinition.keyType(), tableDefinition.valueType());
                 final var mat = StoreUtil.materialize(store, headersStoreFormat);
+                tableStores.put(store.name(), store.logging());
                 final var consumed = consumedOf(name, mat.keySerde(), mat.valueSerde(), def.tsExtractor(), def.resetPolicy());
                 return new KTableWrapper(builder.table(tableDefinition.topic(), consumed, mat.materialized()), streamKey, streamValue);
             }
@@ -278,6 +353,7 @@ public class TopologyBuildContext implements AutoCloseable {
                     // Set up a store for globalTables, mapping to the topic itself, so we don't require an extra state store topic
                     : new KeyValueStateStoreDefinition(globalTableDefinition.topic(), false, false, false, Duration.ofSeconds(900), Duration.ofSeconds(60), streamKey.userType(), streamValue.userType(), false, false);
             final var mat = StoreUtil.materialize(store, headersStoreFormat);
+            tableStores.put(store.name(), false);
             final var consumed = consumedOf(name, mat.keySerde(), mat.valueSerde(), def.tsExtractor(), def.resetPolicy());
             return new GlobalKTableWrapper(builder.globalTable(globalTableDefinition.topic(), consumed, mat.materialized()), streamKey, streamValue);
         }

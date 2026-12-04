@@ -93,6 +93,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -329,9 +330,21 @@ final class OperationTestSupport {
         when(context.getStreamWrapper(any(StreamDefinition.class))).thenReturn(kStream());
         when(context.getStreamWrapper(any(TableDefinition.class))).thenReturn(kTable());
         when(context.getStreamWrapper(any(GlobalTableDefinition.class))).thenReturn(globalKTable());
-        when(context.materialize(any(KeyValueStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
-        when(context.materialize(any(SessionStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
-        when(context.materialize(any(WindowStateStoreDefinition.class))).thenReturn(mock(Materialized.class));
+        final Materialized<?, ?, ?> materialized = mock(Materialized.class);
+        doReturn(materialized).when(context).materialize(any(KeyValueStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(SessionStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(WindowStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(SessionStateStoreDefinition.class), any(SessionStateStoreDefinition.class));
+        doReturn(materialized).when(context).materialize(any(WindowStateStoreDefinition.class), any(WindowStateStoreDefinition.class));
+        return context;
+    }
+
+    /** A {@link #mockContext()} that generates a key-value, window or session store named after the operation (AXPD-12452). */
+    static TopologyBuildContext mockContextWithGeneratedStores() {
+        final var context = mockContext();
+        when(context.generatedKeyValueStore(any(), any(), any())).thenAnswer(invocation -> keyValueStore(invocation.getArgument(0)));
+        when(context.generatedWindowStore(any(), any(), any())).thenAnswer(invocation -> windowStore(invocation.getArgument(0)));
+        when(context.generatedSessionStore(any(), any(), any())).thenAnswer(invocation -> sessionStore(invocation.getArgument(0)));
         return context;
     }
 
@@ -355,12 +368,12 @@ final class OperationTestSupport {
 
     @SuppressWarnings("unchecked")
     static SessionWindowedKStreamWrapper sessionWindowed() {
-        return new SessionWindowedKStreamWrapper(mock(SessionWindowedKStream.class), key(), value());
+        return new SessionWindowedKStreamWrapper(mock(SessionWindowedKStream.class), Duration.ofMinutes(1), key(), value());
     }
 
     @SuppressWarnings("unchecked")
     static TimeWindowedKStreamWrapper timeWindowed() {
-        return new TimeWindowedKStreamWrapper(mock(TimeWindowedKStream.class), key(), value());
+        return new TimeWindowedKStreamWrapper(mock(TimeWindowedKStream.class), Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
     }
 
     @SuppressWarnings("unchecked")
@@ -390,11 +403,11 @@ final class OperationTestSupport {
 
     @SuppressWarnings("unchecked")
     static SessionWindowedCogroupedKStreamWrapper sessionWindowedCogrouped() {
-        return new SessionWindowedCogroupedKStreamWrapper(mock(SessionWindowedCogroupedKStream.class), cogroupedStream(), key(), value());
+        return new SessionWindowedCogroupedKStreamWrapper(mock(SessionWindowedCogroupedKStream.class), cogroupedStream(), Duration.ofMinutes(1), key(), value());
     }
 
     @SuppressWarnings("unchecked")
     static TimeWindowedCogroupedKStreamWrapper timeWindowedCogrouped() {
-        return new TimeWindowedCogroupedKStreamWrapper(mock(TimeWindowedCogroupedKStream.class), cogroupedStream(), key(), value());
+        return new TimeWindowedCogroupedKStreamWrapper(mock(TimeWindowedCogroupedKStream.class), cogroupedStream(), Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
     }
 }

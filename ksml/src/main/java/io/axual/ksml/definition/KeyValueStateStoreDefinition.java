@@ -39,7 +39,11 @@ public class KeyValueStateStoreDefinition extends StateStoreDefinition {
     }
 
     public KeyValueStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Boolean versioned, Duration historyRetention, Duration segmentInterval, UserType keyType, UserType valueType, Boolean caching, Boolean logging) {
-        super(StoreType.KEYVALUE_STORE, name, persistent, timestamped, keyType, valueType, caching, logging);
+        this(name, persistent, timestamped, versioned, historyRetention, segmentInterval, keyType, valueType, caching, logging, false, null);
+    }
+
+    public KeyValueStateStoreDefinition(String name, Boolean persistent, Boolean timestamped, Boolean versioned, Duration historyRetention, Duration segmentInterval, UserType keyType, UserType valueType, Boolean caching, Boolean logging, boolean generatedName, String ksml1Name) {
+        super(StoreType.KEYVALUE_STORE, name, persistent, timestamped, keyType, valueType, caching, logging, generatedName, ksml1Name);
         this.versioned = versioned != null && versioned;
         this.historyRetention = historyRetention != null ? historyRetention : Duration.ZERO;
         this.segmentInterval = segmentInterval != null ? segmentInterval : Duration.ZERO;
@@ -50,6 +54,11 @@ public class KeyValueStateStoreDefinition extends StateStoreDefinition {
     }
 
     public KeyValueStateStoreDefinition with(UserType keyType, UserType valueType) {
-        return new KeyValueStateStoreDefinition(name(), persistent(), declaredTimestamped(), versioned(), historyRetention(), segmentInterval(), keyType, valueType, caching(), declaredLogging());
+        return new KeyValueStateStoreDefinition(name(), persistent(), declaredTimestamped(), versioned(), historyRetention(), segmentInterval(), keyType, valueType, caching(), declaredLogging(), generatedName(), ksml1Name());
+    }
+
+    @Override
+    public KeyValueStateStoreDefinition withGeneratedName(String name) {
+        return new KeyValueStateStoreDefinition(name, persistent(), declaredTimestamped(), versioned(), historyRetention(), segmentInterval(), keyType(), valueType(), caching(), declaredLogging(), true, ksml1NameOfGeneratedCopy());
     }
 }
