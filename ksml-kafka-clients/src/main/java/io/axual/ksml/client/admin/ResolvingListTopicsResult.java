@@ -59,7 +59,7 @@ public class ResolvingListTopicsResult extends ExtendableListTopicsResult {
         try {
             final var unresolved = resolver.unresolve(topic);
             return unresolved != null && topic.equals(resolver.resolve(unresolved)) ? unresolved : null;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return null;
         }
     }

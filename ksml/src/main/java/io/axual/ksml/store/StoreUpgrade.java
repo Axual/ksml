@@ -76,7 +76,7 @@ public final class StoreUpgrade {
     // myapp_pipelines_windowed_via_step4_suppress-store
     private static final String KSML1_SUPPRESS_STORE_NAME = "(pipelines_.+_via_step\\d+_suppress)-store";
     // Matches no name, for a topology without namespaces
-    private static final Pattern NO_NAME = Pattern.compile("(?!)(.)");
+    private static final Pattern NO_NAME = Pattern.compile("[^\\s\\S](.)");
 
     private StoreUpgrade() {
     }
