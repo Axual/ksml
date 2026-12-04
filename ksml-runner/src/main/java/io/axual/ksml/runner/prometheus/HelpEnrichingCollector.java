@@ -63,7 +63,7 @@ public final class HelpEnrichingCollector implements MultiCollector {
             "ksml_user_defined_timer", "User-defined timer metric registered from KSML user code; durations are in milliseconds and rates are per second");
 
     // Metric name prefixes of the Kafka Streams and Kafka client metrics in the default configuration.
-    private static final List<String> KAFKA_NAME_PREFIXES = List.of(
+    static final List<String> KAFKA_NAME_PREFIXES = List.of(
             "kafka_admin_client_", "kafka_consumer_", "kafka_producer_", "kafka_streams_");
 
     // The JMX exporter appends "<domain>:name=<name>,type=<type>,attribute=<attribute>" to the
