@@ -77,6 +77,7 @@ import org.apache.kafka.common.serialization.Serializer;
 import org.apache.kafka.common.utils.Utils;
 import org.apache.kafka.streams.KeyQueryMetadata;
 import org.apache.kafka.streams.StoreQueryParameters;
+import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.StreamsMetadata;
 import org.apache.kafka.streams.state.HostInfo;
 import picocli.CommandLine;
@@ -236,7 +237,9 @@ public class KSMLRunner {
             final var definitions = ksmlConfig.definitions();
             validateDefinitions(definitions);
 
-            KsmlInfo.registerKsmlAppInfo(config.getApplicationId());
+            // Resolve the config providers once, so all parts of KSML use the same values
+            final var kafkaConfig = config.getKafkaConfigMap();
+            KsmlInfo.registerKsmlAppInfo(kafkaConfig.get(StreamsConfig.APPLICATION_ID_CONFIG));
 
             // Start the appserver if needed
             final var restServer = createRestServer(ksmlConfig.applicationServerConfig());
@@ -245,16 +248,16 @@ public class KSMLRunner {
             ExecutionContext.INSTANCE.schemaLibrary().schemaDirectory(ksmlConfig.schemaDirectory());
 
             // Set up all notations (defaults, configured overrides and the AVRO fallback)
-            registerNotations(ksmlConfig, config.getKafkaConfigMap());
+            registerNotations(ksmlConfig, kafkaConfig);
 
             setupErrorHandling(ksmlConfig.errorHandlingConfig());
-            ExecutionContext.INSTANCE.serdeWrapper(serde -> wrapSerde(serde, config.getKafkaConfigMap()));
+            ExecutionContext.INSTANCE.serdeWrapper(serde -> wrapSerde(serde, kafkaConfig));
 
             final var parsedDefinitions = parseDefinitions(definitions);
             final var definitionSplit = splitDefinitions(parsedDefinitions, ksmlConfig.enableProducers(), ksmlConfig.enablePipelines());
 
-            try (final var producer = createProducerRunner(definitionSplit.producers(), config, ksmlConfig);
-                 final var streams = createStreamsRunner(definitionSplit.pipelines(), config, ksmlConfig)) {
+            try (final var producer = createProducerRunner(definitionSplit.producers(), kafkaConfig, ksmlConfig);
+                 final var streams = createStreamsRunner(definitionSplit.pipelines(), kafkaConfig, ksmlConfig)) {
                     if (producer != null || streams != null) {
                         runRunners(producer, streams, restServer, ksmlConfig.prometheusConfig());
                     }
@@ -293,17 +296,17 @@ public class KSMLRunner {
      * there are none. Extracted from {@code main} for readability.
      *
      * @param producerDefinitions the producer definitions to run
-     * @param config              the runner configuration (for Kafka settings)
+     * @param kafkaConfig         the resolved Kafka configuration
      * @param ksmlConfig          the KSML configuration (for the Python context)
      * @return a producer runner, or {@code null} when there are no producer definitions
      */
-    static KafkaProducerRunner createProducerRunner(Map<String, TopologyDefinition> producerDefinitions, KSMLRunnerConfig config, KSMLConfig ksmlConfig) {
+    static KafkaProducerRunner createProducerRunner(Map<String, TopologyDefinition> producerDefinitions, Map<String, String> kafkaConfig, KSMLConfig ksmlConfig) {
         if (producerDefinitions.isEmpty()) {
             return null;
         }
         return new KafkaProducerRunner(KafkaProducerRunner.Config.builder()
                 .definitions(producerDefinitions)
-                .kafkaConfig(config.getKafkaConfigMap())
+                .kafkaConfig(kafkaConfig)
                 .pythonContextConfig(ksmlConfig.pythonContextConfig())
                 .build());
     }
@@ -313,11 +316,11 @@ public class KSMLRunner {
      * there are none. Extracted from {@code main} for readability.
      *
      * @param pipelineDefinitions the pipeline definitions to run
-     * @param config              the runner configuration (for Kafka settings)
+     * @param kafkaConfig         the resolved Kafka configuration
      * @param ksmlConfig          the KSML configuration (storage directory, app server, Python context)
      * @return a streams runner, or {@code null} when there are no pipeline definitions
      */
-    static KafkaStreamsRunner createStreamsRunner(Map<String, TopologyDefinition> pipelineDefinitions, KSMLRunnerConfig config, KSMLConfig ksmlConfig) {
+    static KafkaStreamsRunner createStreamsRunner(Map<String, TopologyDefinition> pipelineDefinitions, Map<String, String> kafkaConfig, KSMLConfig ksmlConfig) {
         if (pipelineDefinitions.isEmpty()) {
             return null;
         }
@@ -325,7 +328,7 @@ public class KSMLRunner {
                 .storageDirectory(ksmlConfig.storageDirectory())
                 .appServer(ksmlConfig.applicationServerConfig())
                 .definitions(pipelineDefinitions)
-                .kafkaConfig(config.getKafkaConfigMap())
+                .kafkaConfig(kafkaConfig)
                 .pythonContextConfig(ksmlConfig.pythonContextConfig())
                 .allowUnusedKsml1State(ksmlConfig.allowUnusedKsml1State())
                 .build());

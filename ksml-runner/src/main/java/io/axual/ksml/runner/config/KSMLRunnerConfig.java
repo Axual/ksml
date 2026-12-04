@@ -34,6 +34,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.common.config.AbstractConfig;
+import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.streams.StreamsConfig;
 
 import java.util.Collections;
@@ -63,7 +65,7 @@ public class KSMLRunnerConfig {
     private KafkaConfig kafkaConfig;
 
     public String getApplicationId() {
-        return kafkaConfig.applicationId();
+        return getKafkaConfigMap().get(StreamsConfig.APPLICATION_ID_CONFIG);
     }
 
 
@@ -113,13 +115,28 @@ public class KSMLRunnerConfig {
             return super.put(property, value);
         }
 
+        /**
+         * Returns the config that KSML and the Kafka clients use. When {@code config.providers} is set, the
+         * {@code ${provider:...}} values are replaced first, so KSML reads the same values as the Kafka clients.
+         *
+         * @return an unmodifiable copy of the config
+         */
         @JsonIgnore
         public Map<String, String> getEffectiveConfig() {
-            final var result = new HashMap<>(this);
+            final var result = resolveConfigProviders(this);
             if (ResolvingClientConfig.configRequiresResolving(result)) {
                 ResolvingClientConfig.replaceDeprecatedConfigKeys(result);
             }
             return Collections.unmodifiableMap(result);
+        }
+
+        private static Map<String, String> resolveConfigProviders(Map<String, String> config) {
+            final var result = new HashMap<>(config);
+            if (config.containsKey(AbstractConfig.CONFIG_PROVIDERS_CONFIG)) {
+                new AbstractConfig(new ConfigDef(), config, false).originals()
+                        .forEach((key, value) -> result.put(key, value != null ? value.toString() : null));
+            }
+            return result;
         }
     }
 }
