@@ -108,6 +108,7 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * Breaking change for Java code that extends KSML: `NativeDataObjectMapperWithSchema` is removed, and `PythonDataObjectMapper` has the constructors `PythonDataObjectMapper()` and `PythonDataObjectMapper(Context)` instead of the ones with a `boolean`. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
 * The `# HELP` line of the Kafka Streams, consumer, producer and admin client metrics (`kafka_streams_*`, `kafka_consumer_*`, `kafka_producer_*`, `kafka_admin_client_*`) on the Prometheus endpoint now has only Kafka's description. Before, it ended with the JMX bean name, for example `kafka.streams:name=null,type=stream-metrics,attribute=alive-stream-threads`.
 * The Kafka Streams, consumer, producer and admin client metrics on the Prometheus endpoint have a new `application_id` label with the `application.id` of the KSML application, so you no longer have to take it out of the `client_id` label. See [Metrics Reference](reference/metrics-reference.md#other-exposed-metrics).
+* The per-node metrics of Kafka Streams (`kafka_streams_stream_processor_node_metrics_*`) on the Prometheus endpoint have new `namespace` and `pipeline` labels, so you can group and filter them by pipeline. See [Metrics Reference](reference/metrics-reference.md#other-exposed-metrics).
 
 ## 1.3.0 (2026-06-23)
 
