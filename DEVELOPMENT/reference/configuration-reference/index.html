@@ -2066,10 +2066,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#environment-variable-substitution" class="md-nav__link">
+  <a href="#environment-variables-in-the-kafka-configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Environment Variable Substitution
+        Environment Variables in the Kafka Configuration
       
     </span>
   </a>
@@ -2617,10 +2617,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#environment-variable-substitution" class="md-nav__link">
+  <a href="#environment-variables-in-the-kafka-configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Environment Variable Substitution
+        Environment Variables in the Kafka Configuration
       
     </span>
   </a>
@@ -3199,22 +3199,25 @@ server is present. In production using a schema server is preferred.</p>
 <a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">        </span><span class="nt">schema.registry.ssl.protocol</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TLSv1.3</span>
 <a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">        </span><span class="nt">schema.registry.ssl.keystore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/keystore.jks</span>
 <a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">        </span><span class="nt">schema.registry.ssl.keystore.type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JKS</span>
-<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">        </span><span class="nt">schema.registry.ssl.keystore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${KEYSTORE_PASSWORD}"</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">        </span><span class="nt">schema.registry.ssl.keystore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:KEYSTORE_PASSWORD}"</span>
 <a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">        </span><span class="nt">schema.registry.ssl.truststore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/truststore.jks</span>
 <a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="w">        </span><span class="nt">schema.registry.ssl.truststore.type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JKS</span>
-<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">        </span><span class="nt">schema.registry.ssl.truststore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${TRUSTSTORE_PASSWORD}"</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">        </span><span class="nt">schema.registry.ssl.truststore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:TRUSTSTORE_PASSWORD}"</span>
 <a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a>
 <a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">    </span><span class="nt">apicurio_secure</span><span class="p">:</span>
 <a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="w">      </span><span class="nt">config</span><span class="p">:</span>
 <a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="w">        </span><span class="nt">apicurio.registry.url</span><span class="p">:</span><span class="w"> </span><span class="s">"https://apicurio:8080/apis/registry/v3"</span>
 <a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.keystore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/keystore.jks</span>
 <a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.keystore.type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JKS</span>
-<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.keystore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${KEYSTORE_PASSWORD}"</span>
-<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.key.password</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">password</span>
-<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.truststore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/truststore.jks</span>
-<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.truststore.type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JKS</span>
-<a id="__codelineno-11-23" name="__codelineno-11-23" href="#__codelineno-11-23"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.truststore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${TRUSTSTORE_PASSWORD}"</span>
+<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.keystore.password</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">password</span>
+<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.truststore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/truststore.jks</span>
+<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.truststore.type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JKS</span>
+<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="w">        </span><span class="nt">apicurio.registry.tls.truststore.password</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">password</span>
 </code></pre></div>
+<p>The <code>${env:...}</code> values need the config provider in the <code>kafka</code> section, see
+<a href="#environment-variables-in-the-kafka-configuration">Environment Variables in the Kafka Configuration</a>. They work in
+Confluent registry settings, because KSML passes the <code>kafka</code> section to the Confluent serializer. Apicurio settings
+do not support them.</p>
 <h3 id="notation-configuration">Notation Configuration</h3>
 <p>Configure data format serializers and deserializers. Each notation entry defines:</p>
 <table>
@@ -3444,19 +3447,23 @@ properties are supported, except <code>state.dir</code>: KSML sets it from <code
 <a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">  </span><span class="nt">ssl.endpoint.identification.algorithm</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 <a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="w">  </span><span class="nt">ssl.keystore.type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JKS</span>
 <a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">  </span><span class="nt">ssl.keystore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/ksml.keystore.jks</span>
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">  </span><span class="nt">ssl.keystore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${KEYSTORE_PASSWORD}"</span>
-<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">  </span><span class="nt">ssl.key.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${KEY_PASSWORD}"</span>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">  </span><span class="nt">ssl.keystore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:KEYSTORE_PASSWORD}"</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">  </span><span class="nt">ssl.key.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:KEY_PASSWORD}"</span>
 <a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="w">  </span><span class="nt">ssl.truststore.type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JKS</span>
 <a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a><span class="w">  </span><span class="nt">ssl.truststore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/ksml.truststore.jks</span>
-<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="w">  </span><span class="nt">ssl.truststore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${TRUSTSTORE_PASSWORD}"</span>
+<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="w">  </span><span class="nt">ssl.truststore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:TRUSTSTORE_PASSWORD}"</span>
 </code></pre></div>
+<p>The <code>${env:...}</code> values need the config provider, see
+<a href="#environment-variables-in-the-kafka-configuration">Environment Variables in the Kafka Configuration</a>.</p>
 <h3 id="sasl-configuration">SASL Configuration</h3>
 <p>For SASL authentication:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nt">kafka</span><span class="p">:</span>
 <a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nt">security.protocol</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SASL_SSL</span>
 <a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span><span class="nt">sasl.mechanism</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">PLAIN</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">  </span><span class="nt">sasl.jaas.config</span><span class="p">:</span><span class="w"> </span><span class="s">"org.apache.kafka.common.security.plain.PlainLoginModule</span><span class="nv"> </span><span class="s">required</span><span class="nv"> </span><span class="s">username=\"${KAFKA_USERNAME}\"</span><span class="nv"> </span><span class="s">password=\"${KAFKA_PASSWORD}\";"</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">  </span><span class="nt">sasl.jaas.config</span><span class="p">:</span><span class="w"> </span><span class="s">"org.apache.kafka.common.security.plain.PlainLoginModule</span><span class="nv"> </span><span class="s">required</span><span class="nv"> </span><span class="s">username=\"${env:KAFKA_USERNAME}\"</span><span class="nv"> </span><span class="s">password=\"${env:KAFKA_PASSWORD}\";"</span>
 </code></pre></div>
+<p>The <code>${env:...}</code> values need the config provider, see
+<a href="#environment-variables-in-the-kafka-configuration">Environment Variables in the Kafka Configuration</a>.</p>
 <h3 id="axual-platform-configuration">Axual Platform Configuration</h3>
 <p>For Axual platform with naming patterns:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="nt">kafka</span><span class="p">:</span>
@@ -3475,19 +3482,21 @@ properties are supported, except <code>state.dir</code>: KSML sets it from <code
 249 characters for a topic name. KSML checks every internal topic name with the prefix at startup, and stops with an
 error that names the pipeline, the step and the topic when one is too long. A shorter <code>name:</code> on the step, or a
 shorter store name, fixes it. See <a href="../state-store-reference/#name-length">Name Length</a>.</p>
-<h2 id="environment-variable-substitution">Environment Variable Substitution</h2>
-<p>KSML supports environment variable substitution in configuration values using <code>${VARIABLE_NAME}</code> syntax:</p>
+<h2 id="environment-variables-in-the-kafka-configuration">Environment Variables in the Kafka Configuration</h2>
+<p>KSML does not replace <code>${NAME}</code> in the runner configuration. In the <code>kafka</code> section, use a Kafka config provider:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="nt">kafka</span><span class="p">:</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">  </span><span class="nt">bootstrap.servers</span><span class="p">:</span><span class="w"> </span><span class="s">"${KAFKA_BROKERS}"</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="w">  </span><span class="nt">application.id</span><span class="p">:</span><span class="w"> </span><span class="s">"${APP_ID:-default-app-id}"</span><span class="w">  </span><span class="c1"># With default value</span>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="nt">ksml</span><span class="p">:</span>
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="w">  </span><span class="nt">schemaRegistries</span><span class="p">:</span>
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="w">    </span><span class="nt">confluent</span><span class="p">:</span>
-<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="w">      </span><span class="nt">config</span><span class="p">:</span>
-<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="w">        </span><span class="nt">schema.registry.url</span><span class="p">:</span><span class="w"> </span><span class="s">"${SCHEMA_REGISTRY_URL}"</span>
-<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="w">        </span><span class="nt">schema.registry.ssl.keystore.password</span><span class="p">:</span><span class="w"> </span><span class="s">"${KEYSTORE_PASSWORD}"</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">  </span><span class="nt">config.providers</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">env</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="w">  </span><span class="nt">config.providers.env.class</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">org.apache.kafka.common.config.provider.EnvVarConfigProvider</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="w">  </span><span class="nt">bootstrap.servers</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:KAFKA_BROKERS}"</span>
 </code></pre></div>
+<p><code>${env:NAME}</code> works in every value of the <code>kafka</code> section, also in <code>application.id</code> and the Axual pattern keys
+(<code>tenant</code>, <code>instance</code>, <code>environment</code> and the <code>axual.*.pattern</code> keys), and inside a longer value, such as
+<code>sasl.jaas.config</code>.</p>
+<p>There is no default value: <code>${env:NAME:-default}</code> stops KSML with <code>Path is not supported for EnvVarConfigProvider</code>.
+If the variable is not set, the value stays the text <code>${env:NAME}</code>. For <code>bootstrap.servers</code>, KSML then stops with
+<code>Invalid url in bootstrap.servers: ${env:KAFKA_BROKERS}</code>.</p>
+<p>The Helm chart already sets the two <code>config.providers</code> lines. Do not add them to <code>ksmlRunnerConfig.kafka</code>: KSML then
+stops with <code>Duplicate Object property "config.providers"</code>.</p>
 <h2 id="complete-configuration-example">Complete Configuration Example</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="nt">ksml</span><span class="p">:</span>
 <a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="nt">configDirectory</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/app/definitions</span>
@@ -3536,7 +3545,7 @@ shorter store name, fixes it. See <a href="../state-store-reference/#name-length
 <a id="__codelineno-20-45" name="__codelineno-20-45" href="#__codelineno-20-45"></a><span class="w">  </span><span class="nt">schemaRegistries</span><span class="p">:</span>
 <a id="__codelineno-20-46" name="__codelineno-20-46" href="#__codelineno-20-46"></a><span class="w">    </span><span class="nt">confluent</span><span class="p">:</span>
 <a id="__codelineno-20-47" name="__codelineno-20-47" href="#__codelineno-20-47"></a><span class="w">      </span><span class="nt">config</span><span class="p">:</span>
-<a id="__codelineno-20-48" name="__codelineno-20-48" href="#__codelineno-20-48"></a><span class="w">        </span><span class="nt">schema.registry.url</span><span class="p">:</span><span class="w"> </span><span class="s">"${SCHEMA_REGISTRY_URL}"</span>
+<a id="__codelineno-20-48" name="__codelineno-20-48" href="#__codelineno-20-48"></a><span class="w">        </span><span class="nt">schema.registry.url</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:SCHEMA_REGISTRY_URL}"</span>
 <a id="__codelineno-20-49" name="__codelineno-20-49" href="#__codelineno-20-49"></a>
 <a id="__codelineno-20-50" name="__codelineno-20-50" href="#__codelineno-20-50"></a><span class="w">  </span><span class="nt">notations</span><span class="p">:</span>
 <a id="__codelineno-20-51" name="__codelineno-20-51" href="#__codelineno-20-51"></a><span class="w">    </span><span class="nt">avro</span><span class="p">:</span>
@@ -3551,17 +3560,20 @@ shorter store name, fixes it. See <a href="../state-store-reference/#name-length
 <a id="__codelineno-20-60" name="__codelineno-20-60" href="#__codelineno-20-60"></a><span class="w">    </span><span class="nt">user_events</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">user-event-pipeline.yaml</span>
 <a id="__codelineno-20-61" name="__codelineno-20-61" href="#__codelineno-20-61"></a>
 <a id="__codelineno-20-62" name="__codelineno-20-62" href="#__codelineno-20-62"></a><span class="nt">kafka</span><span class="p">:</span>
-<a id="__codelineno-20-63" name="__codelineno-20-63" href="#__codelineno-20-63"></a><span class="w">  </span><span class="nt">bootstrap.servers</span><span class="p">:</span><span class="w"> </span><span class="s">"${KAFKA_BROKERS}"</span>
-<a id="__codelineno-20-64" name="__codelineno-20-64" href="#__codelineno-20-64"></a><span class="w">  </span><span class="nt">application.id</span><span class="p">:</span><span class="w"> </span><span class="s">"${APP_ID}"</span>
-<a id="__codelineno-20-65" name="__codelineno-20-65" href="#__codelineno-20-65"></a><span class="w">  </span><span class="nt">group.instance.id</span><span class="p">:</span><span class="w"> </span><span class="s">"${INSTANCE_ID}"</span>
-<a id="__codelineno-20-66" name="__codelineno-20-66" href="#__codelineno-20-66"></a><span class="w">  </span><span class="nt">security.protocol</span><span class="p">:</span><span class="w"> </span><span class="s">"${SECURITY_PROTOCOL:-PLAINTEXT}"</span>
-<a id="__codelineno-20-67" name="__codelineno-20-67" href="#__codelineno-20-67"></a><span class="w">  </span><span class="nt">auto.offset.reset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">earliest</span>
-<a id="__codelineno-20-68" name="__codelineno-20-68" href="#__codelineno-20-68"></a><span class="w">  </span><span class="nt">acks</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">all</span>
+<a id="__codelineno-20-63" name="__codelineno-20-63" href="#__codelineno-20-63"></a><span class="w">  </span><span class="nt">config.providers</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">env</span>
+<a id="__codelineno-20-64" name="__codelineno-20-64" href="#__codelineno-20-64"></a><span class="w">  </span><span class="nt">config.providers.env.class</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">org.apache.kafka.common.config.provider.EnvVarConfigProvider</span>
+<a id="__codelineno-20-65" name="__codelineno-20-65" href="#__codelineno-20-65"></a><span class="w">  </span><span class="nt">bootstrap.servers</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:KAFKA_BROKERS}"</span>
+<a id="__codelineno-20-66" name="__codelineno-20-66" href="#__codelineno-20-66"></a><span class="w">  </span><span class="nt">application.id</span><span class="p">:</span><span class="w"> </span><span class="s">"my-ksml-app"</span>
+<a id="__codelineno-20-67" name="__codelineno-20-67" href="#__codelineno-20-67"></a><span class="w">  </span><span class="nt">group.instance.id</span><span class="p">:</span><span class="w"> </span><span class="s">"${env:INSTANCE_ID}"</span>
+<a id="__codelineno-20-68" name="__codelineno-20-68" href="#__codelineno-20-68"></a><span class="w">  </span><span class="nt">security.protocol</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">PLAINTEXT</span>
+<a id="__codelineno-20-69" name="__codelineno-20-69" href="#__codelineno-20-69"></a><span class="w">  </span><span class="nt">auto.offset.reset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">earliest</span>
+<a id="__codelineno-20-70" name="__codelineno-20-70" href="#__codelineno-20-70"></a><span class="w">  </span><span class="nt">acks</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">all</span>
 </code></pre></div>
 <h2 id="best-practices">Best Practices</h2>
 <h3 id="configuration-management">Configuration Management</h3>
 <ul>
-<li>Use environment variables for environment-specific values (URLs, passwords, IDs)</li>
+<li>Use environment variables for environment-specific values (URLs, passwords), see
+  <a href="#environment-variables-in-the-kafka-configuration">Environment Variables in the Kafka Configuration</a></li>
 <li>Keep sensitive information out of configuration files</li>
 <li>Use different configuration files for different environments (dev, staging, prod)</li>
 <li>Version control your configuration files (excluding secrets)</li>
