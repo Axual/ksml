@@ -34,6 +34,7 @@ import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.metric.KsmlMetricsReporter;
 import io.axual.ksml.metric.KsmlTagEnricher;
+import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.python.PythonContextConfig;
 import io.axual.ksml.runner.config.ApplicationServerConfig;
 import io.axual.ksml.runner.exception.RunnerException;
@@ -540,6 +541,11 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         final var result = new Properties();
         result.putAll(configs);
         return result;
+    }
+
+    /** The namespace and pipeline of the processor nodes of the topology, for the labels of their metrics. */
+    public ProcessorNodeLabels processorNodeLabels() {
+        return topologyGenerator != null ? topologyGenerator.processorNodeLabels() : ProcessorNodeLabels.EMPTY;
     }
 
     /**

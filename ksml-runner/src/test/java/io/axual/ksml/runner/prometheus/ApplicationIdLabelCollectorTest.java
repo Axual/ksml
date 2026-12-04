@@ -20,6 +20,7 @@ package io.axual.ksml.runner.prometheus;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.runner.config.PrometheusConfig;
 import io.prometheus.metrics.model.registry.MultiCollector;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
@@ -103,7 +104,7 @@ class ApplicationIdLabelCollectorTest {
             final var prometheusConfig = new PrometheusConfig();
             prometheusConfig.enabled(true);
             final var registry = new PrometheusRegistry();
-            PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile());
+            PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile(), ProcessorNodeLabels.EMPTY);
 
             final var snapshots = registry.scrape();
 

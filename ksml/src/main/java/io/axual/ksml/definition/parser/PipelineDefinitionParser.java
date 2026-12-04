@@ -137,7 +137,7 @@ public class PipelineDefinitionParser extends DefinitionParser<PipelineDefinitio
             throw new TopologyException("Without a sink, " + TopologyResources.pipelineOf(tags) + " saves its result under \"" + shortName + "\", which is already used by " + earlier + ". Add a sink, or rename the pipeline");
         }
         resources.registerSavedName(shortName, tags);
-        final var sinkOperation = new AsOperation(new OperationConfig(resources.getUniqueOperationName(longName), tags), shortName);
+        final var sinkOperation = new AsOperation(new OperationConfig(resources.getUniqueOperationName(longName, tags), tags), shortName);
         return new PipelineDefinition(shortName, from, via, sinkOperation);
     }
 

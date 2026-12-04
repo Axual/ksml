@@ -47,6 +47,7 @@ import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.FatalError;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.metric.Metrics;
+import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContext;
 import io.axual.ksml.rest.server.ComponentState;
@@ -366,7 +367,7 @@ public class KSMLRunner {
         var shutdownHook = new Thread(() -> shutdownRunners(producer, streams, runnersDone, SHUTDOWN_HOOK_TIMEOUT));
         Runtime.getRuntime().addShutdownHook(shutdownHook);
 
-        try (var prometheusExport = new PrometheusExport(prometheusConfig)) {
+        try (var prometheusExport = new PrometheusExport(prometheusConfig, streams != null ? streams.processorNodeLabels() : ProcessorNodeLabels.EMPTY)) {
             prometheusExport.start();
             final var executorService = Executors.newFixedThreadPool(2);
 

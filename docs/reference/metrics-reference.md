@@ -134,6 +134,7 @@ defined by KSML and are documented by their respective projects, so they are lis
 rather than individually:
 
 - Kafka Streams, producer, consumer and admin client metrics, under their original `kafka.*` names. These are described in the [Apache Kafka Monitoring documentation](https://kafka.apache.org/documentation/#monitoring). Their `# HELP` line has the description that Kafka gives them. They also have an `application_id` label with the `application.id` of the KSML application, taken from their `client_id` or `thread_id` label. The label is missing on the metrics of the producer that runs KSML `producers:` definitions, and on all of them when you set `client.id` in the Kafka configuration, because the client names then don't contain the `application.id`.
+- The per-node metrics of Kafka Streams (`kafka_streams_stream_processor_node_metrics_*`) also have `namespace` and `pipeline` labels for the KSML pipeline that the node in their `processor_node_id` label belongs to. This works for steps with and without `name:`, and the nodes in a `branch` get the pipeline of the branch. A source node that several pipelines read, because they use the same topic, has only `namespace`, since its metrics are about all these pipelines together.
 - JVM metrics (memory, garbage collection, threads) under the `jvm_` prefix.
 - Operating system metrics (memory and CPU) under the `os_` prefix.
 - Exporter operational metrics such as `jmx_scrape_duration_seconds` and `jmx_config_reload_success_total`.
