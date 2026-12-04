@@ -72,6 +72,15 @@ public final class KsmlTagEnricher {
     }
 
     public static KsmlTagEnricher from(TopologyDescription desc) {
+        return from(desc, ProcessorNodeLabels.EMPTY);
+    }
+
+    /**
+     * Creates the enricher for a topology. The namespace and pipeline of a node come from its
+     * {@link ProcessorNodeLabels}, so they are the same as on the per-node metrics of Kafka Streams. The node name
+     * only gives the operation and the step, and the namespace and pipeline of a node without labels.
+     */
+    public static KsmlTagEnricher from(TopologyDescription desc, ProcessorNodeLabels labels) {
         if (desc == null) {
             throw new IllegalArgumentException("TopologyDescription cannot be null");
         }
@@ -79,20 +88,22 @@ public final class KsmlTagEnricher {
         Map<String, OperationMeta> node2Operation = new HashMap<>();
 
         for (TopologyDescription.Subtopology st : desc.subtopologies()) {
-            processSubtopology(st, node2Operation);
+            processSubtopology(st, labels, node2Operation);
         }
 
         return new KsmlTagEnricher(node2Operation);
     }
 
     private static void processSubtopology(TopologyDescription.Subtopology subtopology,
+                                           ProcessorNodeLabels labels,
                                            Map<String, OperationMeta> node2Operation) {
         for (TopologyDescription.Node node : subtopology.nodes()) {
-            processNode(node, node2Operation);
+            processNode(node, labels, node2Operation);
         }
     }
 
     private static void processNode(TopologyDescription.Node node,
+                                    ProcessorNodeLabels labels,
                                     Map<String, OperationMeta> node2Operation) {
         String nodeName = node.name();
 
@@ -101,7 +112,7 @@ public final class KsmlTagEnricher {
             return;
         }
 
-        extractAndStoreOperationMeta(nodeName, node2Operation);
+        extractAndStoreOperationMeta(nodeName, labels.get(nodeName), node2Operation);
     }
 
     private static boolean isValidNodeName(String nodeName) {
@@ -109,9 +120,18 @@ public final class KsmlTagEnricher {
     }
 
     private static void extractAndStoreOperationMeta(String nodeName,
+                                                     ProcessorNodeLabels.Labels labels,
                                                      Map<String, OperationMeta> node2Operation) {
         try {
             Optional<OperationMeta> operationMeta = parseNodeName(nodeName);
+            if (labels != null) {
+                // A node that the regex does not match, like a step with name: or a topic source, is named after
+                // itself, without the namespace
+                final var operation = operationMeta.map(OperationMeta::operation)
+                        .orElseGet(() -> nodeName.startsWith(labels.namespace() + "_") ? nodeName.substring(labels.namespace().length() + 1) : nodeName);
+                final var step = operationMeta.map(OperationMeta::step).orElse(null);
+                operationMeta = Optional.of(new OperationMeta(labels.namespace(), labels.pipeline(), operation, step));
+            }
             operationMeta.ifPresent(meta -> node2Operation.put(nodeName, meta));
         } catch (Exception e) {
             log.warn("Failed to process node name: {}", nodeName, e);
@@ -224,7 +244,8 @@ public final class KsmlTagEnricher {
 
         MetricTags tags = new MetricTags()
                 .append("namespace", op.namespace)
-                .append("pipeline", op.pipeline)
+                // Missing for a source node that several pipelines read
+                .appendIfPresent("pipeline", op.pipeline)
                 .append("operation_name", op.operation)
                 .append("processor_node_id", nodeId)
                 .append("unit", "ms")

@@ -196,7 +196,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             throw e;
         }
         final var topologyDesc = topology.describe();
-        final var ksmlTagEnricher = KsmlTagEnricher.from(topologyDesc);
+        final var ksmlTagEnricher = KsmlTagEnricher.from(topologyDesc, topologyGenerator.processorNodeLabels());
         ExecutionContext.INSTANCE.internalTopicNames().set(resolvedInternalTopicNames(topologyDesc, applicationId, config.kafkaConfig));
 
         streamsProps.put(StreamsConfig.METRIC_REPORTER_CLASSES_CONFIG,

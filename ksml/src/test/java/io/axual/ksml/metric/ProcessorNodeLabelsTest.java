@@ -21,7 +21,11 @@ package io.axual.ksml.metric;
  */
 
 import io.axual.ksml.TopologyGenerator;
+import io.axual.ksml.definition.parser.TopologyDefinitionParser;
+import io.axual.ksml.generator.TopologyDefinition;
+import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.metric.ProcessorNodeLabels.Labels;
+import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.processor.api.Processor;
@@ -30,6 +34,7 @@ import org.apache.kafka.streams.processor.api.Record;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 import java.util.TreeMap;
@@ -66,6 +71,47 @@ class ProcessorNodeLabelsTest {
             pipelines:
             """;
 
+    // Steps with and without name:, a topic that two pipelines read, a repartition and a branch
+    private static final String PIPELINES = """
+              audit:
+                from: orders
+                via:
+                  - type: filter
+                    if:
+                      expression: value is not None
+                  - name: log-order
+                    type: peek
+                    forEach:
+                      code: log.info("order {}", key)
+                forEach:
+                  code: log.info("audited {}", key)
+              billing:
+                from: orders
+                to: invoices
+              stock:
+                from: stock_updates
+                via:
+                  - type: groupBy
+                    mapper:
+                      expression: value
+                      resultType: string
+                  - type: count
+                  - type: toStream
+                to: stock_counts
+              returns:
+                from: returns
+                branch:
+                  - if:
+                      expression: key == 'a'
+                    via:
+                      - type: peek
+                        forEach:
+                          code: log.info("a {}", key)
+                    to: invoices
+                  - forEach:
+                      code: log.info("other {}", key)
+            """;
+
     @BeforeAll
     static void registerNotations() {
         registerBinaryNotation();
@@ -74,45 +120,7 @@ class ProcessorNodeLabelsTest {
     @Test
     @DisplayName("every node of a KSML topology gets the namespace and pipeline of its operation")
     void labelsOfAllNodes() {
-        final var labels = labelsOf(STREAMS + """
-                  audit:
-                    from: orders
-                    via:
-                      - type: filter
-                        if:
-                          expression: value is not None
-                      - name: log-order
-                        type: peek
-                        forEach:
-                          code: log.info("order {}", key)
-                    forEach:
-                      code: log.info("audited {}", key)
-                  billing:
-                    from: orders
-                    to: invoices
-                  stock:
-                    from: stock_updates
-                    via:
-                      - type: groupBy
-                        mapper:
-                          expression: value
-                          resultType: string
-                      - type: count
-                      - type: toStream
-                    to: stock_counts
-                  returns:
-                    from: returns
-                    branch:
-                      - if:
-                          expression: key == 'a'
-                        via:
-                          - type: peek
-                            forEach:
-                              code: log.info("a {}", key)
-                        to: invoices
-                      - forEach:
-                          code: log.info("other {}", key)
-                """);
+        final var labels = labelsOf(STREAMS + PIPELINES);
 
         final var audit = new Labels(NAMESPACE, "audit");
         final var stock = new Labels(NAMESPACE, "stock");
@@ -143,6 +151,70 @@ class ProcessorNodeLabelsTest {
                 Map.entry("stable_pipelines_returns_branch_branch1_via_step1_peek", returns),
                 Map.entry("stable_pipelines_returns_branch_branch1_to", returns),
                 Map.entry("stable_pipelines_returns_branch_branch2_forEach", returns)));
+    }
+
+    @Test
+    @DisplayName("the nodes that Kafka Streams adds to a stream-stream join get the pipeline of the join")
+    void streamStreamJoin() {
+        final var labels = labelsOf(STREAMS + """
+                  match:
+                    from: orders
+                    via:
+                      - type: join
+                        stream: returns
+                        valueJoiner:
+                          expression: value1 + value2
+                          resultType: string
+                        timeDifference: 30m
+                        grace: 5m
+                        thisStore:
+                          type: window
+                          windowSize: 60m
+                          retention: 65m
+                          retainDuplicates: true
+                        otherStore:
+                          type: window
+                          windowSize: 60m
+                          retention: 65m
+                          retainDuplicates: true
+                    to: invoices
+                """);
+
+        final var match = new Labels(NAMESPACE, "match");
+        assertThat(labels).allSatisfy((node, nodeLabels) ->
+                assertThat(nodeLabels).as("labels of node %s", node).isEqualTo(match));
+        assertThat(labels.keySet()).anyMatch(node -> node.endsWith("-this-join"))
+                .anyMatch(node -> node.endsWith("-other-join"))
+                .anyMatch(node -> node.endsWith("-merge"))
+                .anyMatch(node -> node.endsWith("-this-windowed"))
+                .anyMatch(node -> node.endsWith("-other-windowed"));
+    }
+
+    @Test
+    @DisplayName("the labels of all definitions are kept, and a topic that two namespaces read gets none")
+    void severalDefinitions() {
+        final var pipeline = """
+                streams:
+                  orders:
+                    topic: orders
+                    keyType: string
+                    valueType: string
+                pipelines:
+                  audit:
+                    from: orders
+                    forEach:
+                      code: log.info("order {}", key)
+                """;
+        try (final var generator = new TopologyGenerator(APPLICATION_ID)) {
+            final var topology = generator.create(TestStreamsBuilder.create(), Map.of(
+                    "first", parseIn(pipeline, "first"),
+                    "second", parseIn(pipeline, "second")));
+            final var labels = generator.processorNodeLabels();
+
+            assertThat(labels.get("first_pipelines_audit_forEach")).isEqualTo(new Labels("first", "audit"));
+            assertThat(labels.get("second_pipelines_audit_forEach")).isEqualTo(new Labels("second", "audit"));
+            assertThat(labels.get("orders")).as("labels of the source in%n%s", topology.describe()).isNull();
+        }
     }
 
     @Test
@@ -183,6 +255,45 @@ class ProcessorNodeLabelsTest {
         assertThat(labels.get("ns_join-this-join-merge")).isEqualTo(new Labels("ns", "b"));
     }
 
+    @Test
+    @DisplayName("the e2e latency metrics of a node get the same namespace and pipeline as its per-node metrics")
+    void e2eLatencyLabels() {
+        try (final var generator = new TopologyGenerator(APPLICATION_ID)) {
+            final var description = generator.create(TestStreamsBuilder.create(), Map.of("definition", parse(STREAMS + PIPELINES))).describe();
+            final var labels = generator.processorNodeLabels();
+            final var enricher = KsmlTagEnricher.from(description, labels);
+
+            description.subtopologies().forEach(subtopology -> subtopology.nodes().forEach(node -> {
+                final var tags = e2eLatencyTags(enricher, node.name());
+                assertThat(tags).as("tags of node %s", node.name())
+                        .containsEntry("namespace", labels.get(node.name()).namespace());
+                assertThat(tags.get("pipeline")).as("pipeline of node %s", node.name())
+                        .isEqualTo(labels.get(node.name()).pipeline());
+            }));
+            // The operation and the step come from the generated node name. Other nodes, like a step with name:, have their
+            // name without the namespace as operation, and no step
+            assertThat(e2eLatencyTags(enricher, "stable_pipelines_audit_via_step1_filter"))
+                    .containsEntry("pipeline", "audit").containsEntry("operation_name", "filter").containsEntry("step", "1");
+            assertThat(e2eLatencyTags(enricher, "stable_log-order"))
+                    .containsEntry("pipeline", "audit").containsEntry("operation_name", "log-order").doesNotContainKey("step");
+            assertThat(e2eLatencyTags(enricher, "stable_pipelines_returns_branch_branch1_via_step1_peek"))
+                    .containsEntry("pipeline", "returns").containsEntry("operation_name", "peek").containsEntry("step", "1");
+            assertThat(e2eLatencyTags(enricher, "orders"))
+                    .containsEntry("namespace", NAMESPACE).doesNotContainKey("pipeline").containsEntry("operation_name", "orders");
+        }
+    }
+
+    // The tags of the e2e latency metric of a node
+    private static Map<String, String> e2eLatencyTags(KsmlTagEnricher enricher, String node) {
+        final var kafkaName = new org.apache.kafka.common.MetricName("record-e2e-latency-avg", KsmlTagEnricher.STREAM_PROCESSOR_GROUP, "",
+                Map.of("processor-node-id", node, "task-id", "0_0"));
+        final var name = enricher.toKsmlMetricName(kafkaName);
+        assertThat(name).as("e2e latency metric of node %s", node).isNotNull();
+        final var result = new TreeMap<String, String>();
+        name.tags().forEach(tag -> result.put(tag.key(), tag.value()));
+        return result;
+    }
+
     private static final class NoOpProcessor implements Processor<Object, Object, Object, Object> {
         @Override
         public void process(Record<Object, Object> rec) {
@@ -204,5 +315,11 @@ class ProcessorNodeLabelsTest {
                     assertThat(result).as("labels of node %s in%n%s", node.name(), topology.describe()).containsKey(node.name())));
             return result;
         }
+    }
+
+    // Like parse, in another namespace
+    private static TopologyDefinition parseIn(String yaml, String namespace) {
+        return new TopologyDefinitionParser(namespace)
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), namespace));
     }
 }
