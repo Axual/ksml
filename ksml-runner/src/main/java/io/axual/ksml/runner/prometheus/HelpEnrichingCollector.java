@@ -31,12 +31,16 @@ import lombok.RequiredArgsConstructor;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * Wraps another collector (the Prometheus JMX exporter) and replaces the generic
  * "Attribute exposed for management ..." HELP text of KSML custom metrics with a human-readable
- * description. Metric names, labels, values and types are passed through unchanged.
+ * description. For the metrics of Kafka Streams and its Kafka clients it keeps the description that
+ * Kafka gives and removes the JMX bean name that the JMX exporter appends to it. Metric names,
+ * labels, values and types are passed through unchanged.
  * <p>
  * The JMX exporter can only attach a HELP text to a rule that also defines an explicit metric name,
  * but naming a rule discards the bean properties that KSML relies on for its metric labels (function
@@ -56,6 +60,16 @@ public final class HelpEnrichingCollector implements MultiCollector {
             "ksml_user_defined_counter", "User-defined counter metric registered from KSML user code",
             "ksml_user_defined_meter", "User-defined meter metric registered from KSML user code; rates are in events per second",
             "ksml_user_defined_timer", "User-defined timer metric registered from KSML user code; durations are in milliseconds and rates are per second");
+
+    // Metric name prefixes of the Kafka Streams and Kafka client metrics in the default configuration.
+    private static final List<String> KAFKA_NAME_PREFIXES = List.of(
+            "kafka_admin_client_", "kafka_consumer_", "kafka_producer_", "kafka_streams_");
+
+    // The JMX exporter appends "<domain>:name=<name>,type=<type>,attribute=<attribute>" to the
+    // description of the attribute, for example
+    // "The current number of active connections. kafka.admin.client:name=null,type=admin-client-metrics,attribute=connection-count".
+    private static final Pattern JMX_BEAN_SUFFIX = Pattern.compile(
+            "\\s*kafka(?:\\.[\\w-]+)+:name=[^,]*,type=[^,]*,attribute=\\S*$");
 
     private final MultiCollector delegate;
 
@@ -93,9 +107,9 @@ public final class HelpEnrichingCollector implements MultiCollector {
     private MetricSnapshot withHelp(MetricSnapshot snapshot) {
         final var metadata = snapshot.getMetadata();
         final var name = metadata.getName();
-        final var help = helpFor(name);
-        // Not a KSML metric we describe, or it already has the right text: leave it as-is.
-        if (help == null || help.equals(metadata.getHelp())) {
+        final var help = helpFor(name, metadata.getHelp());
+        // Not a metric we describe, or it already has the right text: leave it as-is.
+        if (Objects.equals(help, metadata.getHelp())) {
             return snapshot;
         }
         // Snapshots are immutable, so we cannot just set the HELP; we rebuild the snapshot with new
@@ -112,16 +126,22 @@ public final class HelpEnrichingCollector implements MultiCollector {
         if (snapshot instanceof CounterSnapshot counter) {
             return new CounterSnapshot(enriched, counter.getDataPoints());
         }
-        // KSML custom metrics only surface as gauges or counters; leave anything else untouched.
+        // KSML and Kafka metrics only surface as gauges or counters; leave anything else untouched.
         return snapshot;
     }
 
-    private String helpFor(String metricName) {
+    // Returns the HELP text the metric should have; the current one when there is nothing to change.
+    private static String helpFor(String metricName, String help) {
         for (final var entry : HELP_BY_NAME_PREFIX.entrySet()) {
             if (metricName.startsWith(entry.getKey())) {
                 return entry.getValue();
             }
         }
-        return null;
+        if (help != null && KAFKA_NAME_PREFIXES.stream().anyMatch(metricName::startsWith)) {
+            // Without a description from Kafka only the bean name is left; no HELP is better than that.
+            final var description = JMX_BEAN_SUFFIX.matcher(help).replaceFirst("");
+            return description.isBlank() ? null : description;
+        }
+        return help;
     }
 }

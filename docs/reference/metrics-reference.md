@@ -122,7 +122,7 @@ The same endpoint also exposes standard metrics collected by the underlying libr
 defined by KSML and are documented by their respective projects, so they are listed here by category
 rather than individually:
 
-- Kafka Streams, producer, consumer and admin client metrics, under their original `kafka.*` names. These are described in the [Apache Kafka Monitoring documentation](https://kafka.apache.org/documentation/#monitoring).
+- Kafka Streams, producer, consumer and admin client metrics, under their original `kafka.*` names. These are described in the [Apache Kafka Monitoring documentation](https://kafka.apache.org/documentation/#monitoring). Their `# HELP` line has the description that Kafka gives them.
 - JVM metrics (memory, garbage collection, threads) under the `jvm_` prefix.
 - Operating system metrics (memory and CPU) under the `os_` prefix.
 - Exporter operational metrics such as `jmx_scrape_duration_seconds` and `jmx_config_reload_success_total`.
