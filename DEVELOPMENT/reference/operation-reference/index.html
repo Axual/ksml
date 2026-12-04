@@ -5646,6 +5646,7 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">selectKey</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">        </span><span class="nt">mapper</span><span class="p">:</span>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">          </span><span class="nt">expression</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">value.get("user_id")</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">          </span><span class="nt">resultType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span>
 </code></pre></div>
 <p>This example demonstrates changing the key from session_id to user_id for better data organization:</p>
 <details class="info">
@@ -5703,7 +5704,8 @@
 <a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">selectKey</span>
 <a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="w">        </span><span class="nt">mapper</span><span class="p">:</span>
 <a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="w">          </span><span class="nt">expression</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">value.get("user_id")</span>
-<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">    </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">user_keyed_events</span>
+<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">          </span><span class="nt">resultType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span>
+<a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="w">    </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">user_keyed_events</span>
 </code></pre></div>
 </details>
 <p><strong>What this example does:</strong></p>
@@ -7530,9 +7532,8 @@ repartitioning operation, or to an operation before it, and let the record flow 
 <ul>
 <li>Because the punctuator can forward any key, Kafka Streams treats the output of <code>punctuate</code> as possibly re-keyed,
   as after <code>map</code>. A later <code>groupByKey</code> or <code>join</code> therefore repartitions.</li>
-<li>The extra nodes can change the generated names of stores and internal topics after <code>punctuate</code>, also for
-  operations that have a <code>name</code>. Adding a <code>name</code> to a later operation adds nodes too. Give each store after
-  <code>punctuate</code> its own name (<code>store: name: ...</code>), so its name and its changelog topic do not change.</li>
+<li>The extra nodes don't change the names of stores and internal topics after <code>punctuate</code>. KSML names them after the
+  pipeline, or after the <code>name</code> of the step. See <a href="../state-store-reference/#store-names">Store Names</a>.</li>
 <li>The punctuator runs on the stream thread. No records are processed while it runs, and a long run can exceed
   <code>max.poll.interval.ms</code>. Keep punctuators short, and iterate over stores with the store iterators instead of
   loading everything at once.</li>

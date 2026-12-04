@@ -2037,6 +2037,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stores-and-internal-topics-without-a-name-get-new-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stores and internal topics without a name get new names
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stores and internal topics without a name get new names">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keep-the-state-of-unnamed-stores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep the state of unnamed stores
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-steps-with-the-same-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two steps with the same name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#more-than-one-step-of-the-same-type-without-a-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        More than one step of the same type without a name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-effects-of-the-new-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other effects of the new names
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#delete-the-old-topics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Delete the old topics
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#tombstones-are-handled-like-in-kafka-streams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2479,6 +2551,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stores-and-internal-topics-without-a-name-get-new-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stores and internal topics without a name get new names
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stores and internal topics without a name get new names">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keep-the-state-of-unnamed-stores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep the state of unnamed stores
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-steps-with-the-same-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two steps with the same name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#more-than-one-step-of-the-same-type-without-a-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        More than one step of the same type without a name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-effects-of-the-new-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other effects of the new names
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#delete-the-old-topics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Delete the old topics
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#tombstones-are-handled-like-in-kafka-streams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2659,6 +2803,12 @@
 <li>Check every store you declare under <code>stores</code> or in an operation: it is now persistent, timestamped and has a changelog topic unless it sets <code>persistent</code>, <code>timestamped</code> or <code>logging</code> to <code>false</code>. Make sure the application can create the changelog topics (or create them yourself) and that <code>ksml.storageDirectory</code> is on a volume that has room for RocksDB. On the first start, KSML stops if a persistent store with local state leaves out <code>logging</code>, or if the persistent <code>thisStore</code> of a <code>leftJoin</code> or <code>outerJoin</code> between two streams doesn't set <code>logging: true</code>, until you set it. See <a href="#declared-stores-use-the-kafka-streams-defaults">Declared stores use the Kafka Streams defaults</a>.</li>
 <li>Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (<code>kafka-consumer-groups.sh --describe --group &lt;application.id&gt; --members</code>). This takes up to <code>session.timeout.ms</code> (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets <code>group.instance.id</code> (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run <code>helm upgrade</code>.</li>
 <li>If a store sets <code>versioned: true</code> without <code>persistent: true</code>, check the Python code that uses it, or set <code>persistent: false</code>.</li>
+<li>Find the stores without a name and the foreign-key joins and <code>suppress</code> steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a <code>name:</code> but without <code>store</code>. On the first start, KSML stops when it finds 1.x state of a store that the definition no longer uses, in the local <code>storageDirectory</code> or in a changelog topic, also with an empty <code>storageDirectory</code>, for example on a new pod. To start without that state on purpose, set <code>ksml.allowUnusedKsml1State: true</code>. On every start, KSML warns about the internal topics of the application that no step uses, such as the 1.x repartition topics. See <a href="#stores-and-internal-topics-without-a-name-get-new-names">Stores and internal topics without a name get new names</a>.</li>
+<li>If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of <code>toTable</code> steps and foreign-key joins without <code>store</code> whose next step reads their table, and the renamed changelog, repartition and subscription topics. See <a href="#other-effects-of-the-new-names">Other effects of the new names</a>.</li>
+<li>If a step writes its internal topics with a schema registry notation and the application can't register schemas (auto-register is off), register the subjects of the new and renamed internal topics before the upgrade: the subject follows the topic name. See <a href="#other-effects-of-the-new-names">Other effects of the new names</a>.</li>
+<li>Add <code>store: {type: keyValue}</code> to a <code>toTable</code> or foreign-key join whose table a later step reads, other than the next step, for example a join in another pipeline through <code>as:</code>, or KSML stops. See <a href="#stores-and-internal-topics-without-a-name-get-new-names">Stores and internal topics without a name get new names</a>.</li>
+<li>Give a <code>name:</code> to the stateful steps of a pipeline that has more than one of the same type, such as two <code>count</code> steps, and to the stateful steps in a branch, or KSML stops. See <a href="#more-than-one-step-of-the-same-type-without-a-name">More than one step of the same type without a name</a>.</li>
+<li>Check that no two steps have the same <code>name:</code> when one of them has a store, also across pipelines. In 1.x the second step got the suffix <code>_001</code>, and now KSML stops. See <a href="#two-steps-with-the-same-name">Two steps with the same name</a>.</li>
 <li>If you rely on every update of an <code>aggregate</code>, <code>count</code>, <code>reduce</code> or table being emitted, set <code>caching: false</code> on its store.</li>
 <li>If Python code calls <code>put</code> or <code>remove</code> on a session store, check that each session key is a dict with <code>key</code>, <code>start</code> and <code>end</code>, with <code>int</code> times. A session key that is not valid now raises an error instead of being ignored.</li>
 <li>If you set <code>errorHandling.produce.handler: continueOnFail</code>, check that you can lose records: KSML now skips a record that it can not serialize, where 1.x stopped. See <a href="../reference/configuration-reference/#records-that-ksml-can-not-write">Records that KSML can not write</a>.</li>
@@ -2666,7 +2816,7 @@
 <li>If you set <code>processing.exception.handler</code> in the <code>kafka</code> section, move it to <code>errorHandling.process</code>: KSML now sets this Kafka Streams setting itself, and logs a warning that it ignores yours. For example, <code>LogAndContinueProcessingExceptionHandler</code> becomes <code>handler: continueOnFail</code>.</li>
 <li>Check <code>reduce</code> and <code>aggregate</code> functions that handle <code>None</code>, and functions that return <code>None</code>: tombstones are now handled like in Kafka Streams.</li>
 <li>Check consumers of topics that get empty <code>json</code> or union keys or values, and <code>valueJoiner</code>s that read such a table: an empty key or value is no longer a <code>null</code> key or a tombstone.</li>
-<li>Add a <code>store</code> to a table (<code>store: {type: keyValue}</code>) when any of these holds: you read it through <code>ksml-query</code>; a <code>filter</code>, <code>mapValues</code> or <code>toStream</code> on it feeds Python code that must not get <code>None</code> for non-matching records; or a <code>count</code>, <code>aggregate</code> or <code>reduce</code> without a <code>store</code> comes after it and you want to keep that state on the upgrade. A table without a <code>store</code> is no longer materialized. See <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>.</li>
+<li>Add a <code>store</code> to a table (<code>store: {type: keyValue}</code>) when any of these holds: you read it through <code>ksml-query</code>; or a <code>filter</code>, <code>mapValues</code> or <code>toStream</code> on it feeds Python code that must not get <code>None</code> for non-matching records. A table without a <code>store</code> is no longer materialized. See <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>.</li>
 <li>If you set <code>topology.optimization: none</code>, add a <code>store</code> to each table that a join or <code>groupBy</code> uses. Without one, KSML does not start. See <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>.</li>
 <li>Check your Python code and <code>modulePath</code> modules for modules that Python 3.13 removed, such as <code>cgi</code>, <code>telnetlib</code>, <code>imghdr</code> and <code>pipes</code>.</li>
 <li>If you set <code>allowNativeAccess: true</code>, check that only one definition file imports C extension modules such as <code>ctypes</code>, and that this file does not have both pipelines and producers.</li>
@@ -2892,7 +3042,7 @@
 </tr>
 </tbody>
 </table>
-<p>This applies to stores under <code>stores</code> and to stores declared inside an operation or on a table. Operations and globalTables without a <code>store</code> do not change. For tables without a <code>store</code>, see <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>. An option you set explicitly keeps its value.</p>
+<p>This applies to stores under <code>stores</code> and to stores declared inside an operation or on a table. Operations and globalTables without a <code>store</code> do not change, but the stores of operations without a <code>store</code> get new names, see <a href="#stores-and-internal-topics-without-a-name-get-new-names">Stores and internal topics without a name get new names</a>. For tables without a <code>store</code>, see <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>. An option you set explicitly keeps its value.</p>
 <p>What changes for a running application:</p>
 <ul>
 <li>Each declared store gets a changelog topic named <code>&lt;application.id&gt;-&lt;store name&gt;-changelog</code>. If topics are created by hand or need ACLs in your cluster, create them or let the application create topics before the upgrade. A table with a <code>store</code> uses its input topic as changelog when <code>topology.optimization</code> is <code>all</code>, the runner's default.</li>
@@ -2908,7 +3058,7 @@
 </ul>
 <p>On the first start, KSML checks the local state that 1.x left, before Kafka Streams starts:</p>
 <ul>
-<li>A persistent store that leaves out <code>logging</code> had no changelog in 1.x, and a new, empty changelog can't restore its state. So KSML stops when such a store has local state, and changes nothing. Set <code>logging: false</code> to keep the 1.x behavior, or <code>logging: true</code> to start a changelog with only the new updates. With <code>exactly_once_v2</code>, <code>logging: true</code> makes Kafka Streams delete the old state of all stores in the same task, until the store has written to its new changelog there: run with <code>processing.guarantee: at_least_once</code> until then. The error names these tasks and stores. To keep the old state in the changelog, set <code>logging: true</code> while still on 1.x, and upgrade once the changelog has the state you need. For the shared store of a stream-stream <code>leftJoin</code> or <code>outerJoin</code>, set <code>logging: false</code> on both join stores, or <code>logging: true</code> on <code>thisStore</code>.</li>
+<li>A persistent store that leaves out <code>logging</code> had no changelog in 1.x, and a new, empty changelog can't restore its state. So KSML stops when such a store has local state, and changes nothing. Set <code>logging: false</code> to keep the 1.x behavior, or <code>logging: true</code> to start a changelog with only the new updates. With <code>exactly_once_v2</code>, <code>logging: true</code> makes Kafka Streams delete the old state of all stores in the same task, until the store has written to its new changelog there: run with <code>processing.guarantee: at_least_once</code> until then. The error names these tasks and stores. To keep the old state in the changelog, set <code>logging: true</code> while still on 1.x, and upgrade once the changelog has the state you need. For the shared store of a stream-stream <code>leftJoin</code> or <code>outerJoin</code>, set <code>logging: false</code> on both join stores, or <code>logging: true</code> on <code>thisStore</code>. This check skips a store that you pinned to a name that Kafka Streams generated in 1.x, such as <code>KSTREAM-AGGREGATE-STATE-STORE-0000000003</code>: Kafka Streams gave it a changelog in 1.x.</li>
 <li>KSML 2.0.0 can't read the 1.x state of a persistent window store for Python with <code>timestamped: true</code>. With <code>logging: true</code>, KSML deletes this state once, and Kafka Streams restores it from the changelog. Without it, KSML stops: delete the files that the error names, or rename the store. With <code>exactly_once_v2</code>, KSML also stops when this delete would take a store with <code>logging: false</code> along: start once with <code>processing.guarantee: at_least_once</code>.</li>
 <li>The check runs once. It reads <code>logging</code> and <code>timestamped</code> in your YAML as the 1.x options, so do the first start with the 1.x options. Then KSML writes <code>.ksml-store-format</code> in <code>&lt;storageDirectory&gt;/&lt;application.id&gt;</code>. If you go back to 1.x and upgrade again, delete this file first.</li>
 </ul>
@@ -2931,7 +3081,7 @@ application or after a reset, because existing state keeps its old format. See
 <p>A store that was in memory without a changelog in 1.x started empty after every restart. After the upgrade, it starts empty once more, because there is no earlier state to restore, and from then on it keeps its state.</p>
 <h2 id="source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</h2>
 <p>On the 1.x line, KSML gave every table its own state store, also when the table had no <code>store</code> field. That store was in memory and had no changelog. Kafka Streams does not give a source table a store unless an operation needs one, and the extra store changed KSML's output. From 2.0.0 a table without a <code>store</code> field is no longer materialized by KSML. It behaves like <code>builder.table(topic)</code> in Kafka Streams.</p>
-<p>Three things change. Add a <code>store</code> to a table (<code>store: {type: keyValue}</code> is enough) to keep the 1.x behaviour for that table.</p>
+<p>Two things change. Add a <code>store</code> to a table (<code>store: {type: keyValue}</code> is enough) to keep the 1.x behaviour for that table.</p>
 <p><strong>1. A <code>filter</code>, <code>mapValues</code> or <code>toStream</code> directly on the table sends more records.</strong> The table now forwards a result for every input record: the value when it passes, a tombstone (a <code>None</code> value) when it does not, also for a key that never matched and for a delete. In 1.x the materialized table forwarded a change only when the filtered value changed, so it sent fewer records. A function after <code>toStream</code> (<code>forEach</code>, <code>peek</code>, <code>mapValues</code>, ...) now gets <code>None</code> for these tombstones. Guard your Python code against <code>None</code>, or add a <code>store</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="c1"># A function after a table filter + toStream now gets None for records that do not pass</span>
 <a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -2944,7 +3094,7 @@ application or after a reset, because existing state keeps its old format. See
 <li>With <code>topology.optimization: all</code> (the runner default, also in 1.x) Kafka Streams uses the input topic as the changelog, so it creates <strong>no</strong> new changelog topic. The store has a generated name (<code>&lt;topic&gt;-STATE-STORE-&lt;number&gt;</code>), which can change when you add or remove a table. That is safe, because the store is rebuilt from the input topic. Keep all keys in the input topic (a compacted topic does that), or the rebuilt table misses rows.</li>
 <li>With <code>topology.optimization: none</code> the store gets its own changelog topic, named after the generated store name. When that name changes, the table starts empty and misses rows, without an error. So KSML does not start when a join or <code>groupBy</code> uses a table without a <code>store</code> under <code>topology.optimization: none</code>. The error names the tables. Add a <code>store</code> to each of them (<code>store: {type: keyValue}</code>). The store is then named after the topic, and its name does not change. Note that a table with a <code>store</code> is materialized, so a <code>filter</code> on it sends the 1.x output of point 1.</li>
 </ul>
-<p><strong>3. Generated store names shift, which loses state on an upgrade.</strong> <code>builder.table(topic, consumed)</code> takes a generated store name from the Kafka Streams name counter, which the 1.x named store did not. This moves the generated name of every later unnamed store: a <code>count</code>, <code>aggregate</code> or <code>reduce</code> without a <code>store</code> that comes after a table without a <code>store</code> gets a new store name, so its changelog topic name changes and Kafka Streams does not restore its state after the upgrade. There is no error and no warning. To keep the state, add <code>store:</code> to each table without one (this also keeps the 1.x output of point 1).</p>
+<p>The generated name of such a store does not move the names of other stores: KSML names the stores of operations without a <code>store</code> after their pipeline, see <a href="#stores-and-internal-topics-without-a-name-get-new-names">Stores and internal topics without a name get new names</a>.</p>
 <p><strong><code>ksml-query</code>.</strong> A table without a <code>store</code> can no longer be read through the REST API. A table with a <code>store</code> is read by its <strong>topic</strong> name, because KSML names a table's store after the topic (the <code>name</code> in the <code>store</code> field is ignored for a table):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># Before (KSML 1.x): queryable at /state/keyValue/user_profiles/ with no store field</span>
 <a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="nt">tables</span><span class="p">:</span>
@@ -2963,6 +3113,211 @@ application or after a reset, because existing state keeps its old format. See
 <a id="__codelineno-18-15" name="__codelineno-18-15" href="#__codelineno-18-15"></a><span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keyValue</span>
 </code></pre></div>
 <p>Global tables are not affected: Kafka Streams always materializes a <code>GlobalKTable</code>.</p>
+<h2 id="stores-and-internal-topics-without-a-name-get-new-names">Stores and internal topics without a name get new names</h2>
+<p>In KSML 1.x, Kafka Streams named a store that you didn't name with a counter over the whole topology, for example
+<code>KSTREAM-AGGREGATE-STATE-STORE-0000000003</code>. When you added a pipeline above it, the store got another number and
+started empty, or took over the data of another pipeline. Operations with a store had names like <code>myapp_step2</code>, and
+Kafka Streams named some internal topics after them, so those moved too.</p>
+<p>KSML 2.0.0 names these stores, internal topics and operations after the namespace, the pipeline and the operation
+type, for example <code>myapp_count_clicks_count</code>. They keep their names when you add, remove or reorder pipelines, or add
+a stateless step. See <a href="../reference/state-store-reference/#store-names">Store Names</a> for the rules and the changes that
+still rename them.</p>
+<p>This renames them once, on the upgrade. Without the steps below, these stores start empty in 2.0.0:</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>KSML 1.x</th>
+<th>KSML 2.0.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Store of a <code>count</code>, <code>reduce</code> or <code>toTable</code> without <code>store</code>, and the result store of a foreign-key join</td>
+<td><code>KSTREAM-AGGREGATE-STATE-STORE-0000000003</code>, <code>KSTREAM-REDUCE-STATE-STORE-...</code>, <code>KSTREAM-TOTABLE-STATE-STORE-...</code>, <code>KTABLE-...</code></td>
+<td><code>myapp_&lt;pipeline&gt;_count</code>, <code>myapp_&lt;pipeline&gt;_reduce</code>, ...</td>
+</tr>
+<tr>
+<td>Store declared in an operation without <code>name</code></td>
+<td><code>step2</code></td>
+<td><code>myapp_&lt;pipeline&gt;_&lt;type&gt;</code></td>
+</tr>
+<tr>
+<td>Repartition topic of <code>groupBy</code>, <code>groupByKey</code> and stream-table joins</td>
+<td><code>&lt;application.id&gt;-myapp_step2-repartition</code></td>
+<td><code>&lt;application.id&gt;-myapp_&lt;pipeline&gt;_groupBy-repartition</code>, ...</td>
+</tr>
+<tr>
+<td>Repartition topics of joins between two streams</td>
+<td><code>&lt;application.id&gt;-myapp_step2-left-repartition</code>, <code>...-right-repartition</code></td>
+<td><code>&lt;application.id&gt;-myapp_&lt;pipeline&gt;_join-left-repartition</code>, ...</td>
+</tr>
+<tr>
+<td>Subscription store and topics of foreign-key joins</td>
+<td><code>myapp_step2-subscription-store</code>, <code>&lt;application.id&gt;-myapp_step2-subscription-registration-topic</code>, <code>...-subscription-response-topic</code></td>
+<td><code>myapp_&lt;pipeline&gt;_join-subscription-store</code>, ...</td>
+</tr>
+<tr>
+<td>Buffer store of <code>suppress</code></td>
+<td><code>myapp_pipelines_&lt;pipeline&gt;_via_step4_suppress-store</code></td>
+<td><code>myapp_&lt;pipeline&gt;_suppress-store</code></td>
+</tr>
+<tr>
+<td>Repartition topic of <code>repartition</code> with <code>numberOfPartitions</code> or <code>partitioner</code></td>
+<td><code>&lt;application.id&gt;-myapp_pipelines_&lt;pipeline&gt;_via_step1_repartition-repartition</code></td>
+<td><code>&lt;application.id&gt;-myapp_&lt;pipeline&gt;_repartition-repartition</code></td>
+</tr>
+<tr>
+<td>Repartition topic of <code>repartition</code> without these options</td>
+<td><code>&lt;application.id&gt;-KSTREAM-REPARTITION-0000000003-repartition</code>, also with a <code>name:</code> on the step</td>
+<td><code>&lt;application.id&gt;-myapp_&lt;pipeline&gt;_repartition-repartition</code></td>
+</tr>
+</tbody>
+</table>
+<p>A store has a changelog topic <code>&lt;application.id&gt;-&lt;store name&gt;-changelog</code>. A second operation with a store at the same
+step in another pipeline had <code>_001</code> in 1.x (<code>myapp_step2_001</code>), and so on. In a branch, 2.0.0 adds the branch:
+<code>myapp_&lt;pipeline&gt;_branch1_count</code>, and in a nested branch every level: <code>myapp_&lt;pipeline&gt;_branch1_branch2_count</code>.</p>
+<p>Not renamed: stores with a name, the processor and internal topics of steps with a <code>name:</code> (<code>myapp_&lt;name&gt;</code>, as in
+1.x), and globalTables and tables with a <code>store</code> under <code>tables:</code> and <code>globalTables:</code>. A table without a <code>store</code> no
+longer has a store of its own, see
+<a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>. The store of a step with a <code>name:</code> but without
+<code>store</code> is renamed: Kafka Streams named it in 1.x (<code>KSTREAM-AGGREGATE-STATE-STORE-0000000003</code>), and 2.0.0 names it
+after the step (<code>myapp_&lt;name&gt;</code>).</p>
+<p>A <code>toTable</code> and a foreign-key join without <code>store</code> get a store only when a later step reads their table, as in 1.x.
+Without a store, a <code>filter</code> after them sends a tombstone for each record that does not match, as in Kafka Streams.
+When the next step reads the table, for example a join, <code>groupBy</code> or <code>suppress</code>, KSML names the store after the step,
+with a changelog topic. When another later step reads it, for example a join after a <code>filter</code>, or a join in another
+pipeline through <code>as:</code>, KSML stops at startup and names the step, because Kafka Streams would name the store with a
+counter. Add <code>store: {type: keyValue}</code> to that step, or <code>store</code> with the 1.x name to keep its state:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">toTable</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">  </span><span class="nt">store</span><span class="p">:</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keyValue</span>
+</code></pre></div>
+<h3 id="keep-the-state-of-unnamed-stores">Keep the state of unnamed stores</h3>
+<p>To keep the data, give the stores and operations their 1.x names in the 2.0.0 definition. Do it for all of them at
+once, in the same deploy as the upgrade:</p>
+<ol>
+<li><strong>Find the old names</strong> in the startup log of the 1.x application, running the same definition that you upgrade.
+   KSML logs the topology with each processor and its stores, for example
+   <code>Processor: myapp_step2 (stores: [KSTREAM-AGGREGATE-STATE-STORE-0000000003])</code>. The processor name shows the step,
+   not the pipeline: find the pipeline by the <code>Source:</code> topic and the other processors of the same sub-topology. The
+   internal topics are in the <code>Sink:</code> and <code>Source:</code> lines. Check that the changelog topics, such as
+   <code>&lt;application.id&gt;-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog</code>, exist.</li>
+<li>
+<p><strong>Set the old store names</strong> with <code>store</code>. A store needs only <code>name</code> and <code>type</code> (<code>keyValue</code>, or <code>window</code> or
+   <code>session</code> after a <code>windowByTime</code> or <code>windowBySession</code>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">count</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="nt">store</span><span class="p">:</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KSTREAM-AGGREGATE-STATE-STORE-0000000003</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keyValue</span>
+</code></pre></div>
+<p>Do this also for a step with a <code>name:</code>: its <code>name:</code> doesn't keep the store. A window or session store without
+<code>retention</code> and <code>windowSize</code> gets those of its windows, as in 1.x. A store
+declared without <code>name</code> in 1.x gets its old name the same way, with its options: <code>store: { name: step2, ... }</code>.
+3. <strong>Set the old operation names</strong> with <code>name:</code> on the step, without the namespace, to keep the stores and topics
+   that Kafka Streams names after the operation:
+* A foreign-key join: <code>name: step2</code> (or <code>step2_001</code>) keeps its subscription store and topics. Write the name with
+  its suffix in full: two steps with <code>name: step2</code> stop the definition, they don't get <code>_001</code>. The subscription
+  store is state: without it, an update of the other table doesn't reach the records that joined it before. Set
+  the old name of the result store with <code>store</code> too, when the 1.x log lists it.
+* <code>suppress</code>: the 1.x name of the buffer store without the namespace and <code>-store</code>, for example
+  <code>name: pipelines_windowed_via_step4_suppress</code>.
+* <code>groupBy</code>, <code>groupByKey</code>, joins and <code>repartition</code>: the name keeps their repartition topics, for example
+  <code>name: step1</code>, or <code>name: pipelines_repartitioned_via_step1_repartition</code> for a <code>repartition</code> with
+  <code>numberOfPartitions</code> or <code>partitioner</code>. A <code>repartition</code> without these options had a topic that Kafka Streams
+  named (<code>KSTREAM-REPARTITION-...</code>), which a name can't give back. You can also let them get new names:
+  repartition topics only hold records on their way, so stop the 1.x application once it has no lag.
+4. <strong>Upgrade without other changes</strong>: the same <code>application.id</code>, and no other changes to the definition. Stop the 1.x
+   application once it has no consumer lag, see the <a href="#quick-checklist">Quick checklist</a>. KSML 2.0.0 restores the
+   stores from their changelog topics.</p>
+</li>
+</ol>
+<p>The pinned names are fixed strings, so they stay the same from now on. KSML logs the names it still generates at
+startup, see <a href="../reference/state-store-reference/#name-your-stores">Store Names</a>.</p>
+<p>On the first start, KSML stops and changes nothing when the definition no longer uses state that KSML 1.x left: the
+local files, or the changelog topic <code>&lt;application.id&gt;-&lt;store&gt;-changelog</code>, of a store that Kafka Streams named
+(<code>KSTREAM-AGGREGATE-STATE-STORE-0000000003</code>), of a store declared without <code>name</code> (<code>step2</code>), of the subscription store
+of a foreign-key join without <code>name:</code> (<code>myapp_step2-subscription-store</code>), or of the buffer of a <code>suppress</code> without
+<code>name:</code>. The error names each store, where its state is, and the name to set (steps 2 and 3 above). A store with its
+1.x name keeps its state; one that was declared without <code>name</code> also goes through the check of
+<a href="#declared-stores-use-the-kafka-streams-defaults">Declared stores use the Kafka Streams defaults</a>.</p>
+<p>To find the changelog topics, KSML lists the topics that it may describe. On the first start it also stops when it
+can't list them within <code>default.api.timeout.ms</code>, because it can't tell whether state would be lost. To start without
+the 1.x state on purpose, delete the local files, or set <code>allowUnusedKsml1State: true</code> in the <code>ksml</code> section of the
+runner config (<code>ksmlRunnerConfig.allowUnusedKsml1State</code> in the Helm chart); the other first-start checks still run.
+On an <code>emptyDir</code> every start is a first start, so keep this setting until you have deleted the old changelog topics.</p>
+<p>On every start, KSML also warns about the internal topics that start with <code>&lt;application.id&gt;-</code> and that no step uses,
+such as the repartition and foreign-key join topics of 1.x, or the changelog topic of a renamed pipeline. Ignore the
+topics of another application whose <code>application.id</code> starts with yours.</p>
+<h3 id="two-steps-with-the-same-name">Two steps with the same name</h3>
+<p>In 1.x, two steps could have the same <code>name:</code>, also in different pipelines: the second one got the suffix <code>_001</code>.
+Which step got the suffix depended on the order of the pipelines. In 2.0.0, the <code>name:</code> of a step with a store, such
+as <code>count</code>, <code>reduce</code>, <code>aggregate</code>, <code>groupBy</code>, <code>toTable</code> or a join, must be unique. Otherwise KSML stops with
+<code>Operation name "myapp_counter" is already used</code>. This also holds when one of the two steps has no store, such as a
+<code>peek</code>, and when the step sets <code>store.name</code>.</p>
+<p>Give each step its own name. To keep the 1.x processor name, and with it the <code>operation_name</code> metric label, write
+the suffix that 1.x gave in full. You find it in the 1.x startup log, for example <code>Processor: myapp_counter_001</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="nt">pipelines</span><span class="p">:</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="nt">clicks</span><span class="p">:</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">    </span><span class="nt">via</span><span class="p">:</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">groupByKey</span>
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">count</span>
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">counter</span>
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="w">        </span><span class="nt">store</span><span class="p">:</span>
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="w">          </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KSTREAM-AGGREGATE-STATE-STORE-0000000001</span>
+<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="w">          </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keyValue</span>
+<a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="w">  </span><span class="nt">views</span><span class="p">:</span>
+<a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="w">    </span><span class="nt">via</span><span class="p">:</span>
+<a id="__codelineno-21-12" name="__codelineno-21-12" href="#__codelineno-21-12"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">groupByKey</span>
+<a id="__codelineno-21-13" name="__codelineno-21-13" href="#__codelineno-21-13"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">count</span>
+<a id="__codelineno-21-14" name="__codelineno-21-14" href="#__codelineno-21-14"></a><span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">counter_001</span>
+<a id="__codelineno-21-15" name="__codelineno-21-15" href="#__codelineno-21-15"></a><span class="w">        </span><span class="nt">store</span><span class="p">:</span>
+<a id="__codelineno-21-16" name="__codelineno-21-16" href="#__codelineno-21-16"></a><span class="w">          </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KSTREAM-AGGREGATE-STATE-STORE-0000000005</span>
+<a id="__codelineno-21-17" name="__codelineno-21-17" href="#__codelineno-21-17"></a><span class="w">          </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keyValue</span>
+</code></pre></div>
+<p>The <code>name:</code> doesn't keep the store of a <code>count</code>: set its 1.x name with <code>store</code>, as in step 2 above. For a
+foreign-key join, <code>suppress</code> or a repartition, the <code>name:</code> does keep stores and topics, so write the 1.x name with
+its suffix in full there (step 3 above).</p>
+<h3 id="more-than-one-step-of-the-same-type-without-a-name">More than one step of the same type without a name</h3>
+<p>A pipeline can have only one stateful step of each type without <code>name:</code>, and a stateful step in a branch needs a
+<code>name:</code>, or KSML stops with an error that lists the steps. Their generated names follow their order or the position
+of the branch, so adding or removing one would move the data of the others. Set a <code>name:</code> on these steps: on the
+upgrade, the 1.x names from <a href="#keep-the-state-of-unnamed-stores">Keep the state of unnamed stores</a>, or the names after
+the arrow in the error when the steps may start with new names. See
+<a href="../reference/state-store-reference/#name-your-stores">Name Your Stores</a> for the rules.</p>
+<h3 id="other-effects-of-the-new-names">Other effects of the new names</h3>
+<ul>
+<li>Processors of operations with a store have new names, for example <code>myapp_count_clicks_count</code> instead of
+  <code>myapp_step2</code>. They show in the topology log, and in the <code>operation_name</code> label of the <code>ksml_execution_time</code>
+  metric of their functions (see <a href="../reference/metrics-reference/">Metrics Reference</a>). Update dashboards and alerts
+  that use them. This includes <code>groupBy</code> and <code>groupByKey</code>, because Kafka Streams names their repartition topic after
+  them.</li>
+<li>Processors of <code>filter</code>, <code>filterNot</code> and <code>mapValues</code> (also <code>mapValue</code> and <code>transformValue</code>) have new names too. In
+  1.x they were named like operations with a store (<code>myapp_step2</code>). Without a <code>store</code> they are now named after their
+  step, like other operations: <code>myapp_pipelines_&lt;pipeline&gt;_via_step2_filter</code>. A <code>mapValues</code> shows as
+  <code>transformValue</code>, like a <code>map</code> shows as <code>transformKeyValue</code>. With a <code>store</code> they are named like operations with a
+  store.</li>
+<li>If topics are created by hand or need ACLs in your cluster, create the new changelog, repartition and subscription
+  topics, or allow the application to create them, before the upgrade. KSML checks at startup that every internal
+  topic name fits in 249 characters, also with the topic prefix of Axual Platform.</li>
+<li>Internal topics use the notation of their step. With a schema registry notation, such as Avro or Protobuf, the
+  subject of an internal topic follows its name (<code>TopicNameStrategy</code> in Confluent, <code>TopicIdStrategy</code> in Apicurio),
+  so the new and renamed internal topics need new subjects. When the application registers schemas itself, this
+  happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
+  first record fails.</li>
+</ul>
+<h3 id="delete-the-old-topics">Delete the old topics</h3>
+<p>Kafka Streams doesn't delete the internal topics of the old names. Once KSML 2.0.0 runs and you don't go back to
+1.x, delete the topics of the names you didn't keep: the old changelog topics
+(<code>&lt;application.id&gt;-KSTREAM-...-changelog</code>, and <code>&lt;application.id&gt;-step2-changelog</code> when the store set <code>logging: true</code> in
+1.x), repartition topics
+(<code>&lt;application.id&gt;-myapp_step2-repartition</code>, <code>&lt;application.id&gt;-myapp_step2-left-repartition</code>,
+<code>&lt;application.id&gt;-KSTREAM-REPARTITION-...-repartition</code>) and foreign-key join topics
+(<code>&lt;application.id&gt;-myapp_step2-subscription-...</code>). Compare the topics that start with the <code>application.id</code> with the
+topology log of 2.0.0 and its generated names, for example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>kafka-topics.sh<span class="w"> </span>--bootstrap-server<span class="w"> </span>&lt;broker&gt;<span class="w"> </span>--list<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s1">'^&lt;application.id&gt;-'</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>kafka-topics.sh<span class="w"> </span>--bootstrap-server<span class="w"> </span>&lt;broker&gt;<span class="w"> </span>--delete<span class="w"> </span>--topic<span class="w"> </span><span class="s1">'&lt;application.id&gt;-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog'</span>
+</code></pre></div>
 <h2 id="tombstones-are-handled-like-in-kafka-streams">Tombstones are handled like in Kafka Streams</h2>
 <p>A tombstone is a record with a key but no value. It means "delete this key". On the 1.x line, KSML did not give a tombstone to Kafka Streams as a <code>null</code>, for example on a <code>json</code> or <code>avro</code> topic, nor a <code>None</code> returned by a function. So Kafka Streams did not see a delete:</p>
 <ul>
@@ -3001,13 +3356,13 @@ application or after a reset, because existing state keeps its old format. See
 <p>In KSML 1.x, a dict made from a struct, such as an Avro record, had two extra keys: <code>@type</code> (the schema name) and <code>@schema</code> (the full schema). Release 1.2.0 deprecated them. Since 1.2.0, KSML ignores both keys when a dict comes back. In 1.1 and older, they could choose the schema of a returned dict.</p>
 <p>In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises <code>KeyError: '@type'</code>. With the default error handling, KSML stops at the first record that reaches this code.</p>
 <p>What you need to do: remove the code that deletes, reads or sets <code>@type</code> or <code>@schema</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># Before (KSML 1.x)</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">sensordata</span> <span class="o">=</span> <span class="n">value1</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="k">del</span> <span class="n">sensordata</span><span class="p">[</span><span class="s2">"@type"</span><span class="p">]</span>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="k">del</span> <span class="n">sensordata</span><span class="p">[</span><span class="s2">"@schema"</span><span class="p">]</span>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="c1"># After (KSML 2.0.0)</span>
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="n">sensordata</span> <span class="o">=</span> <span class="n">value1</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="c1"># Before (KSML 1.x)</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">sensordata</span> <span class="o">=</span> <span class="n">value1</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="k">del</span> <span class="n">sensordata</span><span class="p">[</span><span class="s2">"@type"</span><span class="p">]</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="k">del</span> <span class="n">sensordata</span><span class="p">[</span><span class="s2">"@schema"</span><span class="p">]</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="c1"># After (KSML 2.0.0)</span>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="n">sensordata</span> <span class="o">=</span> <span class="n">value1</span>
 </code></pre></div>
 <p>If the same code must also run on 1.x, use <code>value.pop("@type", None)</code> and <code>value.pop("@schema", None)</code>, which do not fail when the key is missing.</p>
 <p>A key called <code>@type</code> or <code>@schema</code> that your code adds to a dict is now an ordinary field, so for example a <code>json</code> value gets it on the topic. KSML 1.x removed these keys, but 2.0.0 keeps them and logs nothing, so only a consumer of the topic notices the extra field, for example one with a strict JSON schema. To choose the type of the output, set the <code>resultType</code> of the function.</p>
@@ -3018,11 +3373,11 @@ the logical type when it reads and writes a record. One of these changes what yo
 <h3 id="a-decimal-is-now-a-string">A decimal is now a string</h3>
 <p>An Avro <code>decimal</code> used to arrive in Python as raw bytes, because KSML treated it as its base <code>bytes</code>
 type. It is now a string holding the exact number.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
-<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
 </code></pre></div>
 <p>What you need to do: if a Python function reads a <code>decimal</code> field, treat it as a string. Use
 <code>float(value["amount"])</code> or Python's <code>decimal.Decimal</code> when you need to calculate with it. When you

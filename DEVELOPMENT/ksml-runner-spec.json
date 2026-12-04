@@ -78,6 +78,11 @@
     "KSMLConfig" : {
       "type" : "object",
       "properties" : {
+        "allowUnusedKsml1State" : {
+          "type" : "boolean",
+          "description" : "Start without the KSML 1.x state that no store uses any more, local or in a changelog topic. That state is then lost. Default value is false",
+          "default" : false
+        },
         "applicationServer" : {
           "$ref" : "#/$defs/ApplicationServerConfig",
           "description" : "Configures a REST API for state store queries and health checks"
