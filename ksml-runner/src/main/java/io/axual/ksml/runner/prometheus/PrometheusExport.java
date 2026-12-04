@@ -86,13 +86,14 @@ public class PrometheusExport implements Closeable {
      * (jmx_scrape_duration_seconds, jmx_config_reload_*) as separate collectors on the registry. It is
      * then unregistered and replaced by a {@link HelpEnrichingCollector} wrapper: unregistering the
      * MultiCollector leaves those operational metrics in place, while the wrapper exposes the JMX
-     * metrics with descriptive HELP text.
+     * metrics with descriptive HELP text. An {@link ApplicationIdLabelCollector} around it adds the
+     * {@code application_id} label to the Kafka metrics.
      */
     static void registerJmxCollectorWithHelpText(PrometheusRegistry registry, File configFile) throws IOException, MalformedObjectNameException {
         final var jmxCollector = new JmxCollector(configFile, JmxCollector.Mode.AGENT);
         jmxCollector.register(registry);
         registry.unregister(jmxCollector);
-        registry.register(new HelpEnrichingCollector(jmxCollector));
+        registry.register(new ApplicationIdLabelCollector(new HelpEnrichingCollector(jmxCollector)));
     }
 
     public synchronized void stop() {

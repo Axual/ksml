@@ -107,6 +107,7 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * Breaking change: Python dicts made from structs, such as Avro records and window store keys, no longer have the `@type` and `@schema` keys that 1.2.0 deprecated. Code that deletes them raises `KeyError`, and a `@type` or `@schema` key that a function returns is now an ordinary field. See [Upgrading to 2.0.0](migration-to-2.0.0.md#python-dicts-no-longer-have-type-and-schema).
 * Breaking change for Java code that extends KSML: `NativeDataObjectMapperWithSchema` is removed, and `PythonDataObjectMapper` has the constructors `PythonDataObjectMapper()` and `PythonDataObjectMapper(Context)` instead of the ones with a `boolean`. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
 * The `# HELP` line of the Kafka Streams, consumer, producer and admin client metrics (`kafka_streams_*`, `kafka_consumer_*`, `kafka_producer_*`, `kafka_admin_client_*`) on the Prometheus endpoint now has only Kafka's description. Before, it ended with the JMX bean name, for example `kafka.streams:name=null,type=stream-metrics,attribute=alive-stream-threads`.
+* The Kafka Streams, consumer, producer and admin client metrics on the Prometheus endpoint have a new `application_id` label with the `application.id` of the KSML application, so you no longer have to take it out of the `client_id` label. See [Metrics Reference](reference/metrics-reference.md#other-exposed-metrics).
 
 ## 1.3.0 (2026-06-23)
 
