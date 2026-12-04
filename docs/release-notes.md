@@ -36,6 +36,7 @@
 ## 1.4.1 (unreleased)
 
 * Fixed `repartition` without `numberOfPartitions` and `partitioner`. It did not pass the serdes of the stream, so Kafka Streams failed at startup with "Please specify a key serde" unless the runner set default serdes. The repartition topic keeps its generated name, so state is kept on upgrade.
+* Fixed: with a Kafka config provider, KSML read `application.id` and the Axual pattern keys before the provider replaced `${env:NAME}`, so topic names, schema subjects and the `ksml_app` metric got the raw text. KSML now replaces the config provider values first. The configuration reference now shows `${env:NAME}`: KSML does not replace a plain `${NAME}`. See [Environment Variables in the Kafka Configuration](reference/configuration-reference.md#environment-variables-in-the-kafka-configuration).
 
 ## 1.4.0 (2026-12-14)
 

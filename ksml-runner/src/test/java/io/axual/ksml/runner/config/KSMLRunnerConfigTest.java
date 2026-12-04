@@ -25,8 +25,11 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +65,26 @@ class KSMLRunnerConfigTest {
         assertThat(ksmlRunnerConfig.getKafkaConfigMap())
                 .isNotNull()
                 .containsExactlyInAnyOrderEntriesOf(expectedKafkaConfig);
+    }
+
+    @Test
+    @DisplayName("The application id comes from the config provider")
+    void applicationIdIsResolvedByConfigProvider(@TempDir Path dir) throws IOException {
+        final var file = dir.resolve("values.properties");
+        Files.writeString(file, "app=my-app\n");
+        final var yaml = """
+                ksml:
+                  definitions: {}
+                kafka:
+                  config.providers: file
+                  config.providers.file.class: org.apache.kafka.common.config.provider.FileConfigProvider
+                  bootstrap.servers: broker:9092
+                  application.id: "${file:%s:app}"
+                """.formatted(file);
+
+        final var ksmlRunnerConfig = objectMapper.readValue(yaml, KSMLRunnerConfig.class);
+
+        assertThat(ksmlRunnerConfig.getApplicationId()).isEqualTo("my-app");
     }
 
     @Test
