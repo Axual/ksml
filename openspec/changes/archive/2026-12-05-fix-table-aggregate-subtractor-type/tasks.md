@@ -27,5 +27,5 @@
 
 ## 5. Verify
 
-- [ ] 5.1 Run `mvn clean verify` with a GraalVM `JAVA_HOME`, and check the Skipped count
-- [ ] 5.2 Check with `git diff --stat` that only the intended lines changed, and that all files use LF
+- [x] 5.1 Run `mvn clean verify` with a GraalVM `JAVA_HOME`, and check the Skipped count
+- [x] 5.2 Check with `git diff --stat` that only the intended lines changed, and that all files use LF
