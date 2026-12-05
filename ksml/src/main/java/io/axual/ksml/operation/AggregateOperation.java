@@ -115,7 +115,7 @@ public class AggregateOperation extends StoreOperation {
         final var userInit = new UserInitializer(init, tags);
         final var add = userFunctionOf(context, ADDER_NAME, adder, vr, superOf(k), superOf(v), superOf(vr));
         final var userAdd = new UserAggregator(add, tags);
-        final var sub = userFunctionOf(context, SUBTRACTOR_NAME, subtractor, vr, superOf(k), superOf(vr), superOf(vr));
+        final var sub = userFunctionOf(context, SUBTRACTOR_NAME, subtractor, vr, superOf(k), superOf(v), superOf(vr));
         final var userSub = new UserAggregator(sub, tags);
         final var kvStore = validateKeyValueStore(store(), k, vr);
         final var mat = materializedOf(context, kvStore);
