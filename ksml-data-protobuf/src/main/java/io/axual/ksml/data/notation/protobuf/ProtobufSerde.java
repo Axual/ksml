@@ -23,11 +23,8 @@ package io.axual.ksml.data.notation.protobuf;
 import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.exception.DataException;
-import io.axual.ksml.data.mapper.NativeDataObjectMapper;
 import io.axual.ksml.data.notation.NotationMetrics;
-import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataStruct;
-import io.axual.ksml.data.type.DataType;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
@@ -174,24 +171,6 @@ public class ProtobufSerde implements Serde<Object> {
         @Override
         public Object deserialize(String topic, Headers headers, byte[] data) {
             return read(topic, headers, data);
-        }
-    }
-
-    /**
-     * The serde mapper for {@link ProtobufSerde}. The serde maps between messages and KSML data itself, because it
-     * knows the descriptor, so this mapper passes structs through in both directions.
-     */
-    public static class PassThroughMapper extends NativeDataObjectMapper {
-        @Override
-        public DataObject toDataObject(DataType expected, Object value) {
-            if (value instanceof DataObject dataObject) return dataObject;
-            return super.toDataObject(expected, value);
-        }
-
-        @Override
-        public Object fromDataObject(DataObject value) {
-            if (value instanceof DataStruct struct) return struct.isNull() ? null : struct;
-            return super.fromDataObject(value);
         }
     }
 }

@@ -110,8 +110,8 @@ are only discovered via `ServiceLoader` (see `NotationFactories` in `ksml-runner
 they construct — are never instantiated in production. There's an acknowledged TODO about this
 gap at `ksml-runner/src/main/java/io/axual/ksml/runner/config/NotationConfig.java:70-74`.~~
 
-### 4. `ConfluentProtobufSchemaParser.parse()` is a permanent no-op **(verified directly)**
-_Won't fix for now - intentional_
+### 4. ~~`ConfluentProtobufSchemaParser.parse()` is a permanent no-op~~ **(Resolved: class removed)**
+_Resolved - Protobuf schemas are now loaded by `ProtobufSchemaLookup` with `ProtoFileParser`, and the old Protobuf schema parsers are removed._
 
 `ksml-data-protobuf-confluent/src/main/java/io/axual/ksml/data/notation/protobuf/confluent/ConfluentProtobufSchemaParser.java:33-35`
 
@@ -271,13 +271,13 @@ conflict markers remain.
   a no-op. It runs and is wired in — it just delivers none of its intended benefit.~~ **(Fixed
   2026-09-03)** — both durations changed to a 365-day expiry; also refactored from extending
   `PatternResolver` to holding it as a `delegate`, replacing inheritance with encapsulation.
-- `ProtobufFileElementSchemaMapper.toDataSchema`'s `namespace` parameter appears to have no
+- ~~`ProtobufFileElementSchemaMapper.toDataSchema`'s `namespace` parameter appears to have no
   effect on the returned schema (namespace always comes from `fileElement.getPackageName()`);
   same root cause likely makes `ApicurioProtobufSchemaParser.parse`'s `contextName` parameter
-  dead too.
-- `ProtobufSchema.fileDescriptor` record component is populated at both construction sites but
+  dead too.~~ **(Resolved: classes removed)**
+- ~~`ProtobufSchema.fileDescriptor` record component is populated at both construction sites but
   never read anywhere (`.fileDescriptor()` has zero call sites); only `.protoFileElement()` is
-  consumed.
+  consumed.~~ **(Resolved: class removed)**
 - `DataException.conversionFailed(DataType, DataType)` / `(String, String)` overloads have no
   production callers (only their own unit test).
 - `CsvDataObjectMapper.toDataObject`'s multi-row loop continuation is unreachable because the
@@ -336,18 +336,18 @@ versus what real (non-test) production call sites actually pass into it.
   `name` is dead too (`ParseNode.fromRoot(json, "Schema")` hardcodes the literal string `"Schema"`).
 - `AvroSchemaMapper.toDataSchema` — already documented via its own javadoc as ignored, using
   `schema.getNamespace()`/`schema.getName()` from the Avro `Schema` object instead.
-- `ProtobufFileElementSchemaMapper.toDataSchema` — uses `context.namespace` (derived from
-  `fileElement.getPackageName()`) instead of the parameter.
-- `ProtobufSchemaMapper.toDataSchema` — pure passthrough to the call above, so dead transitively.
+- ~~`ProtobufFileElementSchemaMapper.toDataSchema` - uses `context.namespace` (derived from
+  `fileElement.getPackageName()`) instead of the parameter.~~ (Removed.)
+- ~~`ProtobufSchemaMapper.toDataSchema` - pure passthrough to the call above, so dead transitively.~~ (Removed.)
 
 **What real call sites actually pass:**
 
-- `CsvSchemaParser.parse`, `XmlSchemaParser.parse`, `JsonSchemaLoader.parse`,
-  `ApicurioProtobufSchemaParser.parse` all go through the 2-arg convenience default
+- `CsvSchemaParser.parse`, `XmlSchemaParser.parse`, `JsonSchemaLoader.parse`
+  (and the removed `ApicurioProtobufSchemaParser.parse`) all go through the 2-arg convenience default
   (`toDataSchema(name, value)` → `toDataSchema(null, name, value)`), so `namespace` is always
   `null` at every one of these entry points today — even for Csv/Xml/Json, whose method bodies are
   wired to use it.
-- `AvroDataObjectMapper.java:173,294` and `ProtobufDataObjectMapper.java:70` are the only call
+- `AvroDataObjectMapper.java:173,294` and the removed `ProtobufDataObjectMapper.java:70` are the only call
   sites that pass a genuine, non-null `namespace` (`avroSchema.getNamespace()`,
   `descriptor.getFile().getPackage()`) — and in both cases the callee silently discards it,
   re-deriving the same value internally from the schema/descriptor object it was also given.

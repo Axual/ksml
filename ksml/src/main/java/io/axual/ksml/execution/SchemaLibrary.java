@@ -73,10 +73,10 @@ public class SchemaLibrary {
             }
         }
 
-        if (notation.schemaParser() == null) return null;
-
-        final var loader = new SchemaLoader(notation.name(), schemaDirectory, notation.filenameExtension());
-        final var schemaStr = loader.load(schemaName);
+        // A notation without a parser, such as Protobuf, loads its schemas only through its lookup
+        final var schemaStr = notation.schemaParser() != null
+                ? new SchemaLoader(notation.name(), schemaDirectory, notation.filenameExtension()).load(schemaName)
+                : null;
         if (schemaStr != null) {
             final var schema = notation.schemaParser().parse(schemaName + notation.filenameExtension(), schemaName, schemaStr);
             if (schema instanceof NamedSchema ns) {

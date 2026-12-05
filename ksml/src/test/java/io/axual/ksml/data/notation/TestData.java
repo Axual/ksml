@@ -58,9 +58,7 @@ public class TestData {
         /** All features: required fields, INTEGER age, enum default value. */
         FULL,
         /** {@link #FULL} but with LONG age — JSON Schema has no int32/int64 distinction. */
-        JSON,
-        /** {@link #FULL} but all fields optional and no enum default — proto3 has no {@code required} and drops defaults. */
-        PROTOBUF
+        JSON
     }
 
     public static StructSchema testSchema() {
@@ -72,25 +70,18 @@ public class TestData {
     }
 
     public static StructSchema testSchema(Variant variant) {
-        final var addressSchema = addressSchema(variant);
+        final var addressSchema = addressSchema();
         final var eyeColorSchema = eyeColorSchema();
         final var luckyNumbersSchema = new ListSchema(DataSchema.LONG_SCHEMA);
         final var accountNumberSchema = accountNumberSchema();
 
         final var ageSchema = variant == Variant.JSON ? DataSchema.LONG_SCHEMA : DataSchema.INTEGER_SCHEMA;
-        final boolean fieldsRequired = variant != Variant.PROTOBUF;
-        // Proto3 wire format drops field defaults; use the no-default constructor so the optional field's
-        // defaultValue matches what the protobuf reader produces (DataNull.INSTANCE).
-        final var eyeColor = variant == Variant.PROTOBUF
-                ? new StructSchema.Field(EYE_COLOR, eyeColorSchema, "Eye color", 5, false)
-                : new StructSchema.Field(EYE_COLOR, eyeColorSchema, "Eye color", 5, true, false, new DataString("BLUE"));
-
         final var fields = List.of(
-                new StructSchema.Field(NAME, DataSchema.STRING_SCHEMA, "Name", 1, fieldsRequired),
-                new StructSchema.Field(AGE, ageSchema, "Age", 2, fieldsRequired),
+                new StructSchema.Field(NAME, DataSchema.STRING_SCHEMA, "Name", 1, true),
+                new StructSchema.Field(AGE, ageSchema, "Age", 2, true),
                 new StructSchema.Field(ADDRESS, addressSchema, "Address", 3, false),
                 new StructSchema.Field(SHIPPING_ADDRESS, addressSchema, "Shipping address", 4, false),
-                eyeColor,
+                new StructSchema.Field(EYE_COLOR, eyeColorSchema, "Eye color", 5, true, false, new DataString("BLUE")),
                 new StructSchema.Field(LUCKY_NUMBERS, luckyNumbersSchema, "Lucky numbers", 6, false),
                 new StructSchema.Field(ACCOUNT_NUMBER, accountNumberSchema, "Account number", NO_TAG, false));
         return new StructSchema(NAMESPACE, "TestSchema", "Schema used for testing", fields, false);
@@ -122,13 +113,12 @@ public class TestData {
         return result;
     }
 
-    private static StructSchema addressSchema(Variant variant) {
-        final boolean fieldsRequired = variant != Variant.PROTOBUF;
+    private static StructSchema addressSchema() {
         final var fields = List.of(
-                new StructSchema.Field(STREET, DataSchema.STRING_SCHEMA, "Street field", 11, fieldsRequired),
-                new StructSchema.Field(POSTAL_CODE, DataSchema.STRING_SCHEMA, "Postal code field", 12, fieldsRequired),
-                new StructSchema.Field(CITY, DataSchema.STRING_SCHEMA, "City field", 13, fieldsRequired),
-                new StructSchema.Field(COUNTRY, DataSchema.STRING_SCHEMA, "Country field", 14, fieldsRequired));
+                new StructSchema.Field(STREET, DataSchema.STRING_SCHEMA, "Street field", 11, true),
+                new StructSchema.Field(POSTAL_CODE, DataSchema.STRING_SCHEMA, "Postal code field", 12, true),
+                new StructSchema.Field(CITY, DataSchema.STRING_SCHEMA, "City field", 13, true),
+                new StructSchema.Field(COUNTRY, DataSchema.STRING_SCHEMA, "Country field", 14, true));
         return new StructSchema(NAMESPACE, "AddressSchema", "Address schema used for testing", fields, false);
     }
 

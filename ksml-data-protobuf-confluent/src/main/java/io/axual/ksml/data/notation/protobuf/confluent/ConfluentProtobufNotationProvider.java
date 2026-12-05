@@ -23,7 +23,6 @@ package io.axual.ksml.data.notation.protobuf.confluent;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.NotationSettings;
-import io.axual.ksml.data.notation.protobuf.ProtobufDataObjectMapper;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
 import io.axual.ksml.data.notation.vendor.VendorNotationContext;
 import io.axual.ksml.data.notation.vendor.VendorNotationProvider;
@@ -51,12 +50,6 @@ public class ConfluentProtobufNotationProvider extends VendorNotationProvider {
     @Override
     public Notation createNotation(NotationContext context) {
         if (context == null) context = new NotationContext();
-        return new ProtobufNotation(
-                new VendorNotationContext(
-                        vendorName(),
-                        context,
-                        new ConfluentProtobufSerdeSupplier(registryClient),
-                        new ProtobufDataObjectMapper(new ConfluentProtobufFileElementDescriptorMapper(), context.nativeDataObjectMapper(), context.typeSchemaMapper())),
-                new ConfluentProtobufSchemaParser());
+        return new ProtobufNotation(new VendorNotationContext(vendorName(), context, new ConfluentProtobufSerdeSupplier(registryClient), null));
     }
 }

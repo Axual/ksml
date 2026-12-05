@@ -27,7 +27,6 @@ import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.apicurio.ApicurioConfigChecks;
-import io.axual.ksml.data.notation.protobuf.ProtobufDataObjectMapper;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
 import io.axual.ksml.data.notation.vendor.VendorNotationContext;
 import io.axual.ksml.data.notation.vendor.VendorNotationProvider;
@@ -61,13 +60,7 @@ public class ApicurioProtobufNotationProvider extends VendorNotationProvider {
         if (context == null) context = new NotationContext();
         ApicurioConfigChecks.rejectV2Configs(context.serdeConfigs());
         final var srClient = registryClient != null ? registryClient : createSrClient(MapUtil.stringKeys(context.serdeConfigs()));
-        return new ProtobufNotation(
-                new VendorNotationContext(
-                        vendorName(),
-                        context,
-                        new ApicurioProtobufSerdeSupplier(srClient),
-                        new ProtobufDataObjectMapper(new ApicurioProtobufFileElementDescriptorMapper(), context.nativeDataObjectMapper(), context.typeSchemaMapper())),
-                new ApicurioProtobufSchemaParser(context.nativeDataObjectMapper(), context.typeSchemaMapper()));
+        return new ProtobufNotation(new VendorNotationContext(vendorName(), context, new ApicurioProtobufSerdeSupplier(srClient), null));
     }
 
     // Created here rather than by the serde, so it uses the notation's serde configs and wrong settings fail at startup

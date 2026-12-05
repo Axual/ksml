@@ -31,6 +31,7 @@ import io.axual.ksml.data.serde.DataObjectSerde;
 import io.axual.ksml.data.serde.SerdeSupplier;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.StructType;
+import io.axual.ksml.data.util.ConvertUtil;
 import lombok.Getter;
 import org.apache.kafka.common.serialization.Serde;
 
@@ -40,20 +41,27 @@ import org.apache.kafka.common.serialization.Serde;
 public class ProtobufNotation extends BaseNotation {
     public static final String NOTATION_NAME = "protobuf";
     public static final DataType DEFAULT_TYPE = new StructType();
-    private static final DataObjectMapper<Object> PASS_THROUGH_MAPPER = new ProtobufSerde.PassThroughMapper();
+    // ProtobufSerde maps between messages and KSML data itself, so the outer serde passes its data through
+    private static final DataObjectMapper<Object> SERDE_MAPPER = new DataObjectMapper<>() {
+        @Override
+        public DataObject toDataObject(DataType expected, Object value) {
+            return value instanceof DataObject dataObject ? dataObject : ConvertUtil.convertNullToDataObject(expected);
+        }
+
+        @Override
+        public Object fromDataObject(DataObject value) {
+            return value;
+        }
+    };
     private final ProtobufSchemaLookup schemaLookup = new ProtobufSchemaLookup();
     private final ProtobufMessageMapper messageMapper = new ProtobufMessageMapper();
-    private final ProtobufSchemaParser protobufSchemaParser;
     @Getter
     private final SerdeSupplier serdeSupplier;
-    private final DataObjectMapper<Object> serdeMapper;
     private final String namePrefix;
 
-    public ProtobufNotation(VendorNotationContext context, ProtobufSchemaParser schemaParser) {
+    public ProtobufNotation(VendorNotationContext context) {
         super(context);
-        this.protobufSchemaParser = schemaParser;
         this.serdeSupplier = context.serdeSupplier();
-        this.serdeMapper = context.serdeMapper();
         this.namePrefix = context.vendorName();
     }
 
@@ -70,19 +78,18 @@ public class ProtobufNotation extends BaseNotation {
     @Override
     public Serde<Object> serde(DataType type, boolean isKey) {
         if (defaultType().isAssignableFrom(type).isNotAssignable()) throw noSerdeFor(type);
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) {
+            throw new DataException("Notation " + entryName() + " has no Protobuf message for the " + (isKey ? "key" : "value")
+                    + " type " + type + ". Name a message from a .proto file in the schema directory, such as \""
+                    + entryName() + ":SensorData\"");
+        }
+        if (!(serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier)) throw noSerdeFor(type);
 
         // Create the serdes only when asked, so a missing registry URL gives no error when Protobuf is not used
         try (final var serde = serdeSupplier.get(type, isKey)) {
-            final DataObjectSerde result;
-            if (type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema
-                    && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier) {
-                // A stream with a local schema: KSML reads the record itself, with the descriptor of the stream
-                final var protobufSerde = new ProtobufSerde(entryName(), serde.serializer(), protobufSupplier.headerReader(isKey),
-                        messageMapper, schema, context().metrics(), isKey);
-                result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, PASS_THROUGH_MAPPER, context().nativeDataObjectMapper());
-            } else {
-                result = new DataObjectSerde(name(), serde.serializer(), serde.deserializer(), type, serdeMapper, context().nativeDataObjectMapper());
-            }
+            final var protobufSerde = new ProtobufSerde(entryName(), serde.serializer(), protobufSupplier.headerReader(isKey),
+                    messageMapper, schema, context().metrics(), isKey);
+            final var result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, SERDE_MAPPER, context().nativeDataObjectMapper());
             result.configure(context().serdeConfigs(), isKey);
             return result;
         }
@@ -138,6 +145,7 @@ public class ProtobufNotation extends BaseNotation {
 
     @Override
     public SchemaParser schemaParser() {
-        return protobufSchemaParser;
+        // Protobuf schemas are loaded by the schema lookup, which keeps the descriptor
+        return null;
     }
 }

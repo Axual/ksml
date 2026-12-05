@@ -16,6 +16,7 @@ Before you upgrade, check each item below:
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 * If a pipeline writes Protobuf, check that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
+* With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
@@ -190,6 +191,16 @@ Breaking change. These definitions now stop KSML at startup:
 * A stream of one Protobuf message written to a topic of another Protobuf message, also when both have the same fields, because field numbers and types can differ. Change the value with `convertValue` or a Python function first.
 * A `union` of two Protobuf message types, because the bytes of a record do not say which message they hold. Use one message with a `oneof`.
 * A nested message, such as `Order.Item`, as the key or value type of a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested.
+
+### The old Protobuf classes are removed
+
+Breaking change for Java code that extends KSML. KSML now reads each `.proto` file once per notation entry and keeps one descriptor per message, so these classes are removed: `ProtobufSchema`, `ProtobufSchemaParser`, `ProtobufSchemaMapper`, `ProtobufDataObjectMapper`, `ProtobufFileElementSchemaMapper`, `ProtobufFileElementDescriptorMapper`, `DescriptorToFileElementConverter`, `ProtobufConstants`, and the Apicurio and Confluent versions of `ProtobufSchemaParser` and `ProtobufFileElementDescriptorMapper`. The `ProtobufNotation` constructor no longer takes a schema parser. Use `ProtoFileParser` to parse a `.proto` file and `ProtobufDescriptorSchemaMapper` to get the KSML schema of a message.
+
+A Protobuf key or value type must name a message from a `.proto` file in the schema directory, such as `protobuf:SensorData`. A type without a message now fails with an error that says so.
+
+### The Helm chart mounts an in-memory `/tmp`
+
+The KSML Helm chart now mounts an in-memory `emptyDir` on `/tmp`, limited to `tmp.sizeLimit` (`64Mi`). The Protobuf parser and the Apicurio client write small temporary files there, so KSML also works with `readOnlyRootFilesystem: true`. The volume counts towards the memory of the container. If you mount your own volume on `/tmp` with `volumes` and `volumeMounts`, remove it, because Kubernetes does not allow two volumes on one path.
 
 ## Stricter validation of runner config and definitions
 

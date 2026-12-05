@@ -75,6 +75,8 @@ spec:
               mountPath: /ksml-logging
             - name: ksml-store
               mountPath: /ksml-store
+            - name: ksml-tmp
+              mountPath: /tmp
           {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -92,6 +94,12 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        - name: ksml-tmp
+          emptyDir:
+            medium: Memory
+            {{- with dig "sizeLimit" "" .Values.tmp }}
+            sizeLimit: {{ . }}
+            {{- end }}
       {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
       {{- end }}

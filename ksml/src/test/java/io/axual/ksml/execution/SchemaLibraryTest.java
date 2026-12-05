@@ -20,6 +20,7 @@ package io.axual.ksml.execution;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.exception.SchemaException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.schema.NamedSchema;
 import io.axual.ksml.exception.ExecutionException;
@@ -79,6 +80,17 @@ class SchemaLibraryTest {
         when(notation.name()).thenReturn("avro");
         when(notation.schemaParser()).thenReturn(null);
         assertThat(library.getSchema(notation, "unknown", true)).isNull();
+    }
+
+    @Test
+    @DisplayName("getSchema by notation throws when the notation has no schema parser and its lookup does not know the schema")
+    void getSchemaByNotationThrowsWhenNoParserAndNullNotAllowed() {
+        when(notation.name()).thenReturn("protobuf");
+        when(notation.schemaLookup()).thenReturn((directory, name) -> null);
+        when(notation.schemaParser()).thenReturn(null);
+        assertThatThrownBy(() -> library.getSchema(notation, "Missing", false))
+                .isInstanceOf(SchemaException.class)
+                .hasMessageContaining("Can not load schema: notation=protobuf, schema=Missing");
     }
 
     @Test

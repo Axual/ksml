@@ -28,15 +28,23 @@ import io.axual.ksml.data.schema.DataSchema;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Finds a Protobuf schema by name in the local schema directory. The file is {@code <name>.proto}; when that file does
  * not exist, the leading parts of a dotted name are dropped one by one, as for the other notations. In the file, the
  * schema is the top-level message with the last part of the name.
+ *
+ * <p>Each file is parsed once and each message is mapped once, so a message that the definition names in two ways
+ * (such as {@code Order} and {@code shop.Order}) gets the same schema and descriptor. The caches hold only the files
+ * and messages that the definition names, so they do not grow with the records.</p>
  */
 public class ProtobufSchemaLookup implements Notation.SchemaLookup {
     private static final String FILE_EXTENSION = ".proto";
     private final ProtobufDescriptorSchemaMapper mapper = new ProtobufDescriptorSchemaMapper();
+    private final Map<Path, FileDescriptor> files = new ConcurrentHashMap<>();
+    private final Map<Descriptor, ProtobufStructSchema> schemas = new ConcurrentHashMap<>();
 
     @Override
     public DataSchema resolve(String schemaDirectory, String schemaName) {
@@ -44,8 +52,9 @@ public class ProtobufSchemaLookup implements Notation.SchemaLookup {
         final var directory = Path.of(schemaDirectory != null ? schemaDirectory : "");
         final var fileName = findFile(directory, schemaName);
         if (fileName == null) return null;
-        final var file = new ProtoFileParser(directory).parse(fileName);
-        return mapper.toDataSchema(findMessage(file, fileName, schemaName));
+        final var file = files.computeIfAbsent(directory.resolve(fileName).toAbsolutePath().normalize(),
+                path -> new ProtoFileParser(directory).parse(fileName));
+        return schemas.computeIfAbsent(findMessage(file, fileName, schemaName), mapper::toDataSchema);
     }
 
     private static String findFile(Path directory, String schemaName) {

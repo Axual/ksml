@@ -24,8 +24,11 @@ import io.axual.ksml.data.exception.SchemaException;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.StructSchema;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +52,26 @@ class ProtobufSchemaLookupTest {
     void dropsLeadingPartsOfADottedNameToFindTheFile() {
         final var schema = (ProtobufStructSchema) lookup.resolve(DIR, "io.example.sensor_data");
         assertThat(schema.fullName()).isEqualTo("io.example.sensor_data");
+    }
+
+    @Test
+    void givesTheSameSchemaForAMessageNamedInTwoWays() {
+        final var first = (ProtobufStructSchema) lookup.resolve(DIR, "sensor_data");
+        final var second = (ProtobufStructSchema) lookup.resolve(DIR, "io.example.sensor_data");
+
+        assertThat(second).isSameAs(first);
+        assertThat(second.descriptor()).isSameAs(first.descriptor());
+    }
+
+    @Test
+    void parsesEachFileOnce(@TempDir Path dir) throws IOException {
+        final var file = dir.resolve("Sensor.proto");
+        Files.writeString(file, "syntax = \"proto3\"; message Sensor { string id = 1; }");
+        final var sensor = lookup.resolve(dir.toString(), "Sensor");
+
+        // A second parse of the file would fail now
+        Files.writeString(file, "not a proto file");
+        assertThat(lookup.resolve(dir.toString(), "Sensor")).isSameAs(sensor);
     }
 
     @Test
