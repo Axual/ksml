@@ -96,6 +96,7 @@
         <jakarta.validation.version>3.1.1</jakarta.validation.version>
         <janino.version>3.1.12</janino.version>
         <jersey.version>4.0.3</jersey.version>
+        <kotlin.version>2.3.20</kotlin.version>
         <logback.version>1.6.8</logback.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <lombok.version>1.18.48</lombok.version>
@@ -431,6 +432,16 @@
                 <groupId>com.fasterxml.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>
                 <version>${jackson2.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Wire 7.2.2 asks for kotlin-stdlib 2.0.21, but its kotlinpoet dependency brings kotlin-reflect 2.3.20.
+                 With that mix Wire's schema loader fails (NoClassDefFoundError: KotlinGenericDeclaration),
+                 so the BOM gives all Kotlin libraries one version. -->
+            <dependency>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <artifactId>kotlin-bom</artifactId>
+                <version>${kotlin.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

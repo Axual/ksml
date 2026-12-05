@@ -1,0 +1,21 @@
+syntax = "proto3";
+package pp.wkt;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/wrappers.proto";
+import "google/protobuf/any.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+
+message Event {
+  google.protobuf.Timestamp at = 1;
+  google.protobuf.Duration took = 2;
+  google.protobuf.Int64Value maybe_count = 3;
+  google.protobuf.StringValue maybe_name = 4;
+  google.protobuf.Any payload = 5;
+  google.protobuf.Struct attrs = 6;
+  google.protobuf.Empty nothing = 7;
+  google.protobuf.FieldMask mask = 8;
+}

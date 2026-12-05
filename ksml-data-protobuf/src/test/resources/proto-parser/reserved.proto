@@ -1,0 +1,21 @@
+syntax = "proto3";
+package pp.reserved;
+
+message Msg {
+  reserved 2, 15, 9 to 11;
+  reserved "foo", "bar";
+  string id = 1;
+  string full_name = 3 [json_name = "fullName2"];
+  string plain_name = 4;
+  message Inner {
+    reserved 5;
+    reserved "old";
+    int32 x = 1 [json_name = "ex"];
+  }
+  Inner inner = 6;
+}
+enum E {
+  reserved 3, 7 to 9;
+  reserved "OLD";
+  E_ZERO = 0;
+}

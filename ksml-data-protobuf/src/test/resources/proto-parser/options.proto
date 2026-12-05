@@ -1,0 +1,14 @@
+syntax = "proto3";
+package pp.options;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.FieldOptions {
+  string my_opt = 51234;
+}
+
+message Msg {
+  option deprecated = true;
+  string id = 1 [deprecated = true];
+  string secret = 3 [(my_opt) = "pii"];
+}
