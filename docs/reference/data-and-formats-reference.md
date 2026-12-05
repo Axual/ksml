@@ -913,6 +913,9 @@ streams:
     valueType: protobuf
 ```
 
+A `bytes` field takes Python `bytes`, or a text with base64. KSML reads every text for a `bytes` field as base64, so a
+Python function that wants to write raw bytes must return `bytes`, not a string.
+
 ### XML
 
 XML (Extensible Markup Language) is used for complex hierarchical data.
