@@ -18,12 +18,12 @@
 
 ## 4. Docs
 
-- [ ] 4.1 In `docs/reference/operation-reference.md`, add `adder` and `subtractor` to the parameter table of `aggregate`, and say that they replace `aggregator` after `groupBy` on a table and which values they get
-- [ ] 4.2 In the same file, add `adder` and `subtractor` to the parameter table of `reduce`, in the same way
-- [ ] 4.3 Add a producer and a processor for a table aggregate with `adder` and `subtractor` to `ksml/src/test/resources/docs-examples/intermediate-tutorial/aggregations/`, with matching topic names
-- [ ] 4.4 Add a `@KSMLTest` for the example in `io.axual.ksml.docs.examples.intermediate_tutorial.aggregations`
-- [ ] 4.5 Add a section with the example to `docs/tutorials/intermediate/aggregations.md`, using the `include` syntax, and explain in a few sentences what it does and why it is useful
-- [ ] 4.6 Add a line under the fixes in `docs/release-notes.md`
+- [x] 4.1 In `docs/reference/operation-reference.md`, add `adder` and `subtractor` to the parameter table of `aggregate`, and say that they replace `aggregator` after `groupBy` on a table and which values they get
+- [x] 4.2 In the same file, add `adder` and `subtractor` to the parameter table of `reduce`, in the same way
+- [x] 4.3 Add a producer and a processor for a table aggregate with `adder` and `subtractor` to `ksml/src/test/resources/docs-examples/intermediate-tutorial/aggregations/`, with matching topic names
+- [x] 4.4 Add a `@KSMLTest` for the example in `io.axual.ksml.docs.examples.intermediate_tutorial.aggregations`
+- [x] 4.5 Add a section with the example to `docs/tutorials/intermediate/aggregations.md`, using the `include` syntax, and explain in a few sentences what it does and why it is useful
+- [x] 4.6 Add a line under the fixes in `docs/release-notes.md`
 
 ## 5. Verify
 
