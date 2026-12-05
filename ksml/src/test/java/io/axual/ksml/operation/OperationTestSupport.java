@@ -55,8 +55,10 @@ import io.axual.ksml.definition.TopicNameExtractorDefinition;
 import io.axual.ksml.definition.TopologyResource;
 import io.axual.ksml.definition.ValueJoinerDefinition;
 import io.axual.ksml.definition.ValueTransformerDefinition;
+import io.axual.ksml.generator.ProtobufKeyChecks;
 import io.axual.ksml.generator.StreamDataType;
 import io.axual.ksml.generator.TopologyBuildContext;
+import io.axual.ksml.generator.TopologyResources;
 import io.axual.ksml.metric.MetricTags;
 import io.axual.ksml.stream.CogroupedKStreamWrapper;
 import io.axual.ksml.stream.GlobalKTableWrapper;
@@ -323,6 +325,7 @@ final class OperationTestSupport {
     static TopologyBuildContext mockContext() {
         registerMockDefaultNotation();
         final var context = mock(TopologyBuildContext.class);
+        when(context.protobufKeyChecks()).thenReturn(new ProtobufKeyChecks(new TopologyResources("test")));
         when(context.createUserFunction(any())).thenAnswer(invocation -> {
             final FunctionDefinition definition = invocation.getArgument(0);
             return new UserFunction(definition.withNamespace("test"));

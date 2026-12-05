@@ -615,7 +615,7 @@ public class KSMLRunner {
     static void registerNotations(KSMLConfig ksmlConfig, Map<String, String> kafkaConfigMap) {
         // Set up all default notations and register them in the NotationLibrary
         final var metrics = new MetricsRegistryNotationMetrics(Metrics.registry());
-        final var notationFactories = new NotationFactories(kafkaConfigMap, metrics);
+        final var notationFactories = new NotationFactories(kafkaConfigMap, metrics, ExecutionContext.INSTANCE.internalTopicNames());
         for (final var notation : notationFactories.notations().entrySet()) {
             ExecutionContext.INSTANCE.notationLibrary().register(notation.getKey(), notation.getValue().create(null));
         }

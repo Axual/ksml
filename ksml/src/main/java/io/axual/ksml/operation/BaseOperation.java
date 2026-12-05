@@ -115,6 +115,11 @@ public abstract class BaseOperation implements StreamOperation {
         return definedName;
     }
 
+    /** The name for error messages: the name as written in the definition, or else the generated name. */
+    public String stepName() {
+        return definedName != null ? definedName : name;
+    }
+
     @Override
     public String toString() {
         var operation = getClass().getSimpleName();

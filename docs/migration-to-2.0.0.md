@@ -16,6 +16,7 @@ Before you upgrade, check each item below:
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 * If a pipeline writes Protobuf, check that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
+* If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, because 2.0.0 can not read this 1.x state. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 * With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
@@ -197,6 +198,26 @@ Breaking change. These definitions now stop KSML at startup:
 Breaking change for Java code that extends KSML. KSML now reads each `.proto` file once per notation entry and keeps one descriptor per message, so these classes are removed: `ProtobufSchema`, `ProtobufSchemaParser`, `ProtobufSchemaMapper`, `ProtobufDataObjectMapper`, `ProtobufFileElementSchemaMapper`, `ProtobufFileElementDescriptorMapper`, `DescriptorToFileElementConverter`, `ProtobufConstants`, and the Apicurio and Confluent versions of `ProtobufSchemaParser` and `ProtobufFileElementDescriptorMapper`. The `ProtobufNotation` constructor no longer takes a schema parser. Use `ProtoFileParser` to parse a `.proto` file and `ProtobufDescriptorSchemaMapper` to get the KSML schema of a message.
 
 A Protobuf key or value type must name a message from a `.proto` file in the schema directory, such as `protobuf:SensorData`. A type without a message now fails with an error that says so.
+
+### Protobuf internal topics and stores do not use the registry
+
+Breaking change. KSML now writes Protobuf keys and values in its internal topics (repartition, changelog and the subscription topics of foreign key joins) and in its state stores with its own header, and it does not call the schema registry for them. No subject is registered for an internal topic, so a stateful pipeline also works when auto-registration is off. A value holds the byte `02`, an 8-byte id of the message descriptor and the message. A key holds the byte `02` and the message.
+
+KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before you start 2.0.0, reset the application with the Kafka Streams reset tool (`kafka-streams-application-reset.sh`) and delete its local state, or give it a new application id. The subjects that 1.x registered for internal topics are no longer used, and you can delete them.
+
+A table whose store uses its own topic as changelog, and a global table, keep the bytes as the producer wrote them, so they still read with the registry.
+
+### Joins of Protobuf keys of two writers stop at startup
+
+Breaking change. The Protobuf key bytes that KSML writes never equal the bytes that another app wrote to a source topic. When a join puts these bytes together, records go to other partitions or a store lookup misses, and most records would not join, without an error. So KSML now stops at startup in these cases:
+
+* A stream that reads Protobuf keys from its topic, joined with a stream whose key was changed by a step such as `transformKey` or `groupBy`. Read the first stream through a `repartition` step too, or use a key that is not Protobuf.
+* A join with a table that reads Protobuf keys from its topic. Read the topic as a stream, add a `repartition` step, then make it a table with `toTable` and `logging: true`.
+* A join with a global table that reads Protobuf keys from its topic. Copy the topic with a KSML pipeline to a topic that this application writes, and read the global table from that topic.
+* A foreign key join of a table made from Protobuf keys of a source topic. Read the stream through a `repartition` step before `toTable`, or use a key that is not Protobuf.
+* A Python function that reads the store of such a table or global table, because `get()` can return `None` for a key that is in the table. The way out is the same as for the join.
+
+The error names the join or the function, the table and the way out.
 
 ### The Helm chart mounts an in-memory `/tmp`
 
@@ -658,11 +679,12 @@ the arrow in the error when the steps may start with new names. See
 * If topics are created by hand or need ACLs in your cluster, create the new changelog, repartition and subscription
   topics, or allow the application to create them, before the upgrade. KSML checks at startup that every internal
   topic name fits in 249 characters, also with the topic prefix of Axual Platform.
-* Internal topics use the notation of their step. With a schema registry notation, such as Avro or Protobuf, the
+* Internal topics use the notation of their step. With a schema registry notation, such as Avro, the
   subject of an internal topic follows its name (`TopicNameStrategy` in Confluent, `TopicIdStrategy` in Apicurio),
   so the new and renamed internal topics need new subjects. When the application registers schemas itself, this
   happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
-  first record fails.
+  first record fails. Protobuf internal topics need no subject, see
+  [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 
 ### Delete the old topics
 

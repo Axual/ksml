@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataString;
@@ -30,9 +31,12 @@ import io.axual.ksml.data.object.DataStruct;
 import org.apache.kafka.common.serialization.Serializer;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,6 +56,7 @@ class ProtobufSerdeTest {
         counted.add(tags);
     };
     private final CapturingSerializer registrySerializer = new CapturingSerializer();
+    private final InternalTopicNames internalTopics = new InternalTopicNames();
 
     // Reads a test layout: the magic byte 00, then the message name as one length byte and ASCII, then the message
     private static final ProtobufHeaderReader TEST_READER = (data, headers) -> {
@@ -62,7 +67,7 @@ class ProtobufSerdeTest {
     };
 
     private ProtobufSerde serde(boolean isKey) {
-        return new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, isKey);
+        return new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, isKey);
     }
 
     private static byte[] record(String name, byte[] message) {
@@ -186,6 +191,85 @@ class ProtobufSerdeTest {
         assertThatThrownBy(() -> serializer.serialize("sensors", struct))
                 .hasMessageContaining("can not write the key of a record to topic sensors: Protobuf message pp.serde.Sensor has no fields [idd]");
         assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "extra-field"));
+    }
+
+    private static DataStruct sensorStruct(String id, long value) {
+        final var struct = new DataStruct(SCHEMA);
+        struct.put("id", new DataString(id));
+        struct.put("value", new DataLong(value));
+        return struct;
+    }
+
+    @Test
+    void writesAValueOnAnInternalTopicWithTheMarkerAndTheDescriptorIdAndNoRegistry() {
+        internalTopics.set(Set.of("app-step-repartition"));
+        final var serde = serde(false);
+
+        final var bytes = serde.serializer().serialize("app-step-repartition", sensorStruct("s1", 7));
+
+        assertThat(registrySerializer.calls).isZero();
+        assertThat(bytes[0]).isEqualTo((byte) 0x02);
+        assertThat(ByteBuffer.wrap(bytes, 1, 8).getLong()).isEqualTo(ProtobufDescriptorIds.keep(SENSOR));
+        assertThat(Arrays.copyOfRange(bytes, 9, bytes.length)).isEqualTo(sensor("s1", 7));
+
+        final var result = (DataStruct) serde.deserializer().deserialize("app-step-repartition", bytes);
+        assertThat(result.get("id")).isEqualTo(new DataString("s1"));
+        assertThat(result.get("value")).isEqualTo(new DataLong(7L));
+    }
+
+    @Test
+    void writesAKeyOnAnInternalTopicWithTheMarkerOnly() {
+        internalTopics.set(Set.of("app-store-changelog"));
+        final var serde = serde(true);
+
+        final var bytes = serde.serializer().serialize("app-store-changelog", sensorStruct("k", 1));
+
+        assertThat(registrySerializer.calls).isZero();
+        assertThat(bytes[0]).isEqualTo((byte) 0x02);
+        assertThat(Arrays.copyOfRange(bytes, 1, bytes.length)).isEqualTo(sensor("k", 1));
+        assertThat(((DataStruct) serde.deserializer().deserialize("app-store-changelog", bytes)).get("id")).isEqualTo(new DataString("k"));
+    }
+
+    @Test
+    void usesTheRegistryForATopicThatIsNotOnTheList() {
+        internalTopics.set(Set.of("app-step-repartition"));
+
+        serde(false).serializer().serialize("sensors", sensorStruct("s1", 7));
+
+        assertThat(registrySerializer.calls).isEqualTo(1);
+    }
+
+    @Test
+    void readsEveryMarkerFromTwoToSevenOnAnInternalTopic() {
+        internalTopics.set(Set.of("app-step-repartition"));
+        final var deserializer = serde(true).deserializer();
+        for (int marker = 2; marker <= 7; marker++) {
+            final var message = sensor("m" + marker, marker);
+            final var data = new byte[message.length + 1];
+            data[0] = (byte) marker;
+            System.arraycopy(message, 0, data, 1, message.length);
+            assertThat(((DataStruct) deserializer.deserialize("app-step-repartition", data)).get("id")).isEqualTo(new DataString("m" + marker));
+        }
+    }
+
+    @Test
+    void failsARecordOnAnInternalTopicWithAnotherFirstByte() {
+        internalTopics.set(Set.of("app-step-repartition"));
+        final var deserializer = serde(false).deserializer();
+        final var data = record("Sensor", sensor("s1", 7));
+
+        assertThatThrownBy(() -> deserializer.deserialize("app-step-repartition", data))
+                .isInstanceOf(ProtobufHeaderException.class)
+                .hasMessageContaining("can not read the value of a record on topic app-step-repartition")
+                .hasMessageContaining("the first byte is 00, but KSML writes a marker byte from 02 to 07");
+        assertThat(counted).containsExactly(Map.of("topic", "app-step-repartition", "direction", "read", "reason", "header"));
+    }
+
+    @Test
+    void writesNullForANullStructOnAnInternalTopic() {
+        internalTopics.set(Set.of("app-store-changelog"));
+        assertThat(serde(false).serializer().serialize("app-store-changelog", new DataStruct(SCHEMA, true))).isNull();
+        assertThat(registrySerializer.calls).isZero();
     }
 
     private static class CapturingSerializer implements Serializer<Object> {

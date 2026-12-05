@@ -22,13 +22,14 @@ package io.axual.ksml.operation;
 
 import io.axual.ksml.definition.FunctionDefinition;
 import io.axual.ksml.definition.GlobalTableDefinition;
+import io.axual.ksml.definition.TopologyResource;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.StreamWrapper;
 import io.axual.ksml.user.UserKeyTransformer;
 import org.apache.kafka.streams.kstream.KStream;
 
-public class JoinWithGlobalTableOperation extends BaseOperation {
+public class JoinWithGlobalTableOperation extends BaseOperation implements JoinOperation {
     private static final String KEYSELECTOR_NAME = "Mapper";
     private static final String VALUEJOINER_NAME = "ValueJoiner";
     private final GlobalTableDefinition joinGlobalTable;
@@ -40,6 +41,11 @@ public class JoinWithGlobalTableOperation extends BaseOperation {
         this.joinGlobalTable = joinGlobalTable;
         this.keySelector = keySelector;
         this.valueJoiner = valueJoiner;
+    }
+
+    @Override
+    public TopologyResource<GlobalTableDefinition> joinInput() {
+        return new TopologyResource<>(null, joinGlobalTable, null);
     }
 
     @Override

@@ -88,7 +88,7 @@ public class ProtobufNotation extends BaseNotation {
         // Create the serdes only when asked, so a missing registry URL gives no error when Protobuf is not used
         try (final var serde = serdeSupplier.get(type, isKey)) {
             final var protobufSerde = new ProtobufSerde(entryName(), serde.serializer(), protobufSupplier.headerReader(isKey),
-                    messageMapper, schema, context().metrics(), isKey);
+                    messageMapper, schema, context().metrics(), context().internalTopicNames(), isKey);
             final var result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, SERDE_MAPPER, context().nativeDataObjectMapper());
             result.configure(context().serdeConfigs(), isKey);
             return result;

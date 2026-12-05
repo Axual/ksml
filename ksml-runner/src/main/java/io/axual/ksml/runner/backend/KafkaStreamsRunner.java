@@ -24,6 +24,7 @@ package io.axual.ksml.runner.backend;
 import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.client.resolving.ResolvingClientConfig;
+import io.axual.ksml.client.resolving.TopicResolver;
 import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
@@ -54,6 +55,7 @@ import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyConfig;
+import org.apache.kafka.streams.TopologyDescription;
 import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.state.BuiltInDslStoreSuppliers;
 import org.apache.kafka.streams.state.DslStoreSuppliers;
@@ -67,6 +69,8 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -190,6 +194,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         }
         final var topologyDesc = topology.describe();
         final var ksmlTagEnricher = KsmlTagEnricher.from(topologyDesc);
+        ExecutionContext.INSTANCE.internalTopicNames().set(resolvedInternalTopicNames(topologyDesc, applicationId, config.kafkaConfig));
 
         streamsProps.put(StreamsConfig.METRIC_REPORTER_CLASSES_CONFIG,
                 "io.axual.ksml.metric.KsmlMetricsReporter," +
@@ -225,9 +230,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param kafkaConfig the Kafka configuration, with the topic pattern if there is one
      */
     static void checkInternalTopicNames(Collection<InternalTopics.Topic> topics, Map<String, String> kafkaConfig) {
-        final var resolvingConfig = new HashMap<String, Object>(kafkaConfig);
-        ResolvingClientConfig.replaceDeprecatedConfigKeys(resolvingConfig);
-        final var resolver = new ResolvingClientConfig(resolvingConfig).topicResolver();
+        final var resolver = topicResolver(kafkaConfig);
         final var tooLong = new ArrayList<String>();
         for (final var topic : topics) {
             final var resolved = resolver.resolve(topic.name());
@@ -239,6 +242,28 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             throw new TopologyException("Internal topic names may have at most " + MAX_TOPIC_NAME_LENGTH + " characters."
                     + " Set a shorter name: on the step, or a shorter store name: " + String.join(", ", tooLong));
         }
+    }
+
+    /**
+     * Gives the names that Kafka Streams passes to the serdes of internal topics and state stores, resolved with the
+     * Axual topic pattern as the serdes see them. Serdes use this list to call no schema registry for these topics.
+     *
+     * @param description   the description of the built topology
+     * @param applicationId the application id
+     * @param kafkaConfig   the Kafka configuration, with the topic pattern if there is one
+     * @return the resolved names
+     */
+    static Set<String> resolvedInternalTopicNames(TopologyDescription description, String applicationId, Map<String, String> kafkaConfig) {
+        final var resolver = topicResolver(kafkaConfig);
+        final var result = new TreeSet<String>();
+        InternalTopics.serdeNamesOf(description, applicationId).forEach(name -> result.add(resolver.resolve(name)));
+        return result;
+    }
+
+    private static TopicResolver topicResolver(Map<String, String> kafkaConfig) {
+        final var resolvingConfig = new HashMap<String, Object>(kafkaConfig != null ? kafkaConfig : Map.of());
+        ResolvingClientConfig.replaceDeprecatedConfigKeys(resolvingConfig);
+        return new ResolvingClientConfig(resolvingConfig).topicResolver();
     }
 
     /**

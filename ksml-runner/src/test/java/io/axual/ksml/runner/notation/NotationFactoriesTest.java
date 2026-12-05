@@ -20,6 +20,7 @@ package io.axual.ksml.runner.notation;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.base.BaseNotation;
@@ -94,6 +95,16 @@ class NotationFactoriesTest {
         assertThat(notation.entryName()).isEqualTo("protobuf_two");
         assertThat(notation.context().settings()).containsEntry(NotationSettings.EXTRA_FIELDS, "drop");
         assertThat(notation.context().metrics()).isSameAs(metrics);
+    }
+
+    @Test
+    @DisplayName("A provider factory gives the notation the internal topic names of the app")
+    void providerFactoryPassesTheInternalTopicNames() {
+        final var names = new InternalTopicNames();
+        final var factory = new NotationFactories(Map.of(), NotationMetrics.NONE, names).notations().get("apicurio_protobuf");
+
+        final var notation = (BaseNotation) factory.create("protobuf", Map.of(), Map.of());
+        assertThat(notation.context().internalTopicNames()).isSameAs(names);
     }
 
     @Test

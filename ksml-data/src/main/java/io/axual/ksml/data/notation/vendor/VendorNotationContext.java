@@ -57,7 +57,8 @@ public class VendorNotationContext extends NotationContext {
                 context != null ? context.metrics() : null,
                 context != null ? context.nativeDataObjectMapper() : null,
                 context != null ? context.typeSchemaMapper() : null,
-                context != null ? context.serdeConfigs() : null);
+                context != null ? context.serdeConfigs() : null,
+                context != null ? context.internalTopicNames() : null);
         this.vendorName = vendorName;
         this.serdeSupplier = serdeSupplier;
         this.serdeMapper = serdeMapper;

@@ -23,6 +23,7 @@ package io.axual.ksml.runner.notation;
 import io.axual.ksml.client.util.MapUtil;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
+import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.NotationMetrics;
@@ -71,7 +72,8 @@ public class NotationFactories {
                             context.metrics(),
                             context.nativeDataObjectMapper(),
                             context.typeSchemaMapper(),
-                            MapUtil.merge(context.serdeConfigs(), notationConfig)));
+                            MapUtil.merge(context.serdeConfigs(), notationConfig),
+                            context.internalTopicNames()));
         }
 
         @Override
@@ -88,6 +90,15 @@ public class NotationFactories {
     }
 
     public NotationFactories(Map<String, String> kafkaConfig, NotationMetrics metrics) {
+        this(kafkaConfig, metrics, null);
+    }
+
+    /**
+     * @param kafkaConfig        the Kafka config, the base of the serde configs
+     * @param metrics            the metrics that notations can use
+     * @param internalTopicNames the internal topics of the app (nullable, then no topic is internal)
+     */
+    public NotationFactories(Map<String, String> kafkaConfig, NotationMetrics metrics, InternalTopicNames internalTopicNames) {
         final var nativeMapper = new DataObjectFlattener();
         final var typeSchemaMapper = new DataTypeFlattener();
 
@@ -95,7 +106,7 @@ public class NotationFactories {
         for (final var provider : ServiceLoader.load(NotationProvider.class)) {
             if (provider.notationName() != null && !provider.notationName().isEmpty()) {
                 // Create the notation context and register the corresponding notation factory
-                final var context = new NotationContext(null, null, metrics, nativeMapper, typeSchemaMapper, kafkaConfig);
+                final var context = new NotationContext(null, null, metrics, nativeMapper, typeSchemaMapper, kafkaConfig, internalTopicNames);
                 notations.put(provider.name(), new ProviderFactory(provider, context));
             } else {
                 log.warn("Provider not initialized: {}", provider.getClass().getName());

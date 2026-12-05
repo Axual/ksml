@@ -21,8 +21,10 @@ package io.axual.ksml.data.notation.protobuf;
  */
 
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.object.DataStruct;
 import org.apache.kafka.common.header.Headers;
@@ -41,6 +43,10 @@ import java.util.Map;
  *
  * <p>Write: KSML maps the struct to a message of the descriptor and gives it to the registry serializer, which writes
  * the header. Data that does not fit the message fails the record.</p>
+ *
+ * <p>Internal topics and state stores: for a topic on the list of internal topics, KSML writes and reads its own
+ * header ({@link ProtobufInternalHeader}) and calls no registry. The list is asked for each call, because Kafka
+ * Streams can use one serde for a user topic and for an internal topic.</p>
  */
 public class ProtobufSerde implements Serde<Object> {
     /**
@@ -58,6 +64,10 @@ public class ProtobufSerde implements Serde<Object> {
     private final ProtobufMessageMapper mapper;
     private final ProtobufStructSchema schema;
     private final NotationMetrics metrics;
+    private final InternalTopicNames internalTopics;
+    private final boolean isKey;
+    private final ProtobufHeaderReader internalHeaderReader;
+    private final long descriptorId;
     private final String role;
     private final ProtobufSerializer serializer = new ProtobufSerializer();
     private final ProtobufDeserializer deserializer = new ProtobufDeserializer();
@@ -73,12 +83,32 @@ public class ProtobufSerde implements Serde<Object> {
      */
     public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
                          ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics, boolean isKey) {
+        this(entryName, registrySerializer, headerReader, mapper, schema, metrics, new InternalTopicNames(), isKey);
+    }
+
+    /**
+     * @param entryName          the name of the notation entry, for errors
+     * @param registrySerializer the Apicurio or Confluent serializer that writes the header
+     * @param headerReader       the reader of the record header
+     * @param mapper             the mapper between messages and KSML data
+     * @param schema             the schema of the stream, with its descriptor
+     * @param metrics            the metrics to count failures in
+     * @param internalTopics     the internal topics of the app, which get KSML's own header
+     * @param isKey              whether this serde is for record keys
+     */
+    public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
+                         ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics,
+                         InternalTopicNames internalTopics, boolean isKey) {
         this.entryName = entryName;
         this.registrySerializer = registrySerializer;
         this.headerReader = headerReader;
         this.mapper = mapper;
         this.schema = schema;
         this.metrics = metrics;
+        this.internalTopics = internalTopics != null ? internalTopics : new InternalTopicNames();
+        this.isKey = isKey;
+        this.internalHeaderReader = ProtobufInternalHeader.reader(isKey);
+        this.descriptorId = schema.descriptor() != null ? ProtobufDescriptorIds.keep(schema.descriptor()) : 0L;
         this.role = isKey ? "key" : "value";
     }
 
@@ -97,7 +127,7 @@ public class ProtobufSerde implements Serde<Object> {
         final var descriptor = schema.descriptor();
         final ProtobufRecordHeader header;
         try {
-            header = headerReader.read(data, headers);
+            header = internalTopics.contains(topic) ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
         } catch (ProtobufHeaderException e) {
             count(topic, REASON_HEADER);
             throw new ProtobufHeaderException(prefix(topic) + e.detail());
@@ -129,6 +159,19 @@ public class ProtobufSerde implements Serde<Object> {
         metrics.increment(ERRORS_METRIC, Map.of("topic", topic != null ? topic : "", "direction", direction, "reason", reason));
     }
 
+    private byte[] serialize(String topic, Headers headers, Object data) {
+        final var message = toMessage(topic, data);
+        if (internalTopics.contains(topic)) {
+            if (message == null) return null;
+            if (!(message instanceof Message protobufMessage)) {
+                throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic
+                        + ": expected a Protobuf message, but got " + message.getClass().getSimpleName());
+            }
+            return ProtobufInternalHeader.write(protobufMessage, descriptorId, isKey);
+        }
+        return headers != null ? registrySerializer.serialize(topic, headers, message) : registrySerializer.serialize(topic, message);
+    }
+
     private Object toMessage(String topic, Object data) {
         if (!(data instanceof DataStruct struct)) return data;
         if (struct.isNull()) return null;
@@ -148,12 +191,12 @@ public class ProtobufSerde implements Serde<Object> {
 
         @Override
         public byte[] serialize(String topic, Object data) {
-            return registrySerializer.serialize(topic, toMessage(topic, data));
+            return ProtobufSerde.this.serialize(topic, null, data);
         }
 
         @Override
         public byte[] serialize(String topic, Headers headers, Object data) {
-            return registrySerializer.serialize(topic, headers, toMessage(topic, data));
+            return ProtobufSerde.this.serialize(topic, headers, data);
         }
 
         @Override

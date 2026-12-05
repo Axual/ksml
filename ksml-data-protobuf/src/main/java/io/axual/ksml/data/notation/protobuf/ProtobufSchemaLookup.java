@@ -54,7 +54,9 @@ public class ProtobufSchemaLookup implements Notation.SchemaLookup {
         if (fileName == null) return null;
         final var file = files.computeIfAbsent(directory.resolve(fileName).toAbsolutePath().normalize(),
                 path -> new ProtoFileParser(directory).parse(fileName));
-        return schemas.computeIfAbsent(findMessage(file, fileName, schemaName), mapper::toDataSchema);
+        final var message = findMessage(file, fileName, schemaName);
+        ProtobufDescriptorIds.keep(message);
+        return schemas.computeIfAbsent(message, mapper::toDataSchema);
     }
 
     private static String findFile(Path directory, String schemaName) {
