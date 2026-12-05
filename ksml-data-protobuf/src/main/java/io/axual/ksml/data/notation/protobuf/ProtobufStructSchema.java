@@ -47,6 +47,15 @@ public class ProtobufStructSchema extends StructSchema {
     }
 
     /**
+     * The write check of {@link ProtobufMessageMapper} judges each value and names the field, so KSML does not
+     * convert the values before it.
+     */
+    @Override
+    public boolean convertsFieldValues() {
+        return false;
+    }
+
+    /**
      * Another Protobuf message is never assignable, also when its fields look the same: its field numbers and types
      * can differ, so its bytes would be read as wrong data.
      */

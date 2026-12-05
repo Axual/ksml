@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+package parity;
+
+message ParityOrder {
+  string customer = 1;
+  int64 amount = 2;
+}

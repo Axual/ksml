@@ -100,6 +100,33 @@ class ProtobufWriteChecksTest {
     }
 
     @Test
+    void aNestedMessageAsRecordTypeFailsAtStartup() throws IOException {
+        Files.writeString(schemaDirectory.resolve("Basket.proto"), """
+                syntax = "proto3";
+                package shop;
+                message Basket { message Item { string id = 1; } repeated Item items = 1; }
+                """);
+        final var yaml = """
+                streams:
+                  orders:
+                    topic: orders
+                    keyType: string
+                    valueType: protobuf_shop:Order
+                  items:
+                    topic: items
+                    keyType: string
+                    valueType: protobuf_shop:Basket.Item
+                pipelines:
+                  copy:
+                    from: orders
+                    to: items
+                """;
+
+        assertThatThrownBy(() -> description(yaml))
+                .hasStackTraceContaining("The Protobuf message 'Basket.Item' (shop.Basket.Item in Basket.proto) is a nested message");
+    }
+
+    @Test
     @EnabledIf(value = "onGraalVM", disabledReason = "This test needs GraalVM to run")
     void checksAPythonResultAgainstTheResultType() {
         final var yaml = """

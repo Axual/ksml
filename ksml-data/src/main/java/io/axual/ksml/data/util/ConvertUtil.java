@@ -497,7 +497,7 @@ public class ConvertUtil {
 
     private BiConsumer<String, Object> structFiller(StructType expected, DataStruct result, boolean allowFail) {
         return (key, value) -> {
-            final var field = expected.schema() != null ? expected.schema().field(key) : null;
+            final var field = expected.schema() != null && expected.schema().convertsFieldValues() ? expected.schema().field(key) : null;
             final var fieldType = field != null ? dataSchemaMapper.fromDataSchema(field.schema()) : null;
             final var convertedValue = fieldType != null
                     ? convertDataObject(fieldType, dataObjectMapper.toDataObject(value), allowFail)

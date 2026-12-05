@@ -16,7 +16,7 @@ Before you upgrade, check each item below:
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 * If a pipeline writes Protobuf, check that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
-* If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, because 2.0.0 can not read this 1.x state. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
+* If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 * With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
@@ -176,16 +176,16 @@ The Confluent module reads the Confluent format in the same way, with the schema
 Breaking change. KSML now also writes these keys and values itself, with the message of the stream. Data that wrote without an error in 1.x can now fail:
 
 * A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with `@` are skipped.
-* A number that does not fit the field, for example `-1` in a `uint32` field or `3000000000` in an `int32` field, fails. So does a value of the wrong type, such as a string in an `int64` field.
+* A number that does not fit the field, for example `-1` in a `uint32` field or `3000000000` in an `int32` field, fails. So does a value of the wrong type, such as a string in an `int64` field. KSML no longer changes the type of a value before it writes it: the string `"5"` does not become a number, a number, bool, list or dict does not become a string, and a float fails in an integer field, also `3.0`. Two cases are allowed, because JSON holds these values as text: a `bytes` field takes base64 text, and a `double` or `float` field takes the text `NaN`, `Infinity` and `-Infinity`. So a record converted from Protobuf to JSON and back keeps its values. Text that is not valid base64 fails, and so does other text in a number field.
 * Two set members of one `oneof` fail, and so does data with both the name and the JSON name of a field, for example `by_u32` and `byU32`.
 * A message nested deeper than 100 levels fails.
 * A number for an enum field must be a value of the enum, unless the enum is open (proto3). A proto3 enum also takes a number that the enum does not list.
 
-The error names the notation entry, the message and the field path, for example `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`. KSML counts the record in `ksml_protobuf_errors_total` with `direction` `write` and `reason` `value`, or `extra-field` for a field that the message does not have. What happens next follows `errorHandling.produce`.
+The error names the notation entry, the message and the field path, for example `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`. KSML counts the record in `ksml_protobuf_errors_total` with `direction` `write` and `reason` `value`, `extra-field` for a field that the message does not have, or `registry` when the schema registry call of the serializer fails (for example when it can not register the schema). What happens next follows `errorHandling.produce`.
 
 A field can now also be filled with its JSON name, for example `byU32` for the field `by_u32`. Map entries are written sorted by key, so the bytes of a record no longer depend on the order of the dict.
 
-Breaking change. The result of a Python function with a Protobuf `resultType` is now checked against the message when the function returns. The error names the function, so it is easier to find than an error at the topic.
+Breaking change. The result of a Python function with a Protobuf `resultType` is now checked against the message when the function returns. The error names the function, so it is easier to find than an error at the topic. KSML counts it in `ksml_protobuf_errors_total` too, with the `topic` label `none`, because the topic is not known yet.
 
 Breaking change. These definitions now stop KSML at startup:
 
@@ -203,7 +203,12 @@ A Protobuf key or value type must name a message from a `.proto` file in the sch
 
 Breaking change. KSML now writes Protobuf keys and values in its internal topics (repartition, changelog and the subscription topics of foreign key joins) and in its state stores with its own header, and it does not call the schema registry for them. No subject is registered for an internal topic, so a stateful pipeline also works when auto-registration is off. A value holds the byte `02`, an 8-byte id of the message descriptor and the message. A key holds the byte `02` and the message.
 
-KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before you start 2.0.0, reset the application with the Kafka Streams reset tool (`kafka-streams-application-reset.sh`) and delete its local state, or give it a new application id. The subjects that 1.x registered for internal topics are no longer used, and you can delete them.
+KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before the first start on 2.0.0, reset the application with the Kafka Streams reset tool (`kafka-streams-application-reset.sh`) or give it a new application id, and delete its local state directory. If you do not reset it:
+
+* A store with a Protobuf value stops KSML at the first old record, with an error that names the topic.
+* A store with a Protobuf key does not stop KSML. KSML never finds the old entries, so counts and aggregates start again from zero, without an error.
+
+The subjects that 1.x registered for internal topics are no longer used, and you can delete them.
 
 A table whose store uses its own topic as changelog, and a global table, keep the bytes as the producer wrote them, so they still read with the registry.
 
@@ -212,12 +217,20 @@ A table whose store uses its own topic as changelog, and a global table, keep th
 Breaking change. The Protobuf key bytes that KSML writes never equal the bytes that another app wrote to a source topic. When a join puts these bytes together, records go to other partitions or a store lookup misses, and most records would not join, without an error. So KSML now stops at startup in these cases:
 
 * A stream that reads Protobuf keys from its topic, joined with a stream whose key was changed by a step such as `transformKey` or `groupBy`. Read the first stream through a `repartition` step too, or use a key that is not Protobuf.
+* A join of a stream that merges these two kinds of streams with `merge`, because the merged stream has both kinds of key bytes. Add a `repartition` step after the `merge`, so that KSML writes all keys.
 * A join with a table that reads Protobuf keys from its topic. Read the topic as a stream, add a `repartition` step, then make it a table with `toTable` and `logging: true`.
 * A join with a global table that reads Protobuf keys from its topic. Copy the topic with a KSML pipeline to a topic that this application writes, and read the global table from that topic.
 * A foreign key join of a table made from Protobuf keys of a source topic. Read the stream through a `repartition` step before `toTable`, or use a key that is not Protobuf.
 * A Python function that reads the store of such a table or global table, because `get()` can return `None` for a key that is in the table. The way out is the same as for the join.
 
 The error names the join or the function, the table and the way out.
+
+### Protobuf parts that are not in this version yet
+
+* A `uint64` value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.
+* KSML drops a field that the `.proto` of the stream does not know when it reads a record.
+* The Confluent wire format: `wireFormat: confluent` stops KSML at startup.
+* The settings `extraFields: drop` and `writerSchemaCheck: warn` stop KSML at startup. The writer schema check itself is not built yet: KSML reads a record that was written with a changed schema with the `.proto` of the stream, and does not refuse it.
 
 ### The Helm chart mounts an in-memory `/tmp`
 

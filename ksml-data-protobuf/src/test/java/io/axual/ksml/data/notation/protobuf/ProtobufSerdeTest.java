@@ -28,6 +28,9 @@ import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import org.apache.kafka.common.errors.SerializationException;
+import org.apache.kafka.common.header.Headers;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.Serializer;
 import org.junit.jupiter.api.Test;
 
@@ -270,6 +273,53 @@ class ProtobufSerdeTest {
         internalTopics.set(Set.of("app-store-changelog"));
         assertThat(serde(false).serializer().serialize("app-store-changelog", new DataStruct(SCHEMA, true))).isNull();
         assertThat(registrySerializer.calls).isZero();
+    }
+
+    @Test
+    void countsAFailureOfTheRegistrySerializerOnceAsRegistryErrorAndKeepsTheException() {
+        final var failure = new SerializationException("Error registering Protobuf schema");
+        final Serializer<Object> failing = (topic, data) -> {
+            throw failure;
+        };
+        final var serializer = new ProtobufSerde("my_protobuf", failing, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, false).serializer();
+        final var struct = sensorStruct("s1", 7);
+
+        assertThatThrownBy(() -> serializer.serialize("sensors", struct)).isSameAs(failure);
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "registry"));
+    }
+
+    @Test
+    void countsARegistryErrorAlsoWhenTheRecordHasHeaders() {
+        final var serializer = new ProtobufSerde("my_protobuf", new FailingWithHeadersSerializer(), TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, true).serializer();
+        final var headers = new RecordHeaders();
+        final var struct = sensorStruct("k", 1);
+
+        assertThatThrownBy(() -> serializer.serialize("sensors", headers, struct)).isInstanceOf(SerializationException.class);
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "registry"));
+    }
+
+    @Test
+    void doesNotCallOrCountTheRegistryOnAnInternalTopic() {
+        internalTopics.set(Set.of("app-step-repartition"));
+        final Serializer<Object> failing = (topic, data) -> {
+            throw new SerializationException("no registry");
+        };
+        final var serializer = new ProtobufSerde("my_protobuf", failing, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, false).serializer();
+
+        assertThat(serializer.serialize("app-step-repartition", sensorStruct("s1", 7))).isNotEmpty();
+        assertThat(counted).isEmpty();
+    }
+
+    private static class FailingWithHeadersSerializer implements Serializer<Object> {
+        @Override
+        public byte[] serialize(String topic, Object data) {
+            throw new IllegalStateException("not used");
+        }
+
+        @Override
+        public byte[] serialize(String topic, Headers headers, Object data) {
+            throw new SerializationException("Schema registry is not reachable");
+        }
     }
 
     private static class CapturingSerializer implements Serializer<Object> {

@@ -20,6 +20,7 @@ package io.axual.ksml.data.notation;
  * =========================LICENSE_END==================================
  */
 
+import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
 import io.axual.ksml.data.notation.json.JsonNotation;
@@ -71,6 +72,7 @@ import java.util.Properties;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.atLeastOnce;
@@ -159,6 +161,8 @@ class ProtobufInternalTopicsTest {
                 to: out
             """;
 
+    private static final Map<String, String> AUTO_REGISTRATION_OFF = Map.of(SchemaResolverConfig.AUTO_REGISTER_ARTIFACT, "false");
+
     private final MockApicurioSchemaRegistryClient registryClient = spy(new MockApicurioSchemaRegistryClient());
 
     @TempDir
@@ -179,11 +183,16 @@ class ProtobufInternalTopicsTest {
         final var jsonNotation = new JsonNotation();
         context.notationLibrary().register(JsonNotation.NOTATION_NAME, jsonNotation);
         context.notationLibrary().register(UserType.DEFAULT_NOTATION, new BinaryNotation(jsonNotation::serde));
+        registerProtobufNotation(registryClient.configs());
+        context.serdeWrapper(PrefixingSerde::new);
+    }
+
+    private void registerProtobufNotation(Map<String, String> serdeConfigs) {
+        final var context = ExecutionContext.INSTANCE;
         final var notationContext = new NotationContext(ProtobufNotation.NOTATION_NAME, null, null, null, null,
-                registryClient.configs(), context.internalTopicNames());
+                serdeConfigs, context.internalTopicNames());
         context.notationLibrary().register(ProtobufNotation.NOTATION_NAME,
                 new ApicurioProtobufNotationProvider(registryClient).createNotation(notationContext));
-        context.serdeWrapper(PrefixingSerde::new);
     }
 
     @AfterEach
@@ -229,6 +238,25 @@ class ProtobufInternalTopicsTest {
                 assertThat(entry.value).isEqualTo(2L);
             });
         });
+    }
+
+    @Test
+    void worksWithAutoRegistrationOff() {
+        registerProtobufNotation(AUTO_REGISTRATION_OFF);
+        run(true, driver -> {
+            verifyNoInteractions(registryClient);
+            assertThat(output(driver, "out")).containsExactly(KeyValue.pair("o1", "o1 Alice"), KeyValue.pair("o2", "o2 Alice"));
+            final var counts = driver.createOutputTopic("counts", new StringDeserializer(), new LongDeserializer()).readKeyValuesToList();
+            assertThat(counts).containsExactly(KeyValue.pair("c1", 1L), KeyValue.pair("c1", 2L));
+        });
+    }
+
+    @Test
+    void failsWithAutoRegistrationOffWhenTheTopicIsNotOnTheList() {
+        // Shows that the test above would fail if an internal topic went through the registry
+        registerProtobufNotation(AUTO_REGISTRATION_OFF);
+        assertThatThrownBy(() -> run(false, driver -> verifyNoInteractions(registryClient)))
+                .hasStackTraceContaining("Could not resolve artifact reference");
     }
 
     @Test

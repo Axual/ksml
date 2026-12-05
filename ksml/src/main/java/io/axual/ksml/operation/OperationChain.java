@@ -89,6 +89,8 @@ public final class OperationChain {
                 context.protobufKeyChecks().checkJoin(operation, input, context.builtStreamWrapper(join.joinInput()));
             cursor = cursor.apply(operation, context);
             context.protobufKeyChecks().derive(operation, input, cursor);
+            if (operation instanceof MergeOperation merge)
+                context.protobufKeyChecks().merge(context.builtStreamWrapper(merge.mergeStream()), cursor);
             if (operation instanceof PunctuateOperation punctuate) punctuates.add(punctuate);
             if (isRepartitioningOperation(operation)) punctuates.clear();
             applied.accept(operation, cursor);

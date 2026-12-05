@@ -49,13 +49,13 @@ public record NotationConfig(
         @JsonPropertyDescription("Additional properties for the serializer, these will be added to any configuration options defined for the the schema registry")
         StringMap config,
         @JsonProperty(value = "wireFormat", required = false)
-        @JsonPropertyDescription("Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent")
+        @JsonPropertyDescription("Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. This version accepts only apicurio, another value stops KSML at startup")
         WireFormat wireFormat,
         @JsonProperty(value = "extraFields", required = false)
-        @JsonPropertyDescription("Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop")
+        @JsonPropertyDescription("Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop. This version accepts only fail, another value stops KSML at startup")
         ExtraFields extraFields,
         @JsonProperty(value = "writerSchemaCheck", required = false)
-        @JsonPropertyDescription("Only for Protobuf: what to do when the writer schema of a record does not match the schema of the definition, fail (default) or warn")
+        @JsonPropertyDescription("Only for Protobuf: what to do when the writer schema of a record does not match the schema of the definition, fail (default) or warn. This version accepts only fail, another value stops KSML at startup. The check itself is not built yet: a record written with a changed schema is read with the .proto of the stream and is not refused")
         WriterSchemaCheck writerSchemaCheck) {
 
     @JsonClassDescription("Supported notation serializer implementations.")

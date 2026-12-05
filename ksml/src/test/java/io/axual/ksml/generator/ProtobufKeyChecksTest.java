@@ -227,6 +227,96 @@ class ProtobufKeyChecksTest {
                 forEach: add_customer_name
             """;
 
+    private static final String MERGE_JOIN = """
+            streams:
+              orders:
+                topic: orders
+                keyType: protobuf:ShopKey
+                valueType: json
+              clicks:
+                topic: clicks
+                keyType: string
+                valueType: json
+              payments:
+                topic: payments
+                keyType: protobuf:ShopKey
+                valueType: json
+              out:
+                topic: out
+                keyType: protobuf:ShopKey
+                valueType: json
+            pipelines:
+              rekey_clicks:
+                from: clicks
+                via:
+                  - type: transformKey
+                    name: rekey
+                    mapper:
+                      resultType: protobuf:ShopKey
+                      expression: '{"id": key}'
+                as: clicks_by_key
+              repartition_payments:
+                from: payments
+                via:
+                  - type: repartition
+                as: payments_by_key
+              enrich_orders:
+                from: orders
+                via:
+                  - type: merge
+                    stream: clicks_by_key%s
+                  - type: join
+                    name: enrich
+                    stream: %s
+                    valueJoiner:
+                      resultType: json
+                      expression: value1
+                    timeDifference: 1m
+                    grace: 1m
+                    thisStore:
+                      type: window
+                      windowSize: 2m
+                      retention: 3m
+                      retainDuplicates: true
+                    otherStore:
+                      type: window
+                      windowSize: 2m
+                      retention: 3m
+                      retainDuplicates: true
+                to: out
+            """;
+
+    private static final String INLINE_TABLE_JOIN_WITH_STORE = """
+            streams:
+              orders:
+                topic: orders
+                keyType: protobuf:ShopKey
+                valueType: json
+            functions:
+              add_customer_name:
+                type: forEach
+                code: customer_store.get(key)
+                stores:
+                  - customer_store
+            pipelines:
+              enrich_orders:
+                from: orders
+                via:
+                  - type: join
+                    name: enrich
+                    table:
+                      topic: customers
+                      keyType: protobuf:ShopKey
+                      valueType: json
+                      store:
+                        name: customer_store
+                        type: keyValue
+                    valueJoiner:
+                      resultType: json
+                      expression: value1
+                forEach: add_customer_name
+            """;
+
     private static final String REPARTITION = "\n      - type: repartition";
 
     @TempDir
@@ -305,6 +395,33 @@ class ProtobufKeyChecksTest {
     @Test
     void startsAFunctionThatReadsItsOwnStore() {
         assertThatCode(() -> create(FUNCTION_WITH_STORE.formatted("own_store", "own_store"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void stopsAJoinOfAMergeOfSourceKeysAndRepartitionedKeys() {
+        assertThatThrownBy(() -> create(MERGE_JOIN.formatted("", "payments")))
+                .hasMessageContaining("Join 'enrich' can not start: one of its inputs merges keys of two writers. "
+                        + "Input 'orders' reads Protobuf keys (shop.ShopKey) as another app wrote them, "
+                        + "and input 'clicks' gets its keys through the repartition topic of step 'rekey', which KSML writes.")
+                .hasMessageContaining("Add a repartition step after the merge, so that KSML writes all keys.");
+    }
+
+    @Test
+    void stopsAJoinOfAMergeAlsoWhenTheOtherInputIsRepartitioned() {
+        assertThatThrownBy(() -> create(MERGE_JOIN.formatted("", "payments_by_key")))
+                .hasMessageContaining("Join 'enrich' can not start: one of its inputs merges keys of two writers.");
+    }
+
+    @Test
+    void startsAJoinOfAMergeWithARepartitionAfterTheMerge() {
+        assertThatCode(() -> create(MERGE_JOIN.formatted(REPARTITION, "payments_by_key"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void stopsAFunctionThatReadsTheStoreOfAnInlineJoinTableWithSourceKeys() {
+        // An inline table is only a join target, so the join check stops it before the function can read its store
+        assertThatThrownBy(() -> create(INLINE_TABLE_JOIN_WITH_STORE))
+                .hasMessageContaining("Join 'enrich' can not start: input 'customers' is a table that reads Protobuf keys (shop.ShopKey) as another app wrote them");
     }
 
     @Test

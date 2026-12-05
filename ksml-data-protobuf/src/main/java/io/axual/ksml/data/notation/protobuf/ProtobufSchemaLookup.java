@@ -28,13 +28,14 @@ import io.axual.ksml.data.schema.DataSchema;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Finds a Protobuf schema by name in the local schema directory. The file is {@code <name>.proto}; when that file does
  * not exist, the leading parts of a dotted name are dropped one by one, as for the other notations. In the file, the
- * schema is the top-level message with the last part of the name.
+ * schema is the top-level message with the last part of the name. A name of a nested message fails.
  *
  * <p>Each file is parsed once and each message is mapped once, so a message that the definition names in two ways
  * (such as {@code Order} and {@code shop.Order}) gets the same schema and descriptor. The caches hold only the files
@@ -51,12 +52,37 @@ public class ProtobufSchemaLookup implements Notation.SchemaLookup {
         // An empty directory means the working directory
         final var directory = Path.of(schemaDirectory != null ? schemaDirectory : "");
         final var fileName = findFile(directory, schemaName);
-        if (fileName == null) return null;
-        final var file = files.computeIfAbsent(directory.resolve(fileName).toAbsolutePath().normalize(),
-                path -> new ProtoFileParser(directory).parse(fileName));
-        final var message = findMessage(file, fileName, schemaName);
+        if (fileName == null) {
+            failForNestedMessage(directory, schemaName);
+            return null;
+        }
+        final var message = findMessage(parse(directory, fileName), fileName, schemaName);
         ProtobufDescriptorIds.keep(message);
         return schemas.computeIfAbsent(message, mapper::toDataSchema);
+    }
+
+    private FileDescriptor parse(Path directory, String fileName) {
+        return files.computeIfAbsent(directory.resolve(fileName).toAbsolutePath().normalize(),
+                path -> new ProtoFileParser(directory).parse(fileName));
+    }
+
+    // A name such as sensor_data.Reading, with no file of its own, can name a message inside a top-level message
+    private void failForNestedMessage(Path directory, String schemaName) {
+        final var parts = schemaName.split("\\.");
+        for (var split = parts.length - 1; split > 0; split--) {
+            final var outerName = String.join(".", Arrays.copyOfRange(parts, 0, split));
+            final var fileName = findFile(directory, outerName);
+            if (fileName == null) continue;
+            var message = parse(directory, fileName).findMessageTypeByName(parts[split - 1]);
+            for (var part = split; message != null && part < parts.length; part++) {
+                message = message.findNestedTypeByName(parts[part]);
+            }
+            if (message != null) {
+                throw new SchemaException("The Protobuf message '" + schemaName + "' (" + message.getFullName() + " in "
+                        + fileName + ") is a nested message. A nested message can not be the type of a record yet, this"
+                        + " comes in a later version of KSML. Use a top-level message");
+            }
+        }
     }
 
     private static String findFile(Path directory, String schemaName) {

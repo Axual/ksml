@@ -88,6 +88,26 @@ class ProtobufSchemaLookupTest {
     }
 
     @Test
+    void failsForANestedMessage() {
+        assertThatThrownBy(() -> lookup.resolve(DIR, "sensor_data.Reading"))
+                .isInstanceOf(SchemaException.class)
+                .hasMessageContaining("'sensor_data.Reading' (io.example.sensor_data.Reading in sensor_data.proto) is a nested message")
+                .hasMessageContaining("comes in a later version");
+    }
+
+    @Test
+    void failsForANestedMessageWithThePackageInTheName() {
+        assertThatThrownBy(() -> lookup.resolve(DIR, "io.example.sensor_data.Reading"))
+                .isInstanceOf(SchemaException.class)
+                .hasMessageContaining("io.example.sensor_data.Reading in sensor_data.proto");
+    }
+
+    @Test
+    void returnsNullWhenTheOuterMessageHasNoSuchNestedMessage() {
+        assertThat(lookup.resolve(DIR, "sensor_data.Missing")).isNull();
+    }
+
+    @Test
     void treatsAnEmptyOrMissingDirectoryAsTheWorkingDirectory() {
         // The working directory of the test has no Protobuf files
         assertThat(lookup.resolve("", "sensor_data")).isNull();

@@ -25,16 +25,21 @@ import io.axual.ksml.data.notation.apicurio.ApicurioConfigChecks;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
 import io.axual.ksml.data.notation.protobuf.ProtobufDescriptorSchemaMapper;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
+import io.axual.ksml.data.notation.protobuf.ProtobufSerde;
+import io.axual.ksml.data.notation.protobuf.ProtobufWriteException;
+import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.type.StructType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -175,5 +180,58 @@ class ApicurioProtobufNotationProviderTest {
         assertThatThrownBy(() -> notation.checkValue(order, typo))
                 .isInstanceOf(DataException.class)
                 .hasMessage("KSML data error: Notation protobuf_ap can not write the value: Protobuf message shop.Order has no fields [idd]");
+    }
+
+    @Test
+    @DisplayName("checkValue counts each failure once, with the tags of the serializer and the topic none")
+    void checkValue_countsTheFailure() {
+        final var file = ProtoFileParser.parse(Map.of("shop.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { string id = 1; }
+                """), "shop.proto");
+        final var order = new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(file.findMessageTypeByName("Order")));
+        final var counted = new ArrayList<Map<String, String>>();
+        final NotationMetrics metrics = (name, tags) -> {
+            assertThat(name).isEqualTo(ProtobufSerde.ERRORS_METRIC);
+            counted.add(tags);
+        };
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(new NotationContext("protobuf_ap", Map.of(), metrics, null, null, null));
+        final var good = new DataStruct();
+        good.put("id", new DataString("o1"));
+        final var number = new DataStruct();
+        number.put("id", new DataInteger(5));
+        final var typo = new DataStruct();
+        typo.put("idd", new DataString("o1"));
+
+        notation.checkValue(order, good);
+        assertThatThrownBy(() -> notation.checkValue(order, number))
+                .hasMessage("KSML data error: Notation protobuf_ap can not write the value: Protobuf message shop.Order, field 'id': can not write integer to a field of type string");
+        assertThatThrownBy(() -> notation.checkValue(order, typo)).isInstanceOf(DataException.class);
+
+        assertThat(counted).containsExactly(
+                Map.of("topic", ProtobufSerde.NO_TOPIC, "direction", ProtobufSerde.DIRECTION_WRITE, "reason", ProtobufWriteException.REASON_VALUE),
+                Map.of("topic", ProtobufSerde.NO_TOPIC, "direction", ProtobufSerde.DIRECTION_WRITE, "reason", ProtobufWriteException.REASON_EXTRA_FIELD));
+    }
+
+    @Test
+    @DisplayName("checkValue gives the write error also when the counter fails")
+    void checkValue_givesTheErrorWhenTheCounterFails() {
+        final var file = ProtoFileParser.parse(Map.of("shop.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { string id = 1; }
+                """), "shop.proto");
+        final var order = new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(file.findMessageTypeByName("Order")));
+        final NotationMetrics metrics = (name, tags) -> {
+            throw new IllegalArgumentException("broken counter");
+        };
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(new NotationContext("protobuf_ap", Map.of(), metrics, null, null, null));
+        final var number = new DataStruct();
+        number.put("id", new DataInteger(5));
+
+        assertThatThrownBy(() -> notation.checkValue(order, number))
+                .isInstanceOf(DataException.class)
+                .hasMessage("KSML data error: Notation protobuf_ap can not write the value: Protobuf message shop.Order, field 'id': can not write integer to a field of type string");
     }
 }

@@ -127,6 +127,8 @@ public class ProtobufNotation extends BaseNotation {
         try {
             messageMapper.toMessage(struct, schema.descriptor());
         } catch (ProtobufWriteException e) {
+            // No topic is known here, so the topic tag is "none". The record stops before the serializer, so it is counted only once
+            ProtobufSerde.count(context().metrics(), null, ProtobufSerde.DIRECTION_WRITE, e.reason());
             throw new DataException("Notation " + entryName() + " can not write the value: " + BaseException.reasonOf(e), e);
         }
     }

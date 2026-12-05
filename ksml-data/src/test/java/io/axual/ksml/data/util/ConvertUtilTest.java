@@ -427,6 +427,25 @@ class ConvertUtilTest {
     }
 
     @Test
+    @DisplayName("convert: the field values stay as they are when the target schema does not convert them")
+    void convertStructKeepsFieldValuesForSchemaThatDoesNotConvertThem() {
+        final var schema = new StructSchema("ns", "Person", null, List.of(new StructSchema.Field("id", DataSchema.INTEGER_SCHEMA, null, 0))) {
+            @Override
+            public boolean convertsFieldValues() {
+                return false;
+            }
+        };
+        final var struct = new DataStruct();
+        struct.put("id", new DataString("abc"));
+
+        final var result = converter.convert(new StructType(schema), struct);
+
+        assertThat(result).isInstanceOf(DataStruct.class);
+        assertThat(((DataStruct) result).type().schema()).isSameAs(schema);
+        assertThat(((DataStruct) result).get("id")).isEqualTo(new DataString("abc"));
+    }
+
+    @Test
     @DisplayName("convert: a value is converted to the first compatible member of a union type")
     void convertToUnionMember() {
         final var union = new UnionType(new UnionType.Member(DataLong.DATATYPE), new UnionType.Member(DataString.DATATYPE));

@@ -190,7 +190,7 @@
         },
         "extraFields" : {
           "$ref" : "#/$defs/ExtraFields",
-          "description" : "Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop"
+          "description" : "Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop. This version accepts only fail, another value stops KSML at startup"
         },
         "schemaRegistry" : {
           "type" : "string",
@@ -202,11 +202,11 @@
         },
         "wireFormat" : {
           "$ref" : "#/$defs/WireFormat",
-          "description" : "Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent"
+          "description" : "Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. This version accepts only apicurio, another value stops KSML at startup"
         },
         "writerSchemaCheck" : {
           "$ref" : "#/$defs/WriterSchemaCheck",
-          "description" : "Only for Protobuf: what to do when the writer schema of a record does not match the schema of the definition, fail (default) or warn"
+          "description" : "Only for Protobuf: what to do when the writer schema of a record does not match the schema of the definition, fail (default) or warn. This version accepts only fail, another value stops KSML at startup. The check itself is not built yet: a record written with a changed schema is read with the .proto of the stream and is not refused"
         }
       },
       "required" : [ "type" ],

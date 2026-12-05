@@ -1,0 +1,41 @@
+# A stream to table and a foreign-key join with the Axual topic pattern. The keys and values on the internal topics
+# and in the stores are Protobuf. The user topics stay JSON, so both sides read and write the same bytes.
+streams:
+  orders:
+    topic: s_orders
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: json
+
+tables:
+  customers:
+    topic: t_customers
+    keyType: string
+    valueType: json
+
+pipelines:
+  main:
+    from: orders
+    via:
+      - type: transformKeyValue
+        mapper:
+          resultType: (protobuf:ParityOrderKey,protobuf:ParityOrder)
+          expression: '({"id": key}, None if value is None else {"customer": value["customer"], "amount": value["amount"]})'
+      - type: toTable
+      - type: join
+        table: customers
+        foreignKeyExtractor:
+          resultType: string
+          expression: value["customer"]
+        valueJoiner:
+          resultType: json
+          expression: '{"amount": value1["amount"], "name": value2["name"]}'
+      - type: toStream
+      - type: transformKey
+        mapper:
+          resultType: string
+          expression: key["id"]
+    to: output

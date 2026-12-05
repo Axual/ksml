@@ -43,6 +43,7 @@ import io.axual.ksml.data.object.DataPrimitive;
 import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.object.DataTuple;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.ListSchema;
@@ -51,6 +52,7 @@ import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.EnumType;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -64,11 +66,16 @@ import java.util.concurrent.ConcurrentHashMap;
  *     <li>A field with presence is only in the struct when it is set. A field without presence is always there.</li>
  *     <li>uint32 and fixed32 values are KSML longs. Map keys are strings.</li>
  *     <li>An enum number that the descriptor does not list is a {@link DataInteger}.</li>
- *     <li>On write a value must fit its field, see {@link #toMessage(DataObject, Descriptor)}.</li>
+ *     <li>On write a value must fit its field, see {@link #toMessage(DataObject, Descriptor)}. A bytes field also takes
+ *     base64 text, and a double or float field takes the text NaN, Infinity and -Infinity, because JSON holds these
+ *     values that way.</li>
  * </ul>
  */
 public final class ProtobufMessageMapper {
     private static final DataTypeDataSchemaMapper TYPES = new DataTypeDataSchemaMapper();
+    // JSON writes these values as text, so a double or float field takes them back
+    private static final Map<String, Double> NUMBERS_AS_TEXT = Map.of(
+            "NaN", Double.NaN, "Infinity", Double.POSITIVE_INFINITY, "-Infinity", Double.NEGATIVE_INFINITY);
     private final ProtobufDescriptorSchemaMapper schemaMapper = new ProtobufDescriptorSchemaMapper();
     // Full schemas for messages whose schema was cut at a recursion
     private final Map<Descriptor, ProtobufStructSchema> fullSchemas = new ConcurrentHashMap<>();
@@ -273,7 +280,14 @@ public final class ProtobufMessageMapper {
         }
 
         private static String typeName(DataObject value) {
-            return value == null ? "null" : value.type().toString();
+            return switch (value) {
+                case null -> "null";
+                case DataList _ -> "list";
+                case DataMap _ -> "map";
+                case DataStruct _ -> "struct";
+                case DataTuple _ -> "tuple";
+                default -> value.type().toString();
+            };
         }
 
         private static FieldDescriptor field(Descriptor descriptor, String key) {
@@ -350,6 +364,7 @@ public final class ProtobufMessageMapper {
                 case DOUBLE -> switch (value) {
                     case DataDouble d -> d.value();
                     case DataFloat f -> (double) f.value();
+                    case DataString t when NUMBERS_AS_TEXT.containsKey(t.value()) -> NUMBERS_AS_TEXT.get(t.value());
                     default -> (double) integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
                 };
                 case BOOL -> {
@@ -368,6 +383,7 @@ public final class ProtobufMessageMapper {
 
         private float floatValue(String path, FieldDescriptor field, DataObject value) {
             if (value instanceof DataFloat f) return f.value();
+            if (value instanceof DataString t && NUMBERS_AS_TEXT.containsKey(t.value())) return NUMBERS_AS_TEXT.get(t.value()).floatValue();
             if (value instanceof DataDouble d) {
                 if (Double.isFinite(d.value()) && Math.abs(d.value()) > Float.MAX_VALUE) {
                     throw fail(path, "value " + d.value() + " out of range of a float", VALUE);
@@ -379,6 +395,13 @@ public final class ProtobufMessageMapper {
 
         private ByteString bytes(String path, FieldDescriptor field, DataObject value) {
             if (value instanceof DataBytes b) return ByteString.copyFrom(b.value());
+            if (value instanceof DataString s) {
+                try {
+                    return ByteString.copyFrom(Base64.getDecoder().decode(s.value()));
+                } catch (IllegalArgumentException _) {
+                    throw fail(path, "can not write string to a field of type bytes: the text is not valid base64", VALUE);
+                }
+            }
             if (!(value instanceof DataList list)) throw wrongType(path, field, value);
             final var result = new byte[list.size()];
             for (int i = 0; i < list.size(); i++) {

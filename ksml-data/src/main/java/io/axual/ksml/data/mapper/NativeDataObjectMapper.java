@@ -435,6 +435,10 @@ public class NativeDataObjectMapper implements DataObjectMapper<Object> {
      */
     protected DataObject convertMapToDataStruct(Map<String, Object> map, StructType type) {
         final var result = new DataStruct(type.schema());
+        if (type.schema() != null && !type.schema().convertsFieldValues()) {
+            map.forEach((key, value) -> result.put(key, toDataObject(null, value)));
+            return result;
+        }
         map.forEach((key, value) -> {
             final var field = type.schema() != null ? type.schema().field(key) : null;
             final var fieldSchema = field != null ? field.schema() : null;

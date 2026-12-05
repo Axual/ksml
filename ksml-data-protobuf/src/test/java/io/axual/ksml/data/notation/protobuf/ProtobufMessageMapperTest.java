@@ -24,7 +24,9 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.DynamicMessage;
+import io.axual.ksml.data.object.DataBoolean;
 import io.axual.ksml.data.object.DataBytes;
+import io.axual.ksml.data.object.DataDouble;
 import io.axual.ksml.data.object.DataEnum;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataList;
@@ -34,9 +36,11 @@ import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.object.DataTuple;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -206,6 +210,75 @@ class ProtobufMessageMapperTest {
         assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
                 .isInstanceOf(ProtobufWriteException.class)
                 .hasMessage(ERROR + "Protobuf message pp.mapper.Msg, field 'name': can not write integer to a field of type string");
+    }
+
+    @Test
+    void neverChangesTheKindOfAValue() {
+        assertWriteFails("name", new DataDouble(1.5), "field 'name': can not write double to a field of type string");
+        assertWriteFails("name", new DataBoolean(true), "field 'name': can not write boolean to a field of type string");
+        assertWriteFails("name", new DataList(), "field 'name': can not write list to a field of type string");
+        assertWriteFails("name", map("a", new DataString("b")), "field 'name': can not write map to a field of type string");
+        assertWriteFails("name", new DataStruct(), "field 'name': can not write struct to a field of type string");
+        assertWriteFails("name", new DataTuple(new DataString("a")), "field 'name': can not write tuple to a field of type string");
+        assertWriteFails("inner", new DataList(), "field 'inner': can not write list as message pp.mapper.Msg.Inner");
+        assertWriteFails("count", new DataDouble(1.5), "field 'count': can not write double to a field of type int32");
+        assertWriteFails("count", new DataDouble(3.0), "field 'count': can not write double to a field of type int32");
+        assertWriteFails("count", new DataBoolean(true), "field 'count': can not write boolean to a field of type int32");
+        assertWriteFails("count", new DataString("5"), "field 'count': can not write string to a field of type int32");
+        assertWriteFails("data", new DataString("abc!"), "field 'data': can not write string to a field of type bytes: the text is not valid base64");
+        assertWriteFails("data", new DataInteger(1), "field 'data': can not write integer to a field of type bytes");
+        assertWriteFails("color", new DataString("PURPLE"), "field 'color': 'PURPLE' is not a value of enum pp.mapper.Color");
+
+        final var kinds = ProtoFileParser.parse(Map.of("kinds.proto", """
+                syntax = "proto3";
+                package pp.kinds;
+                message Kinds { bool flag = 1; double d = 2; float f = 3; }
+                """), "kinds.proto").findMessageTypeByName("Kinds");
+        final var number = new DataStruct();
+        number.put("flag", new DataInteger(1));
+        assertThatThrownBy(() -> mapper.toMessage(number, kinds))
+                .hasMessage(ERROR + "Protobuf message pp.kinds.Kinds, field 'flag': can not write integer to a field of type bool");
+        final var text = new DataStruct();
+        text.put("flag", new DataString("true"));
+        assertThatThrownBy(() -> mapper.toMessage(text, kinds))
+                .hasMessage(ERROR + "Protobuf message pp.kinds.Kinds, field 'flag': can not write string to a field of type bool");
+        final var doubleText = new DataStruct();
+        doubleText.put("d", new DataString("abc"));
+        assertThatThrownBy(() -> mapper.toMessage(doubleText, kinds))
+                .hasMessage(ERROR + "Protobuf message pp.kinds.Kinds, field 'd': can not write string to a field of type double");
+
+        final var floatText = new DataStruct();
+        floatText.put("f", new DataString("nan"));
+        assertThatThrownBy(() -> mapper.toMessage(floatText, kinds))
+                .hasMessage(ERROR + "Protobuf message pp.kinds.Kinds, field 'f': can not write string to a field of type float");
+
+        final var special = new DataStruct();
+        special.put("d", new DataString("NaN"));
+        special.put("f", new DataString("-Infinity"));
+        final var specialMessage = mapper.toMessage(special, kinds);
+        assertThat(specialMessage.getField(kinds.findFieldByName("d"))).isEqualTo(Double.NaN);
+        assertThat(specialMessage.getField(kinds.findFieldByName("f"))).isEqualTo(Float.NEGATIVE_INFINITY);
+
+        final var ints = new DataStruct();
+        ints.put("d", new DataInteger(2));
+        ints.put("f", new DataLong(3L));
+        final var message = mapper.toMessage(ints, kinds);
+        assertThat(message.getField(kinds.findFieldByName("d"))).isEqualTo(2.0);
+        assertThat(message.getField(kinds.findFieldByName("f"))).isEqualTo(3.0f);
+        final var small = new DataStruct();
+        small.put("count", new DataLong(7L));
+        assertThat(mapper.toMessage(small, MSG).getField(MSG.findFieldByName("count"))).isEqualTo(7);
+    }
+
+    @Test
+    void writesBase64TextToABytesField() {
+        final var struct = new DataStruct();
+        struct.put("data", new DataString(Base64.getEncoder().encodeToString(new byte[]{0, 1, -1})));
+        assertThat(mapper.toMessage(struct, MSG).getField(MSG.findFieldByName("data"))).isEqualTo(ByteString.copyFrom(new byte[]{0, 1, -1}));
+
+        final var empty = new DataStruct();
+        empty.put("data", new DataString(""));
+        assertThat(mapper.toMessage(empty, MSG).getField(MSG.findFieldByName("data"))).isEqualTo(ByteString.EMPTY);
     }
 
     @Test

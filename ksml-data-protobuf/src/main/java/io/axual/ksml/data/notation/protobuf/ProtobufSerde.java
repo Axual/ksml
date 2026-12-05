@@ -27,6 +27,7 @@ import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.object.DataStruct;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
@@ -48,6 +49,7 @@ import java.util.Map;
  * header ({@link ProtobufInternalHeader}) and calls no registry. The list is asked for each call, because Kafka
  * Streams can use one serde for a user topic and for an internal topic.</p>
  */
+@Slf4j
 public class ProtobufSerde implements Serde<Object> {
     /**
      * The counter of records that fail, with the tags {@code topic}, {@code direction} and {@code reason}.
@@ -57,6 +59,11 @@ public class ProtobufSerde implements Serde<Object> {
     public static final String DIRECTION_WRITE = "write";
     public static final String REASON_HEADER = "header";
     public static final String REASON_PARSE = "parse";
+    public static final String REASON_REGISTRY = "registry";
+    /**
+     * The {@code topic} tag when no topic is known, for example for the result of a Python function.
+     */
+    public static final String NO_TOPIC = "none";
 
     private final String entryName;
     private final Serializer<Object> registrySerializer;
@@ -123,7 +130,16 @@ public class ProtobufSerde implements Serde<Object> {
     }
 
     private void count(String topic, String direction, String reason) {
-        metrics.increment(ERRORS_METRIC, Map.of("topic", topic != null ? topic : "", "direction", direction, "reason", reason));
+        count(metrics, topic, direction, reason);
+    }
+
+    static void count(NotationMetrics metrics, String topic, String direction, String reason) {
+        try {
+            metrics.increment(ERRORS_METRIC, Map.of("topic", topic != null && !topic.isBlank() ? topic : NO_TOPIC, "direction", direction, "reason", reason));
+        } catch (RuntimeException e) {
+            // The error of the record must reach the user, also when it can not be counted
+            log.warn("Could not count a Protobuf {} error: {}", direction, e.getMessage());
+        }
     }
 
     private class ProtobufSerializer implements Serializer<Object> {
@@ -144,7 +160,13 @@ public class ProtobufSerde implements Serde<Object> {
                 // No bytes for no value: a tombstone stays a tombstone
                 return message == null ? null : ProtobufInternalHeader.write(protobufMessage(topic, message), descriptorId, isKey);
             }
-            return headers != null ? registrySerializer.serialize(topic, headers, message) : registrySerializer.serialize(topic, message);
+            try {
+                return headers != null ? registrySerializer.serialize(topic, headers, message) : registrySerializer.serialize(topic, message);
+            } catch (RuntimeException e) {
+                // The message is valid here, so a failure comes from the registry (register or look up the schema)
+                if (message instanceof Message) count(topic, DIRECTION_WRITE, REASON_REGISTRY);
+                throw e;
+            }
         }
 
         private Message protobufMessage(String topic, Object message) {
