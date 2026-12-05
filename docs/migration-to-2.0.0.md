@@ -169,7 +169,7 @@ Breaking change. When a stream has a Protobuf type with a local `.proto` schema,
 
 KSML counts each of these records in the Prometheus counter `ksml_protobuf_errors_total` with the labels `topic`, `direction` (`read`) and `reason` (`header`, or `parse` when the message does not parse). What happens next follows `errorHandling.consume`.
 
-`confluent_protobuf` streams read the Confluent format as before, with the schema id in the record or in the Kafka header `__value_schema_id` or `__key_schema_id`.
+The Confluent module reads the Confluent format in the same way, with the schema id in the record or in the Kafka header `__value_schema_id` or `__key_schema_id`. The KSML runner does not have the notation type `confluent_protobuf` yet, as in 1.x.
 
 ### Protobuf records are written with stricter checks
 
