@@ -20,6 +20,7 @@ package io.axual.ksml.operation;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.stream.KGroupedStreamWrapper;
 import io.axual.ksml.stream.KGroupedTableWrapper;
 import io.axual.ksml.stream.KTableWrapper;
@@ -47,6 +48,7 @@ import static io.axual.ksml.operation.OperationTestSupport.timeWindowed;
 import static io.axual.ksml.operation.OperationTestSupport.value;
 import static io.axual.ksml.operation.OperationTestSupport.windowStore;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -163,5 +165,49 @@ class ReduceOperationTest extends OperationTestBase {
 
         assertThat(result).isInstanceOf(KTableWrapper.class);
         verify(context).materialize(store);
+    }
+
+    @Test
+    @DisplayName("reduce on a grouped table without an adder is rejected with a clear message")
+    void applyToGroupedTableWithoutAdderIsRejected() {
+        final var operation = new ReduceOperation(storeConfig("reduce"), reducer());
+        final var input = groupedTable();
+        final var context = mockContext();
+
+        assertThatThrownBy(() -> operation.apply(input, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("adder not defined");
+    }
+
+    @Test
+    @DisplayName("reduce on a grouped table without a subtractor is rejected with a clear message")
+    void applyToGroupedTableWithoutSubtractorIsRejected() {
+        final var operation = new ReduceOperation(storeConfig("reduce"), reducer(), null);
+        final var input = groupedTable();
+        final var context = mockContext();
+
+        assertThatThrownBy(() -> operation.apply(input, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("subtractor not defined");
+    }
+
+    @Test
+    @DisplayName("reduce on a grouped or windowed stream without a reducer is rejected with a clear message")
+    void applyToStreamWithoutReducerIsRejected() {
+        final var operation = new ReduceOperation(storeConfig("reduce"), reducer(), reducer());
+        final var grouped = groupedStream();
+        final var sessionWindowed = sessionWindowed();
+        final var timeWindowed = timeWindowed();
+        final var context = mockContext();
+
+        assertThatThrownBy(() -> operation.apply(grouped, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("reducer not defined");
+        assertThatThrownBy(() -> operation.apply(sessionWindowed, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("reducer not defined");
+        assertThatThrownBy(() -> operation.apply(timeWindowed, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("reducer not defined");
     }
 }

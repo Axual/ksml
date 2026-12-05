@@ -263,10 +263,12 @@ as an empty key. A function that returns it, like a `groupBy` mapper, gives a `n
 
 | Function              | Operation                                               | What happens with a tombstone                                                                                                    |
 |-----------------------|---------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `reducer`             | `reduce` after `groupBy` or `groupByKey`                | The record is skipped                                                                                                            |
-| `aggregator`          | `aggregate` after `groupBy` or `groupByKey`             | The record is skipped                                                                                                            |
+| `reducer`             | `reduce` after `groupBy` on a stream or `groupByKey`    | The record is skipped                                                                                                            |
+| `aggregator`          | `aggregate` after `groupBy` on a stream or `groupByKey` | The record is skipped                                                                                                            |
 | `valueJoiner`         | a join of a stream with a stream, table or global table | The stream record is skipped                                                                                                     |
 | `valueJoiner`         | `join` of two tables                                    | The joined row is deleted. For `leftJoin` and `outerJoin`, see [Tombstones in joins](operation-reference.md#tombstones-in-joins) |
+
+After `groupBy` on a table, a tombstone calls the `subtractor` of `aggregate` or `reduce` with the old value.
 
 `count` also skips tombstones. On a table, `filter` and `filterNot` do not call the `predicate` for a tombstone: the
 delete is passed on. A `foreignKeyExtractor` is called for a tombstone on the input table, but with the old value of

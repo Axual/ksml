@@ -57,6 +57,7 @@ public class ReduceOperation extends StoreOperation {
 
     @Override
     public StreamWrapper apply(KGroupedStreamWrapper input, TopologyBuildContext context) {
+        checkNotNull(reducer, REDUCER_NAME.toLowerCase());
         final var k = input.keyType();
         final var v = input.valueType();
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
@@ -85,6 +86,8 @@ public class ReduceOperation extends StoreOperation {
          *          final Materialized<K, V, KeyValueStore<Bytes, byte[]>> materialized)
          */
 
+        checkNotNull(adder, ADDER_NAME.toLowerCase());
+        checkNotNull(subtractor, SUBTRACTOR_NAME.toLowerCase());
         final var k = input.keyType();
         final var v = input.valueType();
         final var add = userFunctionOf(context, ADDER_NAME, adder, v, equalTo(v), equalTo(v));
@@ -114,6 +117,7 @@ public class ReduceOperation extends StoreOperation {
          *          final Materialized<K, V, KeyValueStore<Bytes, byte[]>> materialized)
          */
 
+        checkNotNull(reducer, REDUCER_NAME.toLowerCase());
         final var k = input.keyType();
         final var v = input.valueType();
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
@@ -143,6 +147,7 @@ public class ReduceOperation extends StoreOperation {
          *          final Materialized<K, V, KeyValueStore<Bytes, byte[]>> materialized)
          */
 
+        checkNotNull(reducer, REDUCER_NAME.toLowerCase());
         final var k = input.keyType();
         final var v = input.valueType();
         final var red = userFunctionOf(context, REDUCER_NAME, reducer, v, equalTo(v), equalTo(v));
