@@ -122,65 +122,8 @@ public class ProtobufSerde implements Serde<Object> {
         return deserializer;
     }
 
-    private DataStruct read(String topic, Headers headers, byte[] data) {
-        if (data == null) return null;
-        final var descriptor = schema.descriptor();
-        final ProtobufRecordHeader header;
-        try {
-            header = internalTopics.contains(topic) ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
-        } catch (ProtobufHeaderException e) {
-            count(topic, REASON_HEADER);
-            throw new ProtobufHeaderException(prefix(topic) + e.detail());
-        }
-        if (header.messageName() != null && !header.messageName().equals(descriptor.getName())) {
-            count(topic, REASON_HEADER);
-            throw new ProtobufHeaderException(prefix(topic) + "the record has message " + header.messageName()
-                    + ", but the stream reads message " + descriptor.getName() + " (" + descriptor.getFullName() + ")");
-        }
-        final DynamicMessage message;
-        try {
-            message = DynamicMessage.parseFrom(descriptor, header.payloadInput(data));
-        } catch (IOException e) {
-            count(topic, REASON_PARSE);
-            throw new DataException(prefix(topic) + "the message does not parse as " + descriptor.getFullName() + ": " + e.getMessage(), e);
-        }
-        return mapper.toDataObject(message, schema);
-    }
-
-    private String prefix(String topic) {
-        return "Notation " + entryName + " can not read the " + role + " of a record on topic " + topic + ": ";
-    }
-
-    private void count(String topic, String reason) {
-        count(topic, DIRECTION_READ, reason);
-    }
-
     private void count(String topic, String direction, String reason) {
         metrics.increment(ERRORS_METRIC, Map.of("topic", topic != null ? topic : "", "direction", direction, "reason", reason));
-    }
-
-    private byte[] serialize(String topic, Headers headers, Object data) {
-        final var message = toMessage(topic, data);
-        if (internalTopics.contains(topic)) {
-            if (message == null) return null;
-            if (!(message instanceof Message protobufMessage)) {
-                throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic
-                        + ": expected a Protobuf message, but got " + message.getClass().getSimpleName());
-            }
-            return ProtobufInternalHeader.write(protobufMessage, descriptorId, isKey);
-        }
-        return headers != null ? registrySerializer.serialize(topic, headers, message) : registrySerializer.serialize(topic, message);
-    }
-
-    private Object toMessage(String topic, Object data) {
-        if (!(data instanceof DataStruct struct)) return data;
-        if (struct.isNull()) return null;
-        try {
-            return mapper.toMessage(struct, schema.descriptor());
-        } catch (ProtobufWriteException e) {
-            count(topic, DIRECTION_WRITE, e.reason());
-            throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic + ": " + BaseException.reasonOf(e), e);
-        }
     }
 
     private class ProtobufSerializer implements Serializer<Object> {
@@ -191,12 +134,34 @@ public class ProtobufSerde implements Serde<Object> {
 
         @Override
         public byte[] serialize(String topic, Object data) {
-            return ProtobufSerde.this.serialize(topic, null, data);
+            return serialize(topic, null, data);
         }
 
         @Override
         public byte[] serialize(String topic, Headers headers, Object data) {
-            return ProtobufSerde.this.serialize(topic, headers, data);
+            final var message = toMessage(topic, data);
+            if (internalTopics.contains(topic)) {
+                // No bytes for no value: a tombstone stays a tombstone
+                return message == null ? null : ProtobufInternalHeader.write(protobufMessage(topic, message), descriptorId, isKey);
+            }
+            return headers != null ? registrySerializer.serialize(topic, headers, message) : registrySerializer.serialize(topic, message);
+        }
+
+        private Message protobufMessage(String topic, Object message) {
+            if (message instanceof Message protobufMessage) return protobufMessage;
+            throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic
+                    + ": expected a Protobuf message, but got " + message.getClass().getSimpleName());
+        }
+
+        private Object toMessage(String topic, Object data) {
+            if (!(data instanceof DataStruct struct)) return data;
+            if (struct.isNull()) return null;
+            try {
+                return mapper.toMessage(struct, schema.descriptor());
+            } catch (ProtobufWriteException e) {
+                count(topic, DIRECTION_WRITE, e.reason());
+                throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic + ": " + BaseException.reasonOf(e), e);
+            }
         }
 
         @Override
@@ -214,6 +179,39 @@ public class ProtobufSerde implements Serde<Object> {
         @Override
         public Object deserialize(String topic, Headers headers, byte[] data) {
             return read(topic, headers, data);
+        }
+
+        private DataStruct read(String topic, Headers headers, byte[] data) {
+            if (data == null) return null;
+            final var descriptor = schema.descriptor();
+            final ProtobufRecordHeader header;
+            try {
+                header = internalTopics.contains(topic) ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
+            } catch (ProtobufHeaderException e) {
+                count(topic, REASON_HEADER);
+                throw new DataException(prefix(topic) + e.detail(), e);
+            }
+            if (header.messageName() != null && !header.messageName().equals(descriptor.getName())) {
+                count(topic, REASON_HEADER);
+                throw new DataException(prefix(topic) + "the record has message " + header.messageName()
+                        + ", but the stream reads message " + descriptor.getName() + " (" + descriptor.getFullName() + ")");
+            }
+            final DynamicMessage message;
+            try {
+                message = DynamicMessage.parseFrom(descriptor, header.payloadInput(data));
+            } catch (IOException e) {
+                count(topic, REASON_PARSE);
+                throw new DataException(prefix(topic) + "the message does not parse as " + descriptor.getFullName() + ": " + e.getMessage(), e);
+            }
+            return mapper.toDataObject(message, schema);
+        }
+
+        private String prefix(String topic) {
+            return "Notation " + entryName + " can not read the " + role + " of a record on topic " + topic + ": ";
+        }
+
+        private void count(String topic, String reason) {
+            ProtobufSerde.this.count(topic, DIRECTION_READ, reason);
         }
     }
 }

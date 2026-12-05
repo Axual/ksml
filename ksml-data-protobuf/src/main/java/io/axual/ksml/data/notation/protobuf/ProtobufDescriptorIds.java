@@ -112,7 +112,7 @@ public final class ProtobufDescriptorIds {
         text.append(" field ").append(field.getNumber())
                 .append(' ').append(field.getName())
                 .append(' ').append(field.getType())
-                .append(' ').append(field.isRepeated() ? "repeated" : field.isRequired() ? "required" : "optional")
+                .append(' ').append(label(field))
                 .append(field.hasPresence() ? " presence" : "")
                 .append(" oneof=").append(oneof != null ? oneof.getName() : "")
                 .append(" type=").append(switch (field.getJavaType()) {
@@ -121,6 +121,11 @@ public final class ProtobufDescriptorIds {
                     default -> "";
                 })
                 .append('\n');
+    }
+
+    private static String label(FieldDescriptor field) {
+        if (field.isRepeated()) return "repeated";
+        return field.isRequired() ? "required" : "optional";
     }
 
     private static long hash(String text) {

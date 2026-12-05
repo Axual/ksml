@@ -29,7 +29,7 @@ import io.axual.ksml.stream.StreamWrapper;
 import io.axual.ksml.user.UserKeyTransformer;
 import org.apache.kafka.streams.kstream.KStream;
 
-public class JoinWithGlobalTableOperation extends BaseOperation implements JoinOperation {
+public class JoinWithGlobalTableOperation extends BaseOperation implements JoinOperation<GlobalTableDefinition> {
     private static final String KEYSELECTOR_NAME = "Mapper";
     private static final String VALUEJOINER_NAME = "ValueJoiner";
     private final GlobalTableDefinition joinGlobalTable;

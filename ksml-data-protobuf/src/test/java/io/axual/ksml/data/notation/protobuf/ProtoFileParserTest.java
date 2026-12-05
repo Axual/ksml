@@ -139,7 +139,7 @@ class ProtoFileParserTest {
         final var msg = file.findMessageTypeByName("Msg");
         assertThat(msg.findFieldByName("id").isRequired()).isTrue();
         assertThat(msg.findFieldByName("count").getDefaultValue()).isEqualTo(42);
-        assertThat(msg.findFieldByName("color").getDefaultValue().toString()).isEqualTo("GREEN");
+        assertThat(msg.findFieldByName("color").getDefaultValue()).hasToString("GREEN");
         assertThat(msg.findFieldByName("packed_nums").isPacked()).isTrue();
         assertThat(msg.findFieldByName("color").getEnumType().isClosed()).isTrue();
         assertThat(msg.isExtensionNumber(150)).isTrue();
@@ -219,7 +219,8 @@ class ProtoFileParserTest {
         assertThatThrownBy(() -> parser.parse("../outside.proto"))
                 .isInstanceOf(SchemaException.class)
                 .hasMessageContaining("outside the schema directory");
-        assertThatThrownBy(() -> parser.parse(DIR.getParent().resolve("x.proto").toString()))
+        final var outside = DIR.getParent().resolve("x.proto").toString();
+        assertThatThrownBy(() -> parser.parse(outside))
                 .isInstanceOf(SchemaException.class)
                 .hasMessageContaining("outside the schema directory");
     }

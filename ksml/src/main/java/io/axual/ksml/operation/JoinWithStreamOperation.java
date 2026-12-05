@@ -31,7 +31,7 @@ import org.apache.kafka.streams.kstream.KStream;
 
 import java.time.Duration;
 
-public class JoinWithStreamOperation extends DualStoreOperation implements JoinOperation {
+public class JoinWithStreamOperation extends DualStoreOperation implements JoinOperation<StreamDefinition> {
     private static final String VALUEJOINER_NAME = "ValueJoiner";
     private final TopologyResource<StreamDefinition> joinStream;
     private final FunctionDefinition valueJoiner;

@@ -24,7 +24,6 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.DynamicMessage;
-import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.object.DataBytes;
 import io.axual.ksml.data.object.DataEnum;
 import io.axual.ksml.data.object.DataInteger;
@@ -205,7 +204,7 @@ class ProtobufMessageMapperTest {
         struct.put("name", new DataInteger(1));
 
         assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
-                .isInstanceOf(DataException.class)
+                .isInstanceOf(ProtobufWriteException.class)
                 .hasMessage(ERROR + "Protobuf message pp.mapper.Msg, field 'name': can not write integer to a field of type string");
     }
 
@@ -281,7 +280,8 @@ class ProtobufMessageMapperTest {
         final var deep = node(100);
         assertThat(mapper.toMessage(deep, NODE)).isNotNull();
 
-        assertThatThrownBy(() -> mapper.toMessage(node(101), NODE))
+        final var tooDeep = node(101);
+        assertThatThrownBy(() -> mapper.toMessage(tooDeep, NODE))
                 .isInstanceOf(ProtobufWriteException.class)
                 .hasMessageStartingWith(ERROR + "Protobuf message pp.mapper.Node, field 'parent.parent.")
                 .hasMessageEndingWith("': the message is nested deeper than 100 levels");

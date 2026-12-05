@@ -91,9 +91,9 @@ class NotationFactoriesTest {
         final var factory = new NotationFactories(Map.of(), metrics).notations().get("apicurio_protobuf");
 
         assertThat(factory.acceptedSettings()).contains(NotationSettings.WIRE_FORMAT);
-        final var notation = (BaseNotation) factory.create("protobuf_two", Map.of(NotationSettings.EXTRA_FIELDS, "drop"), Map.of());
+        final var notation = (BaseNotation) factory.create("protobuf_two", Map.of(NotationSettings.EXTRA_FIELDS, "fail"), Map.of());
         assertThat(notation.entryName()).isEqualTo("protobuf_two");
-        assertThat(notation.context().settings()).containsEntry(NotationSettings.EXTRA_FIELDS, "drop");
+        assertThat(notation.context().settings()).containsEntry(NotationSettings.EXTRA_FIELDS, "fail");
         assertThat(notation.context().metrics()).isSameAs(metrics);
     }
 

@@ -53,8 +53,10 @@ import okio.ForwardingFileSystem;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -139,7 +141,7 @@ public final class ProtoFileParser {
     public static FileDescriptor parse(Map<String, String> files, String fileName) {
         Path dir = null;
         try {
-            dir = Files.createTempDirectory("ksml-proto");
+            dir = createPrivateTempDirectory();
             for (final var entry : files.entrySet()) {
                 final var target = dir.resolve(entry.getKey()).normalize();
                 if (!target.startsWith(dir)) {
@@ -248,12 +250,21 @@ public final class ProtoFileParser {
         return result;
     }
 
+    // Only the owner may change the folder, so other users can not swap the texts
+    private static Path createPrivateTempDirectory() throws IOException {
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            return Files.createTempDirectory("ksml-proto", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        }
+        // Without POSIX rights the home folder of the user is the place that other users can not write to
+        return Files.createTempDirectory(Path.of(System.getProperty("user.home")), "ksml-proto");
+    }
+
     private static void deleteQuietly(Path dir) {
         try (Stream<Path> paths = Files.walk(dir)) {
             for (final var path : paths.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(path);
             }
-        } catch (IOException e) {
+        } catch (IOException _) {
             // A temporary folder that stays behind is not an error
         }
     }

@@ -22,6 +22,7 @@ package io.axual.ksml.data.notation;
 
 import java.util.Collection;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The resolved names of the topics that only Kafka Streams and KSML use: repartition topics, changelog topics
@@ -30,7 +31,7 @@ import java.util.Set;
  * one serde for a user topic and for an internal topic. An empty list means that no topic is internal.
  */
 public class InternalTopicNames {
-    private volatile Set<String> names = Set.of();
+    private final AtomicReference<Set<String>> names = new AtomicReference<>(Set.of());
 
     /**
      * Replaces the names.
@@ -38,7 +39,7 @@ public class InternalTopicNames {
      * @param names the resolved topic names, as Kafka Streams passes them to a serializer
      */
     public void set(Collection<String> names) {
-        this.names = names != null ? Set.copyOf(names) : Set.of();
+        this.names.set(names != null ? Set.copyOf(names) : Set.of());
     }
 
     /**
@@ -46,13 +47,13 @@ public class InternalTopicNames {
      * @return true when the topic is on the list
      */
     public boolean contains(String topic) {
-        return topic != null && names.contains(topic);
+        return topic != null && names.get().contains(topic);
     }
 
     /**
      * @return the names on the list
      */
     public Set<String> names() {
-        return names;
+        return names.get();
     }
 }

@@ -105,7 +105,7 @@ public final class ProtobufKeyChecks {
      * @param other     the input that the step joins with, or null when it is not built yet
      */
     public void checkJoin(StreamOperation operation, StreamWrapper input, StreamWrapper other) {
-        if (!(operation instanceof JoinOperation join)) return;
+        if (!(operation instanceof JoinOperation<?> join)) return;
         final var joinInput = join.joinInput();
         final var left = new Side(origins.get(input), protobufMessage(input.keyType().userType()));
         final var otherOrigin = other != null ? origins.get(other) : null;

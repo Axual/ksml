@@ -85,7 +85,7 @@ public final class OperationChain {
             if (isOneOf(OPTIONAL_TABLE_STORE_OPERATIONS, operation))
                 ((StoreOperation) operation).nextStepReadsTable(index + 1 < operations.size() && isOneOf(TABLE_READING_OPERATIONS, operations.get(index + 1)));
             final var input = cursor;
-            if (operation instanceof JoinOperation join)
+            if (operation instanceof JoinOperation<?> join)
                 context.protobufKeyChecks().checkJoin(operation, input, context.builtStreamWrapper(join.joinInput()));
             cursor = cursor.apply(operation, context);
             context.protobufKeyChecks().derive(operation, input, cursor);

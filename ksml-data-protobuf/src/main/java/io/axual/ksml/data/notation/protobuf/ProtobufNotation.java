@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf;
 import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.mapper.DataObjectMapper;
+import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.base.BaseNotation;
 import io.axual.ksml.data.notation.vendor.VendorNotationContext;
 import io.axual.ksml.data.object.DataObject;
@@ -61,8 +62,20 @@ public class ProtobufNotation extends BaseNotation {
 
     public ProtobufNotation(VendorNotationContext context) {
         super(context);
-        this.serdeSupplier = context.serdeSupplier();
-        this.namePrefix = context.vendorName();
+        this.serdeSupplier = context != null ? context.serdeSupplier() : null;
+        this.namePrefix = context != null ? context.vendorName() : null;
+        requireDefault(NotationSettings.WIRE_FORMAT, namePrefix);
+        requireDefault(NotationSettings.EXTRA_FIELDS, "fail");
+        requireDefault(NotationSettings.WRITER_SCHEMA_CHECK, "fail");
+    }
+
+    // The settings are known already, but only their default values work in this version
+    private void requireDefault(String setting, String defaultValue) {
+        final var value = context().settings().get(setting);
+        if (value != null && !value.equals(defaultValue)) {
+            throw new DataException("Notation '" + context().entryName() + "': the value '" + value + "' of setting '" + setting
+                    + "' is not supported yet. Remove the setting or set it to '" + defaultValue + "'.");
+        }
     }
 
     @Override

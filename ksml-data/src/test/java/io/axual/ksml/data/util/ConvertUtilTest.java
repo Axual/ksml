@@ -102,9 +102,12 @@ class ConvertUtilTest {
         assertThat(converter.convert(open, new DataInteger(7))).isEqualTo(new DataInteger(7));
         assertThat(converter.convert(open, new DataLong(7L))).isEqualTo(new DataInteger(7));
         assertThat(converter.convert(closed, new DataInteger(1))).isEqualTo(new DataEnum(closed, "RED"));
-        assertThatThrownBy(() -> converter.convert(closed, new DataInteger(7))).isInstanceOf(DataException.class);
-        assertThatThrownBy(() -> converter.convert(untagged, new DataInteger(-1))).isInstanceOf(DataException.class);
-        assertThatThrownBy(() -> converter.convert(open, new DataLong(1L << 40))).isInstanceOf(DataException.class);
+        final var unknownSymbol = new DataInteger(7);
+        final var negative = new DataInteger(-1);
+        final var tooLarge = new DataLong(1L << 40);
+        assertThatThrownBy(() -> converter.convert(closed, unknownSymbol)).isInstanceOf(DataException.class);
+        assertThatThrownBy(() -> converter.convert(untagged, negative)).isInstanceOf(DataException.class);
+        assertThatThrownBy(() -> converter.convert(open, tooLarge)).isInstanceOf(DataException.class);
     }
 
     @Test

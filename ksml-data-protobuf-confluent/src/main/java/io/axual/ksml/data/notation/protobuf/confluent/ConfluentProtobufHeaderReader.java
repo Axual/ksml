@@ -72,12 +72,10 @@ public final class ConfluentProtobufHeaderReader implements ProtobufHeaderReader
         final int magic = cursor.readUnsignedByte("the magic byte");
         Long id = null;
         UUID guid = null;
-        if (magic == SchemaId.MAGIC_BYTE_V0) {
-            id = Integer.toUnsignedLong(cursor.readInt("the 4-byte schema id"));
-        } else if (magic == SchemaId.MAGIC_BYTE_V1) {
-            guid = cursor.readUuid("the 16-byte schema GUID");
-        } else {
-            throw cursor.error(String.format("the first byte is 0x%02x, not a Confluent magic byte (0x00 for a schema id, 0x01 for a GUID). %s",
+        switch (magic) {
+            case SchemaId.MAGIC_BYTE_V0 -> id = Integer.toUnsignedLong(cursor.readInt("the 4-byte schema id"));
+            case SchemaId.MAGIC_BYTE_V1 -> guid = cursor.readUuid("the 16-byte schema GUID");
+            default -> throw cursor.error(String.format("the first byte is 0x%02x, not a Confluent magic byte (0x00 for a schema id, 0x01 for a GUID). %s",
                     magic, hint(headers)));
         }
         final var indexes = cursor.readMessageIndexes();

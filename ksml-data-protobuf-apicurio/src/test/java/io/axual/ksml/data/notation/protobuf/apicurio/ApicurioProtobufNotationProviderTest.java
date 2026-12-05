@@ -52,6 +52,20 @@ class ApicurioProtobufNotationProviderTest {
     }
 
     @Test
+    @DisplayName("createNotation stops at a setting value that does not work yet, and accepts the default values")
+    void createNotation_withValueThatIsNotBuiltYet_throws() {
+        final var prov = new ApicurioProtobufNotationProvider();
+        for (final var setting : Map.of(NotationSettings.WIRE_FORMAT, "confluent", NotationSettings.EXTRA_FIELDS, "drop", NotationSettings.WRITER_SCHEMA_CHECK, "warn").entrySet()) {
+            final var ctx = new NotationContext("pb", Map.of(setting.getKey(), setting.getValue()), null, null, null, Map.of());
+            assertThatThrownBy(() -> prov.createNotation(ctx))
+                    .isInstanceOf(DataException.class)
+                    .hasMessageContaining("Notation 'pb': the value '" + setting.getValue() + "' of setting '" + setting.getKey() + "' is not supported yet");
+        }
+        final var defaults = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "apicurio", NotationSettings.EXTRA_FIELDS, "fail", NotationSettings.WRITER_SCHEMA_CHECK, "fail"), null, null, null, Map.of());
+        assertThat(prov.createNotation(defaults)).isNotNull();
+    }
+
+    @Test
     @DisplayName("createNotation fails fast on the deprecated Apicurio v2 auth keys")
     void createNotation_withDeprecatedV2AuthKeys_throws() {
         final Map<String, String> config = new HashMap<>();

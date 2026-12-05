@@ -29,7 +29,7 @@ import io.axual.ksml.stream.KTableWrapper;
 import io.axual.ksml.stream.StreamWrapper;
 import org.apache.kafka.streams.kstream.KTable;
 
-public class OuterJoinWithTableOperation extends StoreOperation implements JoinOperation {
+public class OuterJoinWithTableOperation extends StoreOperation implements JoinOperation<TableDefinition> {
     private static final String VALUEJOINER_NAME = "ValueJoiner";
     private final TopologyResource<TableDefinition> joinTable;
     private final FunctionDefinition valueJoiner;

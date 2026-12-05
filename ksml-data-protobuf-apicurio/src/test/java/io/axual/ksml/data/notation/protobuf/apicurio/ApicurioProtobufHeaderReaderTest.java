@@ -34,7 +34,7 @@ class ApicurioProtobufHeaderReaderTest {
     private final ApicurioProtobufHeaderReader reader = new ApicurioProtobufHeaderReader(false);
 
     // Magic byte, 4-byte content id, the type ref with the name, then the message
-    private static byte[] record(int contentId, byte[] nameBytes, byte... message) {
+    private static byte[] recordBytes(int contentId, byte[] nameBytes, byte... message) {
         final var out = new ByteArrayOutputStream();
         out.write(0);
         out.write(contentId >>> 24);
@@ -49,13 +49,13 @@ class ApicurioProtobufHeaderReaderTest {
         return out.toByteArray();
     }
 
-    private static byte[] record(int contentId, String name, byte... message) {
-        return record(contentId, name.getBytes(StandardCharsets.UTF_8), message);
+    private static byte[] recordBytes(int contentId, String name, byte... message) {
+        return recordBytes(contentId, name.getBytes(StandardCharsets.UTF_8), message);
     }
 
     @Test
     void readsTheContentIdAndTheMessageName() {
-        final var data = record(0x01020304, "Sensor", (byte) 0x0a, (byte) 0x01, (byte) 0x41);
+        final var data = recordBytes(0x01020304, "Sensor", (byte) 0x0a, (byte) 0x01, (byte) 0x41);
 
         final var header = reader.read(data, null);
 
@@ -68,7 +68,7 @@ class ApicurioProtobufHeaderReaderTest {
 
     @Test
     void readsAnEmptyMessage() {
-        final var header = reader.read(record(5, "Sensor"), null);
+        final var header = reader.read(recordBytes(5, "Sensor"), null);
         assertThat(header.payloadLength()).isZero();
     }
 
@@ -135,7 +135,7 @@ class ApicurioProtobufHeaderReaderTest {
 
     @Test
     void failsOnANameThatIsNotUtf8() {
-        final var data = record(1, new byte[]{(byte) 0xff, (byte) 0xfe});
+        final var data = recordBytes(1, new byte[]{(byte) 0xff, (byte) 0xfe});
         assertThatThrownBy(() -> reader.read(data, null))
                 .hasMessageContaining("is not UTF-8");
     }

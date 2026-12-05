@@ -73,12 +73,13 @@ public final class ApicurioProtobufHeaderReader implements ProtobufHeaderReader 
 
     private static String readRef(ProtobufHeaderCursor cursor) {
         final int start = cursor.position();
+        final var nameAt = "the message name at offset " + start;
         final int length = cursor.readUnsignedVarint("the length of the message name");
         if (length > cursor.remaining()) {
-            throw cursor.error("the message name at offset " + start + " has length " + length + ", but only " + cursor.remaining() + " bytes are left. " + REF_HINT);
+            throw cursor.error(nameAt + " has length " + length + ", but only " + cursor.remaining() + " bytes are left. " + REF_HINT);
         }
         if (length == 0) {
-            throw cursor.error("the message name at offset " + start + " is empty. " + REF_HINT);
+            throw cursor.error(nameAt + " is empty. " + REF_HINT);
         }
         final int end = cursor.position() + length;
         final int tag = cursor.readUnsignedByte("the message name");
@@ -87,7 +88,7 @@ public final class ApicurioProtobufHeaderReader implements ProtobufHeaderReader 
         }
         final int nameLength = cursor.readUnsignedVarint("the length of the message name");
         if (cursor.position() + nameLength != end) {
-            throw cursor.error("the message name at offset " + start + " (" + length + " bytes) does not hold exactly one name of " + nameLength + " bytes. " + REF_HINT);
+            throw cursor.error(nameAt + " (" + length + " bytes) does not hold exactly one name of " + nameLength + " bytes. " + REF_HINT);
         }
         final var name = cursor.readBytes(nameLength, "the message name");
         try {
@@ -96,8 +97,8 @@ public final class ApicurioProtobufHeaderReader implements ProtobufHeaderReader 
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(name))
                     .toString();
-        } catch (CharacterCodingException e) {
-            throw cursor.error("the message name at offset " + start + " is not UTF-8. " + REF_HINT);
+        } catch (CharacterCodingException _) {
+            throw cursor.error(nameAt + " is not UTF-8. " + REF_HINT);
         }
     }
 

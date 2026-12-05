@@ -181,19 +181,6 @@ public final class ProtobufMessageMapper {
         return builder.build();
     }
 
-    private static boolean isSet(DataObject value) {
-        if (value == null || value == DataNull.INSTANCE) return false;
-        if (value instanceof DataStruct s) return !s.isNull();
-        if (value instanceof DataList l) return !l.isNull();
-        if (value instanceof DataMap m) return !m.isNull();
-        if (value instanceof DataPrimitive<?> p) return p.value() != null;
-        return true;
-    }
-
-    private static String typeName(DataObject value) {
-        return value == null ? "null" : value.type().toString();
-    }
-
     private record MapEntry(Object key, String path, DataObject value) {
     }
 
@@ -212,6 +199,26 @@ public final class ProtobufMessageMapper {
                 case null, default -> throw fail(path, "can not write " + typeName(value) + " as message " + descriptor.getFullName(), VALUE);
             };
 
+            final var values = fieldValues(path, entries, descriptor);
+            checkOneofs(path, values, descriptor);
+
+            final var builder = DynamicMessage.newBuilder(descriptor);
+            for (final var field : descriptor.getFields()) {
+                final var fieldValue = values.get(field);
+                if (!isSet(fieldValue)) continue;
+                final var fieldPath = path(path, field.getName());
+                if (field.isMapField()) {
+                    writeMap(builder, field, fieldPath, fieldValue, depth);
+                } else if (field.isRepeated()) {
+                    writeList(builder, field, fieldPath, fieldValue, depth);
+                } else {
+                    builder.setField(field, single(fieldPath, field, fieldValue, depth));
+                }
+            }
+            return builder;
+        }
+
+        private Map<FieldDescriptor, DataObject> fieldValues(String path, Set<Map.Entry<String, DataObject>> entries, Descriptor descriptor) {
             final var values = new HashMap<FieldDescriptor, DataObject>();
             final var keys = new HashMap<FieldDescriptor, String>();
             final var extraFields = new ArrayList<String>();
@@ -222,45 +229,51 @@ public final class ProtobufMessageMapper {
                 final var field = field(descriptor, key);
                 if (field == null) {
                     extraFields.add(key);
-                    continue;
+                } else {
+                    final var otherKey = keys.putIfAbsent(field, key);
+                    if (otherKey != null) {
+                        throw fail(path(path, field.getName()), "the data has both '" + otherKey + "' and '" + key + "', so KSML can not know which one to write", VALUE);
+                    }
+                    values.put(field, entry.getValue());
                 }
-                final var otherKey = keys.putIfAbsent(field, key);
-                if (otherKey != null) {
-                    throw fail(path(path, field.getName()), "the data has both '" + otherKey + "' and '" + key + "', so KSML can not know which one to write", VALUE);
-                }
-                values.put(field, entry.getValue());
             }
             if (!extraFields.isEmpty()) {
                 final var where = path.isEmpty() ? "" : ", field '" + path + "': message " + descriptor.getFullName();
                 throw new ProtobufWriteException("Protobuf message " + messageName + where + " has no fields " + extraFields, ProtobufWriteException.REASON_EXTRA_FIELD);
             }
+            return values;
+        }
+
+        private void checkOneofs(String path, Map<FieldDescriptor, DataObject> values, Descriptor descriptor) {
             for (final var oneof : descriptor.getRealOneofs()) {
                 final var setMembers = oneof.getFields().stream().filter(f -> isSet(values.get(f))).map(FieldDescriptor::getName).toList();
                 if (setMembers.size() > 1) {
                     throw fail(path(path, oneof.getName()), "more than one member of the oneof is set: " + setMembers, VALUE);
                 }
             }
+        }
 
-            final var builder = DynamicMessage.newBuilder(descriptor);
-            for (final var field : descriptor.getFields()) {
-                final var fieldValue = values.get(field);
-                if (!isSet(fieldValue)) continue;
-                final var fieldPath = path(path, field.getName());
-                if (field.isMapField()) {
-                    writeMap(builder, field, fieldPath, fieldValue, depth);
-                } else if (field.isRepeated()) {
-                    if (!(fieldValue instanceof DataList list)) throw wrongType(fieldPath, field, fieldValue);
-                    for (int i = 0; i < list.size(); i++) {
-                        final var itemPath = fieldPath + "[" + i + "]";
-                        final var item = list.get(i);
-                        if (!isSet(item)) throw fail(itemPath, "a list can not hold None", VALUE);
-                        builder.addRepeatedField(field, single(itemPath, field, item, depth));
-                    }
-                } else {
-                    builder.setField(field, single(fieldPath, field, fieldValue, depth));
-                }
+        private void writeList(DynamicMessage.Builder builder, FieldDescriptor field, String path, DataObject value, int depth) {
+            if (!(value instanceof DataList list)) throw wrongType(path, field, value);
+            for (int i = 0; i < list.size(); i++) {
+                final var itemPath = path + "[" + i + "]";
+                final var item = list.get(i);
+                if (!isSet(item)) throw fail(itemPath, "a list can not hold None", VALUE);
+                builder.addRepeatedField(field, single(itemPath, field, item, depth));
             }
-            return builder;
+        }
+
+        private static boolean isSet(DataObject value) {
+            if (value == null || value == DataNull.INSTANCE) return false;
+            if (value instanceof DataStruct s) return !s.isNull();
+            if (value instanceof DataList l) return !l.isNull();
+            if (value instanceof DataMap m) return !m.isNull();
+            if (value instanceof DataPrimitive<?> p) return p.value() != null;
+            return true;
+        }
+
+        private static String typeName(DataObject value) {
+            return value == null ? "null" : value.type().toString();
         }
 
         private static FieldDescriptor field(Descriptor descriptor, String key) {
@@ -310,7 +323,7 @@ public final class ProtobufMessageMapper {
                     };
                     default -> key;
                 };
-            } catch (NumberFormatException e) {
+            } catch (NumberFormatException _) {
                 throw fail(path, "the key is not a valid " + keyField.getType().name().toLowerCase(), VALUE);
             }
         }

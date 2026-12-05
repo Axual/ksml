@@ -35,7 +35,7 @@ import java.util.List;
 @EqualsAndHashCode(callSuper = true)
 public class ProtobufStructSchema extends StructSchema {
     @EqualsAndHashCode.Exclude
-    private final transient Descriptor descriptor;
+    private final Descriptor descriptor;
 
     public ProtobufStructSchema(Descriptor descriptor, String namespace, String name, String doc, List<Field> fields, boolean additionalFieldsAllowed) {
         super(namespace, name, doc, fields, additionalFieldsAllowed);

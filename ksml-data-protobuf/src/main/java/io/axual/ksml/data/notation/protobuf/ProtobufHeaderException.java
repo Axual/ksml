@@ -20,17 +20,17 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.BaseException;
 
 /**
  * The bytes of a record do not have the header that the reader expects. The message names the place and what was
  * found, never the values in the record.
  */
-public class ProtobufHeaderException extends DataException {
+public class ProtobufHeaderException extends BaseException {
     private final String detail;
 
     public ProtobufHeaderException(String message) {
-        super(message);
+        super("data", message);
         this.detail = message;
     }
 

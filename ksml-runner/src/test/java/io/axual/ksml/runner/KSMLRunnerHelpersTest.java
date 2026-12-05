@@ -259,7 +259,7 @@ class KSMLRunnerHelpersTest {
         final var notations = new KSMLConfig.NotationMap();
         notations.add("protobuf_two", NotationConfig.builder()
                 .type(NotationType.APICURIO_PROTOBUF)
-                .extraFields(NotationConfig.ExtraFields.DROP)
+                .extraFields(NotationConfig.ExtraFields.FAIL)
                 .build());
         final var ksmlConfig = new KSMLConfig();
         ksmlConfig.notations(notations);
@@ -269,7 +269,7 @@ class KSMLRunnerHelpersTest {
         final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists("protobuf_two");
         assertThat(notation.name()).isEqualTo("apicurio_protobuf");
         assertThat(notation.entryName()).isEqualTo("protobuf_two");
-        assertThat(((BaseNotation) notation).context().settings()).containsExactly(Map.entry(NotationSettings.EXTRA_FIELDS, "drop"));
+        assertThat(((BaseNotation) notation).context().settings()).containsExactly(Map.entry(NotationSettings.EXTRA_FIELDS, "fail"));
     }
 
     @Test

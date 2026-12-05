@@ -24,8 +24,8 @@ import io.axual.ksml.definition.TopicDefinition;
 import io.axual.ksml.definition.TopologyResource;
 
 /** A join step, with the input that it joins with. */
-public interface JoinOperation {
-    TopologyResource<? extends TopicDefinition> joinInput();
+public interface JoinOperation<T extends TopicDefinition> {
+    TopologyResource<T> joinInput();
 
     /** Whether the step joins on a foreign key, so its records go through the subscription topics. */
     default boolean foreignKeyJoin() {

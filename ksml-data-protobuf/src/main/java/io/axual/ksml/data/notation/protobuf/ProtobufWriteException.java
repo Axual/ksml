@@ -20,13 +20,13 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.BaseException;
 
 /**
  * KSML data does not fit the Protobuf message that it is written as. The message names the Protobuf message, the
  * field path and the reason.
  */
-public class ProtobufWriteException extends DataException {
+public class ProtobufWriteException extends BaseException {
     /**
      * A value does not fit its field.
      */
@@ -39,7 +39,7 @@ public class ProtobufWriteException extends DataException {
     private final String reason;
 
     public ProtobufWriteException(String message, String reason) {
-        super(message);
+        super("data", message);
         this.reason = reason;
     }
 

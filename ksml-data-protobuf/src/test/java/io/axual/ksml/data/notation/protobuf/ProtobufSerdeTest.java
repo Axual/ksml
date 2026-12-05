@@ -70,7 +70,7 @@ class ProtobufSerdeTest {
         return new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, isKey);
     }
 
-    private static byte[] record(String name, byte[] message) {
+    private static byte[] recordBytes(String name, byte[] message) {
         final var result = new byte[2 + name.length() + message.length];
         result[1] = (byte) name.length();
         System.arraycopy(name.getBytes(), 0, result, 2, name.length());
@@ -87,7 +87,7 @@ class ProtobufSerdeTest {
 
     @Test
     void readsARecordWithTheDescriptorOfTheStream() {
-        final var result = (DataStruct) serde(false).deserializer().deserialize("sensors", record("Sensor", sensor("s1", 7)));
+        final var result = (DataStruct) serde(false).deserializer().deserialize("sensors", recordBytes("Sensor", sensor("s1", 7)));
 
         assertThat(result.type().schema()).isSameAs(SCHEMA);
         assertThat(result.get("id")).isEqualTo(new DataString("s1"));
@@ -98,7 +98,7 @@ class ProtobufSerdeTest {
     @Test
     void readsKeysWithTheSameRules() {
         final var serde = serde(true);
-        final var result = (DataStruct) serde.deserializer().deserialize("sensors", record("Sensor", sensor("k", 1)));
+        final var result = (DataStruct) serde.deserializer().deserialize("sensors", recordBytes("Sensor", sensor("k", 1)));
         assertThat(result.get("id")).isEqualTo(new DataString("k"));
 
         assertThatThrownBy(() -> serde.deserializer().deserialize("sensors", new byte[]{1}))
@@ -117,7 +117,7 @@ class ProtobufSerdeTest {
         final var data = sensor("s1", 7);
 
         assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
-                .isInstanceOf(ProtobufHeaderException.class)
+                .isInstanceOf(DataException.class)
                 .hasMessage("KSML data error: Notation my_protobuf can not read the value of a record on topic sensors: "
                         + "Test Protobuf record value (6 bytes): no magic byte");
         assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "header"));
@@ -126,10 +126,10 @@ class ProtobufSerdeTest {
     @Test
     void countsAnotherMessageNameAsHeaderErrorAndNamesBothNames() {
         final var deserializer = serde(false).deserializer();
-        final var data = record("Order", sensor("s1", 7));
+        final var data = recordBytes("Order", sensor("s1", 7));
 
         assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
-                .isInstanceOf(ProtobufHeaderException.class)
+                .isInstanceOf(DataException.class)
                 .hasMessageContaining("Order")
                 .hasMessageContaining("Sensor (pp.serde.Sensor)");
         assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "header"));
@@ -139,7 +139,7 @@ class ProtobufSerdeTest {
     void countsBytesThatDoNotParseAsParseError() {
         final var deserializer = serde(false).deserializer();
         // Field 1 as a string of length 5 with only 1 byte
-        final var data = record("Sensor", new byte[]{0x0a, 0x05, 0x41});
+        final var data = recordBytes("Sensor", new byte[]{0x0a, 0x05, 0x41});
 
         assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
                 .isInstanceOf(DataException.class)
@@ -256,10 +256,10 @@ class ProtobufSerdeTest {
     void failsARecordOnAnInternalTopicWithAnotherFirstByte() {
         internalTopics.set(Set.of("app-step-repartition"));
         final var deserializer = serde(false).deserializer();
-        final var data = record("Sensor", sensor("s1", 7));
+        final var data = recordBytes("Sensor", sensor("s1", 7));
 
         assertThatThrownBy(() -> deserializer.deserialize("app-step-repartition", data))
-                .isInstanceOf(ProtobufHeaderException.class)
+                .isInstanceOf(DataException.class)
                 .hasMessageContaining("can not read the value of a record on topic app-step-repartition")
                 .hasMessageContaining("the first byte is 00, but KSML writes a marker byte from 02 to 07");
         assertThat(counted).containsExactly(Map.of("topic", "app-step-repartition", "direction", "read", "reason", "header"));
