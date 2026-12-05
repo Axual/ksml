@@ -20,6 +20,7 @@ package io.axual.ksml.data.notation.protobuf.confluent;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
 import io.axual.ksml.data.notation.protobuf.ProtobufSerdeSupplier;
 import io.axual.ksml.data.type.DataType;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
@@ -40,5 +41,10 @@ public class ConfluentProtobufSerdeSupplier implements ProtobufSerdeSupplier {
         return (Serde) Serdes.serdeFrom(
                 registryClient != null ? new KafkaProtobufSerializer<>(registryClient) : new KafkaProtobufSerializer<>(),
                 registryClient != null ? new KafkaProtobufDeserializer<>(registryClient) : new KafkaProtobufDeserializer<>());
+    }
+
+    @Override
+    public ProtobufHeaderReader headerReader(boolean isKey) {
+        return new ConfluentProtobufHeaderReader(isKey);
     }
 }

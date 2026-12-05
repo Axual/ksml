@@ -1,0 +1,177 @@
+package io.axual.ksml.data.notation.protobuf;
+
+/*-
+ * ========================LICENSE_START=================================
+ * KSML Data Library - PROTOBUF
+ * %%
+ * Copyright (C) 2021 - 2026 Axual B.V.
+ * %%
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ * =========================LICENSE_END==================================
+ */
+
+import com.google.protobuf.Descriptors.Descriptor;
+import com.google.protobuf.DynamicMessage;
+import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.notation.NotationMetrics;
+import io.axual.ksml.data.object.DataLong;
+import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataStruct;
+import org.apache.kafka.common.serialization.Serializer;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ProtobufSerdeTest {
+    private static final String PROTO = """
+            syntax = "proto3";
+            package pp.serde;
+            message Sensor { string id = 1; int64 value = 2; }
+            """;
+    private static final Descriptor SENSOR = ProtoFileParser.parse(Map.of("serde.proto", PROTO), "serde.proto").findMessageTypeByName("Sensor");
+    private static final ProtobufStructSchema SCHEMA = new ProtobufDescriptorSchemaMapper().toDataSchema(SENSOR);
+
+    private final List<Map<String, String>> counted = new ArrayList<>();
+    private final NotationMetrics metrics = (name, tags) -> {
+        assertThat(name).isEqualTo(ProtobufSerde.ERRORS_METRIC);
+        counted.add(tags);
+    };
+    private final CapturingSerializer registrySerializer = new CapturingSerializer();
+
+    // Reads a test layout: the magic byte 00, then the message name as one length byte and ASCII, then the message
+    private static final ProtobufHeaderReader TEST_READER = (data, headers) -> {
+        final var cursor = new ProtobufHeaderCursor("Test", "record value", data);
+        if (cursor.readUnsignedByte("the magic byte") != 0) throw cursor.error("no magic byte");
+        final var name = new String(cursor.readBytes(cursor.readUnsignedByte("the name length"), "the name"));
+        return new ProtobufRecordHeader(1L, null, name, null, cursor.position(), cursor.remaining());
+    };
+
+    private ProtobufSerde serde(boolean isKey) {
+        return new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, isKey);
+    }
+
+    private static byte[] record(String name, byte[] message) {
+        final var result = new byte[2 + name.length() + message.length];
+        result[1] = (byte) name.length();
+        System.arraycopy(name.getBytes(), 0, result, 2, name.length());
+        System.arraycopy(message, 0, result, 2 + name.length(), message.length);
+        return result;
+    }
+
+    private static byte[] sensor(String id, long value) {
+        return DynamicMessage.newBuilder(SENSOR)
+                .setField(SENSOR.findFieldByName("id"), id)
+                .setField(SENSOR.findFieldByName("value"), value)
+                .build().toByteArray();
+    }
+
+    @Test
+    void readsARecordWithTheDescriptorOfTheStream() {
+        final var result = (DataStruct) serde(false).deserializer().deserialize("sensors", record("Sensor", sensor("s1", 7)));
+
+        assertThat(result.type().schema()).isSameAs(SCHEMA);
+        assertThat(result.get("id")).isEqualTo(new DataString("s1"));
+        assertThat(result.get("value")).isEqualTo(new DataLong(7L));
+        assertThat(counted).isEmpty();
+    }
+
+    @Test
+    void readsKeysWithTheSameRules() {
+        final var serde = serde(true);
+        final var result = (DataStruct) serde.deserializer().deserialize("sensors", record("Sensor", sensor("k", 1)));
+        assertThat(result.get("id")).isEqualTo(new DataString("k"));
+
+        assertThatThrownBy(() -> serde.deserializer().deserialize("sensors", new byte[]{1}))
+                .hasMessageContaining("the key of a record on topic sensors");
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "header"));
+    }
+
+    @Test
+    void readsNullAsNull() {
+        assertThat(serde(false).deserializer().deserialize("sensors", null)).isNull();
+    }
+
+    @Test
+    void countsARecordWithoutTheMagicByteAsHeaderError() {
+        final var deserializer = serde(false).deserializer();
+        final var data = sensor("s1", 7);
+
+        assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
+                .isInstanceOf(ProtobufHeaderException.class)
+                .hasMessage("KSML data error: Notation my_protobuf can not read the value of a record on topic sensors: "
+                        + "Test Protobuf record value (6 bytes): no magic byte");
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "header"));
+    }
+
+    @Test
+    void countsAnotherMessageNameAsHeaderErrorAndNamesBothNames() {
+        final var deserializer = serde(false).deserializer();
+        final var data = record("Order", sensor("s1", 7));
+
+        assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
+                .isInstanceOf(ProtobufHeaderException.class)
+                .hasMessageContaining("Order")
+                .hasMessageContaining("Sensor (pp.serde.Sensor)");
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "header"));
+    }
+
+    @Test
+    void countsBytesThatDoNotParseAsParseError() {
+        final var deserializer = serde(false).deserializer();
+        // Field 1 as a string of length 5 with only 1 byte
+        final var data = record("Sensor", new byte[]{0x0a, 0x05, 0x41});
+
+        assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("does not parse as pp.serde.Sensor");
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "parse"));
+    }
+
+    @Test
+    void writesAMessageOfTheDescriptorWithTheRegistrySerializer() {
+        final var struct = new DataStruct(SCHEMA);
+        struct.put("id", new DataString("s1"));
+        struct.put("value", new DataLong(7L));
+
+        serde(false).serializer().serialize("sensors", struct);
+
+        final var message = (DynamicMessage) registrySerializer.last;
+        assertThat(message.getDescriptorForType()).isSameAs(SENSOR);
+        assertThat(message.getField(SENSOR.findFieldByName("id"))).isEqualTo("s1");
+        assertThat(message.getField(SENSOR.findFieldByName("value"))).isEqualTo(7L);
+    }
+
+    @Test
+    void writesNullForANullStruct() {
+        serde(false).serializer().serialize("sensors", new DataStruct(SCHEMA, true));
+        assertThat(registrySerializer.last).isNull();
+        assertThat(registrySerializer.calls).isEqualTo(1);
+    }
+
+    private static class CapturingSerializer implements Serializer<Object> {
+        private Object last;
+        private int calls;
+
+        @Override
+        public byte[] serialize(String topic, Object data) {
+            last = data;
+            calls++;
+            return new byte[0];
+        }
+    }
+}

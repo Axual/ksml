@@ -14,6 +14,7 @@ Before you upgrade, check each item below:
 * Rename the Apicurio basic-auth keys from `apicurio.auth.*` to `apicurio.registry.auth.*`.
 * Replace any `apicurio.registry.auto-register.if-exists: RETURN` with a valid v3 value such as `FIND_OR_CREATE_VERSION`.
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
+* If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
@@ -126,7 +127,7 @@ Good news: nothing to do here. The Apicurio notations (`apicurio_avro`, `apicuri
 
 KSML still sets the Apicurio serde options explicitly (now using the Apicurio v3 config keys) so the format is pinned by KSML rather than left to Apicurio's defaults: the schema id is a 4-byte content id in the message payload, headers are off. We verified this on KSML 2.0.0 for all three notations: the message value starts with a `0x00` magic byte, then a 4-byte schema id, then the payload, and no schema id is written into Kafka headers. So existing topics keep working and you do not need to reprocess them.
 
-If you deliberately want the header-based id format instead, set `apicurio.registry.headers.enabled: true` in the notation config; KSML only applies the payload-id defaults when headers are off, and your own settings always win.
+If you deliberately want the header-based id format instead, set `apicurio.registry.headers.enabled: true` in the notation config; KSML only applies the payload-id defaults when headers are off, and your own settings always win. This does not work for `apicurio_protobuf` streams with a local `.proto` schema: KSML reads those records itself and needs the id in the record. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 
 ### Resolving pre-registered schemas (issue #290)
 
@@ -154,6 +155,18 @@ apicurio.registry.tls.keystore.type: JKS             # JKS (default), PKCS12 or 
 ```
 
 KSML creates the registry client when it starts, so incomplete TLS settings stop KSML at startup.
+
+## Protobuf records are read with the local schema
+
+Breaking change. When a stream has a Protobuf type with a local `.proto` schema, for example `valueType: protobuf:sensor_data`, KSML now reads its keys and values itself, with the message of that schema. A read no longer calls the schema registry. With `apicurio_protobuf`, KSML reads the Apicurio format: the magic byte `0x00`, the 4-byte content id, the message name, then the message. These records now fail:
+
+* A record without the magic byte, for example one that has its schema id in a Kafka header (`apicurio.registry.headers.enabled: true`).
+* A record with an 8-byte id or a global id. The producer must use `apicurio.registry.headers.enabled=false`, `apicurio.registry.use-id=contentId` and the `Default4ByteIdHandler`, which are the settings that KSML itself uses.
+* A record with another message name than the message of the stream. The error names both messages.
+
+KSML counts each of these records in the counter `ksml_protobuf_errors` (in Prometheus `ksml_protobuf_errors_count`) with the tags `topic`, `direction` (`read`) and `reason` (`header`, or `parse` when the message does not parse). What happens next follows `errorHandling.consume`.
+
+`confluent_protobuf` streams read the Confluent format as before, with the schema id in the record or in the Kafka header `__value_schema_id` or `__key_schema_id`.
 
 ## Stricter validation of runner config and definitions
 

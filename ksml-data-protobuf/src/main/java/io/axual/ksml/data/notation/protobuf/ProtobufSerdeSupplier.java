@@ -29,4 +29,11 @@ import io.axual.ksml.data.serde.SerdeSupplier;
  * concrete Kafka Serde instances capable of handling Protobuf encoded data.</p>
  */
 public interface ProtobufSerdeSupplier extends SerdeSupplier {
+    /**
+     * Returns the reader of the header that this supplier's serializer writes in front of a message.
+     *
+     * @param isKey whether the reader is for record keys
+     * @return the header reader
+     */
+    ProtobufHeaderReader headerReader(boolean isKey);
 }

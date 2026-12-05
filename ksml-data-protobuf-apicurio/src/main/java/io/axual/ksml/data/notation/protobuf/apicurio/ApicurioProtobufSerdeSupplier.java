@@ -28,15 +28,16 @@ import io.apicurio.registry.serde.kafka.config.KafkaSerdeConfig;
 import io.apicurio.registry.serde.protobuf.ProtobufKafkaDeserializer;
 import io.apicurio.registry.serde.protobuf.ProtobufKafkaSerializer;
 import io.apicurio.registry.serde.strategy.TopicIdStrategy;
+import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
+import io.axual.ksml.data.notation.protobuf.ProtobufSerdeSupplier;
 import io.axual.ksml.data.serde.ConfigInjectionSerde;
-import io.axual.ksml.data.serde.SerdeSupplier;
 import io.axual.ksml.data.type.DataType;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
 
 import java.util.Map;
 
-public class ApicurioProtobufSerdeSupplier implements SerdeSupplier {
+public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
     private final RegistryClientFacade registryClient;
 
     public ApicurioProtobufSerdeSupplier() {
@@ -50,6 +51,11 @@ public class ApicurioProtobufSerdeSupplier implements SerdeSupplier {
     @Override
     public Serde<Object> get(DataType type, boolean isKey) {
         return new ApicurioProtobufSerde(registryClient);
+    }
+
+    @Override
+    public ProtobufHeaderReader headerReader(boolean isKey) {
+        return new ApicurioProtobufHeaderReader(isKey);
     }
 
     /**

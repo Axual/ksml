@@ -108,6 +108,7 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * Breaking change for Java code that extends KSML: `NativeDataObjectMapperWithSchema` is removed, and `PythonDataObjectMapper` has the constructors `PythonDataObjectMapper()` and `PythonDataObjectMapper(Context)` instead of the ones with a `boolean`. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
 * Fixed: two notation entries of the same type, for example two `apicurio_avro` entries with two schema registries, shared one schema cache, so one entry could get a schema of the other registry. Each notation entry now has its own schema cache.
 * Breaking change for Java code that extends KSML: `ProtobufNotation` no longer extends `VendorNotation`, and a `NotationFactories.NotationFactory` of the runner now gets the entry name and the settings of the notation entry.
+* Breaking change: a stream with a Protobuf type and a local `.proto` schema is now read by KSML itself, with the message of that schema, and a read no longer calls the schema registry. With `apicurio_protobuf`, a record without the magic byte and the 4-byte content id in the record (for example with the id in a Kafka header, or an 8-byte id), or with another message name than the stream's message, now fails. KSML counts these records in the new counter `ksml_protobuf_errors`. See [Upgrading to 2.0.0](migration-to-2.0.0.md#protobuf-records-are-read-with-the-local-schema).
 
 ## 1.3.0 (2026-06-23)
 

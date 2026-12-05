@@ -36,6 +36,9 @@ import org.apache.kafka.common.serialization.Serde;
 public class ProtobufNotation extends BaseNotation {
     public static final String NOTATION_NAME = "protobuf";
     public static final DataType DEFAULT_TYPE = new StructType();
+    private static final DataObjectMapper<Object> PASS_THROUGH_MAPPER = new ProtobufSerde.PassThroughMapper();
+    private final ProtobufSchemaLookup schemaLookup = new ProtobufSchemaLookup();
+    private final ProtobufMessageMapper messageMapper = new ProtobufMessageMapper();
     private final ProtobufSchemaParser protobufSchemaParser;
     @Getter
     private final SerdeSupplier serdeSupplier;
@@ -66,10 +69,24 @@ public class ProtobufNotation extends BaseNotation {
 
         // Create the serdes only when asked, so a missing registry URL gives no error when Protobuf is not used
         try (final var serde = serdeSupplier.get(type, isKey)) {
-            final var result = new DataObjectSerde(name(), serde.serializer(), serde.deserializer(), type, serdeMapper, context().nativeDataObjectMapper());
+            final DataObjectSerde result;
+            if (type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema
+                    && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier) {
+                // A stream with a local schema: KSML reads the record itself, with the descriptor of the stream
+                final var protobufSerde = new ProtobufSerde(entryName(), serde.serializer(), protobufSupplier.headerReader(isKey),
+                        messageMapper, schema, context().metrics(), isKey);
+                result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, PASS_THROUGH_MAPPER, context().nativeDataObjectMapper());
+            } else {
+                result = new DataObjectSerde(name(), serde.serializer(), serde.deserializer(), type, serdeMapper, context().nativeDataObjectMapper());
+            }
             result.configure(context().serdeConfigs(), isKey);
             return result;
         }
+    }
+
+    @Override
+    public SchemaLookup schemaLookup() {
+        return schemaLookup;
     }
 
     @Override
