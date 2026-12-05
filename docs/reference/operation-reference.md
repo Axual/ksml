@@ -627,7 +627,7 @@ The `reducer`, `adder` and `subtractor` can be defined using:
 - `code`: A Python code block
 
 After `groupBy` on a table, `reduce` uses an `adder` and a `subtractor` instead of a `reducer`, in the same way as
-[`aggregate`](#aggregate). Both get the current result as `value1` and the value of the record as `value2`.
+[`aggregate`](#aggregate). Both get the current result as `value1`. The `adder` gets the new value as `value2`, and the `subtractor` gets the old value.
 
 After `groupBy` on a stream, a record with a `null` key or a `null` value (a tombstone) is skipped, like in Kafka
 Streams: the `reducer` is not called for it. A `reducer` that returns `None` deletes the key from the store. See
