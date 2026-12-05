@@ -1,0 +1,23 @@
+functions:
+  generate_subscription:
+    type: generator
+    globalCode: |
+      import random
+      users = ["alice", "bob", "charlie", "diana", "eve"]
+      fees = {"basic": 10, "standard": 20, "premium": 40}
+    code: |
+      # Each user picks a new plan from time to time
+      user = random.choice(users)
+      plan = random.choice(list(fees))
+      value = {"user_id": user, "plan": plan, "monthly_fee": fees[plan]}
+    expression: (user, value)
+    resultType: (string, json)
+
+producers:
+  subscription_producer:
+    generator: generate_subscription
+    interval: 1s
+    to:
+      topic: user_subscriptions
+      keyType: string
+      valueType: json

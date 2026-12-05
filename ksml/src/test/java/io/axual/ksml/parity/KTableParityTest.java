@@ -56,10 +56,10 @@ class KTableParityTest {
                 .input("t_in").output("out_store").output("out_plain").store("filter_store")
                 .reference(builder -> {
                     final var table = builder.table("t_in", CONSUMED);
-                    table.filter((k, v) -> isBig(v), Materialized.<String, String, KeyValueStore<Bytes, byte[]>>as("filter_store")
+                    table.filter((_, v) -> isBig(v), Materialized.<String, String, KeyValueStore<Bytes, byte[]>>as("filter_store")
                                     .withKeySerde(Serdes.String()).withValueSerde(Serdes.String()))
                             .toStream().to("out_store", PRODUCED);
-                    table.filter((k, v) -> isBig(v)).toStream().to("out_plain", PRODUCED);
+                    table.filter((_, v) -> isBig(v)).toStream().to("out_plain", PRODUCED);
                 })
                 .ksml("parity/c18-table-filter.yaml")
                 .pipe("t_in", "k1", "{\"amount\":20}", 1000)
@@ -79,10 +79,10 @@ class KTableParityTest {
                 .reference(builder -> {
                     final var table = builder.table("t_in", CONSUMED, Materialized.<String, String, KeyValueStore<Bytes, byte[]>>as("t_in")
                             .withKeySerde(Serdes.String()).withValueSerde(Serdes.String()));
-                    table.filter((k, v) -> isBig(v), Materialized.<String, String, KeyValueStore<Bytes, byte[]>>as("filter_store")
+                    table.filter((_, v) -> isBig(v), Materialized.<String, String, KeyValueStore<Bytes, byte[]>>as("filter_store")
                                     .withKeySerde(Serdes.String()).withValueSerde(Serdes.String()))
                             .toStream().to("out_store", PRODUCED);
-                    table.filter((k, v) -> isBig(v)).toStream().to("out_plain", PRODUCED);
+                    table.filter((_, v) -> isBig(v)).toStream().to("out_plain", PRODUCED);
                 })
                 .ksml("parity/c18b-table-filter-source-store.yaml")
                 .pipe("t_in", "k1", "{\"amount\":20}", 1000)
@@ -115,7 +115,7 @@ class KTableParityTest {
         ParityCase.of("C20", "KTable toStream with a key mapper, also for tombstones")
                 .input("t_in").output("out")
                 .reference(builder -> builder.table("t_in", CONSUMED)
-                        .toStream((k, v) -> k + "-x").to("out", PRODUCED))
+                        .toStream((k, _) -> k + "-x").to("out", PRODUCED))
                 .ksml("parity/c20-table-to-stream-mapper.yaml")
                 .pipe("t_in", "k1", "{\"amount\":5}", 1000)
                 .pipe("t_in", "k1", null, 2000)
@@ -125,11 +125,11 @@ class KTableParityTest {
     private static void tableGroupByReference(StreamsBuilder builder) {
         final var users = builder.table("t_users", CONSUMED);
         final var grouped = Grouped.with(Serdes.String(), Serdes.String());
-        users.groupBy((k, v) -> KeyValue.pair(Json.text(v, "region"), v), grouped)
+        users.groupBy((_, v) -> KeyValue.pair(Json.text(v, "region"), v), grouped)
                 .count(Materialized.with(Serdes.String(), Serdes.Long()))
                 .toStream().to("out_count", PRODUCED_LONG);
-        users.groupBy((k, v) -> KeyValue.pair(Json.text(v, "region"), v), grouped)
-                .aggregate(() -> 0L, (k, v, agg) -> agg + Json.num(v, "amount"), (k, v, agg) -> agg - Json.num(v, "amount"),
+        users.groupBy((_, v) -> KeyValue.pair(Json.text(v, "region"), v), grouped)
+                .aggregate(() -> 0L, (_, v, agg) -> agg + Json.num(v, "amount"), (_, v, agg) -> agg - Json.num(v, "amount"),
                         Materialized.with(Serdes.String(), Serdes.Long()))
                 .toStream().to("out_sum", PRODUCED_LONG);
     }
@@ -149,8 +149,6 @@ class KTableParityTest {
                 .input("t_users").output("out_count", Format.STRING, Format.LONG).output("out_sum", Format.STRING, Format.LONG)
                 .reference(KTableParityTest::tableGroupByReference)
                 .ksml("parity/c21-table-group-by.yaml"))
-                // Stops on F05 before the delete. C21c checks F01
-                .knownDifference("F05", "the subtractor value parameter is typed as the aggregate type", 20)
                 .check();
     }
 
@@ -160,14 +158,12 @@ class KTableParityTest {
                 .input("t_users").output("out_count", Format.STRING, Format.LONG).output("out_sum", Format.STRING, Format.LONG)
                 .reference(KTableParityTest::tableGroupByReference)
                 .ksml("parity/c21b-table-group-by-guarded.yaml"))
-                // Stops on F05 before the delete. C21c checks F01
-                .knownDifference("F05", "the subtractor value parameter is typed as the aggregate type", 20)
                 .check();
     }
 
     private static void tableGroupByCountReference(StreamsBuilder builder) {
         final var users = builder.table("t_users", CONSUMED);
-        users.groupBy((k, v) -> KeyValue.pair(Json.text(v, "region"), v), Grouped.with(Serdes.String(), Serdes.String()))
+        users.groupBy((_, v) -> KeyValue.pair(Json.text(v, "region"), v), Grouped.with(Serdes.String(), Serdes.String()))
                 .count(Materialized.with(Serdes.String(), Serdes.Long()))
                 .toStream().to("out_count", PRODUCED_LONG);
     }
@@ -429,8 +425,8 @@ class KTableParityTest {
                 .reference(builder -> {
                     final var orders = builder.table("t_orders", CONSUMED);
                     final var customers = builder.table("t_customers", CONSUMED);
-                    orders.join(customers, (String k, String v) -> k.split("-")[0], ENRICH).toStream().to("out_fk", PRODUCED);
-                    orders.leftJoin(customers, (String k, String v) -> k.split("-")[0], ENRICH).toStream().to("out_fk_left", PRODUCED);
+                    orders.join(customers, (String k, String _) -> k.split("-")[0], ENRICH).toStream().to("out_fk", PRODUCED);
+                    orders.leftJoin(customers, (String k, String _) -> k.split("-")[0], ENRICH).toStream().to("out_fk_left", PRODUCED);
                 })
                 .ksml("parity/c38-fk-extractor-with-key.yaml")
                 .pipe("t_customers", "c1", "{\"name\":\"Ann\"}", 1000)
