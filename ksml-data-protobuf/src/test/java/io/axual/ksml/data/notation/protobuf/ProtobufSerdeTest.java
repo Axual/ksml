@@ -163,6 +163,31 @@ class ProtobufSerdeTest {
         assertThat(registrySerializer.calls).isEqualTo(1);
     }
 
+    @Test
+    void countsAValueThatDoesNotFitAsWriteError() {
+        final var serializer = serde(false).serializer();
+        final var struct = new DataStruct();
+        struct.put("value", new DataString("seven"));
+
+        assertThatThrownBy(() -> serializer.serialize("sensors", struct))
+                .isInstanceOf(DataException.class)
+                .hasMessage("KSML data error: Notation my_protobuf can not write the value of a record to topic sensors: "
+                        + "Protobuf message pp.serde.Sensor, field 'value': can not write string to a field of type int64");
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "value"));
+        assertThat(registrySerializer.calls).isZero();
+    }
+
+    @Test
+    void countsAnExtraFieldAsWriteError() {
+        final var serializer = serde(true).serializer();
+        final var struct = new DataStruct();
+        struct.put("idd", new DataString("typo"));
+
+        assertThatThrownBy(() -> serializer.serialize("sensors", struct))
+                .hasMessageContaining("can not write the key of a record to topic sensors: Protobuf message pp.serde.Sensor has no fields [idd]");
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "extra-field"));
+    }
+
     private static class CapturingSerializer implements Serializer<Object> {
         private Object last;
         private int calls;

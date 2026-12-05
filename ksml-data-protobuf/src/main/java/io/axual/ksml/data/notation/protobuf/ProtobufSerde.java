@@ -21,6 +21,7 @@ package io.axual.ksml.data.notation.protobuf;
  */
 
 import com.google.protobuf.DynamicMessage;
+import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.mapper.NativeDataObjectMapper;
 import io.axual.ksml.data.notation.NotationMetrics;
@@ -42,13 +43,15 @@ import java.util.Map;
  * It calls no registry.</p>
  *
  * <p>Write: KSML maps the struct to a message of the descriptor and gives it to the registry serializer, which writes
- * the header.</p>
+ * the header. Data that does not fit the message fails the record.</p>
  */
 public class ProtobufSerde implements Serde<Object> {
     /**
      * The counter of records that fail, with the tags {@code topic}, {@code direction} and {@code reason}.
      */
     public static final String ERRORS_METRIC = "protobuf_errors";
+    public static final String DIRECTION_READ = "read";
+    public static final String DIRECTION_WRITE = "write";
     public static final String REASON_HEADER = "header";
     public static final String REASON_PARSE = "parse";
 
@@ -122,12 +125,22 @@ public class ProtobufSerde implements Serde<Object> {
     }
 
     private void count(String topic, String reason) {
-        metrics.increment(ERRORS_METRIC, Map.of("topic", topic != null ? topic : "", "direction", "read", "reason", reason));
+        count(topic, DIRECTION_READ, reason);
     }
 
-    private Object toMessage(Object data) {
-        if (data instanceof DataStruct struct) return struct.isNull() ? null : mapper.toMessage(struct, schema.descriptor());
-        return data;
+    private void count(String topic, String direction, String reason) {
+        metrics.increment(ERRORS_METRIC, Map.of("topic", topic != null ? topic : "", "direction", direction, "reason", reason));
+    }
+
+    private Object toMessage(String topic, Object data) {
+        if (!(data instanceof DataStruct struct)) return data;
+        if (struct.isNull()) return null;
+        try {
+            return mapper.toMessage(struct, schema.descriptor());
+        } catch (ProtobufWriteException e) {
+            count(topic, DIRECTION_WRITE, e.reason());
+            throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic + ": " + BaseException.reasonOf(e), e);
+        }
     }
 
     private class ProtobufSerializer implements Serializer<Object> {
@@ -138,12 +151,12 @@ public class ProtobufSerde implements Serde<Object> {
 
         @Override
         public byte[] serialize(String topic, Object data) {
-            return registrySerializer.serialize(topic, toMessage(data));
+            return registrySerializer.serialize(topic, toMessage(topic, data));
         }
 
         @Override
         public byte[] serialize(String topic, Headers headers, Object data) {
-            return registrySerializer.serialize(topic, headers, toMessage(data));
+            return registrySerializer.serialize(topic, headers, toMessage(topic, data));
         }
 
         @Override

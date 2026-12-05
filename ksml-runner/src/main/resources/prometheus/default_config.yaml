@@ -16,6 +16,13 @@ rules:
     cached: true
   - pattern: 'ksml<type=user_defined_counter, .*>'
     type: COUNTER
+  - pattern: 'ksml<type=protobuf_errors, direction=(.+), reason=(.+), topic=(.*)><>Count'
+    name: ksml_protobuf_errors_total
+    labels:
+      direction: "$1"
+      reason: "$2"
+      topic: "$3"
+    type: COUNTER
   - pattern: 'ksml<type=.+, .*>'
     type: GAUGE
   - pattern: 'kafka.streams<type=stream-(.+-)?metrics, .*>'

@@ -22,6 +22,7 @@ package io.axual.ksml.parser;
 
 import io.axual.ksml.data.mapper.DataTypeDataSchemaMapper;
 import io.axual.ksml.data.notation.Notation;
+import io.axual.ksml.data.notation.protobuf.ProtobufStructSchema;
 import io.axual.ksml.data.object.DataBoolean;
 import io.axual.ksml.data.object.DataByte;
 import io.axual.ksml.data.object.DataBytes;
@@ -251,8 +252,18 @@ public class UserTypeParser {
         final var memberTypesStr = type.dataType.substring(UNION_TYPE.length() + 1, type.dataType.length() - 1);
         final var parsedMemberTypes = parseListOfTypesAndNotation(memberTypesStr, type.notation, false);
         if (parsedMemberTypes.isError()) return Optional.of(Parsed.error(parsedMemberTypes.errorMessage()));
+        final var dataTypes = UserType.userTypesToDataTypes(parsedMemberTypes.result());
+        // The bytes of a Protobuf message do not say which message they hold
+        final var protobufMessages = Arrays.stream(dataTypes)
+                .filter(t -> t instanceof StructType s && s.schema() instanceof ProtobufStructSchema)
+                .map(t -> ((ProtobufStructSchema) ((StructType) t).schema()).fullName())
+                .distinct()
+                .toList();
+        if (protobufMessages.size() > 1)
+            return Optional.of(Parsed.error("A union can not hold two Protobuf message types " + protobufMessages
+                    + ", because KSML can not tell which one a record holds. Use one message with a oneof"));
         // Return a new union type with parsed member types
-        final var memberTypes = Arrays.stream(UserType.userTypesToDataTypes(parsedMemberTypes.result())).map(UnionType.Member::new).toArray(UnionType.Member[]::new);
+        final var memberTypes = Arrays.stream(dataTypes).map(UnionType.Member::new).toArray(UnionType.Member[]::new);
         return Optional.of(Parsed.ok(new UserType(type.notation, new UnionType(memberTypes))));
     }
 

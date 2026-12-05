@@ -21,6 +21,8 @@ package io.axual.ksml.operation;
  */
 
 import io.axual.ksml.data.compare.Assignable;
+import io.axual.ksml.data.exception.BaseException;
+import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataObject;
@@ -40,6 +42,7 @@ import io.axual.ksml.definition.WindowStateStoreDefinition;
 import io.axual.ksml.dsl.KSMLDSL;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
+import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.StreamDataType;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyResources;
@@ -425,10 +428,22 @@ public abstract class BaseOperation implements StreamOperation {
     }
 
     protected Produced<Object, Object> producedOf(StreamDataType k, StreamDataType v, StreamPartitioner<Object, Object> partitioner) {
+        checkWrite(k);
+        checkWrite(v);
         var produced = Produced.with(k.serde(), v.serde());
         if (partitioner != null) produced = produced.withStreamPartitioner(partitioner);
         if (name != null) produced = produced.withName(name);
         return produced;
+    }
+
+    private void checkWrite(StreamDataType type) {
+        final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists(type.userType().notation());
+        if (notation == null) return;
+        try {
+            notation.checkWrite(type.userType().dataType(), type.isKey());
+        } catch (DataException e) {
+            throw topologyError(BaseException.reasonOf(e));
+        }
     }
 
     protected <V> Materialized<Object, V, KeyValueStore<Bytes, byte[]>> materializedOf(TopologyBuildContext context, KeyValueStateStoreDefinition store) {

@@ -58,6 +58,11 @@ public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
         return new ApicurioProtobufHeaderReader(isKey);
     }
 
+    @Override
+    public boolean writesNestedMessages() {
+        return false;
+    }
+
     /**
      * Serde that pins the Apicurio serde configuration KSML relies on, rather than depending on the
      * Apicurio v3 defaults. When headers are not enabled it forces the Confluent-compatible id format

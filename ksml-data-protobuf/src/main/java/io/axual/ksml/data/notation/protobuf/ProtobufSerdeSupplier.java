@@ -36,4 +36,13 @@ public interface ProtobufSerdeSupplier extends SerdeSupplier {
      * @return the header reader
      */
     ProtobufHeaderReader headerReader(boolean isKey);
+
+    /**
+     * Returns whether the header that the serializer writes can name a nested message.
+     *
+     * @return false when the header holds only the simple name of the message
+     */
+    default boolean writesNestedMessages() {
+        return true;
+    }
 }

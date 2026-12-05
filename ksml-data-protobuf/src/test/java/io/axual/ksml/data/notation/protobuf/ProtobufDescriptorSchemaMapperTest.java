@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +46,25 @@ import static org.assertj.core.api.Assertions.tuple;
 class ProtobufDescriptorSchemaMapperTest {
     private static final Path DIR = resourceDir();
     private final ProtobufDescriptorSchemaMapper mapper = new ProtobufDescriptorSchemaMapper();
+
+    @Test
+    void anotherMessageWithTheSameFieldsIsNotAssignable() {
+        final var proto = """
+                syntax = "proto3";
+                package pp.assign;
+                message Order { string id = 1; }
+                message Refund { string id = 1; }
+                """;
+        final var file = ProtoFileParser.parse(Map.of("assign.proto", proto), "assign.proto");
+        final var order = mapper.toDataSchema(file.findMessageTypeByName("Order"));
+        final var refund = mapper.toDataSchema(file.findMessageTypeByName("Refund"));
+        final var orderAgain = new ProtobufDescriptorSchemaMapper().toDataSchema(file.findMessageTypeByName("Order"));
+
+        assertThat(order.isAssignableFrom(orderAgain).isAssignable()).isTrue();
+        assertThat(order.isAssignableFrom(refund).toString())
+                .contains("Protobuf message pp.assign.Refund can not be written as Protobuf message pp.assign.Order");
+        assertThat(order.isAssignableFrom(new StructSchema("x", "Plain", null, List.of(new StructSchema.Field("id", DataSchema.STRING_SCHEMA)), false)).isAssignable()).isTrue();
+    }
 
     @Test
     void mapsAllScalarTypes() {

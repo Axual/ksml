@@ -31,10 +31,13 @@ import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataList;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataMap;
+import io.axual.ksml.data.object.DataNull;
+import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +69,7 @@ class ProtobufMessageMapperTest {
             """;
     private static final Descriptor MSG = ProtoFileParser.parse(Map.of("mapper.proto", PROTO), "mapper.proto").findMessageTypeByName("Msg");
     private static final Descriptor NODE = MSG.getFile().findMessageTypeByName("Node");
+    private static final String ERROR = "KSML data error: ";
 
     private final ProtobufDescriptorSchemaMapper schemaMapper = new ProtobufDescriptorSchemaMapper();
     private final ProtobufMessageMapper mapper = new ProtobufMessageMapper();
@@ -165,7 +169,7 @@ class ProtobufMessageMapperTest {
         struct.put("name", new DataString("n"));
         struct.put("u32", new DataInteger(5));
         struct.put("color", new DataString("RED"));
-        struct.put("unknown", new DataString("ignored"));
+        struct.put("@type", new DataString("skipped"));
 
         final var message = mapper.toMessage(struct, MSG);
 
@@ -175,13 +179,193 @@ class ProtobufMessageMapperTest {
     }
 
     @Test
+    void writesAFieldByItsJsonName() {
+        final var struct = new DataStruct();
+        struct.put("byU32", map("1", new DataString("one")));
+
+        final var message = mapper.toMessage(struct, MSG);
+
+        assertThat(message.getRepeatedFieldCount(MSG.findFieldByName("by_u32"))).isEqualTo(1);
+    }
+
+    @Test
+    void failsWhenTheDataHasTheFieldNameAndTheJsonName() {
+        final var struct = new DataStruct();
+        struct.put("by_u32", map("1", new DataString("one")));
+        struct.put("byU32", map("2", new DataString("two")));
+
+        assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
+                .isInstanceOf(ProtobufWriteException.class)
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg, field 'by_u32': the data has both 'byU32' and 'by_u32', so KSML can not know which one to write");
+    }
+
+    @Test
     void failsToWriteAValueOfTheWrongType() {
         final var struct = new DataStruct();
         struct.put("name", new DataInteger(1));
 
         assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
                 .isInstanceOf(DataException.class)
-                .hasMessageContaining("pp.mapper.Msg.name");
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg, field 'name': can not write integer to a field of type string");
+    }
+
+    @Test
+    void failsOnFieldsThatTheMessageDoesNotHave() {
+        final var inner = new DataStruct();
+        inner.put("v", new DataString("x"));
+        inner.put("w", new DataString("typo"));
+        final var struct = new DataStruct();
+        struct.put("inner", inner);
+
+        assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
+                .isInstanceOf(ProtobufWriteException.class)
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg, field 'inner': message pp.mapper.Msg.Inner has no fields [w]")
+                .extracting(e -> ((ProtobufWriteException) e).reason()).isEqualTo(ProtobufWriteException.REASON_EXTRA_FIELD);
+
+        final var top = new DataStruct();
+        top.put("nmae", new DataString("typo"));
+        assertThatThrownBy(() -> mapper.toMessage(top, MSG))
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg has no fields [nmae]");
+    }
+
+    @Test
+    void failsOnNumbersOutOfRange() {
+        assertWriteFails("u32", new DataLong(4294967296L), "field 'u32': value 4294967296 out of range [0, 4294967295]");
+        assertWriteFails("u32", new DataInteger(-1), "field 'u32': value -1 out of range [0, 4294967295]");
+        assertWriteFails("count", new DataLong(1L << 31), "field 'count': value 2147483648 out of range [-2147483648, 2147483647]");
+
+        final var big = new DataStruct();
+        big.put("u32", new DataLong(4294967295L));
+        assertThat(mapper.toMessage(big, MSG).getField(MSG.findFieldByName("u32"))).isEqualTo(-1);
+    }
+
+    @Test
+    void failsWhenTwoMembersOfAOneofAreSet() {
+        final var struct = new DataStruct();
+        struct.put("email", new DataString("a@b"));
+        struct.put("pager", new DataLong(1L));
+
+        assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg, field 'contact': more than one member of the oneof is set: [email, pager]");
+
+        struct.put("pager", DataNull.INSTANCE);
+        assertThat(mapper.toMessage(struct, MSG).getField(MSG.findFieldByName("email"))).isEqualTo("a@b");
+    }
+
+    @Test
+    void writesMapEntriesSortedByKey() {
+        final var byU32 = map("4294967295", new DataString("max"));
+        byU32.put("10", new DataString("ten"));
+        byU32.put("2", new DataString("two"));
+        final var struct = new DataStruct();
+        struct.put("by_u32", byU32);
+
+        final var message = mapper.toMessage(struct, MSG);
+
+        final var field = MSG.findFieldByName("by_u32");
+        final var keyField = field.getMessageType().findFieldByName("key");
+        final var keys = new ArrayList<Object>();
+        for (int i = 0; i < message.getRepeatedFieldCount(field); i++) {
+            keys.add(((DynamicMessage) message.getRepeatedField(field, i)).getField(keyField));
+        }
+        assertThat(keys).containsExactly(2, 10, -1);
+    }
+
+    @Test
+    void failsOnAMapKeyOfTheWrongType() {
+        assertWriteFails("by_u32", map("x", new DataString("one")), "field 'by_u32[x]': the key is not a valid uint32");
+    }
+
+    @Test
+    void failsOnMessagesNestedTooDeep() {
+        final var deep = node(100);
+        assertThat(mapper.toMessage(deep, NODE)).isNotNull();
+
+        assertThatThrownBy(() -> mapper.toMessage(node(101), NODE))
+                .isInstanceOf(ProtobufWriteException.class)
+                .hasMessageStartingWith(ERROR + "Protobuf message pp.mapper.Node, field 'parent.parent.")
+                .hasMessageEndingWith("': the message is nested deeper than 100 levels");
+    }
+
+    @Test
+    void failsOnNoneInAList() {
+        final var inners = new DataList();
+        inners.add(new DataStruct());
+        inners.add(DataNull.INSTANCE);
+
+        assertWriteFails("inners", inners, "field 'inners[1]': a list can not hold None");
+    }
+
+    @Test
+    void writesBytesFromAListOfNumbers() {
+        final var data = new DataList();
+        data.add(new DataInteger(1));
+        data.add(new DataInteger(255));
+        final var struct = new DataStruct();
+        struct.put("data", data);
+
+        assertThat(mapper.toMessage(struct, MSG).getField(MSG.findFieldByName("data"))).isEqualTo(ByteString.copyFrom(new byte[]{1, (byte) 255}));
+
+        data.add(new DataInteger(256));
+        assertWriteFails("data", data, "field 'data[2]': value 256 out of range [0, 255]");
+    }
+
+    @Test
+    void writesUnknownNumbersOnlyToOpenEnums() {
+        final var struct = new DataStruct();
+        struct.put("color", new DataInteger(7));
+        final var message = mapper.toMessage(struct, MSG);
+        assertThat(((EnumValueDescriptor) message.getField(MSG.findFieldByName("color"))).getNumber()).isEqualTo(7);
+
+        assertWriteFails("color", new DataString("BLUE"), "field 'color': 'BLUE' is not a value of enum pp.mapper.Color");
+
+        final var closed = ProtoFileParser.parse(Map.of("closed.proto", """
+                syntax = "proto2";
+                package pp.closed;
+                enum Size { SMALL = 1; LARGE = 2; }
+                message Shirt { optional Size size = 1; }
+                """), "closed.proto").findMessageTypeByName("Shirt");
+        final var shirt = new DataStruct();
+        shirt.put("size", new DataInteger(7));
+        assertThatThrownBy(() -> mapper.toMessage(shirt, closed))
+                .hasMessage(ERROR + "Protobuf message pp.closed.Shirt, field 'size': 7 is not a value of enum pp.closed.Size");
+    }
+
+    @Test
+    void failsOnMissingRequiredFields() {
+        final var descriptor = ProtoFileParser.parse(Map.of("req.proto", """
+                syntax = "proto2";
+                package pp.req;
+                message Req { required string id = 1; }
+                """), "req.proto").findMessageTypeByName("Req");
+
+        assertThatThrownBy(() -> mapper.toMessage(new DataStruct(), descriptor))
+                .hasMessage(ERROR + "Protobuf message pp.req.Req: missing required fields [id]");
+    }
+
+    private void assertWriteFails(String field, DataObject value, String expected) {
+        final var struct = new DataStruct();
+        struct.put(field, value);
+        assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
+                .isInstanceOf(ProtobufWriteException.class)
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg, " + expected);
+    }
+
+    private static DataMap map(String key, DataObject value) {
+        final var result = new DataMap(DataString.DATATYPE);
+        result.put(key, value);
+        return result;
+    }
+
+    private static DataStruct node(int levels) {
+        DataStruct result = null;
+        for (int i = 0; i < levels; i++) {
+            final var node = new DataStruct();
+            node.put("name", new DataString("n" + i));
+            if (result != null) node.put("parent", result);
+            result = node;
+        }
+        return result;
     }
 
     private static DynamicMessage entry(Descriptor entryType, Object key, Object value) {

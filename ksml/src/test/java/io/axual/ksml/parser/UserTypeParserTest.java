@@ -26,6 +26,8 @@ import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
+import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
+import io.axual.ksml.data.notation.protobuf.ProtobufDescriptorSchemaMapper;
 import io.axual.ksml.data.object.DataBoolean;
 import io.axual.ksml.data.object.DataByte;
 import io.axual.ksml.data.object.DataBytes;
@@ -66,6 +68,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -351,6 +354,28 @@ class UserTypeParserTest {
         assertThat(userType.isOk()).isTrue();
         assertThat(userType.result().notation()).isEqualTo("protobuf");
         assertThat(userType.result().dataType()).isInstanceOf(StructType.class);
+    }
+
+    @Test
+    @DisplayName("A union of two Protobuf message types fails, because the bytes do not say which message they hold")
+    void testUnionOfTwoProtobufMessagesFails() throws IOException {
+        final var file = ProtoFileParser.parse(Map.of("shop.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { string id = 1; }
+                message Refund { string id = 1; }
+                """), "shop.proto");
+        Files.writeString(tempDir.resolve("Order.proto"), "");
+        Files.writeString(tempDir.resolve("Refund.proto"), "");
+        final var schemaMapper = new ProtobufDescriptorSchemaMapper();
+        final var mockParser = (Notation.SchemaParser) (contextName, name, schemaString) ->
+                schemaMapper.toDataSchema(file.findMessageTypeByName(name));
+        ExecutionContext.INSTANCE.notationLibrary().register("protobuf_union", new MockNotation("protobuf_union", Notation.SchemaUsage.SCHEMA_REQUIRED, ".proto", mockParser));
+
+        assertThat(parse("union(protobuf_union:Order, string)").isOk()).isTrue();
+        final var ut = parse("union(protobuf_union:Order, protobuf_union:Refund)");
+        assertThat(ut.isError()).isTrue();
+        assertThat(ut.errorMessage()).contains("A union can not hold two Protobuf message types [shop.Order, shop.Refund]");
     }
 
     @Test

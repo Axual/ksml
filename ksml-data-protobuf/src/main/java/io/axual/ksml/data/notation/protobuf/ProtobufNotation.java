@@ -20,9 +20,13 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.exception.BaseException;
+import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.mapper.DataObjectMapper;
 import io.axual.ksml.data.notation.base.BaseNotation;
 import io.axual.ksml.data.notation.vendor.VendorNotationContext;
+import io.axual.ksml.data.object.DataObject;
+import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.serde.DataObjectSerde;
 import io.axual.ksml.data.serde.SerdeSupplier;
 import io.axual.ksml.data.type.DataType;
@@ -81,6 +85,29 @@ public class ProtobufNotation extends BaseNotation {
             }
             result.configure(context().serdeConfigs(), isKey);
             return result;
+        }
+    }
+
+    @Override
+    public void checkWrite(DataType type, boolean isKey) {
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) return;
+        final var descriptor = schema.descriptor();
+        if (descriptor != null && descriptor.getContainingType() != null
+                && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier && !protobufSupplier.writesNestedMessages()) {
+            throw new DataException("Notation " + entryName() + " can not write the nested message " + descriptor.getFullName()
+                    + " as the " + (isKey ? "key" : "value") + " of a record, because the Apicurio wire format holds only the simple message name."
+                    + " Use a message that is not nested");
+        }
+    }
+
+    @Override
+    public void checkValue(DataType type, DataObject value) {
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) return;
+        if (schema.descriptor() == null || !(value instanceof DataStruct struct) || struct.isNull()) return;
+        try {
+            messageMapper.toMessage(struct, schema.descriptor());
+        } catch (ProtobufWriteException e) {
+            throw new DataException("Notation " + entryName() + " can not write the value: " + BaseException.reasonOf(e), e);
         }
     }
 

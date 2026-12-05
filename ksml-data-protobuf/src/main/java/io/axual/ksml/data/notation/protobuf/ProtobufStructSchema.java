@@ -21,6 +21,8 @@ package io.axual.ksml.data.notation.protobuf;
  */
 
 import com.google.protobuf.Descriptors.Descriptor;
+import io.axual.ksml.data.compare.Assignable;
+import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.StructSchema;
 import lombok.EqualsAndHashCode;
 
@@ -42,5 +44,22 @@ public class ProtobufStructSchema extends StructSchema {
 
     public Descriptor descriptor() {
         return descriptor;
+    }
+
+    /**
+     * Another Protobuf message is never assignable, also when its fields look the same: its field numbers and types
+     * can differ, so its bytes would be read as wrong data.
+     */
+    @Override
+    public Assignable isAssignableFrom(DataSchema otherSchema) {
+        if (otherSchema instanceof ProtobufStructSchema that && !messageName().equals(that.messageName())) {
+            return Assignable.notAssignable("Protobuf message " + that.messageName() + " can not be written as Protobuf message "
+                    + messageName() + ". Change it with convertValue or a Python function first");
+        }
+        return super.isAssignableFrom(otherSchema);
+    }
+
+    private String messageName() {
+        return descriptor != null ? descriptor.getFullName() : fullName();
     }
 }

@@ -15,6 +15,7 @@ Before you upgrade, check each item below:
 * Replace any `apicurio.registry.auto-register.if-exists: RETURN` with a valid v3 value such as `FIND_OR_CREATE_VERSION`.
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
+* If a pipeline writes Protobuf, check that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
@@ -164,9 +165,31 @@ Breaking change. When a stream has a Protobuf type with a local `.proto` schema,
 * A record with an 8-byte id or a global id. The producer must use `apicurio.registry.headers.enabled=false`, `apicurio.registry.use-id=contentId` and the `Default4ByteIdHandler`, which are the settings that KSML itself uses.
 * A record with another message name than the message of the stream. The error names both messages.
 
-KSML counts each of these records in the counter `ksml_protobuf_errors` (in Prometheus `ksml_protobuf_errors_count`) with the tags `topic`, `direction` (`read`) and `reason` (`header`, or `parse` when the message does not parse). What happens next follows `errorHandling.consume`.
+KSML counts each of these records in the Prometheus counter `ksml_protobuf_errors_total` with the labels `topic`, `direction` (`read`) and `reason` (`header`, or `parse` when the message does not parse). What happens next follows `errorHandling.consume`.
 
 `confluent_protobuf` streams read the Confluent format as before, with the schema id in the record or in the Kafka header `__value_schema_id` or `__key_schema_id`.
+
+### Protobuf records are written with stricter checks
+
+Breaking change. KSML now also writes these keys and values itself, with the message of the stream. Data that wrote without an error in 1.x can now fail:
+
+* A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with `@` are skipped.
+* A number that does not fit the field, for example `-1` in a `uint32` field or `3000000000` in an `int32` field, fails. So does a value of the wrong type, such as a string in an `int64` field.
+* Two set members of one `oneof` fail, and so does data with both the name and the JSON name of a field, for example `by_u32` and `byU32`.
+* A message nested deeper than 100 levels fails.
+* A number for an enum field must be a value of the enum, unless the enum is open (proto3). A proto3 enum also takes a number that the enum does not list.
+
+The error names the notation entry, the message and the field path, for example `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`. KSML counts the record in `ksml_protobuf_errors_total` with `direction` `write` and `reason` `value`, or `extra-field` for a field that the message does not have. What happens next follows `errorHandling.produce`.
+
+A field can now also be filled with its JSON name, for example `byU32` for the field `by_u32`. Map entries are written sorted by key, so the bytes of a record no longer depend on the order of the dict.
+
+Breaking change. The result of a Python function with a Protobuf `resultType` is now checked against the message when the function returns. The error names the function, so it is easier to find than an error at the topic.
+
+Breaking change. These definitions now stop KSML at startup:
+
+* A stream of one Protobuf message written to a topic of another Protobuf message, also when both have the same fields, because field numbers and types can differ. Change the value with `convertValue` or a Python function first.
+* A `union` of two Protobuf message types, because the bytes of a record do not say which message they hold. Use one message with a `oneof`.
+* A nested message, such as `Order.Item`, as the key or value type of a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested.
 
 ## Stricter validation of runner config and definitions
 

@@ -161,6 +161,27 @@ public interface Notation {
     }
 
     /**
+     * Checks at startup that this notation can write records of the given type. The default accepts every type.
+     *
+     * @param type  the data type of the records
+     * @param isKey whether the type is for record keys
+     * @throws io.axual.ksml.data.exception.DataException when the notation can not write the type
+     */
+    default void checkWrite(DataType type, boolean isKey) {
+    }
+
+    /**
+     * Checks that a value, for example the result of a Python function, can be written with the given type. The
+     * default accepts every value.
+     *
+     * @param type  the data type that the value must have
+     * @param value the value to check
+     * @throws io.axual.ksml.data.exception.DataException when the value can not be written
+     */
+    default void checkValue(DataType type, DataObject value) {
+    }
+
+    /**
      * Returns whether this notation supports fetching schemas from a remote schema registry.
      * <p>
      * The default implementation returns {@code false}. Notations backed by a schema registry
