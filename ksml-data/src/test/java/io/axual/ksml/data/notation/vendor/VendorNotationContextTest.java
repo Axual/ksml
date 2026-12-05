@@ -22,6 +22,7 @@ package io.axual.ksml.data.notation.vendor;
 
 import io.axual.ksml.data.mapper.DataObjectMapper;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.serde.SerdeSupplier;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.Map;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
@@ -49,5 +51,18 @@ class VendorNotationContextTest {
         assertThat(vendorContext.serdeConfigs()).isSameAs(baseContext.serdeConfigs());
         assertThat(vendorContext.serdeSupplier()).isSameAs(serdeSupplier);
         assertThat(vendorContext.serdeMapper()).isSameAs(serdeMapper);
+    }
+
+    @Test
+    @DisplayName("VendorNotationContext copies the entry name, the settings and the metrics")
+    void copiesEntryFields() {
+        final NotationMetrics metrics = (name, tags) -> {
+        };
+        final var baseContext = new NotationContext("avro_b", Map.of("extraFields", "drop"), metrics, null, null, null);
+
+        final var context = new VendorNotationContext("apicurio", baseContext, null, null);
+        assertThat(context.entryName()).isEqualTo("avro_b");
+        assertThat(context.settings()).isEqualTo(Map.of("extraFields", "drop"));
+        assertThat(context.metrics()).isSameAs(metrics);
     }
 }

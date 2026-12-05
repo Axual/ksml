@@ -106,6 +106,8 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * Fixed: a `repartition` step without `numberOfPartitions` and without `partitioner` failed at startup with "Please specify a key serde". It now uses the key and value types of the stream. Applications that ran this step with `default.key.serde` and `default.value.serde` get a new repartition topic, named after the operation like the other repartition topics, so stop the 1.x application once it has no lag. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
 * Breaking change: Python dicts made from structs, such as Avro records and window store keys, no longer have the `@type` and `@schema` keys that 1.2.0 deprecated. Code that deletes them raises `KeyError`, and a `@type` or `@schema` key that a function returns is now an ordinary field. See [Upgrading to 2.0.0](migration-to-2.0.0.md#python-dicts-no-longer-have-type-and-schema).
 * Breaking change for Java code that extends KSML: `NativeDataObjectMapperWithSchema` is removed, and `PythonDataObjectMapper` has the constructors `PythonDataObjectMapper()` and `PythonDataObjectMapper(Context)` instead of the ones with a `boolean`. See [Upgrading to 2.0.0](migration-to-2.0.0.md).
+* Fixed: two notation entries of the same type, for example two `apicurio_avro` entries with two schema registries, shared one schema cache, so one entry could get a schema of the other registry. Each notation entry now has its own schema cache.
+* Breaking change for Java code that extends KSML: `ProtobufNotation` no longer extends `VendorNotation`, and a `NotationFactories.NotationFactory` of the runner now gets the entry name and the settings of the notation entry.
 
 ## 1.3.0 (2026-06-23)
 

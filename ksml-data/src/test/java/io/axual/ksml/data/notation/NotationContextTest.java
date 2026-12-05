@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,5 +47,31 @@ class NotationContextTest {
         // The map reference is kept as-is per implementation
         assertThat(context.serdeConfigs()).isSameAs(providedConfigs);
         assertThat(context.serdeConfigs()).containsEntry("a", "1");
+    }
+
+    @Test
+    @DisplayName("without an entry the context has no entry name, no settings and metrics that count nothing")
+    void defaultsWithoutEntry() {
+        final var context = new NotationContext();
+        assertThat(context.entryName()).isNull();
+        assertThat(context.settings()).isEmpty();
+        assertThat(context.metrics()).isSameAs(NotationMetrics.NONE);
+    }
+
+    @Test
+    @DisplayName("the entry constructor keeps the entry name, a copy of the settings and the metrics")
+    void entryConstructorKeepsEntryFields() {
+        final NotationMetrics metrics = (name, tags) -> {
+        };
+        final var settings = new HashMap<String, String>();
+        settings.put(NotationSettings.WIRE_FORMAT, "confluent");
+
+        final var context = new NotationContext("protobuf_a", settings, metrics, null, null, Map.of("k", "v"));
+        settings.put(NotationSettings.EXTRA_FIELDS, "drop");
+
+        assertThat(context.entryName()).isEqualTo("protobuf_a");
+        assertThat(context.settings()).containsExactly(Map.entry(NotationSettings.WIRE_FORMAT, "confluent"));
+        assertThat(context.metrics()).isSameAs(metrics);
+        assertThat(context.serdeConfigs()).containsEntry("k", "v");
     }
 }

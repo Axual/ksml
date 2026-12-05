@@ -27,11 +27,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -85,5 +93,75 @@ class SchemaLibraryTest {
 
         // the remote schema must be fetched only once; the second lookup is served from cache
         verify(notation, times(1)).fetchRemoteSchema("topic", false);
+    }
+
+    @Test
+    @DisplayName("Two entries of the same notation type keep their remote schemas apart")
+    void remoteSchemasAreCachedPerEntry() {
+        final var first = notationEntry("registry_a");
+        final var second = notationEntry("registry_b");
+        final var otherSchema = mock(NamedSchema.class);
+        when(first.fetchRemoteSchema("topic", false)).thenReturn(remoteSchema);
+        when(second.fetchRemoteSchema("topic", false)).thenReturn(otherSchema);
+
+        assertThat(library.getOrFetchRemoteSchema(first, "topic", false)).isSameAs(remoteSchema);
+        assertThat(library.getOrFetchRemoteSchema(second, "topic", false)).isSameAs(otherSchema);
+        assertThat(library.getOrFetchRemoteSchema(first, "topic", false)).isSameAs(remoteSchema);
+        verify(first, times(1)).fetchRemoteSchema("topic", false);
+        verify(second, times(1)).fetchRemoteSchema("topic", false);
+    }
+
+    @Test
+    @DisplayName("Two entries of the same notation type keep their local schemas apart")
+    void localSchemasAreCachedPerEntry(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Sensor.avsc"), "{}");
+        library.schemaDirectory(dir.toString());
+        final var first = notationEntry("registry_a");
+        final var second = notationEntry("registry_b");
+        final var otherSchema = mock(NamedSchema.class);
+        when(first.filenameExtension()).thenReturn(".avsc");
+        when(second.filenameExtension()).thenReturn(".avsc");
+        when(first.schemaParser()).thenReturn((context, name, schema) -> remoteSchema);
+        when(second.schemaParser()).thenReturn((context, name, schema) -> otherSchema);
+
+        assertThat(library.getSchema(first, "Sensor", false)).isSameAs(remoteSchema);
+        assertThat(library.getSchema(second, "Sensor", false)).isSameAs(otherSchema);
+    }
+
+    @Test
+    @DisplayName("The schema lookup of a notation is asked first and gets the schema directory")
+    void schemaLookupIsAskedFirst() {
+        library.schemaDirectory("schemas");
+        final Notation.SchemaLookup lookup = mock(Notation.SchemaLookup.class);
+        when(notation.name()).thenReturn("avro");
+        when(notation.schemaLookup()).thenReturn(lookup);
+        when(lookup.resolve("schemas", "Sensor")).thenReturn(remoteSchema);
+
+        assertThat(library.getSchema(notation, "Sensor", false)).isSameAs(remoteSchema);
+        // the second call is served from the cache
+        assertThat(library.getSchema(notation, "Sensor", false)).isSameAs(remoteSchema);
+        verify(lookup, times(1)).resolve(anyString(), anyString());
+        verify(notation, never()).schemaParser();
+    }
+
+    @Test
+    @DisplayName("When the schema lookup does not know the schema, the schema files are used")
+    void schemaLookupFallsBackToFiles(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Sensor.avsc"), "{}");
+        library.schemaDirectory(dir.toString());
+        final Notation.SchemaLookup lookup = mock(Notation.SchemaLookup.class);
+        when(notation.name()).thenReturn("avro");
+        when(notation.schemaLookup()).thenReturn(lookup);
+        when(notation.filenameExtension()).thenReturn(".avsc");
+        when(notation.schemaParser()).thenReturn((context, name, schema) -> remoteSchema);
+
+        assertThat(library.getSchema(notation, "Sensor", false)).isSameAs(remoteSchema);
+        verify(lookup).resolve(dir.toString(), "Sensor");
+    }
+
+    private static Notation notationEntry(String entryName) {
+        final var result = mock(Notation.class);
+        when(result.entryName()).thenReturn(entryName);
+        return result;
     }
 }

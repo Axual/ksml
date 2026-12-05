@@ -20,19 +20,56 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.data.notation.vendor.VendorNotation;
+import io.axual.ksml.data.mapper.DataObjectMapper;
+import io.axual.ksml.data.notation.base.BaseNotation;
 import io.axual.ksml.data.notation.vendor.VendorNotationContext;
+import io.axual.ksml.data.serde.DataObjectSerde;
+import io.axual.ksml.data.serde.SerdeSupplier;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.StructType;
+import lombok.Getter;
+import org.apache.kafka.common.serialization.Serde;
 
-public class ProtobufNotation extends VendorNotation {
+/**
+ * The Protobuf notation. It does not extend VendorNotation, so that it can return its own serde.
+ */
+public class ProtobufNotation extends BaseNotation {
     public static final String NOTATION_NAME = "protobuf";
     public static final DataType DEFAULT_TYPE = new StructType();
     private final ProtobufSchemaParser protobufSchemaParser;
+    @Getter
+    private final SerdeSupplier serdeSupplier;
+    private final DataObjectMapper<Object> serdeMapper;
+    private final String namePrefix;
 
     public ProtobufNotation(VendorNotationContext context, ProtobufSchemaParser schemaParser) {
         super(context);
         this.protobufSchemaParser = schemaParser;
+        this.serdeSupplier = context.serdeSupplier();
+        this.serdeMapper = context.serdeMapper();
+        this.namePrefix = context.vendorName();
+    }
+
+    @Override
+    public String name() {
+        return (namePrefix != null && !namePrefix.isEmpty() ? namePrefix + "_" : "") + NOTATION_NAME;
+    }
+
+    @Override
+    public SchemaUsage schemaUsage() {
+        return SchemaUsage.SCHEMA_REQUIRED;
+    }
+
+    @Override
+    public Serde<Object> serde(DataType type, boolean isKey) {
+        if (defaultType().isAssignableFrom(type).isNotAssignable()) throw noSerdeFor(type);
+
+        // Create the serdes only when asked, so a missing registry URL gives no error when Protobuf is not used
+        try (final var serde = serdeSupplier.get(type, isKey)) {
+            final var result = new DataObjectSerde(name(), serde.serializer(), serde.deserializer(), type, serdeMapper, context().nativeDataObjectMapper());
+            result.configure(context().serdeConfigs(), isKey);
+            return result;
+        }
     }
 
     @Override

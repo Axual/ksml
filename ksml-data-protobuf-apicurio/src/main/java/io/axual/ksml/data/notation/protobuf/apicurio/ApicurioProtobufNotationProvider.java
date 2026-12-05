@@ -25,6 +25,7 @@ import io.apicurio.registry.resolver.client.RegistryClientFacadeFactory;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.apicurio.ApicurioConfigChecks;
 import io.axual.ksml.data.notation.protobuf.ProtobufDataObjectMapper;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
@@ -34,6 +35,7 @@ import io.axual.ksml.data.util.MapUtil;
 import lombok.Getter;
 
 import java.util.Map;
+import java.util.Set;
 
 public class ApicurioProtobufNotationProvider extends VendorNotationProvider {
     // Registry Client is mocked by tests
@@ -47,6 +49,11 @@ public class ApicurioProtobufNotationProvider extends VendorNotationProvider {
     public ApicurioProtobufNotationProvider(RegistryClientFacade registryClient) {
         super(ProtobufNotation.NOTATION_NAME, "apicurio");
         this.registryClient = registryClient;
+    }
+
+    @Override
+    public Set<String> acceptedSettings() {
+        return Set.of(NotationSettings.WIRE_FORMAT, NotationSettings.EXTRA_FIELDS, NotationSettings.WRITER_SCHEMA_CHECK);
     }
 
     @Override

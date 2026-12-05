@@ -20,6 +20,8 @@ package io.axual.ksml.data.notation;
  * =========================LICENSE_END==================================
  */
 
+import java.util.Set;
+
 /**
  * Service Provider Interface (SPI) for creating Notation instances.
  * Implementations are discovered/configured by the hosting environment.
@@ -52,6 +54,16 @@ public interface NotationProvider {
     default String name() {
         if (notationName() == null || notationName().isEmpty()) return null;
         return (vendorName() != null && !vendorName().isEmpty() ? vendorName() + "_" : "") + notationName();
+    }
+
+    /**
+     * The settings that a notation entry of this type accepts, next to its serde configs.
+     * The runner refuses every other setting at startup.
+     *
+     * @return the names of the accepted settings, see {@link NotationSettings}
+     */
+    default Set<String> acceptedSettings() {
+        return Set.of();
     }
 
     default Notation createNotation() {

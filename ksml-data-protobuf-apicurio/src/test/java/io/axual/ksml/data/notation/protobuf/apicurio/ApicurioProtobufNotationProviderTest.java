@@ -23,8 +23,11 @@ package io.axual.ksml.data.notation.protobuf.apicurio;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.axual.ksml.data.notation.apicurio.ApicurioConfigChecks;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
+import io.axual.ksml.data.object.DataString;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -92,5 +95,26 @@ class ApicurioProtobufNotationProviderTest {
         assertThatThrownBy(() -> prov.createNotation(ctx))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(SchemaResolverConfig.TLS_CLIENT_KEY);
+    }
+
+    @Test
+    @DisplayName("Apicurio Protobuf accepts the wire format, extra fields and writer schema check settings")
+    void acceptedSettings_areTheProtobufSettings() {
+        assertThat(new ApicurioProtobufNotationProvider().acceptedSettings())
+                .containsExactlyInAnyOrder(NotationSettings.WIRE_FORMAT, NotationSettings.EXTRA_FIELDS, NotationSettings.WRITER_SCHEMA_CHECK);
+    }
+
+    @Test
+    @DisplayName("createNotation keeps the type name and the entry name, and needs a schema")
+    void createNotation_keepsNamesAndNeedsSchema() {
+        final var ctx = new NotationContext("protobuf_two", Map.of(), null, null, null, null);
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(ctx);
+        assertThat(notation).isInstanceOf(ProtobufNotation.class);
+        assertThat(notation.name()).isEqualTo("apicurio_protobuf");
+        assertThat(notation.entryName()).isEqualTo("protobuf_two");
+        assertThat(notation.schemaUsage()).isEqualTo(Notation.SchemaUsage.SCHEMA_REQUIRED);
+        assertThatThrownBy(() -> notation.serde(DataString.DATATYPE, false))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("apicurio_protobuf serde not available");
     }
 }
