@@ -14,6 +14,10 @@ Before you upgrade, check each item below:
 * Rename the Apicurio basic-auth keys from `apicurio.auth.*` to `apicurio.registry.auth.*`.
 * Replace any `apicurio.registry.auto-register.if-exists: RETURN` with a valid v3 value such as `FIND_OR_CREATE_VERSION`.
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
+* If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
+* If a pipeline writes Protobuf, check that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
+* If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, because 2.0.0 can not read this 1.x state. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
+* With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
@@ -126,7 +130,7 @@ Good news: nothing to do here. The Apicurio notations (`apicurio_avro`, `apicuri
 
 KSML still sets the Apicurio serde options explicitly (now using the Apicurio v3 config keys) so the format is pinned by KSML rather than left to Apicurio's defaults: the schema id is a 4-byte content id in the message payload, headers are off. We verified this on KSML 2.0.0 for all three notations: the message value starts with a `0x00` magic byte, then a 4-byte schema id, then the payload, and no schema id is written into Kafka headers. So existing topics keep working and you do not need to reprocess them.
 
-If you deliberately want the header-based id format instead, set `apicurio.registry.headers.enabled: true` in the notation config; KSML only applies the payload-id defaults when headers are off, and your own settings always win.
+If you deliberately want the header-based id format instead, set `apicurio.registry.headers.enabled: true` in the notation config; KSML only applies the payload-id defaults when headers are off, and your own settings always win. This does not work for `apicurio_protobuf` streams with a local `.proto` schema: KSML reads those records itself and needs the id in the record. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 
 ### Resolving pre-registered schemas (issue #290)
 
@@ -154,6 +158,70 @@ apicurio.registry.tls.keystore.type: JKS             # JKS (default), PKCS12 or 
 ```
 
 KSML creates the registry client when it starts, so incomplete TLS settings stop KSML at startup.
+
+## Protobuf records are read with the local schema
+
+Breaking change. When a stream has a Protobuf type with a local `.proto` schema, for example `valueType: protobuf:sensor_data`, KSML now reads its keys and values itself, with the message of that schema. A read no longer calls the schema registry. With `apicurio_protobuf`, KSML reads the Apicurio format: the magic byte `0x00`, the 4-byte content id, the message name, then the message. These records now fail:
+
+* A record without the magic byte, for example one that has its schema id in a Kafka header (`apicurio.registry.headers.enabled: true`).
+* A record with an 8-byte id or a global id. The producer must use `apicurio.registry.headers.enabled=false`, `apicurio.registry.use-id=contentId` and the `Default4ByteIdHandler`, which are the settings that KSML itself uses.
+* A record with another message name than the message of the stream. The error names both messages.
+
+KSML counts each of these records in the Prometheus counter `ksml_protobuf_errors_total` with the labels `topic`, `direction` (`read`) and `reason` (`header`, or `parse` when the message does not parse). What happens next follows `errorHandling.consume`.
+
+The Confluent module reads the Confluent format in the same way, with the schema id in the record or in the Kafka header `__value_schema_id` or `__key_schema_id`. The KSML runner does not have the notation type `confluent_protobuf` yet, as in 1.x.
+
+### Protobuf records are written with stricter checks
+
+Breaking change. KSML now also writes these keys and values itself, with the message of the stream. Data that wrote without an error in 1.x can now fail:
+
+* A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with `@` are skipped.
+* A number that does not fit the field, for example `-1` in a `uint32` field or `3000000000` in an `int32` field, fails. So does a value of the wrong type, such as a string in an `int64` field.
+* Two set members of one `oneof` fail, and so does data with both the name and the JSON name of a field, for example `by_u32` and `byU32`.
+* A message nested deeper than 100 levels fails.
+* A number for an enum field must be a value of the enum, unless the enum is open (proto3). A proto3 enum also takes a number that the enum does not list.
+
+The error names the notation entry, the message and the field path, for example `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`. KSML counts the record in `ksml_protobuf_errors_total` with `direction` `write` and `reason` `value`, or `extra-field` for a field that the message does not have. What happens next follows `errorHandling.produce`.
+
+A field can now also be filled with its JSON name, for example `byU32` for the field `by_u32`. Map entries are written sorted by key, so the bytes of a record no longer depend on the order of the dict.
+
+Breaking change. The result of a Python function with a Protobuf `resultType` is now checked against the message when the function returns. The error names the function, so it is easier to find than an error at the topic.
+
+Breaking change. These definitions now stop KSML at startup:
+
+* A stream of one Protobuf message written to a topic of another Protobuf message, also when both have the same fields, because field numbers and types can differ. Change the value with `convertValue` or a Python function first.
+* A `union` of two Protobuf message types, because the bytes of a record do not say which message they hold. Use one message with a `oneof`.
+* A nested message, such as `Order.Item`, as the key or value type of a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested.
+
+### The old Protobuf classes are removed
+
+Breaking change for Java code that extends KSML. KSML now reads each `.proto` file once per notation entry and keeps one descriptor per message, so these classes are removed: `ProtobufSchema`, `ProtobufSchemaParser`, `ProtobufSchemaMapper`, `ProtobufDataObjectMapper`, `ProtobufFileElementSchemaMapper`, `ProtobufFileElementDescriptorMapper`, `DescriptorToFileElementConverter`, `ProtobufConstants`, and the Apicurio and Confluent versions of `ProtobufSchemaParser` and `ProtobufFileElementDescriptorMapper`. The `ProtobufNotation` constructor no longer takes a schema parser. Use `ProtoFileParser` to parse a `.proto` file and `ProtobufDescriptorSchemaMapper` to get the KSML schema of a message.
+
+A Protobuf key or value type must name a message from a `.proto` file in the schema directory, such as `protobuf:SensorData`. A type without a message now fails with an error that says so.
+
+### Protobuf internal topics and stores do not use the registry
+
+Breaking change. KSML now writes Protobuf keys and values in its internal topics (repartition, changelog and the subscription topics of foreign key joins) and in its state stores with its own header, and it does not call the schema registry for them. No subject is registered for an internal topic, so a stateful pipeline also works when auto-registration is off. A value holds the byte `02`, an 8-byte id of the message descriptor and the message. A key holds the byte `02` and the message.
+
+KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before you start 2.0.0, reset the application with the Kafka Streams reset tool (`kafka-streams-application-reset.sh`) and delete its local state, or give it a new application id. The subjects that 1.x registered for internal topics are no longer used, and you can delete them.
+
+A table whose store uses its own topic as changelog, and a global table, keep the bytes as the producer wrote them, so they still read with the registry.
+
+### Joins of Protobuf keys of two writers stop at startup
+
+Breaking change. The Protobuf key bytes that KSML writes never equal the bytes that another app wrote to a source topic. When a join puts these bytes together, records go to other partitions or a store lookup misses, and most records would not join, without an error. So KSML now stops at startup in these cases:
+
+* A stream that reads Protobuf keys from its topic, joined with a stream whose key was changed by a step such as `transformKey` or `groupBy`. Read the first stream through a `repartition` step too, or use a key that is not Protobuf.
+* A join with a table that reads Protobuf keys from its topic. Read the topic as a stream, add a `repartition` step, then make it a table with `toTable` and `logging: true`.
+* A join with a global table that reads Protobuf keys from its topic. Copy the topic with a KSML pipeline to a topic that this application writes, and read the global table from that topic.
+* A foreign key join of a table made from Protobuf keys of a source topic. Read the stream through a `repartition` step before `toTable`, or use a key that is not Protobuf.
+* A Python function that reads the store of such a table or global table, because `get()` can return `None` for a key that is in the table. The way out is the same as for the join.
+
+The error names the join or the function, the table and the way out.
+
+### The Helm chart mounts an in-memory `/tmp`
+
+The KSML Helm chart now mounts an in-memory `emptyDir` on `/tmp`, limited to `tmp.sizeLimit` (`64Mi`). The Protobuf parser and the Apicurio client write small temporary files there, so KSML also works with `readOnlyRootFilesystem: true`. The volume counts towards the memory of the container. If you mount your own volume on `/tmp` with `volumes` and `volumeMounts`, remove it, because Kubernetes does not allow two volumes on one path.
 
 ## Stricter validation of runner config and definitions
 
@@ -611,11 +679,12 @@ the arrow in the error when the steps may start with new names. See
 * If topics are created by hand or need ACLs in your cluster, create the new changelog, repartition and subscription
   topics, or allow the application to create them, before the upgrade. KSML checks at startup that every internal
   topic name fits in 249 characters, also with the topic prefix of Axual Platform.
-* Internal topics use the notation of their step. With a schema registry notation, such as Avro or Protobuf, the
+* Internal topics use the notation of their step. With a schema registry notation, such as Avro, the
   subject of an internal topic follows its name (`TopicNameStrategy` in Confluent, `TopicIdStrategy` in Apicurio),
   so the new and renamed internal topics need new subjects. When the application registers schemas itself, this
   happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
-  first record fails.
+  first record fails. Protobuf internal topics need no subject, see
+  [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 
 ### Delete the old topics
 

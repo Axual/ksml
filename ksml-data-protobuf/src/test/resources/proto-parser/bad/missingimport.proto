@@ -1,0 +1,8 @@
+syntax = "proto3";
+package pp.bad;
+
+import "shop/nothere.proto";
+
+message Msg {
+  string a = 1;
+}

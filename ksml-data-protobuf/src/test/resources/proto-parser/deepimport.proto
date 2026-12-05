@@ -1,0 +1,12 @@
+syntax = "proto3";
+package pp.deep;
+
+import "shop/address.proto";
+import "shop/common.proto";
+
+message Customer {
+  string id = 1;
+  pp.shop.address.Address home = 2;
+  repeated pp.shop.address.Address.Geo places = 3;
+  pp.shop.common.Money balance = 4;
+}

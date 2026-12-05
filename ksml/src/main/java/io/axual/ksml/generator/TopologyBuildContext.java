@@ -84,6 +84,7 @@ public class TopologyBuildContext implements AutoCloseable {
     private final Map<String, Boolean> tableStores = new HashMap<>();
     // The stores of steps that declare none. Kafka Streams chooses their type and format, as on main
     private final Set<String> generatedStores = new HashSet<>();
+    private final ProtobufKeyChecks protobufKeyChecks;
 
     public TopologyBuildContext(StreamsBuilder builder,
                                 TopologyResources resources,
@@ -91,6 +92,7 @@ public class TopologyBuildContext implements AutoCloseable {
                                 boolean headersStoreFormat) {
         this.builder = builder;
         this.resources = resources;
+        this.protobufKeyChecks = new ProtobufKeyChecks(resources);
         this.pythonContext = new PythonContext(pcConfig);
         this.headersStoreFormat = headersStoreFormat;
     }
@@ -107,6 +109,16 @@ public class TopologyBuildContext implements AutoCloseable {
 
     public boolean hasStreamWrapper(String name) {
         return streamWrappersByName.containsKey(name);
+    }
+
+    public ProtobufKeyChecks protobufKeyChecks() {
+        return protobufKeyChecks;
+    }
+
+    /** The stream wrapper of a resource when it is built already, or null. Builds nothing. */
+    public StreamWrapper builtStreamWrapper(TopologyResource<? extends TopicDefinition> resource) {
+        if (resource.name() != null && streamWrappersByName.containsKey(resource.name())) return streamWrappersByName.get(resource.name());
+        return resource.definition() != null ? streamWrappersByTopic.get(resource.definition().topic()) : null;
     }
 
     /**
@@ -303,6 +315,7 @@ public class TopologyBuildContext implements AutoCloseable {
         if (result == null) {
             result = buildWrapper(definition.topic(), definition);
             streamWrappersByTopic.put(definition.topic(), result);
+            protobufKeyChecks.source(definition, result);
         }
         if (!resultClass.isInstance(result)) {
             throw new TopologyException("Stream is of incorrect dataType " + result.getClass().getSimpleName() + " where " + resultClass.getSimpleName() + " expected");
@@ -401,6 +414,7 @@ public class TopologyBuildContext implements AutoCloseable {
 
     // Create a new function in the Python context, using the definition in the parameter
     public UserFunction createUserFunction(FunctionDefinition definition) {
+        protobufKeyChecks.checkStores(definition);
         return PythonFunction.forFunction(pythonContext, definition.withNamespaceIfNotSet(resources.namespace()));
     }
 }

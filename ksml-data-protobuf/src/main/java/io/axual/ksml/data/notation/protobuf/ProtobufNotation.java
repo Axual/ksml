@@ -20,19 +20,120 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
-import io.axual.ksml.data.notation.vendor.VendorNotation;
+import io.axual.ksml.data.exception.BaseException;
+import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.mapper.DataObjectMapper;
+import io.axual.ksml.data.notation.NotationSettings;
+import io.axual.ksml.data.notation.base.BaseNotation;
 import io.axual.ksml.data.notation.vendor.VendorNotationContext;
+import io.axual.ksml.data.object.DataObject;
+import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.serde.DataObjectSerde;
+import io.axual.ksml.data.serde.SerdeSupplier;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.StructType;
+import io.axual.ksml.data.util.ConvertUtil;
+import lombok.Getter;
+import org.apache.kafka.common.serialization.Serde;
 
-public class ProtobufNotation extends VendorNotation {
+/**
+ * The Protobuf notation. It does not extend VendorNotation, so that it can return its own serde.
+ */
+public class ProtobufNotation extends BaseNotation {
     public static final String NOTATION_NAME = "protobuf";
     public static final DataType DEFAULT_TYPE = new StructType();
-    private final ProtobufSchemaParser protobufSchemaParser;
+    // ProtobufSerde maps between messages and KSML data itself, so the outer serde passes its data through
+    private static final DataObjectMapper<Object> SERDE_MAPPER = new DataObjectMapper<>() {
+        @Override
+        public DataObject toDataObject(DataType expected, Object value) {
+            return value instanceof DataObject dataObject ? dataObject : ConvertUtil.convertNullToDataObject(expected);
+        }
 
-    public ProtobufNotation(VendorNotationContext context, ProtobufSchemaParser schemaParser) {
+        @Override
+        public Object fromDataObject(DataObject value) {
+            return value;
+        }
+    };
+    private final ProtobufSchemaLookup schemaLookup = new ProtobufSchemaLookup();
+    private final ProtobufMessageMapper messageMapper = new ProtobufMessageMapper();
+    @Getter
+    private final SerdeSupplier serdeSupplier;
+    private final String namePrefix;
+
+    public ProtobufNotation(VendorNotationContext context) {
         super(context);
-        this.protobufSchemaParser = schemaParser;
+        this.serdeSupplier = context != null ? context.serdeSupplier() : null;
+        this.namePrefix = context != null ? context.vendorName() : null;
+        requireDefault(NotationSettings.WIRE_FORMAT, namePrefix);
+        requireDefault(NotationSettings.EXTRA_FIELDS, "fail");
+        requireDefault(NotationSettings.WRITER_SCHEMA_CHECK, "fail");
+    }
+
+    // The settings are known already, but only their default values work in this version
+    private void requireDefault(String setting, String defaultValue) {
+        final var value = context().settings().get(setting);
+        if (value != null && !value.equals(defaultValue)) {
+            throw new DataException("Notation '" + context().entryName() + "': the value '" + value + "' of setting '" + setting
+                    + "' is not supported yet. Remove the setting or set it to '" + defaultValue + "'.");
+        }
+    }
+
+    @Override
+    public String name() {
+        return (namePrefix != null && !namePrefix.isEmpty() ? namePrefix + "_" : "") + NOTATION_NAME;
+    }
+
+    @Override
+    public SchemaUsage schemaUsage() {
+        return SchemaUsage.SCHEMA_REQUIRED;
+    }
+
+    @Override
+    public Serde<Object> serde(DataType type, boolean isKey) {
+        if (defaultType().isAssignableFrom(type).isNotAssignable()) throw noSerdeFor(type);
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) {
+            throw new DataException("Notation " + entryName() + " has no Protobuf message for the " + (isKey ? "key" : "value")
+                    + " type " + type + ". Name a message from a .proto file in the schema directory, such as \""
+                    + entryName() + ":SensorData\"");
+        }
+        if (!(serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier)) throw noSerdeFor(type);
+
+        // Create the serdes only when asked, so a missing registry URL gives no error when Protobuf is not used
+        try (final var serde = serdeSupplier.get(type, isKey)) {
+            final var protobufSerde = new ProtobufSerde(entryName(), serde.serializer(), protobufSupplier.headerReader(isKey),
+                    messageMapper, schema, context().metrics(), context().internalTopicNames(), isKey);
+            final var result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, SERDE_MAPPER, context().nativeDataObjectMapper());
+            result.configure(context().serdeConfigs(), isKey);
+            return result;
+        }
+    }
+
+    @Override
+    public void checkWrite(DataType type, boolean isKey) {
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) return;
+        final var descriptor = schema.descriptor();
+        if (descriptor != null && descriptor.getContainingType() != null
+                && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier && !protobufSupplier.writesNestedMessages()) {
+            throw new DataException("Notation " + entryName() + " can not write the nested message " + descriptor.getFullName()
+                    + " as the " + (isKey ? "key" : "value") + " of a record, because the Apicurio wire format holds only the simple message name."
+                    + " Use a message that is not nested");
+        }
+    }
+
+    @Override
+    public void checkValue(DataType type, DataObject value) {
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) return;
+        if (schema.descriptor() == null || !(value instanceof DataStruct struct) || struct.isNull()) return;
+        try {
+            messageMapper.toMessage(struct, schema.descriptor());
+        } catch (ProtobufWriteException e) {
+            throw new DataException("Notation " + entryName() + " can not write the value: " + BaseException.reasonOf(e), e);
+        }
+    }
+
+    @Override
+    public SchemaLookup schemaLookup() {
+        return schemaLookup;
     }
 
     @Override
@@ -57,6 +158,7 @@ public class ProtobufNotation extends VendorNotation {
 
     @Override
     public SchemaParser schemaParser() {
-        return protobufSchemaParser;
+        // Protobuf schemas are loaded by the schema lookup, which keeps the descriptor
+        return null;
     }
 }

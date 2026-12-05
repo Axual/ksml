@@ -31,6 +31,7 @@ import io.axual.ksml.definition.ParameterDefinition;
 import io.axual.ksml.dsl.KSMLDSL;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
+import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.proxy.store.StoreIteratorProxy;
 import io.axual.ksml.user.UserFunction;
 import lombok.extern.slf4j.Slf4j;
@@ -288,6 +289,8 @@ public class PythonFunction extends UserFunction {
                 if (converter != null && definition.resultType().dataType().isAssignableFrom(result).isNotAssignable())
                     result = converter.convert(DEFAULT_NOTATION, result, definition.resultType());
                 checkType(definition.resultType().dataType(), result);
+                final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists(definition.resultType().notation());
+                if (notation != null) notation.checkValue(definition.resultType().dataType(), result);
                 return result;
             } else {
                 logCall(parameters, null);

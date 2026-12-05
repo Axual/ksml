@@ -165,6 +165,16 @@ public class EnumSchema extends NamedSchema {
     }
 
     /**
+     * Whether a value of this enum may also be a number that is not one of the symbols. An open Protobuf enum keeps
+     * such numbers; other notations do not.
+     *
+     * @return {@code false} by default
+     */
+    public boolean acceptsUnknownNumbers() {
+        return false;
+    }
+
+    /**
      * Checks whether this schema is assignable from the given schema.
      * <p>
      * This method determines if another schema is compatible with this enumeration schema.

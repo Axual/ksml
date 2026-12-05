@@ -1,0 +1,432 @@
+package io.axual.ksml.data.notation.protobuf;
+
+/*-
+ * ========================LICENSE_START=================================
+ * KSML Data Library - PROTOBUF
+ * %%
+ * Copyright (C) 2021 - 2026 Axual B.V.
+ * %%
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ * =========================LICENSE_END==================================
+ */
+
+import com.google.protobuf.ByteString;
+import com.google.protobuf.Descriptors.Descriptor;
+import com.google.protobuf.Descriptors.EnumValueDescriptor;
+import com.google.protobuf.Descriptors.FieldDescriptor;
+import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.Message;
+import io.axual.ksml.data.mapper.DataTypeDataSchemaMapper;
+import io.axual.ksml.data.object.DataBoolean;
+import io.axual.ksml.data.object.DataByte;
+import io.axual.ksml.data.object.DataBytes;
+import io.axual.ksml.data.object.DataDouble;
+import io.axual.ksml.data.object.DataEnum;
+import io.axual.ksml.data.object.DataFloat;
+import io.axual.ksml.data.object.DataInteger;
+import io.axual.ksml.data.object.DataList;
+import io.axual.ksml.data.object.DataLong;
+import io.axual.ksml.data.object.DataMap;
+import io.axual.ksml.data.object.DataNull;
+import io.axual.ksml.data.object.DataObject;
+import io.axual.ksml.data.object.DataPrimitive;
+import io.axual.ksml.data.object.DataShort;
+import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.schema.DataSchema;
+import io.axual.ksml.data.schema.EnumSchema;
+import io.axual.ksml.data.schema.ListSchema;
+import io.axual.ksml.data.schema.MapSchema;
+import io.axual.ksml.data.type.DataType;
+import io.axual.ksml.data.type.EnumType;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Maps between Protobuf messages and KSML data, with the descriptor of the stream and the schema made from it by
+ * {@link ProtobufDescriptorSchemaMapper}.
+ *
+ * <ul>
+ *     <li>A field with presence is only in the struct when it is set. A field without presence is always there.</li>
+ *     <li>uint32 and fixed32 values are KSML longs. Map keys are strings.</li>
+ *     <li>An enum number that the descriptor does not list is a {@link DataInteger}.</li>
+ *     <li>On write a value must fit its field, see {@link #toMessage(DataObject, Descriptor)}.</li>
+ * </ul>
+ */
+public final class ProtobufMessageMapper {
+    private static final DataTypeDataSchemaMapper TYPES = new DataTypeDataSchemaMapper();
+    private final ProtobufDescriptorSchemaMapper schemaMapper = new ProtobufDescriptorSchemaMapper();
+    // Full schemas for messages whose schema was cut at a recursion
+    private final Map<Descriptor, ProtobufStructSchema> fullSchemas = new ConcurrentHashMap<>();
+
+    /**
+     * Maps a message to a KSML struct.
+     *
+     * @param message the message, parsed with the descriptor of the schema
+     * @param schema  the schema of the message
+     * @return the struct
+     */
+    public DataStruct toDataObject(Message message, ProtobufStructSchema schema) {
+        final var full = full(schema);
+        final var result = new DataStruct(full);
+        for (final var field : message.getDescriptorForType().getFields()) {
+            if (!field.isRepeated() && field.hasPresence() && !message.hasField(field)) continue;
+            final var structField = full.field(field.getName());
+            final var fieldSchema = structField != null ? structField.schema() : null;
+            if (field.isMapField()) {
+                result.put(field.getName(), toMap(field, message, fieldSchema instanceof MapSchema ms ? ms.valueSchema() : null));
+            } else if (field.isRepeated()) {
+                result.put(field.getName(), toList(field, message, fieldSchema instanceof ListSchema ls ? ls.valueSchema() : null));
+            } else {
+                result.put(field.getName(), value(field, message.getField(field), fieldSchema));
+            }
+        }
+        return result;
+    }
+
+    private ProtobufStructSchema full(ProtobufStructSchema schema) {
+        if (!schema.additionalFieldsAllowed()) return schema;
+        return fullSchemas.computeIfAbsent(schema.descriptor(), schemaMapper::toDataSchema);
+    }
+
+    private DataList toList(FieldDescriptor field, Message message, DataSchema valueSchema) {
+        final var list = new DataList(valueType(field, valueSchema));
+        final var count = message.getRepeatedFieldCount(field);
+        for (int i = 0; i < count; i++) list.add(value(field, message.getRepeatedField(field, i), valueSchema));
+        return list;
+    }
+
+    private DataMap toMap(FieldDescriptor field, Message message, DataSchema valueSchema) {
+        final var keyField = field.getMessageType().findFieldByName("key");
+        final var valueField = field.getMessageType().findFieldByName("value");
+        final var map = new DataMap(valueType(valueField, valueSchema));
+        final var count = message.getRepeatedFieldCount(field);
+        for (int i = 0; i < count; i++) {
+            final var entry = (Message) message.getRepeatedField(field, i);
+            final var key = entry.getField(keyField);
+            final var keyString = switch (keyField.getType()) {
+                case UINT32, FIXED32 -> Integer.toUnsignedString((Integer) key);
+                case UINT64, FIXED64 -> Long.toUnsignedString((Long) key);
+                default -> String.valueOf(key);
+            };
+            map.put(keyString, value(valueField, entry.getField(valueField), valueSchema));
+        }
+        return map;
+    }
+
+    private DataType valueType(FieldDescriptor field, DataSchema valueSchema) {
+        // An open enum can hold numbers that the descriptor does not list, which are mapped to integers
+        if (field.getType() == FieldDescriptor.Type.ENUM && !field.getEnumType().isClosed()) return DataType.UNKNOWN;
+        if (valueSchema instanceof ProtobufStructSchema struct) return TYPES.fromDataSchema(full(struct));
+        return valueSchema != null ? TYPES.fromDataSchema(valueSchema) : DataType.UNKNOWN;
+    }
+
+    private DataObject value(FieldDescriptor field, Object value, DataSchema schema) {
+        return switch (field.getType()) {
+            case INT32, SINT32, SFIXED32 -> new DataInteger((Integer) value);
+            case UINT32, FIXED32 -> new DataLong(Integer.toUnsignedLong((Integer) value));
+            case INT64, SINT64, SFIXED64, UINT64, FIXED64 -> new DataLong((Long) value);
+            case FLOAT -> new DataFloat((Float) value);
+            case DOUBLE -> new DataDouble((Double) value);
+            case BOOL -> new DataBoolean((Boolean) value);
+            case STRING -> new DataString((String) value);
+            case BYTES -> new DataBytes(((ByteString) value).toByteArray());
+            case ENUM -> {
+                final var enumValue = (EnumValueDescriptor) value;
+                // The index is -1 for a number that the descriptor does not list
+                if (enumValue.getIndex() < 0 || !(schema instanceof EnumSchema enumSchema)) {
+                    yield new DataInteger(enumValue.getNumber());
+                }
+                yield new DataEnum(new EnumType(enumSchema), enumValue.getName());
+            }
+            case MESSAGE, GROUP -> {
+                final var message = (Message) value;
+                final var struct = schema instanceof ProtobufStructSchema s ? s : schemaMapper.toDataSchema(message.getDescriptorForType());
+                yield toDataObject(message, struct);
+            }
+        };
+    }
+
+    /**
+     * Maps KSML data to a message of the given descriptor. A field of the data matches a field of the message by its
+     * name or by its JSON name. Every value must fit its field: the range of a number, at most one member of a
+     * {@code oneof}, and no field that the message does not have. Map entries are written sorted by key.
+     *
+     * @param value      the KSML struct
+     * @param descriptor the descriptor of the message to write
+     * @return the message
+     * @throws ProtobufWriteException when the data does not fit the message; the error names the message, the field
+     *                                path and the reason
+     */
+    public DynamicMessage toMessage(DataObject value, Descriptor descriptor) {
+        final var writer = new Writer(descriptor.getFullName());
+        final var builder = writer.message("", value, descriptor, 1);
+        if (!builder.isInitialized()) {
+            throw writer.fail("", "missing required fields " + builder.findInitializationErrors(), ProtobufWriteException.REASON_VALUE);
+        }
+        return builder.build();
+    }
+
+    private record MapEntry(Object key, String path, DataObject value) {
+    }
+
+    /**
+     * Writes one message. It knows the name of the outer message, which every error names.
+     */
+    private record Writer(String messageName) {
+        private static final int MAX_DEPTH = 100;
+        private static final String VALUE = ProtobufWriteException.REASON_VALUE;
+
+        private DynamicMessage.Builder message(String path, DataObject value, Descriptor descriptor, int depth) {
+            if (depth > MAX_DEPTH) throw fail(path, "the message is nested deeper than " + MAX_DEPTH + " levels", VALUE);
+            final Set<Map.Entry<String, DataObject>> entries = switch (value) {
+                case DataStruct struct -> struct.entrySet();
+                case DataMap map -> map.entrySet();
+                case null, default -> throw fail(path, "can not write " + typeName(value) + " as message " + descriptor.getFullName(), VALUE);
+            };
+
+            final var values = fieldValues(path, entries, descriptor);
+            checkOneofs(path, values, descriptor);
+
+            final var builder = DynamicMessage.newBuilder(descriptor);
+            for (final var field : descriptor.getFields()) {
+                final var fieldValue = values.get(field);
+                if (!isSet(fieldValue)) continue;
+                final var fieldPath = path(path, field.getName());
+                if (field.isMapField()) {
+                    writeMap(builder, field, fieldPath, fieldValue, depth);
+                } else if (field.isRepeated()) {
+                    writeList(builder, field, fieldPath, fieldValue, depth);
+                } else {
+                    builder.setField(field, single(fieldPath, field, fieldValue, depth));
+                }
+            }
+            return builder;
+        }
+
+        private Map<FieldDescriptor, DataObject> fieldValues(String path, Set<Map.Entry<String, DataObject>> entries, Descriptor descriptor) {
+            final var values = new HashMap<FieldDescriptor, DataObject>();
+            final var keys = new HashMap<FieldDescriptor, String>();
+            final var extraFields = new ArrayList<String>();
+            for (final var entry : entries) {
+                final var key = entry.getKey();
+                // Keys that start with @ are KSML's own, not fields of the message
+                if (key.startsWith("@")) continue;
+                final var field = field(descriptor, key);
+                if (field == null) {
+                    extraFields.add(key);
+                } else {
+                    final var otherKey = keys.putIfAbsent(field, key);
+                    if (otherKey != null) {
+                        throw fail(path(path, field.getName()), "the data has both '" + otherKey + "' and '" + key + "', so KSML can not know which one to write", VALUE);
+                    }
+                    values.put(field, entry.getValue());
+                }
+            }
+            if (!extraFields.isEmpty()) {
+                final var where = path.isEmpty() ? "" : ", field '" + path + "': message " + descriptor.getFullName();
+                throw new ProtobufWriteException("Protobuf message " + messageName + where + " has no fields " + extraFields, ProtobufWriteException.REASON_EXTRA_FIELD);
+            }
+            return values;
+        }
+
+        private void checkOneofs(String path, Map<FieldDescriptor, DataObject> values, Descriptor descriptor) {
+            for (final var oneof : descriptor.getRealOneofs()) {
+                final var setMembers = oneof.getFields().stream().filter(f -> isSet(values.get(f))).map(FieldDescriptor::getName).toList();
+                if (setMembers.size() > 1) {
+                    throw fail(path(path, oneof.getName()), "more than one member of the oneof is set: " + setMembers, VALUE);
+                }
+            }
+        }
+
+        private void writeList(DynamicMessage.Builder builder, FieldDescriptor field, String path, DataObject value, int depth) {
+            if (!(value instanceof DataList list)) throw wrongType(path, field, value);
+            for (int i = 0; i < list.size(); i++) {
+                final var itemPath = path + "[" + i + "]";
+                final var item = list.get(i);
+                if (!isSet(item)) throw fail(itemPath, "a list can not hold None", VALUE);
+                builder.addRepeatedField(field, single(itemPath, field, item, depth));
+            }
+        }
+
+        private static boolean isSet(DataObject value) {
+            if (value == null || value == DataNull.INSTANCE) return false;
+            if (value instanceof DataStruct s) return !s.isNull();
+            if (value instanceof DataList l) return !l.isNull();
+            if (value instanceof DataMap m) return !m.isNull();
+            if (value instanceof DataPrimitive<?> p) return p.value() != null;
+            return true;
+        }
+
+        private static String typeName(DataObject value) {
+            return value == null ? "null" : value.type().toString();
+        }
+
+        private static FieldDescriptor field(Descriptor descriptor, String key) {
+            final var field = descriptor.findFieldByName(key);
+            if (field != null) return field;
+            for (final var candidate : descriptor.getFields()) {
+                if (candidate.getJsonName().equals(key)) return candidate;
+            }
+            return null;
+        }
+
+        private void writeMap(DynamicMessage.Builder builder, FieldDescriptor field, String path, DataObject value, int depth) {
+            final Set<Map.Entry<String, DataObject>> entries = switch (value) {
+                case DataMap map -> map.entrySet();
+                case DataStruct struct -> struct.entrySet();
+                default -> throw wrongType(path, field, value);
+            };
+            final var entryType = field.getMessageType();
+            final var keyField = entryType.findFieldByName("key");
+            final var valueField = entryType.findFieldByName("value");
+            final var sorted = new ArrayList<MapEntry>(entries.size());
+            for (final var entry : entries) {
+                final var entryPath = path + "[" + entry.getKey() + "]";
+                if (!isSet(entry.getValue())) throw fail(entryPath, "a map can not hold None as a value", VALUE);
+                sorted.add(new MapEntry(mapKey(entryPath, keyField, entry.getKey()), entryPath, entry.getValue()));
+            }
+            sorted.sort((a, b) -> compareKeys(keyField, a.key(), b.key()));
+            for (final var entry : sorted) {
+                builder.addRepeatedField(field, DynamicMessage.newBuilder(entryType)
+                        .setField(keyField, entry.key())
+                        .setField(valueField, single(entry.path(), valueField, entry.value(), depth))
+                        .build());
+            }
+        }
+
+        private Object mapKey(String path, FieldDescriptor keyField, String key) {
+            try {
+                return switch (keyField.getType()) {
+                    case INT32, SINT32, SFIXED32 -> Integer.parseInt(key);
+                    case UINT32, FIXED32 -> Integer.parseUnsignedInt(key);
+                    case INT64, SINT64, SFIXED64 -> Long.parseLong(key);
+                    case UINT64, FIXED64 -> Long.parseUnsignedLong(key);
+                    case BOOL -> switch (key) {
+                        case "true" -> true;
+                        case "false" -> false;
+                        default -> throw new NumberFormatException();
+                    };
+                    default -> key;
+                };
+            } catch (NumberFormatException _) {
+                throw fail(path, "the key is not a valid " + keyField.getType().name().toLowerCase(), VALUE);
+            }
+        }
+
+        private static int compareKeys(FieldDescriptor keyField, Object a, Object b) {
+            return switch (keyField.getType()) {
+                case UINT32, FIXED32 -> Integer.compareUnsigned((Integer) a, (Integer) b);
+                case UINT64, FIXED64 -> Long.compareUnsigned((Long) a, (Long) b);
+                case INT32, SINT32, SFIXED32 -> Integer.compare((Integer) a, (Integer) b);
+                case INT64, SINT64, SFIXED64 -> Long.compare((Long) a, (Long) b);
+                case BOOL -> Boolean.compare((Boolean) a, (Boolean) b);
+                default -> ((String) a).compareTo((String) b);
+            };
+        }
+
+        private Object single(String path, FieldDescriptor field, DataObject value, int depth) {
+            return switch (field.getType()) {
+                case INT32, SINT32, SFIXED32 -> (int) integral(path, field, value, Integer.MIN_VALUE, Integer.MAX_VALUE);
+                case UINT32, FIXED32 -> (int) integral(path, field, value, 0, 0xFFFFFFFFL);
+                case INT64, SINT64, SFIXED64 -> integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
+                // Written as signed bits, the way they are read
+                case UINT64, FIXED64 -> integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
+                case FLOAT -> floatValue(path, field, value);
+                case DOUBLE -> switch (value) {
+                    case DataDouble d -> d.value();
+                    case DataFloat f -> (double) f.value();
+                    default -> (double) integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
+                };
+                case BOOL -> {
+                    if (value instanceof DataBoolean b) yield b.value();
+                    throw wrongType(path, field, value);
+                }
+                case STRING -> {
+                    if (value instanceof DataString s) yield s.value();
+                    throw wrongType(path, field, value);
+                }
+                case BYTES -> bytes(path, field, value);
+                case ENUM -> enumValue(path, field, value);
+                case MESSAGE, GROUP -> message(path, value, field.getMessageType(), depth + 1).buildPartial();
+            };
+        }
+
+        private float floatValue(String path, FieldDescriptor field, DataObject value) {
+            if (value instanceof DataFloat f) return f.value();
+            if (value instanceof DataDouble d) {
+                if (Double.isFinite(d.value()) && Math.abs(d.value()) > Float.MAX_VALUE) {
+                    throw fail(path, "value " + d.value() + " out of range of a float", VALUE);
+                }
+                return (float) (double) d.value();
+            }
+            return (float) integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
+        }
+
+        private ByteString bytes(String path, FieldDescriptor field, DataObject value) {
+            if (value instanceof DataBytes b) return ByteString.copyFrom(b.value());
+            if (!(value instanceof DataList list)) throw wrongType(path, field, value);
+            final var result = new byte[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                result[i] = (byte) integral(path + "[" + i + "]", field, list.get(i), 0, 255);
+            }
+            return ByteString.copyFrom(result);
+        }
+
+        private EnumValueDescriptor enumValue(String path, FieldDescriptor field, DataObject value) {
+            final var enumType = field.getEnumType();
+            if (value instanceof DataEnum || value instanceof DataString) {
+                final var name = String.valueOf(((DataPrimitive<?>) value).value());
+                final var result = enumType.findValueByName(name);
+                if (result == null) throw fail(path, "'" + name + "' is not a value of enum " + enumType.getFullName(), VALUE);
+                return result;
+            }
+            final var number = (int) integral(path, field, value, Integer.MIN_VALUE, Integer.MAX_VALUE);
+            final var result = enumType.findValueByNumber(number);
+            if (result != null) return result;
+            if (enumType.isClosed()) throw fail(path, number + " is not a value of enum " + enumType.getFullName(), VALUE);
+            return enumType.findValueByNumberCreatingIfUnknown(number);
+        }
+
+        private long integral(String path, FieldDescriptor field, DataObject value, long min, long max) {
+            final long result = switch (value) {
+                case DataLong l -> l.value();
+                case DataInteger i -> i.value();
+                case DataShort s -> s.value();
+                case DataByte b -> b.value();
+                case null, default -> throw wrongType(path, field, value);
+            };
+            if (result < min || result > max) {
+                throw fail(path, "value " + result + " out of range [" + min + ", " + max + "]", VALUE);
+            }
+            return result;
+        }
+
+        private ProtobufWriteException wrongType(String path, FieldDescriptor field, DataObject value) {
+            return fail(path, "can not write " + typeName(value) + " to a field of type " + field.getType().name().toLowerCase(), VALUE);
+        }
+
+        private ProtobufWriteException fail(String path, String reason, String errorReason) {
+            final var where = path.isEmpty() ? ": " : ", field '" + path + "': ";
+            return new ProtobufWriteException("Protobuf message " + messageName + where + reason, errorReason);
+        }
+
+        private static String path(String parent, String name) {
+            return parent.isEmpty() ? name : parent + "." + name;
+        }
+    }
+}

@@ -56,6 +56,11 @@ public abstract class BaseNotation implements Notation {
         return notationName();
     }
 
+    @Override
+    public String entryName() {
+        return context.entryName() != null ? context.entryName() : name();
+    }
+
     protected RuntimeException noSerdeFor(DataType type) {
         return new DataException(name() + " serde not available for data type: " + type);
     }

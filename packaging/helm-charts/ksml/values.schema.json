@@ -330,6 +330,14 @@
                 }
             }
         },
+        "tmp": {
+            "type": "object",
+            "properties": {
+                "sizeLimit": {
+                    "type": ["string", "null"]
+                }
+            }
+        },
         "serviceMonitor": {
             "type": "object",
             "properties": {

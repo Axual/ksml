@@ -35,7 +35,7 @@ import org.apache.kafka.streams.kstream.KTable;
 
 import java.time.Duration;
 
-public class JoinWithTableOperation extends StoreOperation {
+public class JoinWithTableOperation extends StoreOperation implements JoinOperation<TableDefinition> {
     private static final String FOREIGN_KEY_EXTRACTOR_NAME = "ForeignKeyExtractor";
     private static final String VALUEJOINER_NAME = "ValueJoiner";
     private final TopologyResource<TableDefinition> joinTable;
@@ -53,6 +53,16 @@ public class JoinWithTableOperation extends StoreOperation {
         this.gracePeriod = gracePeriod;
         this.partitioner = partitioner;
         this.otherPartitioner = otherPartitioner;
+    }
+
+    @Override
+    public TopologyResource<TableDefinition> joinInput() {
+        return joinTable;
+    }
+
+    @Override
+    public boolean foreignKeyJoin() {
+        return foreignKeyExtractor != null;
     }
 
     @Override

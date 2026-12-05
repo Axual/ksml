@@ -55,22 +55,34 @@ public class SchemaLibrary {
     }
 
     public DataSchema getSchema(Notation notation, String schemaName, boolean allowNull) {
-        var notationSchemas = schemas.get(notation.name());
+        final var cacheKey = cacheKey(notation);
+        var notationSchemas = schemas.get(cacheKey);
         if (notationSchemas != null) {
             var schema = notationSchemas.get(schemaName);
             if (schema != null) return schema;
         }
 
-        if (notation.schemaParser() == null) return null;
+        final var lookup = notation.schemaLookup();
+        if (lookup != null) {
+            final var schema = lookup.resolve(schemaDirectory, schemaName);
+            if (schema != null) {
+                if (schema instanceof NamedSchema ns) {
+                    schemas.computeIfAbsent(cacheKey, k -> new TreeMap<>()).put(schemaName, ns);
+                }
+                return schema;
+            }
+        }
 
-        final var loader = new SchemaLoader(notation.name(), schemaDirectory, notation.filenameExtension());
-        final var schemaStr = loader.load(schemaName);
+        // A notation without a parser, such as Protobuf, loads its schemas only through its lookup
+        final var schemaStr = notation.schemaParser() != null
+                ? new SchemaLoader(notation.name(), schemaDirectory, notation.filenameExtension()).load(schemaName)
+                : null;
         if (schemaStr != null) {
             final var schema = notation.schemaParser().parse(schemaName + notation.filenameExtension(), schemaName, schemaStr);
             if (schema instanceof NamedSchema ns) {
                 if (notationSchemas == null) {
                     notationSchemas = new TreeMap<>();
-                    schemas.put(notation.name(), notationSchemas);
+                    schemas.put(cacheKey, notationSchemas);
                 }
                 notationSchemas.put(schemaName, ns);
             }
@@ -93,7 +105,8 @@ public class SchemaLibrary {
      */
     public DataSchema getOrFetchRemoteSchema(Notation notation, String topic, boolean isKey) {
         final var subject = topic + (isKey ? "-key" : "-value");
-        final var notationSchemas = schemas.get(notation.name());
+        final var cacheKey = cacheKey(notation);
+        final var notationSchemas = schemas.get(cacheKey);
         if (notationSchemas != null) {
             var schema = notationSchemas.get(subject);
             if (schema != null) {
@@ -104,9 +117,14 @@ public class SchemaLibrary {
 
         final var schema = notation.fetchRemoteSchema(topic, isKey);
         if (schema instanceof NamedSchema ns) {
-            if (notationSchemas == null) schemas.put(notation.name(), new TreeMap<>());
-            schemas.get(notation.name()).put(subject, ns);
+            if (notationSchemas == null) schemas.put(cacheKey, new TreeMap<>());
+            schemas.get(cacheKey).put(subject, ns);
         }
         return schema;
+    }
+
+    // Two notation entries of the same type can use two registries, so each entry gets its own cache
+    private static String cacheKey(Notation notation) {
+        return notation.entryName() != null ? notation.entryName() : notation.name();
     }
 }

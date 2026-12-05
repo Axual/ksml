@@ -41,6 +41,9 @@ public final class InternalTopics {
     public record Topic(String name, String origin) {
     }
 
+    private static final String FK_REGISTRATION_SUFFIX = "-subscription-registration-topic";
+    private static final List<String> FK_PSEUDO_SUFFIXES = List.of("-pk", "-fk", "-vh");
+
     private InternalTopics() {
     }
 
@@ -73,6 +76,22 @@ public final class InternalTopics {
     public static Set<String> namesOf(TopologyDescription description, String applicationId) {
         final var result = new TreeSet<String>();
         GeneratedNames.forEachStoreAndInternalTopic(description, (name, isStore) -> result.add(applicationId + "-" + name + (isStore ? "-changelog" : "")));
+        return result;
+    }
+
+    /**
+     * The topic names that Kafka Streams passes to the serdes of internal topics and state stores: the names of
+     * {@link #namesOf}, plus the {@code -pk}, {@code -fk} and {@code -vh} names that a foreign key join uses to
+     * serialize parts of its records. These three topics never exist.
+     */
+    public static Set<String> serdeNamesOf(TopologyDescription description, String applicationId) {
+        final var result = new TreeSet<String>();
+        for (final var name : namesOf(description, applicationId)) {
+            result.add(name);
+            if (name.endsWith(FK_REGISTRATION_SUFFIX)) {
+                FK_PSEUDO_SUFFIXES.forEach(suffix -> result.add(name + suffix));
+            }
+        }
         return result;
     }
 }

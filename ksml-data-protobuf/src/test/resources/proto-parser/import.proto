@@ -1,0 +1,10 @@
+syntax = "proto3";
+package pp.importing;
+
+import "shop/common.proto";
+
+message Order {
+  string id = 1;
+  pp.shop.common.Money price = 2;
+  pp.shop.common.Level level = 3;
+}

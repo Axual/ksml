@@ -1,0 +1,6 @@
+edition = "2023";
+package pp.bad;
+
+message Msg {
+  int32 a = 1;
+}

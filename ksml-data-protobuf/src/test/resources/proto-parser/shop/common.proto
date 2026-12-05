@@ -1,0 +1,11 @@
+syntax = "proto3";
+package pp.shop.common;
+
+message Money {
+  string currency = 1;
+  int64 units = 2;
+}
+enum Level {
+  LEVEL_UNKNOWN = 0;
+  LEVEL_HIGH = 1;
+}

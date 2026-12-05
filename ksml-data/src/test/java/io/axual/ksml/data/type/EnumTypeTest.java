@@ -21,6 +21,7 @@ package io.axual.ksml.data.type;
  */
 
 import io.axual.ksml.data.compare.EqualityFlags;
+import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.schema.EnumSchema;
@@ -85,5 +86,25 @@ class EnumTypeTest {
         assertThat(type.equals(other, EqualityFlags.EMPTY).isNotEqual()).isTrue();
         assertThat(type.equals(null, EqualityFlags.EMPTY).isNotEqual()).isTrue();
         assertThat(type.equals("not-an-enum", EqualityFlags.EMPTY).isNotEqual()).isTrue();
+    }
+
+    @Test
+    @DisplayName("An integer is assignable only when the enum schema accepts unknown numbers")
+    void integerAssignableOnlyForOpenEnum() {
+        final var symbols = List.of(new EnumSchema.Symbol("A", null, 0));
+        final var closed = new EnumType(new EnumSchema(symbols));
+        final var open = new EnumType(new EnumSchema(null, "Open", null, symbols) {
+            @Override
+            public boolean acceptsUnknownNumbers() {
+                return true;
+            }
+        });
+
+        assertThat(closed.isAssignableFrom(new DataInteger(7)).isAssignable()).isFalse();
+        assertThat(closed.isAssignableFrom(DataInteger.DATATYPE).isAssignable()).isFalse();
+        assertThat(open.isAssignableFrom(new DataInteger(7)).isAssignable()).isTrue();
+        assertThat(open.isAssignableFrom(DataInteger.DATATYPE).isAssignable()).isTrue();
+        assertThat(open.isAssignableFrom(new DataString("A")).isAssignable()).isTrue();
+        assertThat(open.isAssignableFrom(new DataString("B")).isAssignable()).isFalse();
     }
 }

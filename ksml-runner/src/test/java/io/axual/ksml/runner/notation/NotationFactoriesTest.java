@@ -20,6 +20,10 @@ package io.axual.ksml.runner.notation;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.notation.InternalTopicNames;
+import io.axual.ksml.data.notation.NotationMetrics;
+import io.axual.ksml.data.notation.NotationSettings;
+import io.axual.ksml.data.notation.base.BaseNotation;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
 import io.axual.ksml.data.notation.json.JsonNotation;
 import io.axual.ksml.type.UserType;
@@ -77,5 +81,35 @@ class NotationFactoriesTest {
         assertThat(factories.notations())
                 .containsKey(JsonNotation.NOTATION_NAME)
                 .containsKey(BinaryNotation.NOTATION_NAME);
+    }
+
+    @Test
+    @DisplayName("A provider factory gives the notation its entry name, settings and metrics, and lists the accepted settings")
+    void providerFactoryFillsTheContext() {
+        final NotationMetrics metrics = (name, tags) -> {
+        };
+        final var factory = new NotationFactories(Map.of(), metrics).notations().get("apicurio_protobuf");
+
+        assertThat(factory.acceptedSettings()).contains(NotationSettings.WIRE_FORMAT);
+        final var notation = (BaseNotation) factory.create("protobuf_two", Map.of(NotationSettings.EXTRA_FIELDS, "fail"), Map.of());
+        assertThat(notation.entryName()).isEqualTo("protobuf_two");
+        assertThat(notation.context().settings()).containsEntry(NotationSettings.EXTRA_FIELDS, "fail");
+        assertThat(notation.context().metrics()).isSameAs(metrics);
+    }
+
+    @Test
+    @DisplayName("A provider factory gives the notation the internal topic names of the app")
+    void providerFactoryPassesTheInternalTopicNames() {
+        final var names = new InternalTopicNames();
+        final var factory = new NotationFactories(Map.of(), NotationMetrics.NONE, names).notations().get("apicurio_protobuf");
+
+        final var notation = (BaseNotation) factory.create("protobuf", Map.of(), Map.of());
+        assertThat(notation.context().internalTopicNames()).isSameAs(names);
+    }
+
+    @Test
+    @DisplayName("JSON accepts no settings")
+    void jsonAcceptsNoSettings() {
+        assertThat(new NotationFactories(Map.of()).notations().get(JsonNotation.NOTATION_NAME).acceptedSettings()).isEmpty();
     }
 }
