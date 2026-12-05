@@ -6,15 +6,15 @@
 
 ## 2. Fix
 
-- [ ] 2.1 In `AggregateOperation.apply(KGroupedTableWrapper, ...)`, declare the value parameter of the subtractor as `superOf(v)`
-- [ ] 2.2 Run the tests of 1.1 and 1.2 and `AggregateOperationTest`, and check that they pass
+- [x] 2.1 In `AggregateOperation.apply(KGroupedTableWrapper, ...)`, declare the value parameter of the subtractor as `superOf(v)`
+- [x] 2.2 Run the tests of 1.1 and 1.2 and `AggregateOperationTest`, and check that they pass
 
 ## 3. Parity tests
 
-- [ ] 3.1 Run `KTableParityTest` and read the report for C21 and C21b
-- [ ] 3.2 Remove the F05 markers on C21 and C21b in `KTableParityTest`, and the comment above them
-- [ ] 3.3 Set F05 to `Fixed` in the Findings table of `developerdocs/parity-tests.md`
-- [ ] 3.4 Run all parity tests (`-Dtest='*ParityTest'`)
+- [x] 3.1 Run `KTableParityTest` and read the report for C21 and C21b
+- [x] 3.2 Remove the F05 markers on C21 and C21b in `KTableParityTest`, and the comment above them
+- [x] 3.3 Set F05 to `Fixed` in the Findings table of `developerdocs/parity-tests.md`
+- [x] 3.4 Run all parity tests (`-Dtest='*ParityTest'`)
 
 ## 4. Docs
 

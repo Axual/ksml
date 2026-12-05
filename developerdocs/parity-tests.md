@@ -163,7 +163,7 @@ the cases or tests in the last column.
 | F02 | The table-table foreign-key join had its types swapped | Fixed (#734) | C36b, C36d |
 | F03 | A foreign-key join needed the same key type on both tables | Fixed (#734) | C36b, C36d |
 | F04 | `foreignKeyExtractor` was ignored on a stream-table join | Fixed (#734): rejected at startup | `JoinWithTableOperationTest`, `LeftJoinWithTableOperationTest` |
-| F05 | The KTable `aggregate` subtractor has the wrong parameter type | Open | C21, C21b |
+| F05 | The KTable `aggregate` subtractor has the wrong parameter type | Fixed | C21, C21b |
 | F06 | A store with default options lost its state on a restart | Fixed (#767) | C44a (Docker) |
 | F07 | A global table join threw when the key mapper returned `None` | Fixed (#751) | C34 |
 | F08 | The stream-stream `outerJoin` passes no key to the joiner | Open | C32, C42 |
