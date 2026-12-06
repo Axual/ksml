@@ -85,6 +85,7 @@ public class TopologyBuildContext implements AutoCloseable {
     // The stores of steps that declare none. Kafka Streams chooses their type and format, as on main
     private final Set<String> generatedStores = new HashSet<>();
     private final ProtobufKeyChecks protobufKeyChecks;
+    private final ProtobufInternalTopics protobufInternalTopics = new ProtobufInternalTopics();
 
     public TopologyBuildContext(StreamsBuilder builder,
                                 TopologyResources resources,
@@ -113,6 +114,10 @@ public class TopologyBuildContext implements AutoCloseable {
 
     public ProtobufKeyChecks protobufKeyChecks() {
         return protobufKeyChecks;
+    }
+
+    public ProtobufInternalTopics protobufInternalTopics() {
+        return protobufInternalTopics;
     }
 
     /** The stream wrapper of a resource when it is built already, or null. Builds nothing. */

@@ -28,6 +28,7 @@ import io.axual.ksml.definition.TableDefinition;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.generator.GeneratedNames;
 import io.axual.ksml.generator.InternalTopics;
+import io.axual.ksml.generator.ProtobufInternalTopics;
 import io.axual.ksml.generator.StoreOperationIndex;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
@@ -77,6 +78,8 @@ public class TopologyGenerator implements AutoCloseable {
     private Set<String> storeNames = Set.of();
     // The internal topics of the last created topology, for the name length check of the runner
     private List<InternalTopics.Topic> internalTopics = List.of();
+    // The internal topics with Protobuf data of the last created topology, for the KSML 1.x state check of the runner
+    private List<ProtobufInternalTopics.Topic> protobufInternalTopics = List.of();
     // The names of the last created topology for the upgrade check of the runner
     private StoreUpgrade.TopologyNames upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
     // The contexts of all topologies that this generator created, closed by close()
@@ -181,6 +184,11 @@ public class TopologyGenerator implements AutoCloseable {
         return internalTopics;
     }
 
+    /** The internal topics of the last created topology whose keys or values are Protobuf. */
+    public List<ProtobufInternalTopics.Topic> protobufInternalTopics() {
+        return protobufInternalTopics;
+    }
+
     public Topology create(StreamsBuilder streamsBuilder, Map<String, TopologyDefinition> definitions) {
         userStateStores.clear();
         upgradeCheckedStores.clear();
@@ -188,12 +196,14 @@ public class TopologyGenerator implements AutoCloseable {
         generatedTableStores.clear();
         storeNames = Set.of();
         internalTopics = List.of();
+        protobufInternalTopics = List.of();
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
         if (definitions.isEmpty()) return null;
         checkOperationNames(definitions);
 
         final var stores = new TreeMap<String, StateStoreDefinition>();
         final var storesWithoutChangelog = new HashSet<String>();
+        final var protobufTopics = new ProtobufInternalTopics();
 
         definitions.forEach((_, definition) -> {
             // Log the start of the processor
@@ -205,6 +215,7 @@ public class TopologyGenerator implements AutoCloseable {
             final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, headersStoreFormat);
             buildContexts.add(context);
             generate(definition, context);
+            protobufTopics.addAll(context.protobufInternalTopics());
             stores.putAll(definition.stateStores());
             // Stores whose KSML 1.x state has a changelog whatever logging says, so the upgrade check leaves them out
             final var restorableStores = new HashSet<String>();
@@ -249,6 +260,7 @@ public class TopologyGenerator implements AutoCloseable {
         GeneratedNames.checkOrderDependent(generatedNames);
         GeneratedNames.checkUnnamedTableStores(description, index, stores.keySet());
         internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);
+        protobufInternalTopics = protobufTopics.topics(internalTopics, applicationId, stores, index);
         storeNames = storeNamesOf(description);
         final var namespaces = definitions.values().stream().map(TopologyDefinition::namespace).filter(Objects::nonNull).collect(Collectors.toSet());
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(storeNames, InternalTopics.namesOf(description, applicationId), namespaces);

@@ -224,7 +224,16 @@ A Protobuf key or value type must name a message from a `.proto` file in the sch
 
 Breaking change. KSML now writes Protobuf keys and values in its internal topics (repartition, changelog and the subscription topics of foreign key joins) and in its state stores with its own header, and it does not call the schema registry for them. No subject is registered for an internal topic, so a stateful pipeline also works when auto-registration is off. A value holds the byte `02`, an 8-byte id of the message descriptor and the message. A key holds the byte `02` and the message.
 
-KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before the first start on 2.0.0, reset the application with the Kafka Streams reset tool (`kafka-streams-application-reset.sh`) or give it a new application id, and delete its local state directory. If you do not reset it:
+KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before the first start on 2.0.0, reset the application with the Kafka Streams reset tool (`kafka-streams-application-reset.sh`) or give it a new application id, and delete its local state directory.
+
+At startup, KSML reads the first records of each changelog and repartition topic that holds Protobuf keys or values. When such a topic holds Protobuf data that KSML 1.x wrote, KSML stops with an error that names the topic. When KSML can not read a topic, it logs a warning and starts anyway.
+
+The check does not see all old state, so still reset the application yourself:
+
+* A store with `logging: false` has no changelog topic, so KSML does not check it.
+* KSML does not check the subscription topics of foreign key joins, the shared store of a `leftJoin` or `outerJoin` between two streams, and the buffer of `suppress`.
+
+If you do not reset the application and the check does not find the old state:
 
 * A store with a Protobuf value stops KSML at the first old record, with an error that names the topic.
 * A store with a Protobuf key does not stop KSML. KSML never finds the old entries, so counts and aggregates start again from zero, without an error.
