@@ -59,7 +59,7 @@ public final class ProtobufKeyChecks {
             TransformKeyOperation.class, TransformKeyValueOperation.class, TransformKeyValueToKeyValueListOperation.class,
             ConvertKeyOperation.class, ConvertKeyValueOperation.class, GroupByOperation.class, RepartitionOperation.class);
     private static final String STORE_WAY_OUT = "Read '%s' as a stream, add a repartition step, then make it a table with toTable and logging: true.";
-    private static final String GLOBAL_TABLE_WAY_OUT = "Copy the topic with a KSML pipeline to a topic that this app writes, and read the global table from that topic.";
+    private static final String GLOBAL_TABLE_WAY_OUT = "Copy the topic with a KSML pipeline that changes the key to a type that is not Protobuf, for example a string, and read the global table from the new topic.";
 
     private enum Kind {SOURCE_STREAM, SOURCE_TABLE, SOURCE_GLOBAL_TABLE, INTERNAL}
 
@@ -130,7 +130,7 @@ public final class ProtobufKeyChecks {
                 throw new TopologyException(("Join '%s' can not start: input '%s' is a table that reads Protobuf keys (%s) as another app wrote them, "
                         + "and KSML looks keys up in its store with its own key bytes. The key bytes differ as soon as one side changes the key schema, "
                         + "and then lookups miss without an error. " + STORE_WAY_OUT)
-                        .formatted(joinName, table.input(), side.message, table.input()));
+                        .formatted(joinName, table.input(), side.message, table.input()) + otherSideHint(side == left ? right : left));
             }
             final var globalTable = side.find(Kind.SOURCE_GLOBAL_TABLE);
             if (globalTable != null) {
@@ -159,6 +159,12 @@ public final class ProtobufKeyChecks {
 
         checkStreamJoin(joinName, left, right);
         checkStreamJoin(joinName, right, left);
+    }
+
+    // The way out of the table makes KSML write its keys, so a stream on the other side must be repartitioned as well
+    private static String otherSideHint(Side otherSide) {
+        final var source = otherSide.find(Kind.SOURCE_STREAM);
+        return source != null ? " Read '%s' through a repartition step too.".formatted(source.input()) : "";
     }
 
     // A merged stream with keys of both writers can not join anything: one part of its records always misses

@@ -164,6 +164,91 @@ class ProtobufKeyChecksTest {
                 to: out
             """;
 
+    // The way out of the global table error: a copy of the topic with a string key
+    private static final String GLOBAL_TABLE_ON_A_COPY = """
+            streams:
+              products_in:
+                topic: products_in
+                keyType: protobuf:ShopKey
+                valueType: json
+              products_by_id:
+                topic: products_by_id
+                keyType: string
+                valueType: json
+              orders:
+                topic: orders
+                keyType: string
+                valueType: json
+              out:
+                topic: out
+                keyType: string
+                valueType: json
+            globalTables:
+              products:
+                topic: products_by_id
+                keyType: string
+                valueType: json
+            pipelines:
+              copy_products:
+                from: products_in
+                via:
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: key["id"]
+                to: products_by_id
+              enrich_orders:
+                from: orders
+                via:
+                  - type: join
+                    name: enrich
+                    globalTable: products
+                    mapper:
+                      resultType: string
+                      expression: value["product"]
+                    valueJoiner:
+                      resultType: json
+                      expression: value1
+                to: out
+            """;
+
+    // The way out of the table error: the table is made from repartitioned keys
+    private static final String JOIN_WITH_A_TABLE_MADE_FROM_A_STREAM = """
+            streams:
+              orders:
+                topic: orders
+                keyType: protobuf:ShopKey
+                valueType: json
+              customers_stream:
+                topic: customers
+                keyType: protobuf:ShopKey
+                valueType: json
+              out:
+                topic: out
+                keyType: protobuf:ShopKey
+                valueType: json
+            pipelines:
+              customers_table:
+                from: customers_stream
+                via:
+                  - type: repartition
+                  - type: toTable
+                    store:
+                      type: keyValue
+                      logging: true
+                as: customers
+              enrich_orders:
+                from: orders
+                via:%s
+                  - type: join
+                    name: enrich
+                    table: customers
+                    valueJoiner:
+                      resultType: json
+                      expression: value1
+                to: out
+            """;
+
     private static final String FOREIGN_KEY_JOIN = """
             streams:
               orders:
@@ -363,14 +448,34 @@ class ProtobufKeyChecksTest {
     void stopsAJoinWithATableThatReadsSourceKeys() {
         assertThatThrownBy(() -> create(TABLE_JOIN))
                 .hasMessageContaining("Join 'enrich' can not start: input 'customers' is a table that reads Protobuf keys (shop.ShopKey) as another app wrote them")
-                .hasMessageContaining("Read 'customers' as a stream, add a repartition step, then make it a table with toTable and logging: true.");
+                .hasMessageContaining("Read 'customers' as a stream, add a repartition step, then make it a table with toTable and logging: true. "
+                        + "Read 'orders' through a repartition step too.");
+    }
+
+    @Test
+    void doesNotNameTheOtherInputOfATableJoinWhenItsKeysAreNotFromATopic() {
+        assertThatThrownBy(() -> create(TABLE_JOIN.replace("from: orders\n    via:", "from: orders\n    via:\n      - type: repartition")))
+                .hasMessageEndingWith("then make it a table with toTable and logging: true.");
+    }
+
+    @Test
+    void startsAJoinWithATableMadeFromRepartitionedKeysWhenBothInputsAreRepartitioned() {
+        assertThatThrownBy(() -> create(JOIN_WITH_A_TABLE_MADE_FROM_A_STREAM.formatted("")))
+                .hasMessageContaining("Read 'orders' through a repartition step too, or use a key that is not Protobuf.");
+        assertThatCode(() -> create(JOIN_WITH_A_TABLE_MADE_FROM_A_STREAM.formatted(REPARTITION))).doesNotThrowAnyException();
     }
 
     @Test
     void stopsAJoinWithAGlobalTableThatReadsSourceKeys() {
         assertThatThrownBy(() -> create(GLOBAL_TABLE_JOIN))
                 .hasMessageContaining("Join 'enrich' can not start: input 'products' is a global table that reads Protobuf keys (shop.ShopKey)")
-                .hasMessageContaining("Copy the topic with a KSML pipeline to a topic that this app writes, and read the global table from that topic.");
+                .hasMessageContaining("Copy the topic with a KSML pipeline that changes the key to a type that is not Protobuf, for example a string, "
+                        + "and read the global table from the new topic.");
+    }
+
+    @Test
+    void startsAJoinWithAGlobalTableOnACopyWithAStringKey() {
+        assertThatCode(() -> create(GLOBAL_TABLE_ON_A_COPY)).doesNotThrowAnyException();
     }
 
     @Test

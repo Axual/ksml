@@ -914,7 +914,14 @@ streams:
 ```
 
 A `bytes` field takes Python `bytes`, or a text with base64. KSML reads every text for a `bytes` field as base64, so a
-Python function that wants to write raw bytes must return `bytes`, not a string.
+Python function that wants to write raw bytes must return `bytes`, not a string. For example, the text `"test"` is
+valid base64, so KSML writes it as 3 other bytes, without an error. Return `b"test"` to write the 4 bytes of `test`.
+
+A `oneof` shows in Python as one field for each of its members, under the name of the member. A member that is not
+set is not in the record, so read a member with `value.get("text")`, which gives `None` then. To write a `oneof`, set one of its members. The name of the `oneof` itself is not a field.
+
+A whole number written to a `float` or `double` field is rounded when the field can not hold it exactly. For example,
+`9007199254740993` becomes `9007199254740992` in a `double` field.
 
 ### XML
 

@@ -301,6 +301,15 @@ class ProtobufMessageMapperTest {
     }
 
     @Test
+    void namesTheMembersWhenAFieldHasTheNameOfAOneof() {
+        final var struct = new DataStruct();
+        struct.put("contact", new DataString("a@b.c"));
+
+        assertThatThrownBy(() -> mapper.toMessage(struct, MSG))
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg has no fields [contact]. 'contact' is a oneof: set one of its members [email, pager]");
+    }
+
+    @Test
     void failsOnNumbersOutOfRange() {
         assertWriteFails("u32", new DataLong(4294967296L), "field 'u32': value 4294967296 out of range [0, 4294967295]");
         assertWriteFails("u32", new DataInteger(-1), "field 'u32': value -1 out of range [0, 4294967295]");

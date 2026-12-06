@@ -178,6 +178,7 @@ Breaking change. KSML now also writes these keys and values itself, with the mes
 * A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with `@` are skipped.
 * A number that does not fit the field, for example `-1` in a `uint32` field or `3000000000` in an `int32` field, fails. So does a value of the wrong type, such as a string in an `int64` field. KSML no longer changes the type of a value before it writes it: the string `"5"` does not become a number, a number, bool, list or dict does not become a string, and a float fails in an integer field, also `3.0`. Two cases are allowed, because JSON holds these values as text: a `bytes` field takes base64 text, and a `double` or `float` field takes the text `NaN`, `Infinity` and `-Infinity`. So a record converted from Protobuf to JSON and back keeps its values. Text that is not valid base64 fails, and so does other text in a number field.
 * Two set members of one `oneof` fail, and so does data with both the name and the JSON name of a field, for example `by_u32` and `byU32`.
+* The name of a `oneof` is no longer a field, see [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
 * A message nested deeper than 100 levels fails.
 * A number for an enum field must be a value of the enum, unless the enum is open (proto3). A proto3 enum also takes a number that the enum does not list.
 
@@ -192,6 +193,26 @@ Breaking change. These definitions now stop KSML at startup:
 * A stream of one Protobuf message written to a topic of another Protobuf message, also when both have the same fields, because field numbers and types can differ. Change the value with `convertValue` or a Python function first.
 * A `union` of two Protobuf message types, because the bytes of a record do not say which message they hold. Use one message with a `oneof`.
 * A nested message, such as `Order.Item`, as the key or value type of a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested.
+
+### A oneof shows under the names of its members
+
+Breaking change for Python code that reads or writes a `oneof`. In 1.x a `oneof` was one field with the name of the `oneof`. Now each member is its own field, and a member that is not set is not in the record: read it with `value.get("text")`, which gives `None` then. For this message:
+
+```protobuf
+message Event {
+  oneof payload {
+    string text = 1;
+    int32 count = 2;
+  }
+}
+```
+
+| | KSML 1.x | KSML 2.0.0 |
+|---|---|---|
+| Read | `value["payload"]` | `value.get("text")` or `value.get("count")` |
+| Write | `{"payload": "hello"}` | `{"text": "hello"}` |
+
+Code that still reads `value["payload"]` fails with a Python `KeyError`. Code that still writes `payload` fails with an error that names the members: `Protobuf message Event has no fields [payload]. 'payload' is a oneof: set one of its members [text, count]`.
 
 ### The old Protobuf classes are removed
 
@@ -218,8 +239,8 @@ Breaking change. The Protobuf key bytes that KSML writes never equal the bytes t
 
 * A stream that reads Protobuf keys from its topic, joined with a stream whose key was changed by a step such as `transformKey` or `groupBy`. Read the first stream through a `repartition` step too, or use a key that is not Protobuf.
 * A join of a stream that merges these two kinds of streams with `merge`, because the merged stream has both kinds of key bytes. Add a `repartition` step after the `merge`, so that KSML writes all keys.
-* A join with a table that reads Protobuf keys from its topic. Read the topic as a stream, add a `repartition` step, then make it a table with `toTable` and `logging: true`.
-* A join with a global table that reads Protobuf keys from its topic. Copy the topic with a KSML pipeline to a topic that this application writes, and read the global table from that topic.
+* A join with a table that reads Protobuf keys from its topic. Read the topic as a stream, add a `repartition` step, then make it a table with `toTable` and `logging: true`. When the stream on the other side of the join also reads Protobuf keys from its topic, read it through a `repartition` step too.
+* A join with a global table that reads Protobuf keys from its topic. Copy the topic with a KSML pipeline that changes the key to a type that is not Protobuf, for example a string, and read the global table from the new topic.
 * A foreign key join of a table made from Protobuf keys of a source topic. Read the stream through a `repartition` step before `toTable`, or use a key that is not Protobuf.
 * A Python function that reads the store of such a table or global table, because `get()` can return `None` for a key that is in the table. The way out is the same as for the join.
 
@@ -234,7 +255,9 @@ The error names the join or the function, the table and the way out.
 
 ### The Helm chart mounts an in-memory `/tmp`
 
-The KSML Helm chart now mounts an in-memory `emptyDir` on `/tmp`, limited to `tmp.sizeLimit` (`64Mi`). The Protobuf parser and the Apicurio client write small temporary files there, so KSML also works with `readOnlyRootFilesystem: true`. The volume counts towards the memory of the container. If you mount your own volume on `/tmp` with `volumes` and `volumeMounts`, remove it, because Kubernetes does not allow two volumes on one path.
+The KSML Helm chart now mounts an in-memory `emptyDir` on `/tmp`, limited to `tmp.sizeLimit` (`64Mi`). RocksDB, the JVM and the Apicurio client write temporary files there, about 15 MB in total. The volume counts towards the memory of the container. If you mount your own volume on `/tmp` with `volumes` and `volumeMounts`, remove it, because Kubernetes does not allow two volumes on one path.
+
+This volume alone is not enough for `readOnlyRootFilesystem: true`. The Python runtime of KSML unpacks its files, about 75 MB, to `/home/ksml/.cache` at startup, and KSML stops with `Could not setup a new Python context` when it can not write there. Mount a writable volume of at least `128Mi` on `/home/ksml/.cache` with `volumes` and `volumeMounts`.
 
 ## Stricter validation of runner config and definitions
 

@@ -54,6 +54,7 @@ import io.axual.ksml.data.type.EnumType;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -246,9 +247,21 @@ public final class ProtobufMessageMapper {
             }
             if (!extraFields.isEmpty()) {
                 final var where = path.isEmpty() ? "" : ", field '" + path + "': message " + descriptor.getFullName();
-                throw new ProtobufWriteException("Protobuf message " + messageName + where + " has no fields " + extraFields, ProtobufWriteException.REASON_EXTRA_FIELD);
+                throw new ProtobufWriteException("Protobuf message " + messageName + where + " has no fields " + extraFields + oneofHint(descriptor, extraFields), ProtobufWriteException.REASON_EXTRA_FIELD);
             }
             return values;
+        }
+
+        // KSML 1.x used the name of a oneof as the field name
+        private static String oneofHint(Descriptor descriptor, List<String> extraFields) {
+            final var hint = new StringBuilder();
+            for (final var oneof : descriptor.getRealOneofs()) {
+                if (extraFields.contains(oneof.getName())) {
+                    hint.append(". '").append(oneof.getName()).append("' is a oneof: set one of its members ")
+                            .append(oneof.getFields().stream().map(FieldDescriptor::getName).toList());
+                }
+            }
+            return hint.toString();
         }
 
         private void checkOneofs(String path, Map<FieldDescriptor, DataObject> values, Descriptor descriptor) {
