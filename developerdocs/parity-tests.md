@@ -226,7 +226,9 @@ Useful options on `ParityCase`:
 
 - `store(name)` compares a state store.
 - `config(key, value)` sets a Kafka Streams setting on both sides, for example
-  `dsl.store.format` or `group.protocol`.
+  `dsl.store.format` or `group.protocol`. With `axual.topic.pattern`, the KSML side gets the
+  resolved topic names in its serdes and on the list of internal topics, as in the KSML runner
+  (C36j). The test driver does not rename the topics themselves.
 - `compareHeaders()`, `compareShape()` (topology shape) and `compareChangelogs()`.
 - `partitions(topic, n)` and `restartAfter(step)` for Docker mode.
 - `pipeToPartition(topic, partition, ...)` writes an input record to a given partition in
@@ -316,6 +318,7 @@ Docker mode. Add a new case to this table.
 | C36g | `KTableParityTest` | foreign-key join between two tables without a store, then a filter: a tombstone for each result that does not match |
 | C36h | `KTableParityTest` | stream to table, a foreign-key join and a filter, without stores: a tombstone for each result that does not match |
 | C36i | `KTableParityTest` | stream to table, a foreign-key join and a table leftJoin, without stores: KSML names the stores that Kafka Streams builds |
+| C36j | `KTableParityTest` | stream to table and a foreign-key join with Protobuf keys and values on the internal topics and stores, with the Axual topic pattern |
 | C38 | `KTableParityTest` | foreign-key extractor that reads the key (BiFunction, Kafka Streams 4.x): join and leftJoin, late customer, updates, deletes |
 | C41 | `TopologyParityTest` | two aggregations on one re-keyed stream: optimization 'all' merges the repartition topics |
 | C42 | `StreamJoinParityTest` | stream-stream outerJoin with logging: true on both KSML stores: which changelog topics are written |

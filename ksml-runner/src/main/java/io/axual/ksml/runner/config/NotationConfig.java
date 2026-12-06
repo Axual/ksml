@@ -32,6 +32,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Arrays;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @JsonIgnoreProperties(ignoreUnknown = false)
@@ -46,7 +47,16 @@ public record NotationConfig(
         String schemaRegistry,
         @JsonProperty(value = "config", required = false)
         @JsonPropertyDescription("Additional properties for the serializer, these will be added to any configuration options defined for the the schema registry")
-        StringMap config) {
+        StringMap config,
+        @JsonProperty(value = "wireFormat", required = false)
+        @JsonPropertyDescription("Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. This version accepts only apicurio, another value stops KSML at startup")
+        WireFormat wireFormat,
+        @JsonProperty(value = "extraFields", required = false)
+        @JsonPropertyDescription("Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop. This version accepts only fail, another value stops KSML at startup")
+        ExtraFields extraFields,
+        @JsonProperty(value = "writerSchemaCheck", required = false)
+        @JsonPropertyDescription("Only for Protobuf: what to do when the writer schema of a record does not match the schema of the definition, fail (default) or warn. This version accepts only fail, another value stops KSML at startup. The check itself is not built yet: a record written with a changed schema is read with the .proto of the stream and is not refused")
+        WriterSchemaCheck writerSchemaCheck) {
 
     @JsonClassDescription("Supported notation serializer implementations.")
     @Getter(onMethod_ = @JsonValue)
@@ -88,5 +98,63 @@ public record NotationConfig(
                     .map(NotationType::jsonValue)
                     .collect(Collectors.joining(", ")));
         }
+    }
+
+    @JsonClassDescription("The wire format of Protobuf records.")
+    @Getter(onMethod_ = @JsonValue)
+    @RequiredArgsConstructor
+    public enum WireFormat {
+        APICURIO("apicurio"),
+        CONFLUENT("confluent");
+
+        private final String jsonValue;
+
+        @JsonCreator
+        public static WireFormat forValue(String value) {
+            return enumForValue(values(), WireFormat::jsonValue, value, "wireFormat");
+        }
+    }
+
+    @JsonClassDescription("What to do with fields that are not in the schema.")
+    @Getter(onMethod_ = @JsonValue)
+    @RequiredArgsConstructor
+    public enum ExtraFields {
+        FAIL("fail"),
+        DROP("drop");
+
+        private final String jsonValue;
+
+        @JsonCreator
+        public static ExtraFields forValue(String value) {
+            return enumForValue(values(), ExtraFields::jsonValue, value, "extraFields");
+        }
+    }
+
+    @JsonClassDescription("What to do when the writer schema of a record does not match the schema of the definition.")
+    @Getter(onMethod_ = @JsonValue)
+    @RequiredArgsConstructor
+    public enum WriterSchemaCheck {
+        FAIL("fail"),
+        WARN("warn");
+
+        private final String jsonValue;
+
+        @JsonCreator
+        public static WriterSchemaCheck forValue(String value) {
+            return enumForValue(values(), WriterSchemaCheck::jsonValue, value, "writerSchemaCheck");
+        }
+    }
+
+    private static <E> E enumForValue(E[] values, Function<E, String> jsonValue, String value, String setting) {
+        if (value == null) {
+            return null;
+        }
+        for (final var e : values) {
+            if (jsonValue.apply(e).equals(value)) {
+                return e;
+            }
+        }
+        throw new IllegalArgumentException("Unknown value for " + setting + ": " + value +
+                ". Valid values: " + Arrays.stream(values).map(jsonValue).collect(Collectors.joining(", ")));
     }
 }

@@ -454,6 +454,17 @@ public class StructSchema extends NamedSchema {
     }
 
     /**
+     * Whether KSML converts the field values of data to the field types of this schema, for example the text "5" to
+     * the number 5. A schema of a notation that checks each value itself returns {@code false}: KSML then keeps the
+     * values as they are, so that the check of the notation sees the value that was given.
+     *
+     * @return {@code true} when KSML converts the field values
+     */
+    public boolean convertsFieldValues() {
+        return true;
+    }
+
+    /**
      * Determines if this schema can be assigned from another schema.
      * <p>
      * This method checks the compatibility of another schema with this structured schema.

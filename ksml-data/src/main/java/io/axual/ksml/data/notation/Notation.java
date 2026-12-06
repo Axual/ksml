@@ -62,6 +62,17 @@ public interface Notation {
     String name();
 
     /**
+     * Returns the name of the notation entry in the runner config, for example {@code protobuf_cf}. Two entries
+     * of the same type have the same {@link #name()}, but each has its own entry name. Error texts and the
+     * schema cache use it.
+     *
+     * @return the entry name, or {@link #name()} when the notation has no entry name
+     */
+    default String entryName() {
+        return name();
+    }
+
+    /**
      * Returns the default filename extension used for artifacts belonging to this notation
      * (for example, ".avsc", ".proto", ".json").
      *
@@ -123,6 +134,52 @@ public interface Notation {
      * @return the SchemaParser instance
      */
     SchemaParser schemaParser();
+
+    /**
+     * Finds a schema by its name, in place of the lookup of a file named after the schema.
+     */
+    interface SchemaLookup {
+        /**
+         * Finds a schema by its name.
+         *
+         * @param schemaDirectory the schema directory of KSML
+         * @param schemaName      the name of the schema, as the definition gives it
+         * @return the schema, or null when the lookup does not know the name
+         * @throws RuntimeException when the name is found but the schema can not be used
+         */
+        DataSchema resolve(String schemaDirectory, String schemaName);
+    }
+
+    /**
+     * Returns the schema lookup of this notation. KSML asks it first, before it looks for a file
+     * named after the schema. The default has no lookup.
+     *
+     * @return the SchemaLookup instance, or null
+     */
+    default SchemaLookup schemaLookup() {
+        return null;
+    }
+
+    /**
+     * Checks at startup that this notation can write records of the given type. The default accepts every type.
+     *
+     * @param type  the data type of the records
+     * @param isKey whether the type is for record keys
+     * @throws io.axual.ksml.data.exception.DataException when the notation can not write the type
+     */
+    default void checkWrite(DataType type, boolean isKey) {
+    }
+
+    /**
+     * Checks that a value, for example the result of a Python function, can be written with the given type. The
+     * default accepts every value.
+     *
+     * @param type  the data type that the value must have
+     * @param value the value to check
+     * @throws io.axual.ksml.data.exception.DataException when the value can not be written
+     */
+    default void checkValue(DataType type, DataObject value) {
+    }
 
     /**
      * Returns whether this notation supports fetching schemas from a remote schema registry.

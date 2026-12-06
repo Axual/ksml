@@ -52,7 +52,13 @@ public class VendorNotationContext extends NotationContext {
      * @param serdeMapper   the DataObject mapper used with the vendor serdes
      */
     public VendorNotationContext(String vendorName, NotationContext context, SerdeSupplier serdeSupplier, DataObjectMapper<Object> serdeMapper) {
-        super(context != null ? context.nativeDataObjectMapper() : null, context != null ? context.typeSchemaMapper() : null, context != null ? context.serdeConfigs() : null);
+        super(context != null ? context.entryName() : null,
+                context != null ? context.settings() : null,
+                context != null ? context.metrics() : null,
+                context != null ? context.nativeDataObjectMapper() : null,
+                context != null ? context.typeSchemaMapper() : null,
+                context != null ? context.serdeConfigs() : null,
+                context != null ? context.internalTopicNames() : null);
         this.vendorName = vendorName;
         this.serdeSupplier = serdeSupplier;
         this.serdeMapper = serdeMapper;

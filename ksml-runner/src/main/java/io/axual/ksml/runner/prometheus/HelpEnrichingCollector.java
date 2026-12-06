@@ -49,6 +49,7 @@ public final class HelpEnrichingCollector implements MultiCollector {
     // (_count, _max, percentiles, rates) that share the prefix and therefore the description.
     private static final Map<String, String> HELP_BY_NAME_PREFIX = Map.of(
             "ksml_app", "Build and version information for the running KSML application; the value is always 1 and the details are exposed as labels",
+            "ksml_protobuf_errors", "Protobuf records that KSML could not read or write, per topic, direction and reason",
             "ksml_execution_time", "Execution time statistics of a KSML user function per invocation; durations are in milliseconds and rates are per second",
             "ksml_record_e2e_latency_avg_ms", "Average end-to-end latency of records from the source topic to this KSML processor node, in milliseconds",
             "ksml_record_e2e_latency_min_ms", "Minimum end-to-end latency of records from the source topic to this KSML processor node, in milliseconds",

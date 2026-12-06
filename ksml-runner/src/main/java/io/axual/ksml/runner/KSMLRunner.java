@@ -37,6 +37,7 @@ import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.avro.AvroNotation;
 import io.axual.ksml.data.notation.avro.confluent.ConfluentAvroNotationProvider;
 import io.axual.ksml.data.notation.json.JsonSchemaMapper;
@@ -45,6 +46,7 @@ import io.axual.ksml.execution.ErrorHandler;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.FatalError;
 import io.axual.ksml.generator.TopologyDefinition;
+import io.axual.ksml.metric.Metrics;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContext;
 import io.axual.ksml.rest.server.ComponentState;
@@ -65,6 +67,7 @@ import io.axual.ksml.runner.config.internal.KsmlFileOrDefinitionProvider;
 import io.axual.ksml.runner.config.internal.KsmlFileOrDefinitionSubTypeResolver;
 import io.axual.ksml.runner.config.internal.StringMapDefinitionPropertiesResolver;
 import io.axual.ksml.runner.exception.ConfigException;
+import io.axual.ksml.runner.notation.MetricsRegistryNotationMetrics;
 import io.axual.ksml.runner.notation.NotationFactories;
 import io.axual.ksml.runner.prometheus.PrometheusExport;
 import lombok.AccessLevel;
@@ -93,6 +96,9 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -608,7 +614,8 @@ public class KSMLRunner {
      */
     static void registerNotations(KSMLConfig ksmlConfig, Map<String, String> kafkaConfigMap) {
         // Set up all default notations and register them in the NotationLibrary
-        final var notationFactories = new NotationFactories(kafkaConfigMap);
+        final var metrics = new MetricsRegistryNotationMetrics(Metrics.registry());
+        final var notationFactories = new NotationFactories(kafkaConfigMap, metrics, ExecutionContext.INSTANCE.internalTopicNames());
         for (final var notation : notationFactories.notations().entrySet()) {
             ExecutionContext.INSTANCE.notationLibrary().register(notation.getKey(), notation.getValue().create(null));
         }
@@ -627,7 +634,9 @@ public class KSMLRunner {
                 if (factory == null) {
                     throw FatalError.report(new ConfigException("Unknown notation type: " + factoryName));
                 }
-                ExecutionContext.INSTANCE.notationLibrary().register(notationStr, factory.create(notationConfigs));
+                final var settings = notationSettings(notationConfig);
+                checkNotationSettings(notationStr, factoryName, settings, factory.acceptedSettings());
+                ExecutionContext.INSTANCE.notationLibrary().register(notationStr, factory.create(notationStr, settings, notationConfigs));
             } else {
                 log.warn("Notation configuration incomplete: notation={}, serde={}", notationStr, factoryName);
             }
@@ -639,9 +648,46 @@ public class KSMLRunner {
         if (ksmlConfig.notations().isEmpty()) {
             final var dataMapper = new DataObjectFlattener();
             final var dataTypeMapper = new DataTypeFlattener();
-            final var defaultAvro = new ConfluentAvroNotationProvider().createNotation(new NotationContext(dataMapper, dataTypeMapper, kafkaConfigMap));
+            final var defaultAvro = new ConfluentAvroNotationProvider().createNotation(new NotationContext(AvroNotation.NOTATION_NAME, null, metrics, dataMapper, dataTypeMapper, kafkaConfigMap));
             ExecutionContext.INSTANCE.notationLibrary().register(AvroNotation.NOTATION_NAME, defaultAvro);
             log.warn("No notations configured. Loading default Avro notation with Confluent implementation. If you use AVRO in your KSML definition, please explicitly configure notations in the ksml-runner.yaml.");
+        }
+    }
+
+    /**
+     * Returns the typed settings of a notation entry, by their name in the runner config.
+     *
+     * @param notationConfig the notation configuration entry
+     * @return the settings that are set, with their value in the runner config
+     */
+    static Map<String, String> notationSettings(NotationConfig notationConfig) {
+        final var result = new TreeMap<String, String>();
+        if (notationConfig == null) return result;
+        if (notationConfig.wireFormat() != null)
+            result.put(NotationSettings.WIRE_FORMAT, notationConfig.wireFormat().jsonValue());
+        if (notationConfig.extraFields() != null)
+            result.put(NotationSettings.EXTRA_FIELDS, notationConfig.extraFields().jsonValue());
+        if (notationConfig.writerSchemaCheck() != null)
+            result.put(NotationSettings.WRITER_SCHEMA_CHECK, notationConfig.writerSchemaCheck().jsonValue());
+        return result;
+    }
+
+    /**
+     * Stops the runner when a notation entry has a setting that its type does not accept.
+     *
+     * @param notationName the name of the notation entry
+     * @param notationType the type of the notation entry
+     * @param settings     the settings of the notation entry
+     * @param accepted     the settings that the type accepts
+     * @throws RuntimeException when a setting is not accepted
+     */
+    static void checkNotationSettings(String notationName, String notationType, Map<String, String> settings, Set<String> accepted) {
+        for (final var setting : settings.keySet()) {
+            if (!accepted.contains(setting)) {
+                final var allowed = accepted.isEmpty() ? "none" : String.join(", ", new TreeSet<>(accepted));
+                throw FatalError.report(new ConfigException("Notation '" + notationName + "' of type '" + notationType
+                        + "' does not accept the setting '" + setting + "'. Settings this type accepts: " + allowed));
+            }
         }
     }
 

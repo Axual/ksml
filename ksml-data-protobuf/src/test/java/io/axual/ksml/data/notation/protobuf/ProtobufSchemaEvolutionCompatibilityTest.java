@@ -20,13 +20,11 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
-import com.squareup.wire.schema.Location;
-import com.squareup.wire.schema.internal.parser.ProtoParser;
-import io.axual.ksml.data.mapper.DataTypeDataSchemaMapper;
-import io.axual.ksml.data.mapper.NativeDataObjectMapper;
 import io.axual.ksml.data.schema.StructSchema;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,20 +33,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Convention: s2.isAssignableFrom(s1) = backward compat; s1.isAssignableFrom(s2) = forward compat.
  *
  * <p>Proto3 fields (no explicit label) and proto2 {@code optional} fields are treated as optional
- * in KSML (defaultValue = DataNull.INSTANCE). Only proto2 {@code required} fields are mandatory.
+ * in KSML, and so is each member of a oneof. Only proto2 {@code required} fields are mandatory.
  * Scenarios that require a distinction between required and optional use proto2 syntax.</p>
  */
 class ProtobufSchemaEvolutionCompatibilityTest {
 
-    private static final String NS = "io.axual.ksml.test";
-    private final ProtobufFileElementSchemaMapper mapper = new ProtobufFileElementSchemaMapper(
-            new NativeDataObjectMapper(), new DataTypeDataSchemaMapper());
+    private final ProtobufDescriptorSchemaMapper mapper = new ProtobufDescriptorSchemaMapper();
 
     private StructSchema toStruct(String name, String protoText) {
-        var fileElement = ProtoParser.Companion.parse(Location.get(""), protoText);
-        var result = mapper.toDataSchema(NS, name, fileElement);
-        assertThat(result).isInstanceOf(StructSchema.class);
-        return (StructSchema) result;
+        return mapper.toDataSchema(ProtoFileParser.parse(Map.of("event.proto", protoText), "event.proto").findMessageTypeByName(name));
     }
 
     // ===== OPTIONAL FIELDS =====
@@ -605,8 +598,8 @@ class ProtobufSchemaEvolutionCompatibilityTest {
     }
 
     @Test
-    @DisplayName("Remove member from oneOf — not backward compatible: new schema cannot handle old data that used the removed member")
-    void removeOneOfMember_backward_fail() {
+    @DisplayName("Remove member from oneOf - backward compatible, because each member is an optional field")
+    void removeOneOfMember_backward_pass() {
         var v1 = toStruct("Event", """
                 syntax = "proto3";
                 package io.axual.ksml.test;
@@ -631,9 +624,8 @@ class ProtobufSchemaEvolutionCompatibilityTest {
                 }
                 """);
 
-        // v2.isAssignableFrom(v1): UnionSchema(v2=[text,count]).isAssignableFrom(UnionSchema(v1=[text,count,ratio])) — ratio not in v2 → FAIL
         assertThat(v2.isAssignableFrom(v1).isAssignable())
-                .as("Not backward compatible — old data may carry a ratio value that v2 cannot handle")
-                .isFalse();
+                .as("The removed member is an optional field, which Protobuf reads as an unknown field")
+                .isTrue();
     }
 }

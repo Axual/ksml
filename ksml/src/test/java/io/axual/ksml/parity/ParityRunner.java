@@ -21,7 +21,12 @@ package io.axual.ksml.parity;
  */
 
 import io.axual.ksml.TopologyGenerator;
+import io.axual.ksml.client.resolving.ResolvingClientConfig;
+import io.axual.ksml.client.serde.ResolvingDeserializer;
+import io.axual.ksml.client.serde.ResolvingSerializer;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
+import io.axual.ksml.execution.ExecutionContext;
+import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
@@ -30,6 +35,7 @@ import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.streams.KeyValue;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.StreamsConfig;
@@ -115,6 +121,13 @@ final class ParityRunner {
     static SideResult runKsml(ParityCase parityCase, String optimization) {
         final var result = new SideResult("ksml");
         result.printFile = parityCase.ksmlPrintFile;
+        // As in the KSML runner, with a topic pattern the serdes get the resolved topic names
+        final var context = ExecutionContext.INSTANCE;
+        if (parityCase.config.containsKey(ResolvingClientConfig.TOPIC_PATTERN_CONFIG)) {
+            context.serdeWrapper(serde -> new Serdes.WrapperSerde<>(
+                    new ResolvingSerializer<>(serde.serializer(), parityCase.config),
+                    new ResolvingDeserializer<>(serde.deserializer(), parityCase.config)));
+        }
         // The generator stays open while the driver runs the topology, which calls its Python contexts
         try (final var generator = new TopologyGenerator(APP_ID, optimization, PythonContextConfig.builder().build())) {
             final Topology topology;
@@ -124,11 +137,17 @@ final class ParityRunner {
                 final Map<String, TopologyDefinition> definitions = Map.of("definition",
                         new TopologyDefinitionParser("parity").parse(ParseNode.fromRoot(definition, parityCase.id)));
                 topology = generator.create(ksmlStreamsBuilder(parityCase, optimization), definitions);
+                final var resolver = new ResolvingClientConfig(parityCase.config).topicResolver();
+                context.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), APP_ID).stream()
+                        .map(resolver::resolve).toList());
             } catch (Throwable e) {
                 result.buildError = describe(e);
                 return result;
             }
             return execute(parityCase, optimization, topology, result);
+        } finally {
+            context.serdeWrapper(null);
+            context.internalTopicNames().set(null);
         }
     }
 

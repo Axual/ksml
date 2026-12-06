@@ -31,7 +31,7 @@ import org.apache.kafka.streams.kstream.KStream;
 
 import java.time.Duration;
 
-public class JoinWithStreamOperation extends DualStoreOperation {
+public class JoinWithStreamOperation extends DualStoreOperation implements JoinOperation<StreamDefinition> {
     private static final String VALUEJOINER_NAME = "ValueJoiner";
     private final TopologyResource<StreamDefinition> joinStream;
     private final FunctionDefinition valueJoiner;
@@ -42,6 +42,11 @@ public class JoinWithStreamOperation extends DualStoreOperation {
         this.joinStream = joinStream;
         this.valueJoiner = valueJoiner;
         this.joinWindows = joinWindowsOf(timeDifference, gracePeriod);
+    }
+
+    @Override
+    public TopologyResource<StreamDefinition> joinInput() {
+        return joinStream;
     }
 
     @Override

@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package io.example;
+
+message sensor_data {
+  string name = 1;
+  Reading reading = 2;
+
+  message Reading {
+    double value = 1;
+  }
+}
+
+message other {
+  string id = 1;
+}

@@ -83,4 +83,10 @@ class EnumSchemaTest {
         assertThat(colors.equals(otherColors, EqualityFlags.EMPTY).isNotEqual()).isTrue();
         assertThat(colors.equals(DataSchema.STRING_SCHEMA, EqualityFlags.EMPTY).isNotEqual()).isTrue();
     }
+
+    @Test
+    @DisplayName("An enum schema does not accept unknown numbers by default")
+    void doesNotAcceptUnknownNumbersByDefault() {
+        assertThat(new EnumSchema(List.of(new EnumSchema.Symbol("A"))).acceptsUnknownNumbers()).isFalse();
+    }
 }

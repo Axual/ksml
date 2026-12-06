@@ -1,0 +1,7 @@
+syntax = "proto3";
+package pp.bad;
+
+message Msg {
+  string a = 1
+  string b = 2;
+}

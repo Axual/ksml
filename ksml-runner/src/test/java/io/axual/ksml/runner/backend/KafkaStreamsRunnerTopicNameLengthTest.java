@@ -134,6 +134,19 @@ class KafkaStreamsRunnerTopicNameLengthTest {
     }
 
     @Test
+    @DisplayName("the serdes get the resolved internal topic names, with the names a foreign key join serializes with, and no source topic")
+    void fillsTheInternalTopicNames() throws Exception {
+        start(FOREIGN_KEY_JOIN, "x", new ArrayList<>());
+        final var registration = "x-test-id-test_" + PIPELINE + "_join-subscription-registration-topic";
+        assertThat(ExecutionContext.INSTANCE.internalTopicNames().names())
+                .contains(registration, registration + "-pk", registration + "-fk", registration + "-vh",
+                        "x-test-id-test_" + PIPELINE + "_join-subscription-response-topic")
+                .anyMatch(name -> name.startsWith("x-test-id-") && name.endsWith("-changelog"))
+                .doesNotContain("x-orders", "x-customers", "x-out", "orders", "customers", "out")
+                .allMatch(name -> name.startsWith("x-test-id-"));
+    }
+
+    @Test
     @DisplayName("a step with a long name: is checked too")
     void namedStepIsChecked() {
         final var name = "c".repeat(80);

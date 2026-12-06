@@ -25,6 +25,7 @@ import io.axual.ksml.metric.MetricTag;
 import io.axual.ksml.metric.MetricTags;
 import io.axual.ksml.metric.MetricsRegistry;
 import io.axual.ksml.runner.config.PrometheusConfig;
+import io.axual.ksml.runner.notation.MetricsRegistryNotationMetrics;
 import io.prometheus.jmx.JmxCollector;
 import io.prometheus.metrics.model.registry.MultiCollector;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -122,6 +124,29 @@ class HelpEnrichingCollectorTest {
             assertHelp(snapshots, "ksml_user_defined_counter", "User-defined counter", List.of("custom_name"));
             assertHelp(snapshots, "ksml_user_defined_meter", "User-defined meter", List.of("custom_name"));
             assertHelp(snapshots, "ksml_user_defined_timer", "User-defined timer", List.of("custom_name"));
+        }
+
+        @Test
+        @DisplayName("The Protobuf error counter is exported as the counter ksml_protobuf_errors_total with its tags as labels")
+        void exportsProtobufErrorsAsCounter() throws Exception {
+            final var metrics = new MetricsRegistryNotationMetrics(registry);
+            metrics.increment("protobuf_errors", Map.of("topic", "sensors", "direction", "write", "reason", "value"));
+            metrics.increment("protobuf_errors", Map.of("topic", "sensors", "direction", "write", "reason", "value"));
+            final var prometheusConfig = new PrometheusConfig();
+            prometheusConfig.enabled(true);
+            final var collector = new HelpEnrichingCollector(new JmxCollector(prometheusConfig.getConfigFile()).register(new PrometheusRegistry()));
+
+            final var snapshot = collector.collect().stream()
+                    .filter(s -> s.getMetadata().getName().startsWith("ksml_protobuf_errors"))
+                    .toList();
+
+            assertEquals(1, snapshot.size(), "Exported: " + snapshot);
+            final var counter = assertInstanceOf(CounterSnapshot.class, snapshot.get(0));
+            assertEquals("ksml_protobuf_errors", counter.getMetadata().getPrometheusName());
+            assertTrue(counter.getMetadata().getHelp().contains("Protobuf records that KSML could not read or write"));
+            final var dataPoint = counter.getDataPoints().get(0);
+            assertEquals(Labels.of("direction", "write", "reason", "value", "topic", "sensors"), dataPoint.getLabels());
+            assertEquals(2.0, dataPoint.getValue());
         }
 
         @Test

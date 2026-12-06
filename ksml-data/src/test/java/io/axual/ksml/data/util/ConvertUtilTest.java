@@ -28,6 +28,7 @@ import io.axual.ksml.data.notation.NotationStub;
 import io.axual.ksml.data.object.DataBoolean;
 import io.axual.ksml.data.object.DataByte;
 import io.axual.ksml.data.object.DataDouble;
+import io.axual.ksml.data.object.DataEnum;
 import io.axual.ksml.data.object.DataFloat;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataList;
@@ -40,7 +41,9 @@ import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
 import io.axual.ksml.data.schema.DataSchema;
+import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.StructSchema;
+import io.axual.ksml.data.type.EnumType;
 import io.axual.ksml.data.type.ListType;
 import io.axual.ksml.data.type.MapType;
 import io.axual.ksml.data.type.StructType;
@@ -79,6 +82,32 @@ class ConvertUtilTest {
                 .isEqualTo(new DataInteger(Integer.MAX_VALUE));
         assertThat(converter.convert(DataInteger.DATATYPE, new DataLong((long) Integer.MIN_VALUE)))
                 .isEqualTo(new DataInteger(Integer.MIN_VALUE));
+    }
+
+    @Test
+    @DisplayName("convert: a number to an enum gives the symbol with that number, or the number for an open enum")
+    void convertNumberToEnum() {
+        final var symbols = List.of(new EnumSchema.Symbol("RED", null, 1), new EnumSchema.Symbol("GREEN", null, 2));
+        final var open = new EnumType(new EnumSchema("ns", "Open", null, symbols, null) {
+            @Override
+            public boolean acceptsUnknownNumbers() {
+                return true;
+            }
+        });
+        final var closed = new EnumType(new EnumSchema("ns", "Closed", null, symbols, null));
+        final var untagged = new EnumType(new EnumSchema("ns", "Untagged", null, List.of(EnumSchema.Symbol.of("A")), null));
+
+        assertThat(converter.convert(open, new DataInteger(2))).isEqualTo(new DataInteger(2));
+        assertThat(converter.convert(open, new DataLong(1L))).isEqualTo(new DataEnum(open, "RED"));
+        assertThat(converter.convert(open, new DataInteger(7))).isEqualTo(new DataInteger(7));
+        assertThat(converter.convert(open, new DataLong(7L))).isEqualTo(new DataInteger(7));
+        assertThat(converter.convert(closed, new DataInteger(1))).isEqualTo(new DataEnum(closed, "RED"));
+        final var unknownSymbol = new DataInteger(7);
+        final var negative = new DataInteger(-1);
+        final var tooLarge = new DataLong(1L << 40);
+        assertThatThrownBy(() -> converter.convert(closed, unknownSymbol)).isInstanceOf(DataException.class);
+        assertThatThrownBy(() -> converter.convert(untagged, negative)).isInstanceOf(DataException.class);
+        assertThatThrownBy(() -> converter.convert(open, tooLarge)).isInstanceOf(DataException.class);
     }
 
     @Test
@@ -395,6 +424,25 @@ class ConvertUtilTest {
 
         assertThat(result).isInstanceOf(DataStruct.class);
         assertThat(((DataStruct) result).get("id")).isEqualTo(new DataInteger(1));
+    }
+
+    @Test
+    @DisplayName("convert: the field values stay as they are when the target schema does not convert them")
+    void convertStructKeepsFieldValuesForSchemaThatDoesNotConvertThem() {
+        final var schema = new StructSchema("ns", "Person", null, List.of(new StructSchema.Field("id", DataSchema.INTEGER_SCHEMA, null, 0))) {
+            @Override
+            public boolean convertsFieldValues() {
+                return false;
+            }
+        };
+        final var struct = new DataStruct();
+        struct.put("id", new DataString("abc"));
+
+        final var result = converter.convert(new StructType(schema), struct);
+
+        assertThat(result).isInstanceOf(DataStruct.class);
+        assertThat(((DataStruct) result).type().schema()).isSameAs(schema);
+        assertThat(((DataStruct) result).get("id")).isEqualTo(new DataString("abc"));
     }
 
     @Test

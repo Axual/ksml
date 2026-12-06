@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+message NoPkg {
+  string id = 1;
+  Inner inner = 2;
+  message Inner { int32 x = 1; }
+}

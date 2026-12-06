@@ -1,0 +1,18 @@
+syntax = "proto3";
+package pp.nested;
+
+message L1 {
+  message L2 {
+    message L3 {
+      enum E3 { E3_ZERO = 0; E3_ONE = 1; }
+      E3 e = 1;
+      string s = 2;
+    }
+    enum E2 { E2_ZERO = 0; E2_ONE = 1; }
+    L3 l3 = 1;
+    E2 e = 2;
+  }
+  L2 l2 = 1;
+  L2.L3 direct_l3 = 2;
+  L2.L3.E3 direct_e3 = 3;
+}

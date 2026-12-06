@@ -35,6 +35,11 @@ public class MergeOperation extends BaseOperation {
         this.mergeStream = mergeStream;
     }
 
+    /** The stream that this step merges with its input. */
+    public TopologyResource<StreamDefinition> mergeStream() {
+        return mergeStream;
+    }
+
     @Override
     public StreamWrapper apply(KStreamWrapper input, TopologyBuildContext context) {
         /*    Kafka Streams method signature:

@@ -23,6 +23,8 @@ package io.axual.ksml.runner;
 import tools.jackson.databind.JsonNode;
 import io.axual.ksml.client.serde.ResolvingDeserializer;
 import io.axual.ksml.client.serde.ResolvingSerializer;
+import io.axual.ksml.data.notation.NotationSettings;
+import io.axual.ksml.data.notation.base.BaseNotation;
 import io.axual.ksml.data.notation.binary.BinaryNotation;
 import io.axual.ksml.data.notation.json.JsonNotation;
 import io.axual.ksml.definition.PipelineDefinition;
@@ -53,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -248,6 +251,73 @@ class KSMLRunnerHelpersTest {
         // The incomplete entry is logged and skipped; no exception, and it is not registered.
         assertThatCode(() -> KSMLRunner.registerNotations(ksmlConfig, Map.of())).doesNotThrowAnyException();
         assertThat(ExecutionContext.INSTANCE.notationLibrary().getIfExists("incomplete")).isNull();
+    }
+
+    @Test
+    @DisplayName("registerNotations gives a notation its entry name and its settings")
+    void registerNotationsPassesEntryNameAndSettings() {
+        final var notations = new KSMLConfig.NotationMap();
+        notations.add("protobuf_two", NotationConfig.builder()
+                .type(NotationType.APICURIO_PROTOBUF)
+                .extraFields(NotationConfig.ExtraFields.FAIL)
+                .build());
+        final var ksmlConfig = new KSMLConfig();
+        ksmlConfig.notations(notations);
+
+        KSMLRunner.registerNotations(ksmlConfig, Map.of());
+
+        final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists("protobuf_two");
+        assertThat(notation.name()).isEqualTo("apicurio_protobuf");
+        assertThat(notation.entryName()).isEqualTo("protobuf_two");
+        assertThat(((BaseNotation) notation).context().settings()).containsExactly(Map.entry(NotationSettings.EXTRA_FIELDS, "fail"));
+    }
+
+    @Test
+    @DisplayName("registerNotations stops at a setting that the notation type does not accept")
+    void registerNotationsRefusesSettingOfOtherType() {
+        final var notations = new KSMLConfig.NotationMap();
+        notations.add("myJson", NotationConfig.builder()
+                .type(NotationType.JSON)
+                .wireFormat(NotationConfig.WireFormat.CONFLUENT)
+                .build());
+        final var ksmlConfig = new KSMLConfig();
+        ksmlConfig.notations(notations);
+
+        assertThatThrownBy(() -> KSMLRunner.registerNotations(ksmlConfig, Map.of()))
+                .hasRootCauseInstanceOf(ConfigException.class)
+                .hasMessageContaining("Notation 'myJson' of type 'json' does not accept the setting 'wireFormat'");
+    }
+
+    @Test
+    @DisplayName("notationSettings lists only the settings that are set, by their name in the runner config")
+    void notationSettingsListsSetValues() {
+        assertThat(KSMLRunner.notationSettings(null)).isEmpty();
+        assertThat(KSMLRunner.notationSettings(NotationConfig.builder().type(NotationType.JSON).build())).isEmpty();
+
+        final var config = NotationConfig.builder()
+                .type(NotationType.APICURIO_PROTOBUF)
+                .wireFormat(NotationConfig.WireFormat.CONFLUENT)
+                .extraFields(NotationConfig.ExtraFields.FAIL)
+                .writerSchemaCheck(NotationConfig.WriterSchemaCheck.WARN)
+                .build();
+        assertThat(KSMLRunner.notationSettings(config)).isEqualTo(Map.of(
+                NotationSettings.WIRE_FORMAT, "confluent",
+                NotationSettings.EXTRA_FIELDS, "fail",
+                NotationSettings.WRITER_SCHEMA_CHECK, "warn"));
+    }
+
+    @Test
+    @DisplayName("checkNotationSettings names the settings that the type accepts")
+    void checkNotationSettingsNamesAcceptedSettings() {
+        final var settings = Map.of(NotationSettings.WIRE_FORMAT, "confluent");
+        final var accepted = Set.of(NotationSettings.WRITER_SCHEMA_CHECK, NotationSettings.EXTRA_FIELDS);
+
+        assertThatCode(() -> KSMLRunner.checkNotationSettings("pb", "apicurio_protobuf", settings, Set.of(NotationSettings.WIRE_FORMAT)))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> KSMLRunner.checkNotationSettings("pb", "confluent_protobuf", settings, accepted))
+                .hasMessageEndingWith("Settings this type accepts: extraFields, writerSchemaCheck");
+        assertThatThrownBy(() -> KSMLRunner.checkNotationSettings("pb", "csv", settings, Set.of()))
+                .hasMessageEndingWith("Settings this type accepts: none");
     }
 
     // ---- wrapSerde -----------------------------------------------------------------------------
