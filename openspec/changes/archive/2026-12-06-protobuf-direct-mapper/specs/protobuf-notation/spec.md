@@ -1,0 +1,156 @@
+## ADDED Requirements
+
+### Requirement: A Protobuf type names a message of a local schema
+A Protobuf key or value type SHALL name a message of a `.proto` file in the schema directory, such as `protobuf:SensorData`. KSML SHALL stop at startup, with an error that says so, when a Protobuf type has no message name.
+
+#### Scenario: Type with a message name
+- **WHEN** a stream has `valueType: protobuf:SensorData` and the schema directory holds `SensorData.proto` with the message `SensorData`
+- **THEN** KSML reads and writes the values of the stream with that message
+
+#### Scenario: Type without a message name
+- **WHEN** a stream has `valueType: protobuf`
+- **THEN** KSML stops at startup with an error that says the notation has no Protobuf message for the value type, and to name a message from a `.proto` file in the schema directory
+
+### Requirement: Records are read with the message of the stream
+KSML SHALL read a Protobuf key or value itself, with the message of the stream, and SHALL NOT call the schema registry for a read. With `apicurio_protobuf`, a record SHALL hold the magic byte `0x00`, the 4-byte content id, the message name and the message. A record without this header, or with another message name than the message of the stream, SHALL fail.
+
+#### Scenario: Record in the Apicurio format
+- **WHEN** a stream of the message `SensorData` gets a record with the magic byte, a 4-byte content id, the message name `SensorData` and a valid message
+- **THEN** the Python function gets a dict with the fields of the message, and no registry call is made
+
+#### Scenario: Schema id in a Kafka header
+- **WHEN** a producer writes the schema id in a Kafka header and not in the record
+- **THEN** the read of the record fails
+
+#### Scenario: Another message name
+- **WHEN** a stream of the message `SensorData` gets a record with the message name `Order`
+- **THEN** the read fails with an error that names both messages
+
+### Requirement: A field that the message does not have fails on write
+When KSML writes a Protobuf key or value, a field that the message does not have SHALL fail the record, also inside a nested message. KSML SHALL skip keys that start with `@`. When the field has the name of a `oneof`, the error SHALL name the members of the `oneof`.
+
+#### Scenario: Extra field
+- **WHEN** a Python function returns `{"name": "s1", "colour": "red"}` for a message that has only the field `name`
+- **THEN** the write fails with an error that names the message and the field `colour`
+
+#### Scenario: Name of a oneof
+- **WHEN** a Python function returns `{"payload": "hello"}` for a message with a `oneof payload` that has the members `text` and `count`
+- **THEN** the write fails with an error that says `payload` is a `oneof` and names the members `text` and `count`
+
+### Requirement: A value must fit its field
+KSML SHALL NOT change the type of a value before it writes it to a Protobuf field. A number that does not fit the field, and a value of another type than the field, SHALL fail the record. Two kinds of text SHALL be accepted: base64 text for a `bytes` field, and the texts `NaN`, `Infinity` and `-Infinity` for a `float` or `double` field. A whole number SHALL be accepted for a `float` or `double` field, and is rounded when the field can not hold it exactly.
+
+#### Scenario: Number out of range
+- **WHEN** a Python function returns `-1` for a `uint32` field
+- **THEN** the write fails
+
+#### Scenario: Text in a number field
+- **WHEN** a Python function returns the string `"5"` for an `int64` field
+- **THEN** the write fails with an error that names the field and both types
+
+#### Scenario: Float in an integer field
+- **WHEN** a Python function returns `3.0` for an `int32` field
+- **THEN** the write fails
+
+#### Scenario: Text for a bytes field
+- **WHEN** a Python function returns the string `"dGVzdA=="` for a `bytes` field
+- **THEN** KSML writes the 4 bytes of `test`
+
+#### Scenario: Text that is not base64
+- **WHEN** a Python function returns the string `"not base64!"` for a `bytes` field
+- **THEN** the write fails
+
+### Requirement: Each member of a oneof is a field
+A `oneof` SHALL show in KSML data as one field for each of its members, under the name of the member. A member that is not set SHALL NOT be in the dict that Python gets. A write with two set members of one `oneof` SHALL fail.
+
+#### Scenario: Read a oneof
+- **WHEN** a Python function receives a message whose `oneof payload` has the member `text` set to `"hello"`
+- **THEN** the dict has the key `text` with the value `"hello"`, and has no key `payload` and no key `count`
+
+#### Scenario: Two set members
+- **WHEN** a Python function returns `{"text": "hello", "count": 3}` for that message
+- **THEN** the write fails
+
+### Requirement: A field takes its name or its JSON name
+On write, a field SHALL be filled by its name or by its JSON name. Data that holds both names of one field SHALL fail. KSML SHALL write map entries sorted by key.
+
+#### Scenario: JSON name
+- **WHEN** a Python function returns `{"byU32": 5}` for a message with the field `by_u32`
+- **THEN** KSML writes `5` to the field `by_u32`
+
+#### Scenario: Both names
+- **WHEN** a Python function returns `{"by_u32": 5, "byU32": 6}`
+- **THEN** the write fails
+
+#### Scenario: Map order
+- **WHEN** two Python functions return the same map entries in another dict order
+- **THEN** both records have the same bytes
+
+### Requirement: An enum number must be a value of a closed enum
+A number written to an enum field SHALL be a value of the enum when the enum is closed (proto2). An open enum (proto3) SHALL also take a number that the enum does not list.
+
+#### Scenario: Closed enum
+- **WHEN** a Python function returns `7` for a proto2 enum field whose values are `0` and `1`
+- **THEN** the write fails
+
+#### Scenario: Open enum
+- **WHEN** a Python function returns `7` for a proto3 enum field whose values are `0` and `1`
+- **THEN** KSML writes the number `7`
+
+### Requirement: Nesting is limited to 100 levels
+A write of a message that is nested deeper than 100 levels SHALL fail.
+
+#### Scenario: Deep recursion
+- **WHEN** a Python function returns a recursive message with 101 levels
+- **THEN** the write fails
+
+### Requirement: Function results are checked on return
+KSML SHALL check the result of a Python function with a Protobuf `resultType` against the message when the function returns. The error SHALL name the function.
+
+#### Scenario: Wrong result
+- **WHEN** a function with `resultType: protobuf:SensorData` returns a dict with a field that the message does not have
+- **THEN** KSML fails at the return of the function, with an error that names the function, the message and the field
+
+### Requirement: Write errors name the place
+A failed Protobuf write SHALL give an error that names the notation, whether the key or the value failed, the topic, the message and the path of the field.
+
+#### Scenario: Wrong value in a field
+- **WHEN** a string is written to the `int64` field `value` of the message `sensor.Sensor` on the topic `sensors`
+- **THEN** the error is `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`
+
+### Requirement: Protobuf errors are counted and follow error handling
+KSML SHALL count each Protobuf record that it can not read or write in the counter `ksml_protobuf_errors_total`, with the labels `topic`, `direction` (`read` or `write`) and `reason` (`header`, `parse`, `value`, `extra-field` or `registry`). The `topic` label SHALL be `none` when the result of a Python function fails its check. After a read error KSML SHALL follow `errorHandling.consume`, and after a write error `errorHandling.produce`.
+
+#### Scenario: Record without a header
+- **WHEN** a stream gets a record without the magic byte
+- **THEN** the counter goes up with `direction` `read` and `reason` `header`, and KSML follows `errorHandling.consume`
+
+#### Scenario: Extra field on write
+- **WHEN** a write fails on a field that the message does not have
+- **THEN** the counter goes up with `direction` `write` and `reason` `extra-field`, and KSML follows `errorHandling.produce`
+
+### Requirement: Definitions that mix Protobuf messages stop at startup
+KSML SHALL stop at startup when a pipeline writes a stream of one Protobuf message to a topic of another Protobuf message, when a `union` holds two Protobuf message types, and when a topic with `apicurio_protobuf` has a nested message as its key or value type.
+
+#### Scenario: Another message on the topic
+- **WHEN** a pipeline with values of the message `Order` writes to a topic with `valueType: protobuf:Invoice`
+- **THEN** KSML stops at startup, also when both messages have the same fields
+
+#### Scenario: Union of two messages
+- **WHEN** a type is `union(protobuf:Order, protobuf:Invoice)`
+- **THEN** KSML stops at startup
+
+#### Scenario: Nested message
+- **WHEN** a topic with `apicurio_protobuf` has the value type `Order.Item`
+- **THEN** KSML stops at startup
+
+### Requirement: Notation settings accept only what is built
+A Protobuf notation entry SHALL accept the settings `wireFormat` (`apicurio` or `confluent`, default `apicurio`), `extraFields` (`fail` or `drop`, default `fail`) and `writerSchemaCheck` (`fail` or `warn`, default `fail`). KSML SHALL stop at startup on a value that it does not know, and on the values `confluent`, `drop` and `warn`, which are not built yet.
+
+#### Scenario: Default values
+- **WHEN** a notation entry of type `apicurio_protobuf` sets none of the three settings
+- **THEN** KSML starts, reads the Apicurio format and fails on extra fields
+
+#### Scenario: Value that is not built yet
+- **WHEN** a notation entry sets `extraFields: drop`
+- **THEN** KSML stops at startup with an error that names the setting and the value
