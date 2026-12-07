@@ -26,6 +26,7 @@ import org.apache.kafka.streams.TopologyDescription;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -68,17 +69,15 @@ public final class KsmlTagEnricher {
         this.nodeToOperation = Map.copyOf(node2OperationMap);
     }
 
-    record OperationMeta(String namespace, String pipeline, String operation, String step) {
-    }
-
-    public static KsmlTagEnricher from(TopologyDescription desc) {
-        return from(desc, ProcessorNodeLabels.EMPTY);
+    record OperationMeta(String namespace, String pipeline, String operation, String step, List<MetricTag> branches) {
+        OperationMeta(String namespace, String pipeline, String operation, String step) {
+            this(namespace, pipeline, operation, step, List.of());
+        }
     }
 
     /**
-     * Creates the enricher for a topology. The namespace and pipeline of a node come from its
-     * {@link ProcessorNodeLabels}, so they are the same as on the per-node metrics of Kafka Streams. The node name
-     * only gives the operation and the step, and the namespace and pipeline of a node without labels.
+     * Creates the enricher for a topology. Namespace, pipeline and branches come from {@code labels}, like on the
+     * per-node metrics of Kafka Streams. Operation and step come from the node name.
      */
     public static KsmlTagEnricher from(TopologyDescription desc, ProcessorNodeLabels labels) {
         if (desc == null) {
@@ -130,7 +129,7 @@ public final class KsmlTagEnricher {
                 final var operation = operationMeta.map(OperationMeta::operation)
                         .orElseGet(() -> nodeName.startsWith(labels.namespace() + "_") ? nodeName.substring(labels.namespace().length() + 1) : nodeName);
                 final var step = operationMeta.map(OperationMeta::step).orElse(null);
-                operationMeta = Optional.of(new OperationMeta(labels.namespace(), labels.pipeline(), operation, step));
+                operationMeta = Optional.of(new OperationMeta(labels.namespace(), labels.pipeline(), operation, step, labels.branches()));
             }
             operationMeta.ifPresent(meta -> node2Operation.put(nodeName, meta));
         } catch (Exception e) {
@@ -250,6 +249,10 @@ public final class KsmlTagEnricher {
                 .append("processor_node_id", nodeId)
                 .append("unit", "ms")
                 .appendIfPresent("step", op.step);
+        // branch, and branch_2 and so on for nested branches
+        for (final var branch : op.branches) {
+            tags = tags.append(branch);
+        }
 
         // Add task-id and its components
         String taskId = kafkaName.tags().get("task-id");

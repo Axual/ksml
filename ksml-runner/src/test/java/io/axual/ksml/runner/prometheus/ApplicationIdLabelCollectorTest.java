@@ -104,7 +104,8 @@ class ApplicationIdLabelCollectorTest {
             final var prometheusConfig = new PrometheusConfig();
             prometheusConfig.enabled(true);
             final var registry = new PrometheusRegistry();
-            PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile(), ProcessorNodeLabels.EMPTY);
+            PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile(),
+                    new StreamsMetricLabels(APP_ID, APP_ID + "-", ProcessorNodeLabels.EMPTY));
 
             final var snapshots = registry.scrape();
 
@@ -129,24 +130,49 @@ class ApplicationIdLabelCollectorTest {
     class WithStubDelegate {
 
         @Test
-        @DisplayName("Takes the part before the UUID from client_id, or from thread_id when there is no client_id")
-        void takesApplicationIdBeforeUuid() {
+        @DisplayName("Adds the application.id to the clients and threads of Kafka Streams, from client_id or thread_id")
+        void addsApplicationIdOfKafkaStreams() {
             final var result = collect(
                     gauge("kafka_consumer_consumer_metrics_connection_count", Labels.of("client_id", CLIENT_ID + "-StreamThread-1-restore-consumer")),
                     gauge("kafka_streams_stream_metrics_alive_stream_threads", Labels.of("client_id", CLIENT_ID)),
                     gauge("kafka_streams_stream_task_metrics_process_rate", Labels.of("task_id", "0_0", "thread_id", CLIENT_ID + "-StreamThread-2")),
-                    gauge("kafka_streams_stream_thread_metrics_poll_rate", Labels.of("thread_id", "my-app-v2-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-GlobalStreamThread")));
+                    gauge("kafka_streams_stream_thread_metrics_poll_rate", Labels.of("thread_id", CLIENT_ID + "-GlobalStreamThread")));
 
             assertEquals(APP_ID, applicationIdOf(result, "kafka_consumer_consumer_metrics_connection_count"));
             assertEquals(APP_ID, applicationIdOf(result, "kafka_streams_stream_metrics_alive_stream_threads"));
             assertEquals(APP_ID, applicationIdOf(result, "kafka_streams_stream_task_metrics_process_rate"));
-            // dashes in the application.id are kept, only the UUID and what follows it are cut off
-            assertEquals("my-app-v2", applicationIdOf(result, "kafka_streams_stream_thread_metrics_poll_rate"));
+            assertEquals(APP_ID, applicationIdOf(result, "kafka_streams_stream_thread_metrics_poll_rate"));
         }
 
         @Test
-        @DisplayName("Adds no label without a UUID in the client id, without a client or thread id, or outside the Kafka families")
-        void addsNoLabelWhenThereIsNoApplicationId() {
+        @DisplayName("Adds the application.id when client.id is set, so the names have no UUID")
+        void addsApplicationIdWithClientId() {
+            final var collector = new ApplicationIdLabelCollector(new StubCollector(MetricSnapshots.builder()
+                    .metricSnapshot(gauge("kafka_consumer_consumer_metrics_connection_count", Labels.of("client_id", "orders-pod-1-StreamThread-1-consumer")))
+                    .metricSnapshot(gauge("kafka_streams_stream_metrics_alive_stream_threads", Labels.of("client_id", "orders-pod-1")))
+                    .build()), "orders-app", "orders-pod-1");
+
+            final var result = collector.collect();
+
+            assertEquals("orders-app", applicationIdOf(result, "kafka_consumer_consumer_metrics_connection_count"));
+            assertEquals("orders-app", applicationIdOf(result, "kafka_streams_stream_metrics_alive_stream_threads"));
+        }
+
+        @Test
+        @DisplayName("Adds the whole application.id when it contains a UUID itself")
+        void addsApplicationIdWithUuid() {
+            final var applicationId = "team-a-1b2c3d4e-0000-1111-2222-333344445555";
+            final var collector = new ApplicationIdLabelCollector(new StubCollector(MetricSnapshots.builder()
+                    .metricSnapshot(gauge("kafka_streams_stream_thread_metrics_poll_rate",
+                            Labels.of("thread_id", applicationId + "-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1")))
+                    .build()), applicationId, applicationId + "-");
+
+            assertEquals(applicationId, applicationIdOf(collector.collect(), "kafka_streams_stream_thread_metrics_poll_rate"));
+        }
+
+        @Test
+        @DisplayName("Adds no label for another client, without a client or thread id, or outside the Kafka families")
+        void addsNoLabelForOtherClients() {
             final var result = collect(
                     gauge("kafka_producer_producer_metrics_record_send_rate", Labels.of("client_id", "producer-1")),
                     gauge("kafka_admin_client_admin_client_metrics_connection_count", Labels.of("node_id", "node--1")),
@@ -155,6 +181,15 @@ class ApplicationIdLabelCollectorTest {
             assertNull(applicationIdOf(result, "kafka_producer_producer_metrics_record_send_rate"));
             assertNull(applicationIdOf(result, "kafka_admin_client_admin_client_metrics_connection_count"));
             assertNull(applicationIdOf(result, "jvm_threads_current"));
+        }
+
+        @Test
+        @DisplayName("Adds no label without Kafka Streams in the runner")
+        void addsNoLabelWithoutKafkaStreams() {
+            final var metric = gauge("kafka_producer_producer_metrics_record_send_rate", Labels.of("client_id", CLIENT_ID));
+            final var collector = new ApplicationIdLabelCollector(new StubCollector(MetricSnapshots.builder().metricSnapshot(metric).build()), null, null);
+
+            assertSame(metric, byName(collector.collect(), "kafka_producer_producer_metrics_record_send_rate"));
         }
 
         @Test
@@ -179,7 +214,7 @@ class ApplicationIdLabelCollectorTest {
                     .build();
             final var jvm = gauge("jvm_threads_current", Labels.EMPTY);
             final var result = new ApplicationIdLabelCollector(new StubCollector(
-                    MetricSnapshots.builder().metricSnapshot(counter).metricSnapshot(jvm).build())).collect();
+                    MetricSnapshots.builder().metricSnapshot(counter).metricSnapshot(jvm).build()), APP_ID, APP_ID + "-").collect();
 
             final var enriched = assertInstanceOf(CounterSnapshot.class, byName(result, "kafka_producer_producer_metrics_record_send"));
             final var dataPoint = enriched.getDataPoints().get(0);
@@ -196,7 +231,7 @@ class ApplicationIdLabelCollectorTest {
             final var stub = new StubCollector(MetricSnapshots.builder()
                     .metricSnapshot(gauge("kafka_streams_stream_metrics_alive_stream_threads", Labels.of("client_id", CLIENT_ID)))
                     .build());
-            final var collector = new ApplicationIdLabelCollector(stub);
+            final var collector = new ApplicationIdLabelCollector(stub, APP_ID, APP_ID + "-");
             final Predicate<String> all = name -> true;
 
             assertEquals(stub.getPrometheusNames(), collector.getPrometheusNames());
@@ -209,7 +244,7 @@ class ApplicationIdLabelCollectorTest {
             for (final var snapshot : snapshots) {
                 builder.metricSnapshot(snapshot);
             }
-            return new ApplicationIdLabelCollector(new StubCollector(builder.build())).collect();
+            return new ApplicationIdLabelCollector(new StubCollector(builder.build()), APP_ID, APP_ID + "-").collect();
         }
     }
 

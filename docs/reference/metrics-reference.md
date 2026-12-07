@@ -55,14 +55,16 @@ recorded for all function types (forEach, mapper, predicate, etc.).
 The `ksml_record_e2e_latency_*_ms` gauges report the latency of a record measured from the source topic
 to a specific processor node, as reported by Kafka Streams and enriched with KSML context.
 
-The `namespace` and `pipeline` labels follow the [Pipeline Labels of Processor Nodes](#pipeline-labels-of-processor-nodes). The `operation_name` and `step` labels come from the generated node name. A step with `name:` has its name as `operation_name`, and no `step` label.
+The `namespace`, `pipeline` and `branch` labels follow the
+[Pipeline Labels of Processor Nodes](#pipeline-labels-of-processor-nodes). The `operation_name` and `step` labels
+come from the generated node name. A step with `name:` has its name as `operation_name`, and no `step` label.
 
 | Property | Value |
 |----------|-------|
 | Metrics  | `ksml_record_e2e_latency_avg_ms`, `ksml_record_e2e_latency_min_ms`, `ksml_record_e2e_latency_max_ms` |
 | Type     | Gauge |
 | Unit     | Milliseconds |
-| Labels   | `namespace`, `pipeline`, `operation_name`, `processor_node_id`, `step`, `task_id`, `subtopology`, `partition`, `unit` |
+| Labels   | `namespace`, `pipeline`, `operation_name`, `processor_node_id`, `step`, `branch`, `task_id`, `subtopology`, `partition`, `unit` |
 
 ### User-Defined Metrics
 
@@ -118,12 +120,14 @@ metric name can be reused with different tag combinations to produce distinct se
 
 ## Pipeline Labels of Processor Nodes
 
-The `ksml_record_e2e_latency_*` metrics and the per-node metrics of Kafka Streams get their `namespace` and
-`pipeline` labels in the same way:
+The `ksml_record_e2e_latency_*` metrics and the per-node metrics of Kafka Streams get their `namespace`,
+`pipeline` and `branch` labels in the same way:
 
 - A node gets the namespace and pipeline of the step it belongs to, with or without `name:`.
 - The nodes that Kafka Streams adds to a step, such as those of a join or a repartition, get the labels of that step.
-- Nodes in a `branch` get the pipeline of the branch.
+- Nodes in a `branch` get the pipeline of the branch. The steps in a branch also get a `branch` label, for example
+  `branch="branch1"`, as on the `ksml_execution_time` metric. A nested branch also has `branch_2`, `branch_3` and so
+  on.
 - A source node read by several pipelines of one namespace has only `namespace`.
 - A source node read by several namespaces has no labels, and no `ksml_record_e2e_latency_*` metrics.
 
@@ -146,8 +150,15 @@ The same endpoint also exposes standard metrics collected by the underlying libr
 defined by KSML and are documented by their respective projects, so they are listed here by category
 rather than individually:
 
-- Kafka Streams, producer, consumer and admin client metrics, under their original `kafka.*` names. The [Apache Kafka Monitoring documentation](https://kafka.apache.org/documentation/#monitoring) describes them, and their `# HELP` line has Kafka's description. They have an `application_id` label with the `application.id` of the KSML application. This label is missing on the metrics of the producer that runs KSML `producers:` definitions. It is also missing on all of them when you set `client.id` in the Kafka configuration.
-- The per-node metrics of Kafka Streams (`kafka_streams_stream_processor_node_metrics_*`) also have `namespace` and `pipeline` labels for the node in `processor_node_id`. See [Pipeline Labels of Processor Nodes](#pipeline-labels-of-processor-nodes).
+- Kafka Streams, producer, consumer and admin client metrics, under their original `kafka.*` names. The
+  [Apache Kafka Monitoring documentation](https://kafka.apache.org/documentation/#monitoring) describes them, and
+  their `# HELP` line has Kafka's description.
+- The metrics of Kafka Streams and its clients have an `application_id` label with the `application.id` of the KSML
+  application. The producer that runs KSML `producers:` definitions has this label only when you set `client.id` in
+  the Kafka configuration.
+- The per-node metrics of Kafka Streams (`kafka_streams_stream_processor_node_metrics_*`) also have `namespace`,
+  `pipeline` and `branch` labels for the node in `processor_node_id`. See
+  [Pipeline Labels of Processor Nodes](#pipeline-labels-of-processor-nodes).
 - JVM metrics (memory, garbage collection, threads) under the `jvm_` prefix.
 - Operating system metrics (memory and CPU) under the `os_` prefix.
 - Exporter operational metrics such as `jmx_scrape_duration_seconds` and `jmx_config_reload_success_total`.

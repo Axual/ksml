@@ -47,7 +47,6 @@ import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.FatalError;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.metric.Metrics;
-import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContext;
 import io.axual.ksml.rest.server.ComponentState;
@@ -71,6 +70,7 @@ import io.axual.ksml.runner.exception.ConfigException;
 import io.axual.ksml.runner.notation.MetricsRegistryNotationMetrics;
 import io.axual.ksml.runner.notation.NotationFactories;
 import io.axual.ksml.runner.prometheus.PrometheusExport;
+import io.axual.ksml.runner.prometheus.StreamsMetricLabels;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -367,7 +367,8 @@ public class KSMLRunner {
         var shutdownHook = new Thread(() -> shutdownRunners(producer, streams, runnersDone, SHUTDOWN_HOOK_TIMEOUT));
         Runtime.getRuntime().addShutdownHook(shutdownHook);
 
-        try (var prometheusExport = new PrometheusExport(prometheusConfig, streams != null ? streams.processorNodeLabels() : ProcessorNodeLabels.EMPTY)) {
+        final var metricLabels = streams != null ? streams.metricLabels() : StreamsMetricLabels.EMPTY;
+        try (var prometheusExport = new PrometheusExport(prometheusConfig, metricLabels)) {
             prometheusExport.start();
             final var executorService = Executors.newFixedThreadPool(2);
 

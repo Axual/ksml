@@ -36,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -125,6 +126,7 @@ class ProcessorNodeLabelsTest {
         final var audit = new Labels(NAMESPACE, "audit");
         final var stock = new Labels(NAMESPACE, "stock");
         final var returns = new Labels(NAMESPACE, "returns");
+        final var returnsBranch1 = new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch1")));
         assertThat(labels).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
                 // A step without name:, and a step with name:
                 Map.entry("stable_pipelines_audit_via_step1_filter", audit),
@@ -143,14 +145,15 @@ class ProcessorNodeLabelsTest {
                 Map.entry("stable_stock_count", stock),
                 Map.entry("stable_pipelines_stock_via_step3_toStream", stock),
                 Map.entry("stable_pipelines_stock_to", stock),
-                // The nodes of a branch, and of the pipelines in it, are in the pipeline of the branch
+                // The nodes of a branch are in the pipeline of the branch, and the nodes of the pipelines in it also
+                // get their branch
                 Map.entry("returns", returns),
                 Map.entry("stable_pipelines_returns_branch", returns),
                 Map.entry("stable_pipelines_returns_branch0", returns),
                 Map.entry("stable_pipelines_returns_branch1", returns),
-                Map.entry("stable_pipelines_returns_branch_branch1_via_step1_peek", returns),
-                Map.entry("stable_pipelines_returns_branch_branch1_to", returns),
-                Map.entry("stable_pipelines_returns_branch_branch2_forEach", returns)));
+                Map.entry("stable_pipelines_returns_branch_branch1_via_step1_peek", returnsBranch1),
+                Map.entry("stable_pipelines_returns_branch_branch1_to", returnsBranch1),
+                Map.entry("stable_pipelines_returns_branch_branch2_forEach", new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch2"))))));
     }
 
     @Test
@@ -256,6 +259,48 @@ class ProcessorNodeLabelsTest {
     }
 
     @Test
+    @DisplayName("the nodes of a nested branch get all its branches, outermost first")
+    void nestedBranch() {
+        final var labels = labelsOf(STREAMS + """
+                  returns:
+                    from: returns
+                    branch:
+                      - if:
+                          expression: key == 'a'
+                        branch:
+                          - if:
+                              expression: value == 'b'
+                            to: invoices
+                          - forEach:
+                              code: log.info("other {}", key)
+                      - forEach:
+                          code: log.info("other {}", key)
+                """);
+
+        assertThat(labels.get("stable_pipelines_returns_branch_branch1_branch_branch1_to"))
+                .isEqualTo(new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch1"), new MetricTag("branch_2", "branch1"))));
+        assertThat(labels.get("stable_pipelines_returns_branch_branch2_forEach"))
+                .isEqualTo(new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch2"))));
+    }
+
+    @Test
+    @DisplayName("a node that serves several branches of one pipeline gets the pipeline, without a branch")
+    void nodeOfSeveralBranches() {
+        final ProcessorSupplier<Object, Object, Object, Object> supplier = NoOpProcessor::new;
+        final var topology = new Topology()
+                .addSource("returns", "returns")
+                .addProcessor("ns_pipelines_returns_branch_branch1_forEach", supplier, "returns")
+                .addProcessor("ns_pipelines_returns_branch_branch2_forEach", supplier, "returns");
+        final var operations = Map.of(
+                "ns_pipelines_returns_branch_branch1_forEach", new Labels("ns", "returns", List.of(new MetricTag("branch", "branch1"))),
+                "ns_pipelines_returns_branch_branch2_forEach", new Labels("ns", "returns", List.of(new MetricTag("branch", "branch2"))));
+
+        final var labels = ProcessorNodeLabels.of(topology.describe(), operations);
+
+        assertThat(labels.get("returns")).isEqualTo(new Labels("ns", "returns"));
+    }
+
+    @Test
     @DisplayName("the e2e latency metrics of a node get the same namespace and pipeline as its per-node metrics")
     void e2eLatencyLabels() {
         try (final var generator = new TopologyGenerator(APPLICATION_ID)) {
@@ -277,7 +322,11 @@ class ProcessorNodeLabelsTest {
             assertThat(e2eLatencyTags(enricher, "stable_log-order"))
                     .containsEntry("pipeline", "audit").containsEntry("operation_name", "log-order").doesNotContainKey("step");
             assertThat(e2eLatencyTags(enricher, "stable_pipelines_returns_branch_branch1_via_step1_peek"))
-                    .containsEntry("pipeline", "returns").containsEntry("operation_name", "peek").containsEntry("step", "1");
+                    .containsEntry("pipeline", "returns").containsEntry("branch", "branch1")
+                    .containsEntry("operation_name", "peek").containsEntry("step", "1");
+            assertThat(e2eLatencyTags(enricher, "stable_pipelines_returns_branch_branch2_forEach"))
+                    .containsEntry("pipeline", "returns").containsEntry("branch", "branch2");
+            assertThat(e2eLatencyTags(enricher, "stable_pipelines_audit_forEach")).doesNotContainKey("branch");
             assertThat(e2eLatencyTags(enricher, "orders"))
                     .containsEntry("namespace", NAMESPACE).doesNotContainKey("pipeline").containsEntry("operation_name", "orders");
         }

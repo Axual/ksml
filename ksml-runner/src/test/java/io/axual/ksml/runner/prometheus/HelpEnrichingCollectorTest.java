@@ -24,7 +24,6 @@ import io.axual.ksml.metric.MetricName;
 import io.axual.ksml.metric.MetricTag;
 import io.axual.ksml.metric.MetricTags;
 import io.axual.ksml.metric.MetricsRegistry;
-import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.runner.config.PrometheusConfig;
 import io.axual.ksml.runner.notation.MetricsRegistryNotationMetrics;
 import io.prometheus.jmx.JmxCollector;
@@ -165,7 +164,7 @@ class HelpEnrichingCollectorTest {
             prometheusConfig.enabled(true);
             final var prometheusRegistry = new PrometheusRegistry();
 
-            PrometheusExport.registerJmxCollectorWithHelpText(prometheusRegistry, prometheusConfig.getConfigFile(), ProcessorNodeLabels.EMPTY);
+            PrometheusExport.registerJmxCollectorWithHelpText(prometheusRegistry, prometheusConfig.getConfigFile(), StreamsMetricLabels.EMPTY);
 
             final var snapshots = prometheusRegistry.scrape();
             final var names = snapshots.stream().map(s -> s.getMetadata().getName()).toList();

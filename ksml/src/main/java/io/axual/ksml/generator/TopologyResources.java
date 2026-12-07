@@ -47,7 +47,7 @@ public class TopologyResources extends TopologyBaseResources {
     private final Map<String, TopicDefinition> topics = new HashMap<>();
     // All registered operation names
     private final Set<String> operationNames = new HashSet<>();
-    // The namespace and pipeline of each operation, for the labels of the metrics of its processor nodes
+    // The namespace, pipeline and branches of each operation, for the labels of the metrics of its processor nodes
     private final Map<String, ProcessorNodeLabels.Labels> operationLabels = new HashMap<>();
     // Number of operations with a store per pipeline, branches and type, for their names
     private final Map<List<String>, Integer> storeOperationCounts = new HashMap<>();
@@ -102,7 +102,7 @@ public class TopologyResources extends TopologyBaseResources {
         operationNames.addAll(names);
     }
 
-    // The namespace and pipeline of each operation, by operation name
+    // The namespace, pipeline and branches of each operation, by operation name
     public Map<String, ProcessorNodeLabels.Labels> operationLabels() {
         return Collections.unmodifiableMap(operationLabels);
     }
@@ -113,10 +113,12 @@ public class TopologyResources extends TopologyBaseResources {
 
     private String addOperationLabels(String name, MetricTags tags) {
         String pipeline = null;
+        final var branches = new ArrayList<MetricTag>();
         for (final var tag : tags) {
             if (tag.key().equals(KSMLDSL.PIPELINE)) pipeline = tag.value();
+            if (isBranchTag(tag.key())) branches.add(tag);
         }
-        operationLabels.put(name, new ProcessorNodeLabels.Labels(namespace(), pipeline));
+        operationLabels.put(name, new ProcessorNodeLabels.Labels(namespace(), pipeline, branches));
         return name;
     }
 

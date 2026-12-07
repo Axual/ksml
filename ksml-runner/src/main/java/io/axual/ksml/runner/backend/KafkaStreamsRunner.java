@@ -38,6 +38,7 @@ import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.python.PythonContextConfig;
 import io.axual.ksml.runner.config.ApplicationServerConfig;
 import io.axual.ksml.runner.exception.RunnerException;
+import io.axual.ksml.runner.prometheus.StreamsMetricLabels;
 import io.axual.ksml.runner.streams.KSMLClientSupplier;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.store.StoreUpgrade.SharedJoinStore;
@@ -108,6 +109,9 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     private final KafkaStreams kafkaStreams;
     // Holds the Python contexts that the topology runs in, closed after Kafka Streams; null without a generated topology
     private final TopologyGenerator topologyGenerator;
+    // For the application_id label of the metrics of Kafka Streams, see metricLabels()
+    private final String streamsApplicationId;
+    private final String clientIdPrefix;
     private final AtomicBoolean stopRunning = new AtomicBoolean(false);
     // Default sleep durations that can be overridden in tests
     private long startupSleepMs = 1000;
@@ -174,6 +178,8 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         log.info("Constructing Kafka Backend");
 
         final var streamsProps = getStreamsConfig(config.kafkaConfig, config.storageDirectory, config.appServer);
+        streamsApplicationId = (String) streamsProps.get(StreamsConfig.APPLICATION_ID_CONFIG);
+        clientIdPrefix = clientIdPrefix(streamsProps);
 
         final var defaultAppId = "ksmlApplicationId";
         final var applicationId = config.kafkaConfig != null ? config.kafkaConfig.getOrDefault(StreamsConfig.APPLICATION_ID_CONFIG, defaultAppId) : defaultAppId;
@@ -462,6 +468,8 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         this.topologyGenerator = topologyGenerator;
 
         final var streamsProps = getStreamsConfig(config.kafkaConfig, config.storageDirectory, config.appServer);
+        streamsApplicationId = (String) streamsProps.get(StreamsConfig.APPLICATION_ID_CONFIG);
+        clientIdPrefix = clientIdPrefix(streamsProps);
 
         streamsProps.put(StreamsConfig.METRIC_REPORTER_CLASSES_CONFIG,
                 "io.axual.ksml.metric.KsmlMetricsReporter," +
@@ -546,6 +554,18 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     /** The namespace and pipeline of the processor nodes of the topology, for the labels of their metrics. */
     public ProcessorNodeLabels processorNodeLabels() {
         return topologyGenerator != null ? topologyGenerator.processorNodeLabels() : ProcessorNodeLabels.EMPTY;
+    }
+
+    /** The labels that the Prometheus export adds to the metrics of Kafka Streams. */
+    public StreamsMetricLabels metricLabels() {
+        return new StreamsMetricLabels(streamsApplicationId, clientIdPrefix, processorNodeLabels());
+    }
+
+    // Kafka Streams names its clients and threads after client.id when it is set, and after
+    // <application.id>-<process UUID> otherwise
+    static String clientIdPrefix(Map<String, Object> streamsProps) {
+        final var clientId = (String) streamsProps.get(StreamsConfig.CLIENT_ID_CONFIG);
+        return clientId != null && !clientId.isEmpty() ? clientId : streamsProps.get(StreamsConfig.APPLICATION_ID_CONFIG) + "-";
     }
 
     /**

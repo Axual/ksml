@@ -111,6 +111,10 @@ class KafkaStreamsRunnerMetricLabelsTest {
             final var audit = new Labels("test", "audit");
             assertThat(runner.processorNodeLabels().get("test_log-order")).isEqualTo(audit);
             assertThat(runner.processorNodeLabels().get("orders")).isEqualTo(audit);
+            final var metricLabels = runner.metricLabels();
+            assertThat(metricLabels.applicationId()).isEqualTo("test-id");
+            assertThat(metricLabels.clientIdPrefix()).isEqualTo("test-id-");
+            assertThat(metricLabels.processorNodeLabels().get("test_log-order")).isEqualTo(audit);
 
             final var enricher = (KsmlTagEnricher) streamsProperties.get().get(KsmlMetricsReporter.ENRICHER_INSTANCE_CONFIG);
             final var e2eName = enricher.toKsmlMetricName(new MetricName("record-e2e-latency-avg", KsmlTagEnricher.STREAM_PROCESSOR_GROUP, "",
@@ -118,5 +122,16 @@ class KafkaStreamsRunnerMetricLabelsTest {
             assertThat(e2eName).isNotNull();
             assertThat(e2eName.tags()).contains(new MetricTag("namespace", "test"), new MetricTag("pipeline", "audit"));
         }
+    }
+
+    @Test
+    @DisplayName("the clients of Kafka Streams are named after client.id when it is set, and after the application.id otherwise")
+    void clientIdPrefix() {
+        assertThat(KafkaStreamsRunner.clientIdPrefix(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app")))
+                .isEqualTo("orders-app-");
+        assertThat(KafkaStreamsRunner.clientIdPrefix(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app", StreamsConfig.CLIENT_ID_CONFIG, "")))
+                .isEqualTo("orders-app-");
+        assertThat(KafkaStreamsRunner.clientIdPrefix(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app", StreamsConfig.CLIENT_ID_CONFIG, "orders-pod-1")))
+                .isEqualTo("orders-pod-1");
     }
 }

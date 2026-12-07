@@ -21,7 +21,6 @@ package io.axual.ksml.runner.prometheus;
  */
 
 import io.axual.ksml.metric.Metrics;
-import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.runner.config.PrometheusConfig;
 import io.prometheus.jmx.BuildInfoMetrics;
 import io.prometheus.jmx.JmxCollector;
@@ -46,22 +45,22 @@ import java.util.Optional;
 public class PrometheusExport implements Closeable {
 
     private final PrometheusConfig config;
-    private final ProcessorNodeLabels processorNodeLabels;
+    private final StreamsMetricLabels streamsMetricLabels;
 
     private HTTPServer httpServer;
 
     public PrometheusExport(PrometheusConfig config) {
-        this(config, ProcessorNodeLabels.EMPTY);
+        this(config, StreamsMetricLabels.EMPTY);
     }
 
     /**
      * @param config              the configuration, of which a copy is used
-     * @param processorNodeLabels the namespace and pipeline of the processor nodes of the topology
+     * @param streamsMetricLabels what the labels of the metrics of Kafka Streams are made of
      */
-    public PrometheusExport(PrometheusConfig config, ProcessorNodeLabels processorNodeLabels) {
+    public PrometheusExport(PrometheusConfig config, StreamsMetricLabels streamsMetricLabels) {
         // Use a copy of the provided config
         this.config = new PrometheusConfig(config);
-        this.processorNodeLabels = processorNodeLabels;
+        this.streamsMetricLabels = streamsMetricLabels;
     }
 
     @Synchronized
@@ -80,7 +79,7 @@ public class PrometheusExport implements Closeable {
 
         new BuildInfoMetrics().register(PrometheusRegistry.defaultRegistry);
         JvmMetrics.builder().register(PrometheusRegistry.defaultRegistry);
-        registerJmxCollectorWithHelpText(PrometheusRegistry.defaultRegistry, configFile, processorNodeLabels);
+        registerJmxCollectorWithHelpText(PrometheusRegistry.defaultRegistry, configFile, streamsMetricLabels);
 
         httpServer = new HTTPServerFactory()
                 .createHTTPServer(
@@ -99,13 +98,15 @@ public class PrometheusExport implements Closeable {
      * MultiCollector leaves those operational metrics in place, while the wrapper exposes the JMX
      * metrics with descriptive HELP text. An {@link ApplicationIdLabelCollector} around it adds the
      * {@code application_id} label to the Kafka metrics, and a {@link ProcessorNodeLabelCollector} the
-     * {@code namespace} and {@code pipeline} labels to the per-node metrics of Kafka Streams.
+     * {@code namespace}, {@code pipeline} and {@code branch} labels to the per-node metrics of Kafka Streams.
      */
-    static void registerJmxCollectorWithHelpText(PrometheusRegistry registry, File configFile, ProcessorNodeLabels processorNodeLabels) throws IOException, MalformedObjectNameException {
+    static void registerJmxCollectorWithHelpText(PrometheusRegistry registry, File configFile, StreamsMetricLabels labels) throws IOException, MalformedObjectNameException {
         final var jmxCollector = new JmxCollector(configFile, JmxCollector.Mode.AGENT);
         jmxCollector.register(registry);
         registry.unregister(jmxCollector);
-        registry.register(new ProcessorNodeLabelCollector(new ApplicationIdLabelCollector(new HelpEnrichingCollector(jmxCollector)), processorNodeLabels));
+        final var withHelp = new HelpEnrichingCollector(jmxCollector);
+        final var withApplicationId = new ApplicationIdLabelCollector(withHelp, labels.applicationId(), labels.clientIdPrefix());
+        registry.register(new ProcessorNodeLabelCollector(withApplicationId, labels.processorNodeLabels()));
     }
 
     public synchronized void stop() {

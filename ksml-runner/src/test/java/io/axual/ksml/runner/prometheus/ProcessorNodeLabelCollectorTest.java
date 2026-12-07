@@ -20,6 +20,7 @@ package io.axual.ksml.runner.prometheus;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.metric.MetricTag;
 import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.runner.config.PrometheusConfig;
 import io.prometheus.metrics.model.registry.MultiCollector;
@@ -62,9 +63,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  * the other exercises the label logic with a stub delegate.
  */
 class ProcessorNodeLabelCollectorTest {
-    private static final String THREAD_ID = "io.ksml.example.processor-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1";
+    private static final String APPLICATION_ID = "io.ksml.example.processor";
+    private static final String THREAD_ID = APPLICATION_ID + "-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1";
     private static final String LATENCY = "kafka_streams_stream_processor_node_metrics_record_e2e_latency_avg";
 
+    private static final String NESTED_BRANCH_NODE = "shop_pipelines_returns_branch_branch2_branch_branch1_forEach";
     // Source "orders" is read by pipelines audit and billing, source "stock_updates" only by stock
     private static final ProcessorNodeLabels NODE_LABELS = nodeLabels();
 
@@ -75,11 +78,15 @@ class ProcessorNodeLabelCollectorTest {
                 .addProcessor("shop_log-order", supplier, "orders")
                 .addProcessor("shop_pipelines_billing_to", supplier, "orders")
                 .addSource("stock_updates", "stock_updates")
-                .addProcessor("shop_pipelines_stock_forEach", supplier, "stock_updates");
+                .addProcessor("shop_pipelines_stock_forEach", supplier, "stock_updates")
+                .addSource("returns", "returns")
+                .addProcessor(NESTED_BRANCH_NODE, supplier, "returns");
         return ProcessorNodeLabels.of(topology.describe(), Map.of(
                 "shop_log-order", new ProcessorNodeLabels.Labels("shop", "audit"),
                 "shop_pipelines_billing_to", new ProcessorNodeLabels.Labels("shop", "billing"),
-                "shop_pipelines_stock_forEach", new ProcessorNodeLabels.Labels("shop", "stock")));
+                "shop_pipelines_stock_forEach", new ProcessorNodeLabels.Labels("shop", "stock"),
+                NESTED_BRANCH_NODE, new ProcessorNodeLabels.Labels("shop", "returns",
+                        List.of(new MetricTag("branch", "branch2"), new MetricTag("branch_2", "branch1")))));
     }
 
     @Nested
@@ -108,7 +115,8 @@ class ProcessorNodeLabelCollectorTest {
             final var prometheusConfig = new PrometheusConfig();
             prometheusConfig.enabled(true);
             final var registry = new PrometheusRegistry();
-            PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile(), NODE_LABELS);
+            PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile(),
+                    new StreamsMetricLabels(APPLICATION_ID, APPLICATION_ID + "-", NODE_LABELS));
 
             final var labels = labelsOf(registry.scrape(), LATENCY);
 
@@ -116,7 +124,7 @@ class ProcessorNodeLabelCollectorTest {
             assertEquals("audit", labels.get(PIPELINE_LABEL), labels.toString());
             assertEquals("shop_log-order", labels.get("processor_node_id"), labels.toString());
             assertEquals("0_0", labels.get("task_id"), labels.toString());
-            assertEquals("io.ksml.example.processor", labels.get(APPLICATION_ID_LABEL), labels.toString());
+            assertEquals(APPLICATION_ID, labels.get(APPLICATION_ID_LABEL), labels.toString());
         }
     }
 
@@ -135,6 +143,20 @@ class ProcessorNodeLabelCollectorTest {
             assertEquals("stock", labelsOf(result, LATENCY).get(PIPELINE_LABEL));
             assertEquals("shop", labelsOf(result, LATENCY + "_shared").get(NAMESPACE_LABEL));
             assertNull(labelsOf(result, LATENCY + "_shared").get(PIPELINE_LABEL));
+        }
+
+        @Test
+        @DisplayName("Adds the branches of a node in a branch, and no branch label for other nodes")
+        void addsBranchLabels() {
+            final var result = collect(
+                    gauge(LATENCY, Labels.of("processor_node_id", NESTED_BRANCH_NODE)),
+                    gauge(LATENCY + "_other", Labels.of("processor_node_id", "stock_updates")));
+
+            final var labels = labelsOf(result, LATENCY);
+            assertEquals("returns", labels.get(PIPELINE_LABEL));
+            assertEquals("branch2", labels.get("branch"));
+            assertEquals("branch1", labels.get("branch_2"));
+            assertNull(labelsOf(result, LATENCY + "_other").get("branch"));
         }
 
         @Test

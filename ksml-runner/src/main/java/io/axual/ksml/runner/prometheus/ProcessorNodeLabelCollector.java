@@ -25,7 +25,7 @@ import io.prometheus.metrics.model.registry.MultiCollector;
 import io.prometheus.metrics.model.snapshots.Labels;
 
 /**
- * Wraps another collector and adds {@code namespace} and {@code pipeline} labels to the per-node
+ * Wraps another collector and adds {@code namespace}, {@code pipeline} and {@code branch} labels to the per-node
  * metrics of Kafka Streams ({@code kafka_streams_stream_processor_node_metrics_*}), from the
  * {@code processor_node_id} label. A node that serves several pipelines gets only {@code namespace},
  * or no labels when it serves several namespaces. See {@link ProcessorNodeLabels}.
@@ -58,7 +58,12 @@ public final class ProcessorNodeLabelCollector extends LabelEnrichingCollector {
         if (nodeLabels == null) {
             return labels;
         }
-        final var result = labels.add(NAMESPACE_LABEL, nodeLabels.namespace());
-        return nodeLabels.pipeline() != null ? result.add(PIPELINE_LABEL, nodeLabels.pipeline()) : result;
+        var result = labels.add(NAMESPACE_LABEL, nodeLabels.namespace());
+        if (nodeLabels.pipeline() != null) result = result.add(PIPELINE_LABEL, nodeLabels.pipeline());
+        // branch, and branch_2 and so on for nested branches
+        for (final var branch : nodeLabels.branches()) {
+            if (!result.contains(branch.key())) result = result.add(branch.key(), branch.value());
+        }
+        return result;
     }
 }

@@ -24,13 +24,14 @@ import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * The namespace and pipeline of each processor node of a topology, for the labels of the per-node metrics of Kafka
- * Streams. A node gets them from the operation it belongs to:
+ * The namespace, pipeline and branches of each processor node of a topology, for the labels of the per-node metrics of
+ * Kafka Streams. A node gets them from the operation it belongs to:
  * <ul>
  *     <li>A node named after an operation, like {@code orders_pipelines_audit_forEach} or the node of a step with
  *     {@code name:}.</li>
@@ -39,7 +40,8 @@ import java.util.stream.Collectors;
  *     ({@code <operation>0}).</li>
  * </ul>
  * Other nodes, like the source of a topic, get the labels of the nodes they send records to: both when these are in
- * one pipeline, only the namespace when they are in several pipelines of one namespace, and none otherwise.
+ * one pipeline, only the namespace when they are in several pipelines of one namespace, and none otherwise. They get
+ * the branches only when all these nodes are in the same branch.
  */
 public final class ProcessorNodeLabels {
     public static final ProcessorNodeLabels EMPTY = new ProcessorNodeLabels(Map.of());
@@ -49,8 +51,17 @@ public final class ProcessorNodeLabels {
      *
      * @param namespace the namespace of the definition
      * @param pipeline  the pipeline, or null when the node serves several pipelines
+     * @param branches  the branches the node is in, outermost first, with the same keys as on the
+     *                  {@code ksml_execution_time} metric: {@code branch}, then {@code branch_2} and so on
      */
-    public record Labels(String namespace, String pipeline) {
+    public record Labels(String namespace, String pipeline, List<MetricTag> branches) {
+        public Labels {
+            branches = List.copyOf(branches);
+        }
+
+        public Labels(String namespace, String pipeline) {
+            this(namespace, pipeline, List.of());
+        }
     }
 
     private final Map<String, Labels> labelsByNode;
@@ -122,6 +133,9 @@ public final class ProcessorNodeLabels {
     private static Labels common(Set<Labels> labels) {
         if (labels.size() == 1) return labels.iterator().next();
         final var namespaces = labels.stream().map(Labels::namespace).collect(Collectors.toSet());
-        return namespaces.size() == 1 ? new Labels(namespaces.iterator().next(), null) : null;
+        if (namespaces.size() != 1) return null;
+        // Several branches of one pipeline
+        final var pipelines = labels.stream().map(Labels::pipeline).collect(Collectors.toSet());
+        return new Labels(namespaces.iterator().next(), pipelines.size() == 1 ? pipelines.iterator().next() : null);
     }
 }

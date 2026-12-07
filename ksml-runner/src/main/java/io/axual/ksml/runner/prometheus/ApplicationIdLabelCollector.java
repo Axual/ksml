@@ -24,33 +24,39 @@ import io.prometheus.metrics.model.registry.MultiCollector;
 import io.prometheus.metrics.model.snapshots.Labels;
 
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * Wraps another collector and adds an {@code application_id} label to the metrics of Kafka Streams
- * and its Kafka clients. Kafka Streams names its clients and threads
- * {@code <application.id>-<process UUID>-<suffix>}, for example
- * {@code io.ksml.example.processor-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1-consumer}, so the
- * label value is the part before the UUID.
+ * and its Kafka clients. Kafka Streams names its clients and threads after its client id, which is
+ * {@code client.id} when it is set, and {@code <application.id>-<process UUID>} otherwise, for example
+ * {@code io.ksml.example.processor-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1-consumer}. A metric
+ * whose client or thread name starts with this prefix gets the {@code application.id} that the runner
+ * passes in.
  */
 public final class ApplicationIdLabelCollector extends LabelEnrichingCollector {
     static final String APPLICATION_ID_LABEL = "application_id";
 
-    // Labels that hold the client or thread name; client-level metrics have client_id, the thread,
-    // task, processor node and store metrics of Kafka Streams have thread_id.
+    // client_id on client metrics, thread_id on thread, task, node and store metrics
     private static final List<String> SOURCE_LABELS = List.of("client_id", "thread_id");
 
-    // <application.id>-<8hex>-<4hex>-<4hex>-<4hex>-<12hex>, followed by a suffix or nothing
-    private static final Pattern APPLICATION_ID = Pattern.compile(
-            "^(.+?)-\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}(?:-.*)?$");
+    private final String applicationId;
+    private final String clientIdPrefix;
 
-    public ApplicationIdLabelCollector(MultiCollector delegate) {
+    /**
+     * @param delegate       the collector to wrap
+     * @param applicationId  the {@code application.id} of Kafka Streams, or null to add no label
+     * @param clientIdPrefix the start of the names of the clients and threads of Kafka Streams:
+     *                       {@code client.id} when it is set, {@code <application.id>-} otherwise
+     */
+    public ApplicationIdLabelCollector(MultiCollector delegate, String applicationId, String clientIdPrefix) {
         super(delegate);
+        this.applicationId = applicationId;
+        this.clientIdPrefix = clientIdPrefix;
     }
 
     @Override
     protected boolean enriches(String metricName) {
-        return HelpEnrichingCollector.KAFKA_NAME_PREFIXES.stream().anyMatch(metricName::startsWith);
+        return applicationId != null && HelpEnrichingCollector.KAFKA_NAME_PREFIXES.stream().anyMatch(metricName::startsWith);
     }
 
     @Override
@@ -62,12 +68,10 @@ public final class ApplicationIdLabelCollector extends LabelEnrichingCollector {
         }
         for (final var sourceLabel : SOURCE_LABELS) {
             final var value = labels.get(sourceLabel);
-            if (value == null) {
-                continue;
+            if (value != null) {
+                // Another client, like the producer of producers: without client.id, gets no label
+                return value.startsWith(clientIdPrefix) ? labels.add(APPLICATION_ID_LABEL, applicationId) : labels;
             }
-            // A client.id set in the configuration has no UUID; then there is no application id to take.
-            final var matcher = APPLICATION_ID.matcher(value);
-            return matcher.matches() ? labels.add(APPLICATION_ID_LABEL, matcher.group(1)) : labels;
         }
         return labels;
     }
