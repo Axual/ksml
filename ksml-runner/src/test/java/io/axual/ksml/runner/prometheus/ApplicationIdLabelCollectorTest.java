@@ -105,7 +105,7 @@ class ApplicationIdLabelCollectorTest {
             prometheusConfig.enabled(true);
             final var registry = new PrometheusRegistry();
             PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile(),
-                    new StreamsMetricLabels(APP_ID, APP_ID + "-", ProcessorNodeLabels.EMPTY));
+                    new StreamsMetricLabels(APP_ID, null, ProcessorNodeLabels.EMPTY));
 
             final var snapshots = registry.scrape();
 
@@ -159,13 +159,29 @@ class ApplicationIdLabelCollectorTest {
         }
 
         @Test
+        @DisplayName("Adds no label to a client whose name only starts with client.id")
+        void addsNoLabelForClientWithLongerName() {
+            final var collector = new ApplicationIdLabelCollector(new StubCollector(MetricSnapshots.builder()
+                    .metricSnapshot(gauge("kafka_producer_producer_metrics_record_send_rate", Labels.of("client_id", "orders2")))
+                    .metricSnapshot(gauge("kafka_consumer_consumer_metrics_connection_count", Labels.of("client_id", "ordersync-consumer")))
+                    .metricSnapshot(gauge("kafka_streams_stream_thread_metrics_poll_rate", Labels.of("thread_id", "orders-StreamThread-1")))
+                    .build()), "orders-app", "orders");
+
+            final var result = collector.collect();
+
+            assertNull(applicationIdOf(result, "kafka_producer_producer_metrics_record_send_rate"));
+            assertNull(applicationIdOf(result, "kafka_consumer_consumer_metrics_connection_count"));
+            assertEquals("orders-app", applicationIdOf(result, "kafka_streams_stream_thread_metrics_poll_rate"));
+        }
+
+        @Test
         @DisplayName("Adds the whole application.id when it contains a UUID itself")
         void addsApplicationIdWithUuid() {
             final var applicationId = "team-a-1b2c3d4e-0000-1111-2222-333344445555";
             final var collector = new ApplicationIdLabelCollector(new StubCollector(MetricSnapshots.builder()
                     .metricSnapshot(gauge("kafka_streams_stream_thread_metrics_poll_rate",
                             Labels.of("thread_id", applicationId + "-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1")))
-                    .build()), applicationId, applicationId + "-");
+                    .build()), applicationId, null);
 
             assertEquals(applicationId, applicationIdOf(collector.collect(), "kafka_streams_stream_thread_metrics_poll_rate"));
         }
@@ -214,7 +230,7 @@ class ApplicationIdLabelCollectorTest {
                     .build();
             final var jvm = gauge("jvm_threads_current", Labels.EMPTY);
             final var result = new ApplicationIdLabelCollector(new StubCollector(
-                    MetricSnapshots.builder().metricSnapshot(counter).metricSnapshot(jvm).build()), APP_ID, APP_ID + "-").collect();
+                    MetricSnapshots.builder().metricSnapshot(counter).metricSnapshot(jvm).build()), APP_ID, null).collect();
 
             final var enriched = assertInstanceOf(CounterSnapshot.class, byName(result, "kafka_producer_producer_metrics_record_send"));
             final var dataPoint = enriched.getDataPoints().get(0);
@@ -231,7 +247,7 @@ class ApplicationIdLabelCollectorTest {
             final var stub = new StubCollector(MetricSnapshots.builder()
                     .metricSnapshot(gauge("kafka_streams_stream_metrics_alive_stream_threads", Labels.of("client_id", CLIENT_ID)))
                     .build());
-            final var collector = new ApplicationIdLabelCollector(stub, APP_ID, APP_ID + "-");
+            final var collector = new ApplicationIdLabelCollector(stub, APP_ID, null);
             final Predicate<String> all = name -> true;
 
             assertEquals(stub.getPrometheusNames(), collector.getPrometheusNames());
@@ -244,7 +260,7 @@ class ApplicationIdLabelCollectorTest {
             for (final var snapshot : snapshots) {
                 builder.metricSnapshot(snapshot);
             }
-            return new ApplicationIdLabelCollector(new StubCollector(builder.build()), APP_ID, APP_ID + "-").collect();
+            return new ApplicationIdLabelCollector(new StubCollector(builder.build()), APP_ID, null).collect();
         }
     }
 

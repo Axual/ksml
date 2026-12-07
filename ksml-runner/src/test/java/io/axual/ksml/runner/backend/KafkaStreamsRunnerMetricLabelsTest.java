@@ -113,7 +113,7 @@ class KafkaStreamsRunnerMetricLabelsTest {
             assertThat(runner.processorNodeLabels().get("orders")).isEqualTo(audit);
             final var metricLabels = runner.metricLabels();
             assertThat(metricLabels.applicationId()).isEqualTo("test-id");
-            assertThat(metricLabels.clientIdPrefix()).isEqualTo("test-id-");
+            assertThat(metricLabels.clientId()).isNull();
             assertThat(metricLabels.processorNodeLabels().get("test_log-order")).isEqualTo(audit);
 
             final var enricher = (KsmlTagEnricher) streamsProperties.get().get(KsmlMetricsReporter.ENRICHER_INSTANCE_CONFIG);
@@ -125,13 +125,11 @@ class KafkaStreamsRunnerMetricLabelsTest {
     }
 
     @Test
-    @DisplayName("the clients of Kafka Streams are named after client.id when it is set, and after the application.id otherwise")
-    void clientIdPrefix() {
-        assertThat(KafkaStreamsRunner.clientIdPrefix(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app")))
-                .isEqualTo("orders-app-");
-        assertThat(KafkaStreamsRunner.clientIdPrefix(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app", StreamsConfig.CLIENT_ID_CONFIG, "")))
-                .isEqualTo("orders-app-");
-        assertThat(KafkaStreamsRunner.clientIdPrefix(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app", StreamsConfig.CLIENT_ID_CONFIG, "orders-pod-1")))
+    @DisplayName("the client id is client.id when it is set, and null otherwise")
+    void clientId() {
+        assertThat(KafkaStreamsRunner.clientId(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app"))).isNull();
+        assertThat(KafkaStreamsRunner.clientId(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app", StreamsConfig.CLIENT_ID_CONFIG, ""))).isNull();
+        assertThat(KafkaStreamsRunner.clientId(Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app", StreamsConfig.CLIENT_ID_CONFIG, "orders-pod-1")))
                 .isEqualTo("orders-pod-1");
     }
 }

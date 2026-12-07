@@ -111,7 +111,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     private final TopologyGenerator topologyGenerator;
     // For the application_id label of the metrics of Kafka Streams, see metricLabels()
     private final String streamsApplicationId;
-    private final String clientIdPrefix;
+    private final String streamsClientId;
     private final AtomicBoolean stopRunning = new AtomicBoolean(false);
     // Default sleep durations that can be overridden in tests
     private long startupSleepMs = 1000;
@@ -179,7 +179,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
 
         final var streamsProps = getStreamsConfig(config.kafkaConfig, config.storageDirectory, config.appServer);
         streamsApplicationId = (String) streamsProps.get(StreamsConfig.APPLICATION_ID_CONFIG);
-        clientIdPrefix = clientIdPrefix(streamsProps);
+        streamsClientId = clientId(streamsProps);
 
         final var defaultAppId = "ksmlApplicationId";
         final var applicationId = config.kafkaConfig != null ? config.kafkaConfig.getOrDefault(StreamsConfig.APPLICATION_ID_CONFIG, defaultAppId) : defaultAppId;
@@ -469,7 +469,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
 
         final var streamsProps = getStreamsConfig(config.kafkaConfig, config.storageDirectory, config.appServer);
         streamsApplicationId = (String) streamsProps.get(StreamsConfig.APPLICATION_ID_CONFIG);
-        clientIdPrefix = clientIdPrefix(streamsProps);
+        streamsClientId = clientId(streamsProps);
 
         streamsProps.put(StreamsConfig.METRIC_REPORTER_CLASSES_CONFIG,
                 "io.axual.ksml.metric.KsmlMetricsReporter," +
@@ -558,14 +558,13 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
 
     /** The labels that the Prometheus export adds to the metrics of Kafka Streams. */
     public StreamsMetricLabels metricLabels() {
-        return new StreamsMetricLabels(streamsApplicationId, clientIdPrefix, processorNodeLabels());
+        return new StreamsMetricLabels(streamsApplicationId, streamsClientId, processorNodeLabels());
     }
 
-    // Kafka Streams names its clients and threads after client.id when it is set, and after
-    // <application.id>-<process UUID> otherwise
-    static String clientIdPrefix(Map<String, Object> streamsProps) {
+    // The client.id, or null when it is not set, so Kafka Streams names its clients after the application.id
+    static String clientId(Map<String, Object> streamsProps) {
         final var clientId = (String) streamsProps.get(StreamsConfig.CLIENT_ID_CONFIG);
-        return clientId != null && !clientId.isEmpty() ? clientId : streamsProps.get(StreamsConfig.APPLICATION_ID_CONFIG) + "-";
+        return clientId != null && !clientId.isEmpty() ? clientId : null;
     }
 
     /**

@@ -27,11 +27,11 @@ import java.util.List;
 
 /**
  * Wraps another collector and adds an {@code application_id} label to the metrics of Kafka Streams
- * and its Kafka clients. Kafka Streams names its clients and threads after its client id, which is
- * {@code client.id} when it is set, and {@code <application.id>-<process UUID>} otherwise, for example
+ * and its Kafka clients. Kafka Streams names its clients and threads {@code <client.id>} and
+ * {@code <client.id>-...} when {@code client.id} is set, and {@code <application.id>-<process UUID>-...}
+ * otherwise, for example
  * {@code io.ksml.example.processor-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1-consumer}. A metric
- * whose client or thread name starts with this prefix gets the {@code application.id} that the runner
- * passes in.
+ * whose client or thread has such a name gets the {@code application.id} that the runner passes in.
  */
 public final class ApplicationIdLabelCollector extends LabelEnrichingCollector {
     static final String APPLICATION_ID_LABEL = "application_id";
@@ -40,18 +40,17 @@ public final class ApplicationIdLabelCollector extends LabelEnrichingCollector {
     private static final List<String> SOURCE_LABELS = List.of("client_id", "thread_id");
 
     private final String applicationId;
-    private final String clientIdPrefix;
+    private final String clientId;
 
     /**
      * @param delegate       the collector to wrap
      * @param applicationId  the {@code application.id} of Kafka Streams, or null to add no label
-     * @param clientIdPrefix the start of the names of the clients and threads of Kafka Streams:
-     *                       {@code client.id} when it is set, {@code <application.id>-} otherwise
+     * @param clientId      the {@code client.id} of Kafka Streams, or null when it is not set
      */
-    public ApplicationIdLabelCollector(MultiCollector delegate, String applicationId, String clientIdPrefix) {
+    public ApplicationIdLabelCollector(MultiCollector delegate, String applicationId, String clientId) {
         super(delegate);
         this.applicationId = applicationId;
-        this.clientIdPrefix = clientIdPrefix;
+        this.clientId = clientId;
     }
 
     @Override
@@ -70,9 +69,16 @@ public final class ApplicationIdLabelCollector extends LabelEnrichingCollector {
             final var value = labels.get(sourceLabel);
             if (value != null) {
                 // Another client, like the producer of producers: without client.id, gets no label
-                return value.startsWith(clientIdPrefix) ? labels.add(APPLICATION_ID_LABEL, applicationId) : labels;
+                return isStreamsClient(value) ? labels.add(APPLICATION_ID_LABEL, applicationId) : labels;
             }
         }
         return labels;
+    }
+
+    // Matches the whole client.id, so client.id=orders does not match a client named orders2
+    private boolean isStreamsClient(String name) {
+        return clientId != null
+                ? name.equals(clientId) || name.startsWith(clientId + "-")
+                : name.startsWith(applicationId + "-");
     }
 }

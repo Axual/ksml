@@ -250,6 +250,21 @@ class KsmlMetricsReporterIntegrationTest {
                 .isEmpty();
     }
 
+    @Test
+    void shouldIgnoreNodeWithoutLabels() throws Exception {
+        // The name has a namespace and pipeline, but these come only from the labels, as on the per-node metrics
+        String nodeId = "test_pipelines_main_forEach";
+        TopologyDescription td = buildTopologyDescription(nodeId);
+
+        reporter = new KsmlMetricsReporter(KsmlTagEnricher.from(td, ProcessorNodeLabels.EMPTY));
+        reporter.setRegistry(metricsRegistry);
+
+        reporter.metricChange(kafkaMetric("avg", nodeId, new MutableDoubleSupplier(1.0)));
+
+        assertThat(mBeanServer.queryNames(new ObjectName(JMX_DOMAIN + ":*"), null))
+                .isEmpty();
+    }
+
 
     @Test
     void shouldRegisterBranchLabels() throws Exception {

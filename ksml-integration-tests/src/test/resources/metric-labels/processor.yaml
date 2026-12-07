@@ -1,0 +1,20 @@
+# One pipeline with two branches, so the metrics of its nodes get namespace, pipeline and branch labels
+streams:
+  orders:
+    topic: metric_labels_orders
+    keyType: string
+    valueType: string
+  orders_a:
+    topic: metric_labels_orders_a
+    keyType: string
+    valueType: string
+
+pipelines:
+  route:
+    from: orders
+    branch:
+      - if:
+          expression: key == 'a'
+        to: orders_a
+      - forEach:
+          code: log.info("other {}", key)

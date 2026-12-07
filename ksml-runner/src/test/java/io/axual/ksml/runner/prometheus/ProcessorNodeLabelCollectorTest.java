@@ -116,7 +116,7 @@ class ProcessorNodeLabelCollectorTest {
             prometheusConfig.enabled(true);
             final var registry = new PrometheusRegistry();
             PrometheusExport.registerJmxCollectorWithHelpText(registry, prometheusConfig.getConfigFile(),
-                    new StreamsMetricLabels(APPLICATION_ID, APPLICATION_ID + "-", NODE_LABELS));
+                    new StreamsMetricLabels(APPLICATION_ID, null, NODE_LABELS));
 
             final var labels = labelsOf(registry.scrape(), LATENCY);
 

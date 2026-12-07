@@ -1,0 +1,16 @@
+ksml:
+  definitions:
+    processor: processor.yaml
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+  prometheus:
+    enabled: true
+    host: 127.0.0.1
+    port: 9999
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.metric.labels.test
+  security.protocol: PLAINTEXT
+  auto.offset.reset: earliest
+  acks: all

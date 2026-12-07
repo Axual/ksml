@@ -105,7 +105,7 @@ public class PrometheusExport implements Closeable {
         jmxCollector.register(registry);
         registry.unregister(jmxCollector);
         final var withHelp = new HelpEnrichingCollector(jmxCollector);
-        final var withApplicationId = new ApplicationIdLabelCollector(withHelp, labels.applicationId(), labels.clientIdPrefix());
+        final var withApplicationId = new ApplicationIdLabelCollector(withHelp, labels.applicationId(), labels.clientId());
         registry.register(new ProcessorNodeLabelCollector(withApplicationId, labels.processorNodeLabels()));
     }
 

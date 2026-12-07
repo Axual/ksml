@@ -70,9 +70,10 @@ public final class KsmlTagEnricher {
     }
 
     record OperationMeta(String namespace, String pipeline, String operation, String step, List<MetricTag> branches) {
-        OperationMeta(String namespace, String pipeline, String operation, String step) {
-            this(namespace, pipeline, operation, step, List.of());
-        }
+    }
+
+    // The operation and the step that a generated node name contains
+    private record NodeName(String operation, String step) {
     }
 
     /**
@@ -121,23 +122,25 @@ public final class KsmlTagEnricher {
     private static void extractAndStoreOperationMeta(String nodeName,
                                                      ProcessorNodeLabels.Labels labels,
                                                      Map<String, OperationMeta> node2Operation) {
+        // Like the per-node metrics of Kafka Streams, a node without labels, like a source that several namespaces
+        // read, gets no metrics. The namespace and pipeline never come from the node name.
+        if (labels == null) {
+            return;
+        }
         try {
-            Optional<OperationMeta> operationMeta = parseNodeName(nodeName);
-            if (labels != null) {
-                // A node that the regex does not match, like a step with name: or a topic source, is named after
-                // itself, without the namespace
-                final var operation = operationMeta.map(OperationMeta::operation)
-                        .orElseGet(() -> nodeName.startsWith(labels.namespace() + "_") ? nodeName.substring(labels.namespace().length() + 1) : nodeName);
-                final var step = operationMeta.map(OperationMeta::step).orElse(null);
-                operationMeta = Optional.of(new OperationMeta(labels.namespace(), labels.pipeline(), operation, step, labels.branches()));
-            }
-            operationMeta.ifPresent(meta -> node2Operation.put(nodeName, meta));
+            final var parsed = parseNodeName(nodeName);
+            // A node that the regex does not match, like a step with name: or a topic source, is named after
+            // itself, without the namespace
+            final var operation = parsed.map(NodeName::operation)
+                    .orElseGet(() -> nodeName.startsWith(labels.namespace() + "_") ? nodeName.substring(labels.namespace().length() + 1) : nodeName);
+            final var step = parsed.map(NodeName::step).orElse(null);
+            node2Operation.put(nodeName, new OperationMeta(labels.namespace(), labels.pipeline(), operation, step, labels.branches()));
         } catch (Exception e) {
             log.warn("Failed to process node name: {}", nodeName, e);
         }
     }
 
-    private static Optional<OperationMeta> parseNodeName(String nodeName) {
+    private static Optional<NodeName> parseNodeName(String nodeName) {
         Matcher m = NODE_PATTERN.matcher(nodeName);
 
         if (!m.matches()) {
@@ -154,7 +157,7 @@ public final class KsmlTagEnricher {
             return Optional.empty();
         }
 
-        return Optional.of(new OperationMeta(namespace, pipeline, operation, step));
+        return Optional.of(new NodeName(operation, step));
     }
 
     /**

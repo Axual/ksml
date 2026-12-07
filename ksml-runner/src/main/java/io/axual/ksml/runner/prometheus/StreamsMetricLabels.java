@@ -26,10 +26,9 @@ import io.axual.ksml.metric.ProcessorNodeLabels;
  * What the Prometheus export needs from the Kafka Streams runner to label the metrics of Kafka Streams.
  *
  * @param applicationId       the {@code application.id}, for the {@code application_id} label, or null to add none
- * @param clientIdPrefix      the start of the names of the clients and threads of Kafka Streams: {@code client.id}
- *                            when it is set, {@code <application.id>-} otherwise
+ * @param clientId            the {@code client.id} of Kafka Streams, or null when it is not set
  * @param processorNodeLabels the namespace, pipeline and branches of the processor nodes of the topology
  */
-public record StreamsMetricLabels(String applicationId, String clientIdPrefix, ProcessorNodeLabels processorNodeLabels) {
+public record StreamsMetricLabels(String applicationId, String clientId, ProcessorNodeLabels processorNodeLabels) {
     public static final StreamsMetricLabels EMPTY = new StreamsMetricLabels(null, null, ProcessorNodeLabels.EMPTY);
 }
