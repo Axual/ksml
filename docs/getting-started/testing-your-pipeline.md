@@ -257,7 +257,7 @@ docker run --rm \
   -v ./my-tests:/tests \
   --entrypoint java \
   axual/ksml:latest \
-  -Djava.security.manager=allow -jar /opt/ksml/ksml-test.jar \
+  --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar /opt/ksml/ksml-test.jar \
   /tests/my-test.yaml
 ```
 
@@ -268,7 +268,7 @@ docker run --rm \
   -v ./my-tests:/tests \
   --entrypoint java \
   axual/ksml:latest \
-  -Djava.security.manager=allow -jar /opt/ksml/ksml-test.jar \
+  --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar /opt/ksml/ksml-test.jar \
   /tests/
 ```
 
