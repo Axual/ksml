@@ -62,6 +62,8 @@ class MetricLabelsIT {
     private static final String APPLICATION_ID = "io.ksml.metric.labels.test";
     private static final String INPUT_TOPIC = "metric_labels_orders";
     private static final String OUTPUT_TOPIC = "metric_labels_orders_a";
+    private static final String PRODUCED_TOPIC = "metric_labels_produced";
+    private static final String PRODUCER_CLIENT_ID = "metric-labels-producer";
     // The node of the second branch, named after namespace (the definition name), pipeline and branch
     private static final String FOR_EACH_NODE = "processor_pipelines_route_branch_branch2_forEach";
     private static final Duration TIMEOUT = Duration.ofSeconds(90);
@@ -100,14 +102,12 @@ class MetricLabelsIT {
         final var samples = await().atMost(TIMEOUT).pollInterval(Duration.ofSeconds(1)).ignoreExceptions()
                 .until(() -> scrape(port), result -> result.stream().anyMatch(s -> isE2eLatencyOf(s, "ksml_record_e2e_latency_avg_ms_value")));
 
-        // Every metric of Kafka Streams and its clients has the application.id; the clients have no client.id, so
-        // Kafka Streams names them <application.id>-<process UUID>-...
-        final var streamsClientMetrics = samples.stream()
-                .filter(s -> s.name().startsWith("kafka_"))
-                .filter(s -> startsWith(s.labels().get("client_id"), APPLICATION_ID + "-") || startsWith(s.labels().get("thread_id"), APPLICATION_ID + "-"))
-                .toList();
+        // Every metric of a client or thread has the application.id. The runner has only the clients of Kafka Streams,
+        // which have no client.id, so Kafka Streams names them <application.id>-<process UUID>-...
+        final var streamsClientMetrics = clientMetrics(samples);
         assertThat(streamsClientMetrics).as("metrics of the clients and threads of Kafka Streams")
-                .anyMatch(s -> s.name().startsWith("kafka_consumer_") && s.labels().get("client_id").endsWith("-StreamThread-1-consumer"))
+                .anyMatch(s -> s.name().startsWith("kafka_consumer_") && s.labels().get("client_id").startsWith(APPLICATION_ID + "-")
+                        && s.labels().get("client_id").endsWith("-StreamThread-1-consumer"))
                 .anyMatch(s -> s.name().startsWith("kafka_producer_"))
                 .anyMatch(s -> s.name().startsWith("kafka_admin_client_"))
                 .anyMatch(s -> s.name().startsWith("kafka_streams_"))
@@ -127,12 +127,42 @@ class MetricLabelsIT {
                         .containsEntry("operation_name", "forEach"));
     }
 
-    private static boolean isE2eLatencyOf(Sample sample, String name) {
-        return sample.name().equals(name) && FOR_EACH_NODE.equals(sample.labels().get("processor_node_id"));
+    @Test
+    void metricsOfProducerOnlyAppHaveApplicationId() throws Exception {
+        final var bootstrapServers = SharedKsmlInfra.kafka().getBootstrapServers();
+        createTopics(bootstrapServers, List.of(PRODUCED_TOPIC));
+
+        final var port = freePort();
+        final var configPath = KSMLRunnerTestUtil.prepareTestEnvironment(workDirectory, RESOURCES,
+                new String[]{RUNNER_CONFIG, "producer.yaml"}, bootstrapServers, null, null);
+        // Only the producer, with a client.id, so the producer of producers: is named after it
+        Files.writeString(configPath, Files.readString(configPath)
+                .replace("port: 9999", "port: " + port)
+                .replace("processor: processor.yaml", "producer: producer.yaml")
+                .replace("application.id: " + APPLICATION_ID, "application.id: " + APPLICATION_ID + "\n  client.id: " + PRODUCER_CLIENT_ID));
+        runner = new KSMLRunnerWrapper(configPath, Map.of());
+        runner.start();
+
+        KSMLRunnerTestUtil.waitForTopicMessages(bootstrapServers, PRODUCED_TOPIC, 1, TIMEOUT);
+
+        final var samples = await().atMost(TIMEOUT).pollInterval(Duration.ofSeconds(1)).ignoreExceptions()
+                .until(() -> scrape(port), result -> result.stream().anyMatch(s -> s.name().startsWith("kafka_producer_")));
+        assertThat(clientMetrics(samples)).as("metrics of the producer of producers:")
+                .anyMatch(s -> s.name().startsWith("kafka_producer_") && PRODUCER_CLIENT_ID.equals(s.labels().get("client_id")))
+                .allSatisfy(s -> assertThat(s.labels()).as(s.name()).containsEntry("application_id", APPLICATION_ID));
     }
 
-    private static boolean startsWith(String value, String prefix) {
-        return value != null && value.startsWith(prefix);
+    // The metrics of all Kafka clients and Kafka Streams threads, whatever their name, so a client that the export
+    // does not recognize fails the check
+    private static List<Sample> clientMetrics(List<Sample> samples) {
+        return samples.stream()
+                .filter(s -> s.name().startsWith("kafka_"))
+                .filter(s -> s.labels().containsKey("client_id") || s.labels().containsKey("thread_id"))
+                .toList();
+    }
+
+    private static boolean isE2eLatencyOf(Sample sample, String name) {
+        return sample.name().equals(name) && FOR_EACH_NODE.equals(sample.labels().get("processor_node_id"));
     }
 
     private static List<Sample> scrape(int port) throws IOException, InterruptedException {

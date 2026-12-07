@@ -112,7 +112,7 @@ public final class KsmlTagEnricher {
             return;
         }
 
-        extractAndStoreOperationMeta(nodeName, labels.get(nodeName), node2Operation);
+        extractAndStoreOperationMeta(nodeName, labels.get(nodeName), labels.operationName(nodeName), node2Operation);
     }
 
     private static boolean isValidNodeName(String nodeName) {
@@ -121,6 +121,7 @@ public final class KsmlTagEnricher {
 
     private static void extractAndStoreOperationMeta(String nodeName,
                                                      ProcessorNodeLabels.Labels labels,
+                                                     String operationName,
                                                      Map<String, OperationMeta> node2Operation) {
         // Like the per-node metrics of Kafka Streams, a node without labels, like a source that several namespaces
         // read, gets no metrics. The namespace and pipeline never come from the node name.
@@ -129,15 +130,20 @@ public final class KsmlTagEnricher {
         }
         try {
             final var parsed = parseNodeName(nodeName);
-            // A node that the regex does not match, like a step with name: or a topic source, is named after
-            // itself, without the namespace
+            // A node of an operation with a store and a generated name, like ns_orders_join-repartition-sink, gets the
+            // type of the operation (join-repartition-sink). Another node that the regex does not match, like a step with
+            // name: or a topic source, is named after itself, without the namespace.
             final var operation = parsed.map(NodeName::operation)
-                    .orElseGet(() -> nodeName.startsWith(labels.namespace() + "_") ? nodeName.substring(labels.namespace().length() + 1) : nodeName);
+                    .orElseGet(() -> operationName != null ? operationName : withoutNamespace(nodeName, labels.namespace()));
             final var step = parsed.map(NodeName::step).orElse(null);
             node2Operation.put(nodeName, new OperationMeta(labels.namespace(), labels.pipeline(), operation, step, labels.branches()));
         } catch (Exception e) {
             log.warn("Failed to process node name: {}", nodeName, e);
         }
+    }
+
+    private static String withoutNamespace(String nodeName, String namespace) {
+        return nodeName.startsWith(namespace + "_") ? nodeName.substring(namespace.length() + 1) : nodeName;
     }
 
     private static Optional<NodeName> parseNodeName(String nodeName) {

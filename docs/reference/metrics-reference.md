@@ -57,7 +57,9 @@ to a specific processor node, as reported by Kafka Streams and enriched with KSM
 
 The `namespace`, `pipeline` and `branch` labels follow the
 [Pipeline Labels of Processor Nodes](#pipeline-labels-of-processor-nodes). The `operation_name` and `step` labels
-come from the generated node name. A step with `name:` has its name as `operation_name`, and no `step` label.
+come from the generated node name. A step with `name:` has its name as `operation_name`, and no `step` label. An
+operation with a store and without `name:` has its type as `operation_name`, for example `count`, and no `step`
+label. The nodes that Kafka Streams adds to a step keep their suffix, for example `join-repartition-sink`.
 
 | Property | Value |
 |----------|-------|
@@ -130,6 +132,7 @@ The `ksml_record_e2e_latency_*` metrics and the per-node metrics of Kafka Stream
   on.
 - A source node read by several pipelines of one namespace has only `namespace`.
 - A source node read by several namespaces has no labels, and no `ksml_record_e2e_latency_*` metrics.
+- The nodes of a table get the labels of the steps that read the table, also when a join reads it through its store.
 
 ## Exported Series per Metric Type
 
@@ -152,7 +155,7 @@ rather than individually:
 
 - Kafka Streams, producer, consumer and admin client metrics, under their original `kafka.*` names. The
   [Apache Kafka Monitoring documentation](https://kafka.apache.org/documentation/#monitoring) describes them, and
-  their `# HELP` line has Kafka's description.
+  their `# HELP` line has Kafka's description when Kafka has one.
 - The metrics of Kafka Streams and its clients have an `application_id` label with the `application.id` of the KSML
   application. The producer that runs KSML `producers:` definitions has this label only when you set `client.id` in
   the Kafka configuration.

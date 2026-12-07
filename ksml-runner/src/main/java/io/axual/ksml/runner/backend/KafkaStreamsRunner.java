@@ -562,7 +562,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     }
 
     // The client.id, or null when it is not set, so Kafka Streams names its clients after the application.id
-    static String clientId(Map<String, Object> streamsProps) {
+    public static String clientId(Map<String, ?> streamsProps) {
         final var clientId = (String) streamsProps.get(StreamsConfig.CLIENT_ID_CONFIG);
         return clientId != null && !clientId.isEmpty() ? clientId : null;
     }

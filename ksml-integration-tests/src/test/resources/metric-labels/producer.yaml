@@ -1,0 +1,15 @@
+# Only a producer, so the runner has no Kafka Streams and the labels come from the Kafka configuration
+functions:
+  generate_order:
+    type: generator
+    expression: ("a", "order")
+    resultType: (string, string)
+
+producers:
+  orders:
+    generator: generate_order
+    interval: 1s
+    to:
+      topic: metric_labels_produced
+      keyType: string
+      valueType: string

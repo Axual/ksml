@@ -275,7 +275,11 @@ public class TopologyGenerator implements AutoCloseable {
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(storeNames, InternalTopics.namesOf(description, applicationId), namespaces);
         final var operationLabels = new HashMap<String, ProcessorNodeLabels.Labels>();
         definitions.values().forEach(definition -> operationLabels.putAll(definition.operationLabels()));
-        processorNodeLabels = ProcessorNodeLabels.of(description, operationLabels);
+        // A generated name of an operation with a store has the pipeline in it, so its metrics get the type as operation name
+        final var operationTypes = index.operations().stream()
+                .filter(StoreOperationIndex.Operation::generated)
+                .collect(Collectors.toMap(StoreOperationIndex.Operation::name, StoreOperationIndex.Operation::type));
+        processorNodeLabels = ProcessorNodeLabels.of(description, operationLabels, operationTypes);
 
         return topology;
     }

@@ -193,6 +193,60 @@ class ProcessorNodeLabelsTest {
                 .anyMatch(node -> node.endsWith("-other-windowed"));
     }
 
+    // A table that the joins read through its store, after a transformKey, so the join has a repartition
+    private static final String TABLE_JOIN = STREAMS.replace("pipelines:\n", """
+            tables:
+              customers:
+                topic: customers
+                keyType: string
+                valueType: string
+            pipelines:
+            """) + """
+              joined:
+                from: orders
+                via:
+                  - type: transformKey
+                    mapper:
+                      expression: value
+                      resultType: string
+                  - type: join
+                    table: customers
+                    valueJoiner:
+                      expression: value1 + value2
+                      resultType: string
+                to: invoices
+            """;
+
+    @Test
+    @DisplayName("the nodes of a table get the labels of the join that reads its store")
+    void tableReadByJoin() {
+        final var labels = labelsOf(TABLE_JOIN);
+
+        final var joined = new Labels(NAMESPACE, "joined");
+        assertThat(labels).containsEntry("customers", joined)
+                .containsEntry("customers-source", joined)
+                .containsEntry("stable_joined_join-repartition-source", joined);
+    }
+
+    @Test
+    @DisplayName("the nodes of a table that two pipelines of one namespace read get only the namespace")
+    void tableReadBySeveralPipelines() {
+        final var labels = labelsOf(TABLE_JOIN + """
+                  returned:
+                    from: returns
+                    via:
+                      - type: join
+                        table: customers
+                        valueJoiner:
+                          expression: value1 + value2
+                          resultType: string
+                    to: invoices
+                """);
+
+        assertThat(labels).containsEntry("customers", new Labels(NAMESPACE, null))
+                .containsEntry("customers-source", new Labels(NAMESPACE, null));
+    }
+
     @Test
     @DisplayName("the labels of all definitions are kept, and a topic that two namespaces read gets none")
     void severalDefinitions() {
@@ -333,6 +387,47 @@ class ProcessorNodeLabelsTest {
             assertThat(e2eLatencyTags(enricher, "stable_pipelines_audit_forEach")).doesNotContainKey("branch");
             assertThat(e2eLatencyTags(enricher, "orders"))
                     .containsEntry("namespace", NAMESPACE).doesNotContainKey("pipeline").containsEntry("operation_name", "orders");
+            // The generated name of an operation with a store has the pipeline in it, so the operation is its type
+            assertThat(e2eLatencyTags(enricher, "stable_stock_count"))
+                    .containsEntry("pipeline", "stock").containsEntry("operation_name", "count");
+            assertThat(e2eLatencyTags(enricher, "stable_stock_groupBy-repartition-sink"))
+                    .containsEntry("pipeline", "stock").containsEntry("operation_name", "groupBy-repartition-sink");
+        }
+    }
+
+    @Test
+    @DisplayName("the e2e latency metrics of the nodes of a join with a store get the type of the join as operation name")
+    void e2eLatencyOperationOfJoin() {
+        final var named = TABLE_JOIN + """
+                  named:
+                    from: returns
+                    via:
+                      - type: transformKey
+                        mapper:
+                          expression: value
+                          resultType: string
+                      - name: lookup
+                        type: join
+                        table: customers
+                        valueJoiner:
+                          expression: value1 + value2
+                          resultType: string
+                    to: invoices
+                """;
+        try (final var generator = new TopologyGenerator(APPLICATION_ID)) {
+            final var description = generator.create(TestStreamsBuilder.create(), Map.of("definition", parse(named))).describe();
+            final var enricher = KsmlTagEnricher.from(description, generator.processorNodeLabels());
+
+            assertThat(e2eLatencyTags(enricher, "stable_joined_join"))
+                    .containsEntry("pipeline", "joined").containsEntry("operation_name", "join");
+            assertThat(e2eLatencyTags(enricher, "stable_joined_join-repartition-sink"))
+                    .containsEntry("pipeline", "joined").containsEntry("operation_name", "join-repartition-sink");
+            // Both joins read the table, so its source has only the namespace
+            assertThat(e2eLatencyTags(enricher, "customers-source"))
+                    .doesNotContainKey("pipeline").containsEntry("operation_name", "customers-source");
+            // A join with name: has that name as operation
+            assertThat(e2eLatencyTags(enricher, "stable_lookup-repartition-source"))
+                    .containsEntry("pipeline", "named").containsEntry("operation_name", "lookup-repartition-source");
         }
     }
 

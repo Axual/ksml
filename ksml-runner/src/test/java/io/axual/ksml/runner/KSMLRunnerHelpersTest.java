@@ -33,6 +33,7 @@ import io.axual.ksml.execution.ErrorHandler;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
+import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.runner.backend.KafkaStreamsRunner;
 import io.axual.ksml.runner.backend.Runner;
 import io.axual.ksml.runner.config.ApplicationServerConfig;
@@ -47,7 +48,9 @@ import io.axual.ksml.runner.config.SchemaRegistryConfig;
 import io.axual.ksml.runner.config.internal.StringMap;
 import io.axual.ksml.runner.exception.ConfigException;
 import io.axual.ksml.runner.exception.RunnerException;
+import io.axual.ksml.runner.prometheus.StreamsMetricLabels;
 import org.apache.kafka.common.serialization.Serdes;
+import org.apache.kafka.streams.StreamsConfig;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -409,6 +412,27 @@ class KSMLRunnerHelpersTest {
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(200));
     }
 
+    // ---- metricLabels --------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("metricLabels takes the labels of the streams runner")
+    void metricLabelsOfStreamsRunner() {
+        final var streams = mock(KafkaStreamsRunner.class);
+        final var labels = new StreamsMetricLabels("orders-app", null, ProcessorNodeLabels.EMPTY);
+        when(streams.metricLabels()).thenReturn(labels);
+
+        assertThat(KSMLRunner.metricLabels(streams, Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "other"))).isSameAs(labels);
+    }
+
+    @Test
+    @DisplayName("metricLabels of an app with only producers takes application.id and client.id from the Kafka config")
+    void metricLabelsWithoutPipelines() {
+        assertThat(KSMLRunner.metricLabels(null, Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app", StreamsConfig.CLIENT_ID_CONFIG, "orders-pod-1")))
+                .isEqualTo(new StreamsMetricLabels("orders-app", "orders-pod-1", ProcessorNodeLabels.EMPTY));
+        assertThat(KSMLRunner.metricLabels(null, Map.of(StreamsConfig.APPLICATION_ID_CONFIG, "orders-app")))
+                .isEqualTo(new StreamsMetricLabels("orders-app", null, ProcessorNodeLabels.EMPTY));
+    }
+
     // ---- runRunners ----------------------------------------------------------------------------
 
     @Test
@@ -421,7 +445,7 @@ class KSMLRunnerHelpersTest {
             throw new RunnerException("Kafka Streams is in a failed state");
         }).when(streams).run();
 
-        assertThatThrownBy(() -> KSMLRunner.runRunners(null, streams, null, new PrometheusConfig(), Duration.ZERO))
+        assertThatThrownBy(() -> KSMLRunner.runRunners(null, streams, null, new PrometheusConfig(), StreamsMetricLabels.EMPTY, Duration.ZERO))
                 .hasRootCauseInstanceOf(RunnerException.class);
 
         // A lingering non-daemon runner thread keeps the JVM alive after a failure
