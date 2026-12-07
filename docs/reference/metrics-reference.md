@@ -133,6 +133,7 @@ The `ksml_record_e2e_latency_*` metrics and the per-node metrics of Kafka Stream
 - A source node read by several pipelines of one namespace has only `namespace`.
 - A source node read by several namespaces has no labels, and no `ksml_record_e2e_latency_*` metrics.
 - The nodes of a table get the labels of the steps that read the table, also when a join reads it through its store.
+- The nodes of a global table get no labels, and no `ksml_record_e2e_latency_*` metrics.
 
 ## Exported Series per Metric Type
 
