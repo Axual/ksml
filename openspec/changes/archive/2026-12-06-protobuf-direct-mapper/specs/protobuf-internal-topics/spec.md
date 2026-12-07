@@ -35,8 +35,8 @@ A table whose store uses its own topic as changelog, and a global table, SHALL k
 ### Requirement: Joins of Protobuf keys of two writers stop at startup
 The Protobuf key bytes that KSML writes differ from the bytes that another application wrote to a source topic. KSML SHALL stop at startup when a definition would compare these two kinds of key bytes, in each of these cases:
 
-- a join of a stream that reads Protobuf keys from its topic with a stream whose key KSML wrote;
-- a join of a stream that merges these two kinds of streams;
+- a join of a stream that reads Protobuf keys from its topic with a stream whose key KSML wrote, or will write at the join because a step before it changed the key or was a `punctuate` step;
+- a join of a stream that merges a stream that reads Protobuf keys from its topic with a stream that went through a `repartition` or `groupBy` step;
 - a join with a table that reads Protobuf keys from its topic;
 - a join with a global table that reads Protobuf keys from its topic;
 - a foreign key join of a table made from Protobuf keys of a source topic;
@@ -47,6 +47,18 @@ The error SHALL name the join or the function, the table when there is one, and 
 #### Scenario: Source stream joined with a rekeyed stream
 - **WHEN** a stream that reads Protobuf keys from its topic is joined with a stream whose Protobuf key comes from `transformKey`
 - **THEN** KSML stops at startup, and the error says to read the first stream through a `repartition` step too, or to use a key that is not Protobuf
+
+#### Scenario: Source stream joined after a punctuate step
+- **WHEN** a stream that reads Protobuf keys from its topic goes through a `punctuate` step and is then joined with another stream that reads Protobuf keys from its topic
+- **THEN** KSML stops at startup, because Kafka Streams repartitions the first stream at the join and KSML writes its keys
+
+#### Scenario: Merge that the join repartitions
+- **WHEN** a stream that reads Protobuf keys from its topic is merged with a stream whose Protobuf key comes from `transformKey`, and the merged stream is joined with a stream that went through a `repartition` step
+- **THEN** KSML starts, because Kafka Streams repartitions the whole merged stream at the join and KSML writes all its keys
+
+#### Scenario: Merge with a repartitioned stream
+- **WHEN** a stream that reads Protobuf keys from its topic is merged with a stream that went through a `repartition` step, and the merged stream is joined
+- **THEN** KSML stops at startup, and the error says to add a `repartition` step after the merge
 
 #### Scenario: Both streams go through a repartition step
 - **WHEN** both streams of the join go through a `repartition` step

@@ -1,6 +1,6 @@
 # Upgrading to KSML 2.0.0
 
-KSML 2.0.0 is a major release. It upgrades the core libraries that KSML is built on: Jackson (2 to 3), Apicurio Registry (2 to 3), Protobuf (4.x), Wire (6.x) and the Confluent serdes (8.x). It also upgrades Kafka Streams and the Kafka clients from 4.3 to 4.4.0. And it upgrades GraalVM from 25.0.2 to 25.6.5.1, which moves your Python code from Python 3.12 to 3.13.
+KSML 2.0.0 is a major release. It upgrades the core libraries that KSML is built on: Jackson (2 to 3), Apicurio Registry (2 to 3), Protobuf (4.x), Wire (7.x) and the Confluent serdes (8.x). It also upgrades Kafka Streams and the Kafka clients from 4.3 to 4.4.0. And it upgrades GraalVM from 25.0.2 to 25.6.5.1, which moves your Python code from Python 3.12 to 3.13.
 
 Most of these upgrades are internal, but a few of them change how you configure KSML. Please read this page before you upgrade a running deployment.
 
@@ -15,7 +15,8 @@ Before you upgrade, check each item below:
 * Replace any `apicurio.registry.auto-register.if-exists: RETURN` with a valid v3 value such as `FIND_OR_CREATE_VERSION`.
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
-* If a pipeline writes Protobuf, check that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
+* If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns `"5"` into a number), that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
+* If Python code reads or writes a Protobuf `oneof` by its name, use the names of its members instead. See [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
 * If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 * With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
@@ -237,8 +238,8 @@ A table whose store uses its own topic as changelog, and a global table, keep th
 
 Breaking change. The Protobuf key bytes that KSML writes never equal the bytes that another app wrote to a source topic. When a join puts these bytes together, records go to other partitions or a store lookup misses, and most records would not join, without an error. So KSML now stops at startup in these cases:
 
-* A stream that reads Protobuf keys from its topic, joined with a stream whose key was changed by a step such as `transformKey` or `groupBy`. Read the first stream through a `repartition` step too, or use a key that is not Protobuf.
-* A join of a stream that merges these two kinds of streams with `merge`, because the merged stream has both kinds of key bytes. Add a `repartition` step after the `merge`, so that KSML writes all keys.
+* A stream that reads Protobuf keys from its topic, joined with a stream whose key was changed by a step such as `transformKey` or `groupBy`. Read the first stream through a `repartition` step too, or use a key that is not Protobuf. A `punctuate` step counts as a key change here, because Kafka Streams repartitions the stream at the next join after it.
+* A join of a stream that merges a stream that reads Protobuf keys from its topic with a stream that went through a `repartition` or `groupBy` step, because the merged stream has both kinds of key bytes. Add a `repartition` step after the `merge`, so that KSML writes all keys. A merge with a stream after `transformKey` or another step that changes the key does not need this: Kafka Streams repartitions the whole merged stream at the join, so KSML writes all its keys.
 * A join with a table that reads Protobuf keys from its topic. Read the topic as a stream, add a `repartition` step, then make it a table with `toTable` and `logging: true`. When the stream on the other side of the join also reads Protobuf keys from its topic, read it through a `repartition` step too.
 * A join with a global table that reads Protobuf keys from its topic. Copy the topic with a KSML pipeline that changes the key to a type that is not Protobuf, for example a string, and read the global table from the new topic.
 * A foreign key join of a table made from Protobuf keys of a source topic. Read the stream through a `repartition` step before `toTable`, or use a key that is not Protobuf.
@@ -876,7 +877,7 @@ With the default `allowNativeAccess: false`, nothing changes: C extension module
 
 ## Protobuf and Wire
 
-Protobuf was upgraded to the 4.x line and Wire to the 6.x line. There is no configuration change for pipeline authors. If you use Protobuf schemas, test them after upgrading.
+Protobuf was upgraded to the 4.x line and Wire to the 7.x line. For the changes that affect pipelines, see [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema) and the sections after it.
 
 ## Jackson 3 (only if you extend KSML in Java)
 

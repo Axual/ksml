@@ -77,7 +77,9 @@ public final class OperationChain {
             final var operation = operations.get(index);
             // A named operation with a stream input after a punctuate operation gets a side path from it
             if (!punctuates.isEmpty() && cursor instanceof KStreamWrapper stream && isNamed(operation)) {
+                final var before = stream;
                 for (final var punctuate : punctuates) stream = punctuate.sidePathTo((BaseOperation) operation, stream);
+                context.protobufKeyChecks().copy(before, stream);
                 cursor = stream;
             }
             if (operation instanceof PunctuateOperation punctuate)

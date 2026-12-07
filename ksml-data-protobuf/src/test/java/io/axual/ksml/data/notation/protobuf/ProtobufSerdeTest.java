@@ -52,6 +52,9 @@ class ProtobufSerdeTest {
             """;
     private static final Descriptor SENSOR = ProtoFileParser.parse(Map.of("serde.proto", PROTO), "serde.proto").findMessageTypeByName("Sensor");
     private static final ProtobufStructSchema SCHEMA = new ProtobufDescriptorSchemaMapper().toDataSchema(SENSOR);
+    // A newer version of the same file, with one more field
+    private static final Descriptor SENSOR_V2 = ProtoFileParser.parse(Map.of("serde.proto", PROTO.replace("int64 value = 2;", "int64 value = 2; string unit = 3;")), "serde.proto")
+            .findMessageTypeByName("Sensor");
 
     private final List<Map<String, String>> counted = new ArrayList<>();
     private final NotationMetrics metrics = (name, tags) -> {
@@ -70,7 +73,11 @@ class ProtobufSerdeTest {
     };
 
     private ProtobufSerde serde(boolean isKey) {
-        return new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, isKey);
+        return serde(SCHEMA, isKey);
+    }
+
+    private ProtobufSerde serde(ProtobufStructSchema schema, boolean isKey) {
+        return new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), schema, metrics, internalTopics, isKey);
     }
 
     private static byte[] recordBytes(String name, byte[] message) {
@@ -95,6 +102,34 @@ class ProtobufSerdeTest {
         assertThat(result.type().schema()).isSameAs(SCHEMA);
         assertThat(result.get("id")).isEqualTo(new DataString("s1"));
         assertThat(result.get("value")).isEqualTo(new DataLong(7L));
+        assertThat(counted).isEmpty();
+    }
+
+    @Test
+    void readsARecordOfANewerVersionWithTheOlderDescriptor() {
+        final var newer = DynamicMessage.newBuilder(SENSOR_V2)
+                .setField(SENSOR_V2.findFieldByName("id"), "s1")
+                .setField(SENSOR_V2.findFieldByName("value"), 7L)
+                .setField(SENSOR_V2.findFieldByName("unit"), "C")
+                .build().toByteArray();
+
+        final var result = (DataStruct) serde(false).deserializer().deserialize("sensors", recordBytes("Sensor", newer));
+
+        assertThat(result.get("id")).isEqualTo(new DataString("s1"));
+        assertThat(result.get("value")).isEqualTo(new DataLong(7L));
+        assertThat(result.get("unit")).as("KSML drops a field that the descriptor of the stream does not know").isNull();
+        assertThat(counted).isEmpty();
+    }
+
+    @Test
+    void readsARecordOfAnOlderVersionWithTheNewerDescriptor() {
+        final var newerSchema = new ProtobufDescriptorSchemaMapper().toDataSchema(SENSOR_V2);
+
+        final var result = (DataStruct) serde(newerSchema, false).deserializer().deserialize("sensors", recordBytes("Sensor", sensor("s1", 7)));
+
+        assertThat(result.get("id")).isEqualTo(new DataString("s1"));
+        assertThat(result.get("value")).isEqualTo(new DataLong(7L));
+        assertThat(result.get("unit")).as("The new field has its default value").isEqualTo(new DataString(""));
         assertThat(counted).isEmpty();
     }
 

@@ -45,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -349,9 +350,61 @@ class ProtobufKeyChecksTest {
                 from: orders
                 via:
                   - type: merge
-                    stream: clicks_by_key%s
+                    stream: %s%s
                   - type: join
                     name: enrich
+                    stream: %s
+                    valueJoiner:
+                      resultType: json
+                      expression: value1
+                    timeDifference: 1m
+                    grace: 1m
+                    thisStore:
+                      type: window
+                      windowSize: 2m
+                      retention: 3m
+                      retainDuplicates: true
+                    otherStore:
+                      type: window
+                      windowSize: 2m
+                      retention: 3m
+                      retainDuplicates: true
+                to: out
+            """;
+
+    private static final String PUNCTUATE_JOIN = """
+            streams:
+              orders:
+                topic: orders
+                keyType: protobuf:ShopKey
+                valueType: json
+              payments:
+                topic: payments
+                keyType: protobuf:ShopKey
+                valueType: json
+              out:
+                topic: out
+                keyType: protobuf:ShopKey
+                valueType: json
+            functions:
+              tick:
+                type: punctuator
+                code: pass
+            pipelines:
+              repartition_payments:
+                from: payments
+                via:
+                  - type: repartition
+                as: payments_by_key
+              enrich_orders:
+                from: orders
+                via:
+                  - type: punctuate
+                    name: flush
+                    interval: 1m
+                    punctuationType: wallClockTime
+                    punctuator: tick
+                  - type: join%s
                     stream: %s
                     valueJoiner:
                       resultType: json
@@ -403,6 +456,7 @@ class ProtobufKeyChecksTest {
             """;
 
     private static final String REPARTITION = "\n      - type: repartition";
+    private static final String NAMED = "\n        name: enrich";
 
     @TempDir
     Path schemaDirectory;
@@ -504,22 +558,53 @@ class ProtobufKeyChecksTest {
 
     @Test
     void stopsAJoinOfAMergeOfSourceKeysAndRepartitionedKeys() {
-        assertThatThrownBy(() -> create(MERGE_JOIN.formatted("", "payments")))
+        assertThatThrownBy(() -> create(MERGE_JOIN.formatted("payments_by_key", "", "clicks_by_key")))
                 .hasMessageContaining("Join 'enrich' can not start: one of its inputs merges keys of two writers. "
                         + "Input 'orders' reads Protobuf keys (shop.ShopKey) as another app wrote them, "
-                        + "and input 'clicks' gets its keys through the repartition topic of step 'rekey', which KSML writes.")
+                        + "and input 'payments' gets its keys through the repartition topic of step")
                 .hasMessageContaining("Add a repartition step after the merge, so that KSML writes all keys.");
     }
 
     @Test
-    void stopsAJoinOfAMergeAlsoWhenTheOtherInputIsRepartitioned() {
-        assertThatThrownBy(() -> create(MERGE_JOIN.formatted("", "payments_by_key")))
-                .hasMessageContaining("Join 'enrich' can not start: one of its inputs merges keys of two writers.");
+    void startsAJoinOfAMergeThatTheJoinRepartitions() {
+        // The key change of 'rekey' makes the join repartition the whole merged stream, so KSML writes all its keys
+        final var topology = create(MERGE_JOIN.formatted("clicks_by_key", "", "payments_by_key"));
+
+        assertThat(topology).containsSubsequence("Source: orders", "(topic: test_enrich-left-repartition)");
+    }
+
+    @Test
+    void stopsAJoinOfARepartitionedMergeWithSourceKeys() {
+        assertThatThrownBy(() -> create(MERGE_JOIN.formatted("clicks_by_key", "", "payments")))
+                .hasMessageContaining("Join 'enrich' can not start: input 'payments' reads Protobuf keys (shop.ShopKey) as another app wrote them, "
+                        + "and input 'orders' gets its keys through the repartition topic of step 'rekey', which KSML writes.");
     }
 
     @Test
     void startsAJoinOfAMergeWithARepartitionAfterTheMerge() {
-        assertThatCode(() -> create(MERGE_JOIN.formatted(REPARTITION, "payments_by_key"))).doesNotThrowAnyException();
+        assertThatCode(() -> create(MERGE_JOIN.formatted("payments_by_key", REPARTITION, "clicks_by_key"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void stopsAJoinAfterAPunctuateStepWithSourceKeys() {
+        // The punctuate step makes the join repartition 'orders', so KSML writes its keys
+        assertThatThrownBy(() -> create(PUNCTUATE_JOIN.formatted("", "payments")))
+                .hasMessageContaining("input 'payments' reads Protobuf keys (shop.ShopKey) as another app wrote them, "
+                        + "and input 'orders' gets its keys through the repartition topic of step 'flush', which KSML writes.");
+    }
+
+    @Test
+    void stopsANamedJoinAfterAPunctuateStepWithSourceKeys() {
+        assertThatThrownBy(() -> create(PUNCTUATE_JOIN.formatted(NAMED, "payments")))
+                .hasMessageContaining("Join 'enrich' can not start: input 'payments' reads Protobuf keys (shop.ShopKey) as another app wrote them, "
+                        + "and input 'orders' gets its keys through the repartition topic of step 'flush', which KSML writes.");
+    }
+
+    @Test
+    void startsAJoinAfterAPunctuateStepWithRepartitionedKeys() {
+        final var topology = create(PUNCTUATE_JOIN.formatted(NAMED, "payments_by_key"));
+
+        assertThat(topology).containsSubsequence("Source: orders", "(topic: test_enrich-left-repartition)");
     }
 
     @Test
@@ -534,11 +619,12 @@ class ProtobufKeyChecksTest {
         assertThatCode(() -> create(TABLE_JOIN.replace("protobuf:ShopKey", "string"))).doesNotThrowAnyException();
     }
 
-    private static void create(String yaml) {
+    // Returns the description of the topology
+    private static String create(String yaml) {
         try (final var generator = new TopologyGenerator("app", null, PythonContextConfig.builder().build())) {
             final var definition = new TopologyDefinitionParser("test")
                     .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "test"));
-            generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", definition));
+            return generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", definition)).describe().toString();
         }
     }
 }

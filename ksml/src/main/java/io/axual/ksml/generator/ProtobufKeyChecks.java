@@ -32,12 +32,14 @@ import io.axual.ksml.operation.ConvertKeyOperation;
 import io.axual.ksml.operation.ConvertKeyValueOperation;
 import io.axual.ksml.operation.GroupByOperation;
 import io.axual.ksml.operation.JoinOperation;
+import io.axual.ksml.operation.PunctuateOperation;
 import io.axual.ksml.operation.RepartitionOperation;
 import io.axual.ksml.operation.StreamOperation;
 import io.axual.ksml.operation.ToStreamOperation;
 import io.axual.ksml.operation.TransformKeyOperation;
 import io.axual.ksml.operation.TransformKeyValueOperation;
 import io.axual.ksml.operation.TransformKeyValueToKeyValueListOperation;
+import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.StreamWrapper;
 import io.axual.ksml.type.UserType;
 
@@ -53,18 +55,25 @@ import java.util.Map;
  *
  * <p>Each stream, table and global table of the topology gets the origin of its keys: read from a source topic, or
  * written by KSML after a step that changes or repartitions the key. A merged stream gets the origins of both inputs.</p>
+ *
+ * <p>A step that changes the key does not write the keys itself: Kafka Streams repartitions the stream at the next
+ * join or aggregation. A merge with such a stream is repartitioned as a whole there, so KSML writes all its keys.</p>
  */
 public final class ProtobufKeyChecks {
-    private static final List<Class<? extends StreamOperation>> KEY_CHANGING_OPERATIONS = List.of(
+    // After these steps, Kafka Streams repartitions the stream at the next join or aggregation
+    private static final List<Class<? extends StreamOperation>> REPARTITION_LATER_OPERATIONS = List.of(
             TransformKeyOperation.class, TransformKeyValueOperation.class, TransformKeyValueToKeyValueListOperation.class,
-            ConvertKeyOperation.class, ConvertKeyValueOperation.class, GroupByOperation.class, RepartitionOperation.class);
+            ConvertKeyOperation.class, ConvertKeyValueOperation.class, PunctuateOperation.class);
+    private static final List<Class<? extends StreamOperation>> REPARTITION_NOW_OPERATIONS = List.of(
+            GroupByOperation.class, RepartitionOperation.class);
     private static final String STORE_WAY_OUT = "Read '%s' as a stream, add a repartition step, then make it a table with toTable and logging: true.";
     private static final String GLOBAL_TABLE_WAY_OUT = "Copy the topic with a KSML pipeline that changes the key to a type that is not Protobuf, for example a string, and read the global table from the new topic.";
 
     private enum Kind {SOURCE_STREAM, SOURCE_TABLE, SOURCE_GLOBAL_TABLE, INTERNAL}
 
-    // The input that the keys come from, and for keys that KSML writes, the step that changed or repartitioned them
-    private record Origin(Kind kind, String input, String step) {
+    // The input that the keys come from, and for keys that KSML writes, the step that changed or repartitioned them.
+    // The repartition is pending when the next join or aggregation still has to do it.
+    private record Origin(Kind kind, String input, String step, boolean pending) {
     }
 
     private final Map<StreamWrapper, List<Origin>> origins = new IdentityHashMap<>();
@@ -83,10 +92,14 @@ public final class ProtobufKeyChecks {
         if (result == null || origins.containsKey(result)) return;
         final var inputOrigins = origins.get(input);
         if (inputOrigins == null) return;
-        final var keyChanging = KEY_CHANGING_OPERATIONS.stream().anyMatch(type -> type.isInstance(operation));
+        final var repartitionLater = REPARTITION_LATER_OPERATIONS.stream().anyMatch(type -> type.isInstance(operation));
+        final var repartitionNow = REPARTITION_NOW_OPERATIONS.stream().anyMatch(type -> type.isInstance(operation));
+        // A join repartitions its input, and a table or a grouped stream is repartitioned when it is built
+        final var staysPending = result instanceof KStreamWrapper && !(operation instanceof JoinOperation<?>);
         origins.put(result, inputOrigins.stream().map(origin -> {
-            if (keyChanging) return new Origin(Kind.INTERNAL, origin.input(), stepName(operation));
-            if (operation instanceof ToStreamOperation && origin.kind() == Kind.SOURCE_TABLE) return new Origin(Kind.SOURCE_STREAM, origin.input(), null);
+            if (repartitionLater || repartitionNow) return new Origin(Kind.INTERNAL, origin.input(), stepName(operation), repartitionLater);
+            if (operation instanceof ToStreamOperation && origin.kind() == Kind.SOURCE_TABLE) return new Origin(Kind.SOURCE_STREAM, origin.input(), null, false);
+            if (origin.pending() && !staysPending) return new Origin(origin.kind(), origin.input(), origin.step(), false);
             return origin;
         }).distinct().toList());
     }
@@ -97,7 +110,15 @@ public final class ProtobufKeyChecks {
         if (result == null || mergedInOrigins == null) return;
         final var all = new ArrayList<>(origins.getOrDefault(result, List.of()));
         mergedInOrigins.stream().filter(origin -> !all.contains(origin)).forEach(all::add);
-        origins.put(result, List.copyOf(all));
+        // Kafka Streams repartitions the whole merged stream when one of its inputs waits for a repartition
+        final var pending = all.stream().filter(Origin::pending).findFirst().orElse(null);
+        if (pending == null) {
+            origins.put(result, List.copyOf(all));
+            return;
+        }
+        origins.put(result, all.stream()
+                .map(origin -> origin.pending() ? origin : new Origin(Kind.INTERNAL, origin.input(), pending.step(), true))
+                .distinct().toList());
     }
 
     /** Gives a stream the origin of the stream that it was split from. */
@@ -216,9 +237,9 @@ public final class ProtobufKeyChecks {
 
     private Origin sourceOrigin(TopicDefinition definition) {
         final var input = nameOf(definition);
-        if (definition instanceof GlobalTableDefinition) return new Origin(Kind.SOURCE_GLOBAL_TABLE, input, null);
-        if (definition instanceof TableDefinition) return new Origin(Kind.SOURCE_TABLE, input, null);
-        return new Origin(Kind.SOURCE_STREAM, input, null);
+        if (definition instanceof GlobalTableDefinition) return new Origin(Kind.SOURCE_GLOBAL_TABLE, input, null, false);
+        if (definition instanceof TableDefinition) return new Origin(Kind.SOURCE_TABLE, input, null, false);
+        return new Origin(Kind.SOURCE_STREAM, input, null, false);
     }
 
     // The name of the definition in streams:, tables: or globalTables:, or the topic of an inline definition

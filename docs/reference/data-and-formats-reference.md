@@ -886,18 +886,19 @@ mapped to logical types yet.
 
 ### Protobuf
 
-Protobuf is a popular encoding format developed by Google. Make sure to specify
-the [correct notation configuration](configuration-reference.md#notation-configuration) in `ksml-runner.yaml` to select
-the correct implementation (Apicurio or Confluent).
+Protobuf is a popular encoding format developed by Google. KSML reads and writes Protobuf records itself, with a
+message from a `.proto` file in the schema directory. In `ksml-runner.yaml`, use a notation entry of type
+`apicurio_protobuf`, see [Notation Configuration](configuration-reference.md#notation-configuration).
 
 **Syntax:**
 
 ```yaml
-# Loads schema_name.proto from the local schema directory
-keyType: protobuf:<schema_name>
-# Or for the dynamic lookup in the configured schema registry
-valueType: protobuf
+# Loads <name>.proto from the schema directory, with the top-level message of the same name
+valueType: protobuf:<name>
 ```
+
+The file and the message must have the same name: `protobuf:UserProfile` reads the message `UserProfile` from
+`UserProfile.proto`. A Protobuf type without a message name, such as `valueType: protobuf`, stops KSML at startup.
 
 **Example:**
 
@@ -910,7 +911,7 @@ streams:
   orders:
     topic: orders
     keyType: string
-    valueType: protobuf
+    valueType: protobuf:Order
 ```
 
 A `bytes` field takes Python `bytes`, or a text with base64. KSML reads every text for a `bytes` field as base64, so a
