@@ -278,9 +278,9 @@ class ProcessorNodeLabelsTest {
                 """);
 
         assertThat(labels).containsEntry("stable_pipelines_returns_branch_branch1_branch_branch1_to",
-                new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch1"), new MetricTag("branch_2", "branch1"))));
-        assertThat(labels).containsEntry("stable_pipelines_returns_branch_branch2_forEach",
-                new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch2"))));
+                        new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch1"), new MetricTag("branch_2", "branch1"))))
+                .containsEntry("stable_pipelines_returns_branch_branch2_forEach",
+                        new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch2"))));
     }
 
     @Test

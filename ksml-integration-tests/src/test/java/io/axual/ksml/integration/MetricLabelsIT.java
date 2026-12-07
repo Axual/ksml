@@ -67,7 +67,6 @@ class MetricLabelsIT {
     private static final Duration TIMEOUT = Duration.ofSeconds(90);
     // name{label="value",...} value
     private static final Pattern SAMPLE = Pattern.compile("^(\\w+)\\{(.*)} \\S+$");
-    private static final Pattern LABEL = Pattern.compile("(\\w+)=\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
 
     @TempDir
     Path workDirectory;
@@ -144,14 +143,29 @@ class MetricLabelsIT {
             return response.body().lines()
                     .map(SAMPLE::matcher)
                     .filter(Matcher::matches)
-                    .map(m -> {
-                        final var labels = new HashMap<String, String>();
-                        final var label = LABEL.matcher(m.group(2));
-                        while (label.find()) labels.put(label.group(1), label.group(2));
-                        return new Sample(m.group(1), labels);
-                    })
+                    .map(m -> new Sample(m.group(1), parseLabels(m.group(2))))
                     .toList();
         }
+    }
+
+    // label="value",... where a value may contain \" and \\
+    private static Map<String, String> parseLabels(String text) {
+        final var labels = new HashMap<String, String>();
+        var start = 0;
+        while (start < text.length()) {
+            final var assign = text.indexOf("=\"", start);
+            if (assign < 0) break;
+            final var value = new StringBuilder();
+            var i = assign + 2;
+            for (; i < text.length() && text.charAt(i) != '"'; i++) {
+                if (text.charAt(i) == '\\' && i + 1 < text.length()) i++;
+                value.append(text.charAt(i));
+            }
+            labels.put(text.substring(start, assign), value.toString());
+            // Skip the closing quote and the comma
+            start = i + 2;
+        }
+        return labels;
     }
 
     private static int freePort() throws IOException {
