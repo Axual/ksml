@@ -18,7 +18,11 @@ find "$root" -name '*.proto' -exec dirname {} \; | sort -u | while read -r dir; 
   done < <(find "$dir" -name '*.proto' | sort)
   tmp="$(mktemp)"
   protoc -I "$dir" --include_imports --descriptor_set_out="$tmp" "${files[@]}"
-  base64 < "$tmp" | tr -d '\n' | fold -w 76 > "$dir/descriptor.pb.base64"
+  # ConformanceDescriptorsTest computes the same hash, to find a descriptor that is older than its .proto files
+  hash="$(cd "$dir" && find . -name '*.proto' | sed 's|^\./||' | LC_ALL=C sort \
+    | while IFS= read -r file; do printf '%s\n' "$file"; cat "$file"; done | shasum -a 256 | cut -d ' ' -f 1)"
+  echo "# proto-sha256: $hash" > "$dir/descriptor.pb.base64"
+  base64 < "$tmp" | tr -d '\n' | fold -w 76 >> "$dir/descriptor.pb.base64"
   echo >> "$dir/descriptor.pb.base64"
   rm "$tmp"
   echo "${dir#"$root"/}: ${#files[@]} files"

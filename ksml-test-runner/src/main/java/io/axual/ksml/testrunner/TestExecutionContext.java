@@ -151,11 +151,12 @@ public class TestExecutionContext {
             configs = apicurioClient.configs();
         }
 
+        final var accepted = provider.acceptedSettings();
         for (var setting : settings.keySet()) {
-            if (!provider.acceptedSettings().contains(setting)) {
+            if (!accepted.contains(setting)) {
+                final var allowed = accepted.isEmpty() ? "none" : String.join(", ", new TreeSet<>(accepted));
                 throw new TestDefinitionException("Notation '" + name + "' of type '" + type
-                        + "' does not accept the setting '" + setting + "'. Settings this type accepts: "
-                        + new TreeSet<>(provider.acceptedSettings()));
+                        + "' does not accept the setting '" + setting + "'. Settings this type accepts: " + allowed);
             }
         }
 

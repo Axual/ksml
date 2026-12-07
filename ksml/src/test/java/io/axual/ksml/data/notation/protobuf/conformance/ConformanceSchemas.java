@@ -47,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class ConformanceSchemas {
     static final String ROOT = "/protobuf-conformance";
+    static final String DESCRIPTOR_FILE = "descriptor.pb.base64";
     private static final Map<String, Map<String, FileDescriptor>> FILES = new ConcurrentHashMap<>();
 
     private ConformanceSchemas() {
@@ -112,7 +113,8 @@ final class ConformanceSchemas {
 
     private static Map<String, FileDescriptor> load(String set) {
         try {
-            final var text = Files.readString(directory(set).resolve("descriptor.pb.base64"));
+            final var lines = Files.readAllLines(directory(set).resolve(DESCRIPTOR_FILE));
+            final var text = String.join("", lines.stream().filter(line -> !line.startsWith("#")).toList());
             final var descriptorSet = FileDescriptorSet.parseFrom(Base64.getMimeDecoder().decode(text.strip()));
             final var protos = new HashMap<String, FileDescriptorProto>();
             descriptorSet.getFileList().forEach(file -> protos.put(file.getName(), file));

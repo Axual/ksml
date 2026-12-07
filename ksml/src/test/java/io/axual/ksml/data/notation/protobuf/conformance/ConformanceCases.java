@@ -273,7 +273,7 @@ final class ConformanceCases {
                 evolution("int32-to-int64-local-int64-new", """
                         {"id":"1","count":"-5"}""")
                         .expect(Expect.works("{'count': -5, 'id': '1'}")),
-                // The 18 scenarios of the old ProtobufSchemaEvolutionCompatibilityTest, as a producer and KSML
+                // The scenarios s01 to s19 of ProtobufSchemaEvolutionCompatibilityTest, as a producer and KSML
                 evolution("s01-add-optional-field", """
                         {"name":"n","timestamp":"100","value":"v"}""")
                         .expect(Expect.works("{'location': '', 'name': 'n', 'timestamp': 100, 'value': 'v'}")),
@@ -289,6 +289,9 @@ final class ConformanceCases {
                 evolution("s05-optional-to-required", """
                         {"name":"n","status":"on"}""")
                         .expect(Expect.works("{'name': 'n', 'status': 'on'}")),
+                evolution("s05b-optional-to-required-old-data", "s05-optional-to-required", """
+                        {"name":"n"}""")
+                        .expect(Expect.fails("status")),
                 evolution("s06-required-to-optional", """
                         {"name":"n","status":"on"}""")
                         .expect(Expect.works("{'name': 'n', 'status': 'on'}")),

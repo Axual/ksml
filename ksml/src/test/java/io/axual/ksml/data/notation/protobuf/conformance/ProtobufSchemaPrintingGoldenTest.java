@@ -86,7 +86,9 @@ class ProtobufSchemaPrintingGoldenTest {
 
         final var name = "golden-" + flavour.notationType() + ".txt";
         if (Boolean.getBoolean("protobuf.golden.update")) {
+            // The class path copy is still the old file, so compare in the next run
             Files.writeString(Path.of("src/test/resources/protobuf-conformance", SET, name), actual, StandardCharsets.UTF_8);
+            return;
         }
         final var expected = Files.readString(ConformanceSchemas.directory(SET).resolve(name), StandardCharsets.UTF_8);
         assertThat(actual)

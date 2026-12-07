@@ -94,6 +94,8 @@ For a Protobuf stream, put the `.proto` file of the message in `schemaDirectory`
 - `protobuf` and `apicurio_protobuf` use a mock Apicurio registry and the Apicurio wire format.
 - `protobuf_cf` and `confluent_protobuf` use a mock Confluent registry and the Confluent wire format.
 
+The runner itself knows only `apicurio_protobuf` and `confluent_protobuf` by default. A definition that uses `protobuf` or `protobuf_cf` needs an entry with that name in the `notations` section of `ksml-runner.yaml`.
+
 The values in `messages` and in `records` are dicts with the field names of the message. Internal topics, such as the changelog of a store, are written without a registry, as in the real runner.
 
 ```yaml

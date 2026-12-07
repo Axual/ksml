@@ -172,10 +172,9 @@ public class MockApicurioSchemaRegistryClient implements RegistryClientFacade {
     public synchronized List<RegistryVersionCoordinates> searchVersionsByContent(String schemaString, String artifactType, ArtifactReference reference, boolean canonical) {
         final var artifactId = reference != null ? reference.getArtifactId() : null;
         if (artifactId == null) return List.of();
-        // Without the same text the newest version is found, so a serializer with auto-registration off still works
+        // Like the real registry: only a version with the same text is found
         final var entry = findByContent(artifactId, schemaString);
-        final var result = entry != null ? entry : latest(artifactId);
-        return result != null ? List.of(result.coordinates()) : List.of();
+        return entry != null ? List.of(entry.coordinates()) : List.of();
     }
 
     @Override

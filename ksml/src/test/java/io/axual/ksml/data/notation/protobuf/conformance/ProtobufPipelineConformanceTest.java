@@ -22,6 +22,7 @@ package io.axual.ksml.data.notation.protobuf.conformance;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
+import io.axual.ksml.data.exception.BaseException;
 import org.graalvm.home.Version;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.function.Executable;
@@ -33,8 +34,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceCases.SCHEMA_FROM_SUBJECT;
@@ -323,7 +324,7 @@ class ProtobufPipelineConformanceTest {
                     {"d":"NaN","f":"Infinity","by":"/w==","u64":"18446744073709551615","i64":"-5","s":"t"}"""));
             final var json = run.strings("json_out");
 
-            gap(UINT64, () -> assertThat(json).containsExactly(design), () -> assertThat(json).containsExactly(today));
+            gap(UINT64, AssertionError.class, () -> assertThat(json).containsExactly(design), () -> assertThat(json).containsExactly(today));
         }
     }
 
@@ -413,7 +414,7 @@ class ProtobufPipelineConformanceTest {
                     to: output
                 """;
         // The design reads the schema and its references (common/money.proto) from the subject at startup
-        gap(SCHEMA_FROM_SUBJECT, () -> {
+        gap(SCHEMA_FROM_SUBJECT, BaseException.class, () -> {
             try (var run = start(flavour, "imports", definition)) {
                 run.produce("input", "k", ConformanceSchemas.fromJson("imports", ConformanceSchemas.message("imports", "conformance.Order"), """
                         {"id":"o1","total":{"currency":"EUR","cents":"100"}}"""));
@@ -468,10 +469,11 @@ class ProtobufPipelineConformanceTest {
     }
 
     /**
-     * Checks a case that {@code main} does not pass yet: the design check must fail and today's check must pass.
+     * Checks a case that {@code main} does not pass yet: the design check must fail with the expected kind of error,
+     * and today's check must pass.
      */
-    private static void gap(String ticket, Executable design, Executable today) {
-        assertThrows(Throwable.class, design, ticket + ": case passes now, remove the marker");
+    private static void gap(String ticket, Class<? extends Throwable> designFailure, Executable design, Executable today) {
+        assertThrows(designFailure, design, ticket + ": case passes now, remove the marker");
         try {
             today.execute();
         } catch (AssertionError e) {
