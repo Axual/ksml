@@ -212,13 +212,24 @@ public class KSMLTestRunner {
     }
 
     /**
+     * Returns the folder of a test file. A bare file name such as {@code my-test.yaml} has no parent, so its folder is
+     * the working directory.
+     *
+     * @param testFile the test file, as given on the command line
+     * @return the absolute folder of the test file
+     */
+    static Path folderOf(Path testFile) {
+        return testFile.toAbsolutePath().getParent();
+    }
+
+    /**
      * Resolve a directory path as specified in the definition to an absolute path.
      */
     private String resolveDirectory(Path testFile, String directoryName) {
         if (directoryName == null || directoryName.isEmpty()) {
             return null;
         }
-        var resolved = testFile.getParent().resolve(directoryName);
+        var resolved = folderOf(testFile).resolve(directoryName);
         if (Files.isDirectory(resolved)) {
             return resolved.toAbsolutePath().toString();
         }
@@ -239,7 +250,7 @@ public class KSMLTestRunner {
                 return new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             }
         }
-        var resolved = testFile.getParent().resolve(definitionPath);
+        var resolved = folderOf(testFile).resolve(definitionPath);
         if (Files.exists(resolved)) {
             return Files.readString(resolved);
         }
