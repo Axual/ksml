@@ -45,6 +45,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.config.ConfigDef;
@@ -188,6 +189,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
             checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.upgradeTopologyNames(),
                     config.allowUnusedKsml1State(), () -> listTopics(streamsConfig, adminFactory));
+            ProtobufKsml1StateCheck.check(topologyGenerator.protobufInternalTopics(), () -> createConsumer(streamsConfig));
         } catch (RuntimeException e) {
             topologyGenerator.close();
             throw e;
@@ -328,6 +330,18 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     static Admin createAdmin(StreamsConfig streamsConfig) {
         final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
         return streamsConfig.getKafkaClientSupplier().getAdmin(streamsConfig.getAdminConfigs(clientId));
+    }
+
+    /**
+     * Creates the byte array consumer of the Protobuf check, like the restore consumer of Kafka Streams: the same
+     * client supplier, settings and topic pattern, and no consumer group.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @return the consumer
+     */
+    static Consumer<byte[], byte[]> createConsumer(StreamsConfig streamsConfig) {
+        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-protobuf-check";
+        return streamsConfig.getKafkaClientSupplier().getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId));
     }
 
     /**

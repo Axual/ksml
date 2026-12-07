@@ -34,6 +34,7 @@ import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.InternalTopics;
+import io.axual.ksml.generator.ProtobufInternalTopics;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.notation.MockApicurioSchemaRegistryClient;
@@ -53,12 +54,16 @@ import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.apache.kafka.streams.state.KeyValueStore;
+import org.apache.kafka.streams.test.TestRecord;
 import org.graalvm.home.Version;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 import java.nio.ByteBuffer;
@@ -69,6 +74,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -158,6 +164,223 @@ class ProtobufInternalTopicsTest {
                     mapper:
                       resultType: string
                       expression: key["id"]
+                to: out
+            """;
+    // The other operations that make repartition topics, each in a pipeline of its own
+    private static final String MORE_OPERATIONS = """
+            streams:
+              orders:
+                topic: orders
+                keyType: string
+                valueType: json
+              counts:
+                topic: counts
+                keyType: string
+                valueType: long
+              out:
+                topic: out
+                keyType: string
+                valueType: string
+            tables:
+              customers:
+                topic: customers
+                keyType: string
+                valueType: json
+            stores:
+              join_this:
+                type: window
+                keyType: protobuf:InternalOrderKey
+                valueType: protobuf:InternalOrder
+                windowSize: 20s
+                retention: 20s
+                retainDuplicates: true
+              join_other:
+                type: window
+                keyType: protobuf:InternalOrderKey
+                valueType: protobuf:InternalOrder
+                windowSize: 20s
+                retention: 20s
+                retainDuplicates: true
+              outer_this:
+                type: window
+                keyType: protobuf:InternalOrderKey
+                valueType: protobuf:InternalOrder
+                windowSize: 20s
+                retention: 20s
+                retainDuplicates: true
+              outer_other:
+                type: window
+                keyType: protobuf:InternalOrderKey
+                valueType: protobuf:InternalOrder
+                windowSize: 20s
+                retention: 20s
+                retainDuplicates: true
+            functions:
+              order_key:
+                type: keyTransformer
+                resultType: protobuf:InternalOrderKey
+                expression: '{"id": value["customer"]}'
+              joined_order:
+                type: valueJoiner
+                resultType: protobuf:InternalOrder
+                expression: '{"id": "joined", "customer": "c", "amount": 1}'
+              to_strings:
+                type: keyValueTransformer
+                resultType: (string,string)
+                expression: (key["id"], "done")
+            pipelines:
+              stream_group_by:
+                from: orders
+                via:
+                  - type: transformValue
+                    mapper:
+                      resultType: protobuf:InternalOrder
+                      expression: '{"id": key, "customer": value["customer"], "amount": value["amount"]}'
+                  - type: groupBy
+                    mapper:
+                      resultType: protobuf:InternalOrderKey
+                      expression: '{"id": value["customer"]}'
+                  - type: count
+                    store:
+                      name: stream_group_counts
+                      type: keyValue
+                  - type: toStream
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: key["id"]
+                to: counts
+              table_group_by:
+                from: customers
+                via:
+                  - type: groupBy
+                    mapper:
+                      resultType: (protobuf:InternalOrderKey,protobuf:InternalOrder)
+                      expression: '({"id": key}, {"id": key, "customer": key, "amount": 1})'
+                  - type: count
+                    store:
+                      name: table_group_counts
+                      type: keyValue
+                  - type: toStream
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: key["id"]
+                to: counts
+              repartition_orders:
+                from: orders
+                via:
+                  - type: transformKeyValue
+                    mapper:
+                      resultType: (protobuf:InternalOrderKey,protobuf:InternalOrder)
+                      expression: '({"id": key}, {"id": key, "customer": value["customer"], "amount": value["amount"]})'
+                  - type: repartition
+                  - type: transformKeyValue
+                    mapper: to_strings
+                to: out
+              customers_by_key:
+                from: customers
+                via:
+                  - type: toStream
+                  - type: transformKey
+                    mapper:
+                      resultType: protobuf:InternalOrderKey
+                      expression: '{"id": key}'
+                  - type: toTable
+                    store:
+                      name: customers_by_key_store
+                      type: keyValue
+                as: keyed_customers
+              stream_table_join:
+                from: orders
+                via:
+                  - type: transformKey
+                    mapper: order_key
+                  - type: join
+                    table: keyed_customers
+                    valueJoiner: joined_order
+                  - type: transformKeyValue
+                    mapper: to_strings
+                to: out
+              orders_by_customer:
+                from: orders
+                via:
+                  - type: transformKey
+                    mapper: order_key
+                as: keyed_orders
+              stream_join:
+                from: orders
+                via:
+                  - type: transformKey
+                    mapper: order_key
+                  - type: join
+                    stream: keyed_orders
+                    valueJoiner: joined_order
+                    timeDifference: 10s
+                    grace: 0s
+                    thisStore: join_this
+                    otherStore: join_other
+                  - type: transformKeyValue
+                    mapper: to_strings
+                to: out
+              stream_outer_join:
+                from: orders
+                via:
+                  - type: transformKey
+                    mapper: order_key
+                  - type: outerJoin
+                    stream: keyed_orders
+                    valueJoiner: joined_order
+                    timeDifference: 10s
+                    grace: 0s
+                    thisStore: outer_this
+                    otherStore: outer_other
+                  - type: transformKeyValue
+                    mapper: to_strings
+                to: out
+            """;
+    private static final String WITHOUT_PROTOBUF = """
+            streams:
+              orders:
+                topic: orders
+                keyType: string
+                valueType: json
+              counts:
+                topic: counts
+                keyType: string
+                valueType: long
+              out:
+                topic: out
+                keyType: string
+                valueType: string
+            tables:
+              customers:
+                topic: customers
+                keyType: string
+                valueType: json
+            pipelines:
+              count_orders:
+                from: orders
+                via:
+                  - type: groupBy
+                    mapper:
+                      resultType: string
+                      expression: value["customer"]
+                  - type: count
+                  - type: toStream
+                to: counts
+              enrich_orders:
+                from: orders
+                via:
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: value["customer"]
+                  - type: join
+                    table: customers
+                    valueJoiner:
+                      resultType: string
+                      expression: value2["name"]
                 to: out
             """;
 
@@ -265,11 +488,94 @@ class ProtobufInternalTopicsTest {
                 .createSchema(any(), any(), any(), any(), any(), anyBoolean(), any(), any()));
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = StreamsConfig.OPTIMIZE)
+    void listsTheInternalTopicsWithProtobufKeysOrValues(String optimization) {
+        run(DEFINITION, optimization, true, (generator, driver) -> {
+            // The foreign key join topics are not listed: their records are wrapped by Kafka Streams
+            assertThat(generator.protobufInternalTopics()).containsExactly(
+                    new ProtobufInternalTopics.Topic(APP_ID + "-order_counts-changelog", true, false),
+                    new ProtobufInternalTopics.Topic(APP_ID + "-test_count_orders_groupByKey-repartition", true, false),
+                    new ProtobufInternalTopics.Topic(APP_ID + "-test_enrich_orders_toTable-changelog", true, true),
+                    new ProtobufInternalTopics.Topic(APP_ID + "-test_enrich_orders_toTable-repartition", true, false));
+            assertListedSidesStartWithTheMarker(generator, driver);
+        });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = StreamsConfig.OPTIMIZE)
+    void listsTheRepartitionTopicsOfTheOtherOperations(String optimization) {
+        run(MORE_OPERATIONS, optimization, true, (generator, driver) -> {
+            // A table groupBy writes old and new values together, and the join stores keep the JSON input values
+            assertThat(generator.protobufInternalTopics()).containsExactly(
+                    topic("customers_by_key_store-changelog", true, false),
+                    topic("join_other-changelog", true, false),
+                    topic("join_this-changelog", true, false),
+                    topic("outer_other-changelog", true, false),
+                    topic("outer_this-changelog", true, false),
+                    topic("stream_group_counts-changelog", true, false),
+                    topic("table_group_counts-changelog", true, false),
+                    topic("test_customers_by_key_toTable-repartition", true, false),
+                    topic("test_repartition_orders_repartition-repartition", true, true),
+                    topic("test_stream_group_by_groupBy-repartition", true, true),
+                    topic("test_stream_join_join-left-repartition", true, false),
+                    topic("test_stream_join_join-right-repartition", true, false),
+                    topic("test_stream_outer_join_outerJoin-left-repartition", true, false),
+                    topic("test_stream_outer_join_outerJoin-right-repartition", true, false),
+                    topic("test_stream_table_join_join-repartition", true, false),
+                    topic("test_table_group_by_groupBy-repartition", true, false));
+            assertListedSidesStartWithTheMarker(generator, driver);
+        });
+    }
+
+    @Test
+    void listsNoTopicsWithoutProtobuf() {
+        run(WITHOUT_PROTOBUF, null, true, (generator, driver) -> {
+            assertThat(driver.producedTopicNames()).anyMatch(topic -> topic.endsWith("-repartition"));
+            assertThat(generator.protobufInternalTopics()).isEmpty();
+            assertListedSidesStartWithTheMarker(generator, driver);
+        });
+    }
+
+    private static ProtobufInternalTopics.Topic topic(String shortName, boolean protobufKey, boolean protobufValue) {
+        return new ProtobufInternalTopics.Topic(APP_ID + "-" + shortName, protobufKey, protobufValue);
+    }
+
+    // The runner reads the first byte of the listed sides, so it must be the marker of this version. A repartition or
+    // changelog topic with keys that start with the marker must be listed.
+    private static void assertListedSidesStartWithTheMarker(TopologyGenerator generator, TopologyTestDriver driver) {
+        for (final var topic : generator.protobufInternalTopics()) {
+            assertThat(records(driver, topic.name())).as(topic.name()).isNotEmpty().allSatisfy(rec -> {
+                if (topic.protobufKey()) assertThat(rec.key()[0]).as("key on " + topic.name()).isEqualTo(ProtobufInternalHeader.MARKER);
+                if (topic.protobufValue()) assertThat(rec.value()[0]).as("value on " + topic.name()).isEqualTo(ProtobufInternalHeader.MARKER);
+            });
+        }
+        final var listedKeys = generator.protobufInternalTopics().stream().filter(ProtobufInternalTopics.Topic::protobufKey).map(ProtobufInternalTopics.Topic::name).toList();
+        driver.producedTopicNames().stream()
+                .filter(name -> name.startsWith(APP_ID + "-") && (name.endsWith("-repartition") || name.endsWith("-changelog")))
+                .filter(name -> !listedKeys.contains(name))
+                .forEach(name -> assertThat(records(driver, name)).as(name)
+                        .noneMatch(rec -> rec.key() != null && rec.key().length > 0 && rec.key()[0] == ProtobufInternalHeader.MARKER));
+    }
+
+    private static List<TestRecord<byte[], byte[]>> records(TopologyTestDriver driver, String topic) {
+        return driver.createOutputTopic(topic, new ByteArrayDeserializer(), new ByteArrayDeserializer()).readRecordsToList();
+    }
+
+    private static TopologyDefinition parseDefinition(String definition) {
+        return new TopologyDefinitionParser("test")
+                .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(definition, JsonNode.class), "test"));
+    }
+
     private void run(boolean fillTheList, Consumer<TopologyTestDriver> check) {
-        try (final var generator = new TopologyGenerator(APP_ID, null, PythonContextConfig.builder().build())) {
-            final var definition = new TopologyDefinitionParser("test")
-                    .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(DEFINITION, JsonNode.class), "test"));
-            final var topology = generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", definition));
+        run(DEFINITION, null, fillTheList, (_, driver) -> check.accept(driver));
+    }
+
+    private void run(String definition, String optimization, boolean fillTheList, BiConsumer<TopologyGenerator, TopologyTestDriver> check) {
+        try (final var generator = new TopologyGenerator(APP_ID, optimization, PythonContextConfig.builder().build())) {
+            final var topology = generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", parseDefinition(definition)));
             if (fillTheList) {
                 ExecutionContext.INSTANCE.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), APP_ID)
                         .stream().map(name -> PREFIX + name).toList());
@@ -285,7 +591,7 @@ class ProtobufInternalTopicsTest {
                 final var orders = driver.createInputTopic("orders", new StringSerializer(), new StringSerializer());
                 orders.pipeInput("o1", "{\"customer\": \"c1\", \"amount\": 10}");
                 orders.pipeInput("o2", "{\"customer\": \"c1\", \"amount\": 20}");
-                check.accept(driver);
+                check.accept(generator, driver);
             }
         }
     }

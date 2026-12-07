@@ -91,6 +91,10 @@ public final class OperationChain {
                 context.protobufKeyChecks().checkJoin(operation, input, context.builtStreamWrapper(join.joinInput()));
             cursor = cursor.apply(operation, context);
             context.protobufKeyChecks().derive(operation, input, cursor);
+            if (operation instanceof BaseOperation baseOperation) {
+                final var otherInput = operation instanceof JoinOperation<?> join ? context.builtStreamWrapper(join.joinInput()) : null;
+                context.protobufInternalTopics().addOperation(baseOperation.name, operation, input, cursor, otherInput);
+            }
             if (operation instanceof MergeOperation merge)
                 context.protobufKeyChecks().merge(context.builtStreamWrapper(merge.mergeStream()), cursor);
             if (operation instanceof PunctuateOperation punctuate) punctuates.add(punctuate);
