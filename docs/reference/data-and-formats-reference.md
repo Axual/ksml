@@ -592,7 +592,7 @@ namely when you say `keyType: xml` you refer to a schemaless XML type. See the t
 | csv        | No         | Always      | n/a                                  | Loads Schema.csv from disk   |
 | json       | No         | Never       | Schemaless JSON                      | n/a                          |
 | jsonschema | No         | Always      | Loads latest JSON Schema from SR     | Loads Schema.json from disk  |
-| protobuf   | No         | Always      | Loads latest Protobuf schema from SR | Loads Schema.proto from disk |
+| protobuf   | No         | Always      | n/a (stops at startup)               | Loads Schema.proto from disk |
 | xml        | No         | Optional    | Schemaless XML                       | Loads Schema.xsd from disk   |
 
 ### Format Selection Guide
