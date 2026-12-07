@@ -1827,6 +1827,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#protobuf-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2033,6 +2044,17 @@
     <span class="md-ellipsis">
       
         Application Information
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protobuf-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf Errors
       
     </span>
   </a>
@@ -2253,6 +2275,31 @@ metric name can be reused with different tag combinations to produce distinct se
 <tr>
 <td>Labels</td>
 <td><code>app_id</code>, <code>name</code>, <code>version</code>, <code>build_time</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="protobuf-errors">Protobuf Errors</h3>
+<p><code>ksml_protobuf_errors_total</code> counts the Protobuf records that KSML could not read or write. The <code>topic</code> label is
+<code>none</code> when the result of a Python function fails its Protobuf check, because the topic is not known yet.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metric</td>
+<td><code>ksml_protobuf_errors_total</code></td>
+</tr>
+<tr>
+<td>Type</td>
+<td>Counter</td>
+</tr>
+<tr>
+<td>Labels</td>
+<td><code>topic</code>, <code>direction</code> (<code>read</code>, <code>write</code>), <code>reason</code> (<code>header</code>, <code>parse</code>, <code>value</code>, <code>extra-field</code>, <code>registry</code>; <code>registry</code> only on write)</td>
 </tr>
 </tbody>
 </table>

@@ -3248,8 +3248,28 @@ do not support them.</p>
 <td>No</td>
 <td>Additional properties for the serializer</td>
 </tr>
+<tr>
+<td><code>wireFormat</code></td>
+<td>String</td>
+<td>No</td>
+<td>Only for <code>apicurio_protobuf</code>: the format of the records, <code>apicurio</code> (default) or <code>confluent</code>. This version accepts only <code>apicurio</code></td>
+</tr>
+<tr>
+<td><code>extraFields</code></td>
+<td>String</td>
+<td>No</td>
+<td>Only for Protobuf: what to do with a field that the message does not have, <code>fail</code> (default) or <code>drop</code>. This version accepts only <code>fail</code></td>
+</tr>
+<tr>
+<td><code>writerSchemaCheck</code></td>
+<td>String</td>
+<td>No</td>
+<td>Only for Protobuf: what to do when a record was written with another schema than the one of the stream, <code>fail</code> (default) or <code>warn</code>. This version accepts only <code>fail</code>, and the check itself is not built yet</td>
+</tr>
 </tbody>
 </table>
+<p>A value of the last three properties that this version does not accept stops KSML at startup. See
+<a href="../../migration-to-2.0.0/#protobuf-parts-that-are-not-in-this-version-yet">Protobuf parts that are not in this version yet</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nt">ksml</span><span class="p">:</span>
 <a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">notations</span><span class="p">:</span>
 <a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="c1"># Avro with Confluent implementation, registered as notation "avro" for use in KSML definitions</span>

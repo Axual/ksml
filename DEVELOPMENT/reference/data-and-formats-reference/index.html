@@ -4240,7 +4240,7 @@ namely when you say <code>keyType: xml</code> you refer to a schemaless XML type
 <td>protobuf</td>
 <td>No</td>
 <td>Always</td>
-<td>Loads latest Protobuf schema from SR</td>
+<td>n/a (stops at startup)</td>
 <td>Loads Schema.proto from disk</td>
 </tr>
 <tr>
@@ -4529,15 +4529,15 @@ the correct implementation (Apicurio or Confluent).</p>
 writes the schema back, so a <code>uuid</code> field stays a <code>uuid</code> field. Other string formats such as <code>date-time</code> are not
 mapped to logical types yet.</p>
 <h3 id="protobuf">Protobuf</h3>
-<p>Protobuf is a popular encoding format developed by Google. Make sure to specify
-the <a href="../configuration-reference/#notation-configuration">correct notation configuration</a> in <code>ksml-runner.yaml</code> to select
-the correct implementation (Apicurio or Confluent).</p>
+<p>Protobuf is a popular encoding format developed by Google. KSML reads and writes Protobuf records itself, with a
+message from a <code>.proto</code> file in the schema directory. In <code>ksml-runner.yaml</code>, use a notation entry of type
+<code>apicurio_protobuf</code>, see <a href="../configuration-reference/#notation-configuration">Notation Configuration</a>.</p>
 <p><strong>Syntax:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a><span class="c1"># Loads schema_name.proto from the local schema directory</span>
-<a id="__codelineno-60-2" name="__codelineno-60-2" href="#__codelineno-60-2"></a><span class="nt">keyType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protobuf:&lt;schema_name&gt;</span>
-<a id="__codelineno-60-3" name="__codelineno-60-3" href="#__codelineno-60-3"></a><span class="c1"># Or for the dynamic lookup in the configured schema registry</span>
-<a id="__codelineno-60-4" name="__codelineno-60-4" href="#__codelineno-60-4"></a><span class="nt">valueType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protobuf</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a><span class="c1"># Loads &lt;name&gt;.proto from the schema directory, with the top-level message of the same name</span>
+<a id="__codelineno-60-2" name="__codelineno-60-2" href="#__codelineno-60-2"></a><span class="nt">valueType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protobuf:&lt;name&gt;</span>
 </code></pre></div>
+<p>The file and the message must have the same name: <code>protobuf:UserProfile</code> reads the message <code>UserProfile</code> from
+<code>UserProfile.proto</code>. A Protobuf type without a message name, such as <code>valueType: protobuf</code>, stops KSML at startup.</p>
 <p><strong>Example:</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a><span class="nt">streams</span><span class="p">:</span>
 <a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a><span class="w">  </span><span class="nt">user_profiles</span><span class="p">:</span>
@@ -4547,8 +4547,15 @@ the correct implementation (Apicurio or Confluent).</p>
 <a id="__codelineno-61-6" name="__codelineno-61-6" href="#__codelineno-61-6"></a><span class="w">  </span><span class="nt">orders</span><span class="p">:</span>
 <a id="__codelineno-61-7" name="__codelineno-61-7" href="#__codelineno-61-7"></a><span class="w">    </span><span class="nt">topic</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
 <a id="__codelineno-61-8" name="__codelineno-61-8" href="#__codelineno-61-8"></a><span class="w">    </span><span class="nt">keyType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span>
-<a id="__codelineno-61-9" name="__codelineno-61-9" href="#__codelineno-61-9"></a><span class="w">    </span><span class="nt">valueType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protobuf</span>
+<a id="__codelineno-61-9" name="__codelineno-61-9" href="#__codelineno-61-9"></a><span class="w">    </span><span class="nt">valueType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protobuf:Order</span>
 </code></pre></div>
+<p>A <code>bytes</code> field takes Python <code>bytes</code>, or a text with base64. KSML reads every text for a <code>bytes</code> field as base64, so a
+Python function that wants to write raw bytes must return <code>bytes</code>, not a string. For example, the text <code>"test"</code> is
+valid base64, so KSML writes it as 3 other bytes, without an error. Return <code>b"test"</code> to write the 4 bytes of <code>test</code>.</p>
+<p>A <code>oneof</code> shows in Python as one field for each of its members, under the name of the member. A member that is not
+set is not in the record, so read a member with <code>value.get("text")</code>, which gives <code>None</code> then. To write a <code>oneof</code>, set one of its members. The name of the <code>oneof</code> itself is not a field.</p>
+<p>A whole number written to a <code>float</code> or <code>double</code> field is rounded when the field can not hold it exactly. For example,
+<code>9007199254740993</code> becomes <code>9007199254740992</code> in a <code>double</code> field.</p>
 <h3 id="xml">XML</h3>
 <p>XML (Extensible Markup Language) is used for complex hierarchical data.</p>
 <p><strong>Syntax:</strong></p>
