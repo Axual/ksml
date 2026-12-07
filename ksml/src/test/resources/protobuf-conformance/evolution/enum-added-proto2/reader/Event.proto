@@ -1,0 +1,20 @@
+syntax = "proto2";
+
+package conformance;
+
+enum Shade {
+  LIGHT = 1;
+  DARK = 3;
+}
+
+enum Tone {
+  TONE_NONE = 0;
+  COLD = 1;
+}
+
+message Event {
+  optional string id = 1;
+  optional Shade shade = 2;
+  repeated Shade shades = 3;
+  map<string, Tone> by_name = 4;
+}

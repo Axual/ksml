@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package conformance;
+
+message Event {
+  int32 count = 1;
+}

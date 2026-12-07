@@ -38,13 +38,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Parses a YAML test suite definition file into a {@link TestSuiteDefinition}.
  *
  * <p>Format overview: a flat YAML document (no outer wrapper) with top-level fields
  * {@code name} (optional), {@code definition} (required, path to a KSML pipeline definition
- * YAML), {@code schemaDirectory}, {@code moduleDirectory}, {@code streams} (map keyed by
+ * YAML), {@code schemaDirectory}, {@code moduleDirectory}, {@code notations} (optional map of
+ * named notations with their settings), {@code streams} (map keyed by
  * logical stream name with topic/keyType/valueType), and {@code tests} (map keyed by
  * stable identifier with per-test {@code description}, {@code produce}, {@code assert}).
  */
@@ -54,7 +56,13 @@ public class TestDefinitionParser {
     /** Top-level fields permitted at the suite level. Anything else triggers a "did you misplace this?" error when it appears under a test entry. */
     private static final Set<String> SUITE_LEVEL_FIELDS = Set.of(
             KSMLTestDSL.NAME, KSMLTestDSL.DEFINITION, KSMLTestDSL.SCHEMA_DIRECTORY,
-            KSMLTestDSL.MODULE_DIRECTORY, KSMLTestDSL.STREAMS, KSMLTestDSL.TESTS);
+            KSMLTestDSL.MODULE_DIRECTORY, KSMLTestDSL.NOTATIONS, KSMLTestDSL.STREAMS, KSMLTestDSL.TESTS);
+
+    private static final Set<String> NOTATION_FIELDS = Set.of(
+            KSMLTestDSL.Notations.TYPE, KSMLTestDSL.Notations.WIRE_FORMAT,
+            KSMLTestDSL.Notations.EXTRA_FIELDS, KSMLTestDSL.Notations.WRITER_SCHEMA_CHECK);
+    private static final Set<String> NOTATION_TYPES = Set.of(
+            NotationDefinition.APICURIO_PROTOBUF, NotationDefinition.CONFLUENT_PROTOBUF);
 
     // STRICT_DUPLICATE_DETECTION makes Jackson throw on duplicate keys at any nesting level
     // instead of silently keeping one of them. The thrown JsonParseException carries line/column
@@ -96,10 +104,11 @@ public class TestDefinitionParser {
         var schemaDirectory = fieldExtractor.optionalString(KSMLTestDSL.SCHEMA_DIRECTORY);
         var moduleDirectory = fieldExtractor.optionalString(KSMLTestDSL.MODULE_DIRECTORY);
 
+        var notations = parseNotations(root.get(KSMLTestDSL.NOTATIONS), testFile);
         var streams = parseStreams(root.get(KSMLTestDSL.STREAMS), testFile);
         var tests = parseTests(root.get(KSMLTestDSL.TESTS), streams.keySet(), testFile);
 
-        return new TestSuiteDefinition(name, definition, schemaDirectory, moduleDirectory, streams, tests);
+        return new TestSuiteDefinition(name, definition, schemaDirectory, moduleDirectory, notations, streams, tests);
     }
 
     /**
@@ -125,6 +134,48 @@ public class TestDefinitionParser {
             }
         }
         return map;
+    }
+
+    /**
+     * Parse the optional notations map from the YAML test definition.
+     * @param notationsNode the notations node in the YAML test definition, or null.
+     * @param testFile the path to the test suite definition file.
+     * @return a map of notation name to notation definition, empty when the file has none.
+     */
+    private LinkedHashMap<String, NotationDefinition> parseNotations(JsonNode notationsNode, Path testFile) {
+        var result = new LinkedHashMap<String, NotationDefinition>();
+        if (notationsNode == null || notationsNode.isNull()) {
+            return result;
+        }
+        if (!notationsNode.isObject()) {
+            throw new TestDefinitionException("'" + KSMLTestDSL.NOTATIONS + "' must be a map in " + testFile);
+        }
+        for (var entry : notationsNode.properties()) {
+            var notationName = entry.getKey();
+            validateIdentifier("notation", notationName, testFile);
+            var entryNode = entry.getValue();
+            if (!entryNode.isObject()) {
+                throw new TestDefinitionException(
+                        "Notation entry '" + notationName + "' must be an object in " + testFile);
+            }
+            entryNode.forEachEntry((field, ignored) -> {
+                if (!NOTATION_FIELDS.contains(field)) {
+                    throw new TestDefinitionException("Notation '" + notationName + "' has the unknown field '" + field
+                            + "'; allowed fields: " + String.join(", ", new TreeSet<>(NOTATION_FIELDS)) + " (" + testFile + ")");
+                }
+            });
+            var ef = new FieldExtractor(entryNode, testFile);
+            var type = ef.requireString(KSMLTestDSL.Notations.TYPE);
+            if (!NOTATION_TYPES.contains(type)) {
+                throw new TestDefinitionException("Notation '" + notationName + "' has the type '" + type
+                        + "'; allowed types: " + String.join(", ", new TreeSet<>(NOTATION_TYPES)) + " (" + testFile + ")");
+            }
+            result.put(notationName, new NotationDefinition(type,
+                    ef.optionalString(KSMLTestDSL.Notations.WIRE_FORMAT),
+                    ef.optionalString(KSMLTestDSL.Notations.EXTRA_FIELDS),
+                    ef.optionalString(KSMLTestDSL.Notations.WRITER_SCHEMA_CHECK)));
+        }
+        return result;
     }
 
     /**

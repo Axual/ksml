@@ -1,0 +1,38 @@
+name: "Reduce with a Protobuf store"
+definition: pipelines/test-reduce-protobuf.yaml
+schemaDirectory: schemas
+
+streams:
+  sensor_source:
+    topic: ksml_sensor_protobuf
+    keyType: string
+    valueType: "protobuf:SensorReading"
+  sensor_latest:
+    topic: ksml_sensor_protobuf_latest
+    keyType: string
+    valueType: "protobuf:SensorReading"
+
+tests:
+  highest_value_is_kept:
+    produce:
+      - to: sensor_source
+        messages:
+          - key: "s1"
+            value:
+              name: "first"
+              value: 20.0
+          - key: "s1"
+            value:
+              name: "second"
+              value: 30.0
+          - key: "s1"
+            value:
+              name: "third"
+              value: 10.0
+
+    assert:
+      - on: sensor_latest
+        code: |
+          assert len(records) == 3, f"Expected 3 records, got {len(records)}"
+          names = [r["value"]["name"] for r in records]
+          assert names == ["first", "second", "second"], f"Got {names}"

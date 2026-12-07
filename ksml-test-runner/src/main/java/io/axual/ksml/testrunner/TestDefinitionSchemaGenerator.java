@@ -227,6 +227,12 @@ public class TestDefinitionSchemaGenerator {
         if (!annotation.defaultValue().isEmpty()) {
             schema.put("default", annotation.defaultValue());
         }
+        if (annotation.allowedValues().length > 0) {
+            var values = schema.putArray("enum");
+            for (var value : annotation.allowedValues()) {
+                values.add(value);
+            }
+        }
         if (annotation.examples().length > 0) {
             var examples = schema.putArray("examples");
             for (var example : annotation.examples()) {

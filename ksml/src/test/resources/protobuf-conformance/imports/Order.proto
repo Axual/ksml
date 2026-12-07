@@ -1,0 +1,18 @@
+syntax = "proto3";
+package conformance;
+
+import "common/money.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/wrappers.proto";
+import "google/protobuf/struct.proto";
+
+message Order {
+  string id = 1;
+  conformance.common.Money total = 2;
+  google.protobuf.Timestamp created = 3;
+  google.protobuf.Duration timeout = 4;
+  google.protobuf.Int64Value retries = 5;
+  google.protobuf.StringValue note = 6;
+  google.protobuf.Struct attributes = 7;
+}

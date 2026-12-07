@@ -1,0 +1,9 @@
+{
+  "type": "record",
+  "name": "KeyedOrderAvro",
+  "namespace": "conformance",
+  "fields": [
+    {"name": "item", "type": "string"},
+    {"name": "amount", "type": "long"}
+  ]
+}

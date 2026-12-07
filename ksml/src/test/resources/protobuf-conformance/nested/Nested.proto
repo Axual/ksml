@@ -1,0 +1,17 @@
+syntax = "proto3";
+package conformance;
+
+message Nested {
+  message Inner {
+    string name = 1;
+    Level level = 2;
+  }
+  enum Level {
+    LEVEL_UNSPECIFIED = 0;
+    LOW = 1;
+    HIGH = 2;
+  }
+  Inner inner = 1;
+  repeated Inner inners = 2;
+  Level level = 3;
+}

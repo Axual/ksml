@@ -24,11 +24,14 @@ import tools.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableMap;
 import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
+import io.axual.ksml.execution.ExecutionContext;
+import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContextConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.streams.StreamsBuilder;
+import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.graalvm.home.Version;
 import picocli.CommandLine;
@@ -44,6 +47,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 
 /**
  * Standalone test runner for KSML pipeline tests defined in YAML.
@@ -158,7 +162,7 @@ public class KSMLTestRunner {
         try {
             log.info("  Running test: {} › {}", suiteName, displayLabel);
 
-            executionContext.setup(schemaDirectory, topicTypeMap);
+            executionContext.setup(schemaDirectory, suite.notations(), topicTypeMap);
 
             var topologyName = sanitizeTopologyName(suiteName + "_" + testKey);
             var definitionJson = YAMLObjectMapper.INSTANCE.readValue(definitionYaml, JsonNode.class);
@@ -167,8 +171,9 @@ public class KSMLTestRunner {
 
             // Closing the generator after the driver frees the Python contexts, which otherwise stay in memory for
             // every test
+            var applicationId = topologyName + ".test";
             try (var topologyGenerator = new TopologyGenerator(
-                    topologyName + ".test",
+                    applicationId,
                     null,
                     PythonContextConfig.builder()
                             .modulePath(modulesDirectory)
@@ -178,8 +183,12 @@ public class KSMLTestRunner {
                 var topology = topologyGenerator.create(streamsBuilder,
                         ImmutableMap.of("definition", topologyDefinition));
                 log.debug("Topology:\n{}", topology.describe());
+                // Protobuf notations write internal topics without a registry, as in the real runner
+                ExecutionContext.INSTANCE.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), applicationId));
 
-                try (var driver = new TopologyTestDriver(topology)) {
+                var driverProperties = new Properties();
+                driverProperties.put(StreamsConfig.APPLICATION_ID_CONFIG, applicationId);
+                try (var driver = new TopologyTestDriver(topology, driverProperties)) {
                     var producer = new TestDataProducer(driver, suite.streams());
                     producer.produce(testCase.produce());
 

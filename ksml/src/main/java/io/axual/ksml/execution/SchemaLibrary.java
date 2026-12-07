@@ -26,7 +26,6 @@ import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.NamedSchema;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.schema.SchemaLoader;
-import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
@@ -35,8 +34,18 @@ import java.util.TreeMap;
 @Slf4j
 public class SchemaLibrary {
     private final Map<String, Map<String, NamedSchema>> schemas = new TreeMap<>();
-    @Setter
     private String schemaDirectory = "";
+
+    /**
+     * Sets the folder to load schemas from. The schemas loaded from another folder are forgotten, so that a schema
+     * with the same name is loaded again from the new folder.
+     *
+     * @param schemaDirectory the folder with the schema files
+     */
+    public void schemaDirectory(String schemaDirectory) {
+        if (!schemaDirectory.equals(this.schemaDirectory)) schemas.clear();
+        this.schemaDirectory = schemaDirectory;
+    }
 
     public DataSchema getSchema(String schemaName, boolean allowNull) {
         // Look up the schema in the list of already loaded schemas. The process goes alphabetically, so any AVRO

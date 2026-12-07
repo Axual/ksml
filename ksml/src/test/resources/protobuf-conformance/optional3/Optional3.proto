@@ -1,0 +1,10 @@
+syntax = "proto3";
+package conformance;
+
+message Optional3 {
+  optional int32 count = 1;
+  optional string name = 2;
+  int32 plain = 3;
+  optional bool flag = 4;
+  string text = 5;
+}

@@ -1,0 +1,16 @@
+syntax = "proto3";
+package conformance;
+
+message First {
+  string id = 1;
+}
+
+message Several {
+  string id = 1;
+  First first = 2;
+  Third third = 3;
+}
+
+message Third {
+  int32 number = 1;
+}

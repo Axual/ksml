@@ -1,0 +1,14 @@
+syntax = "proto3";
+package conformance;
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  RED = 1;
+  GREEN = 5;
+  BLUE = 100;
+}
+
+message Enums {
+  Color color = 1;
+  repeated Color colors = 2;
+}

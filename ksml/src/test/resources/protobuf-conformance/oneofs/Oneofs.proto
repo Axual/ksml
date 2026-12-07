@@ -1,0 +1,19 @@
+syntax = "proto3";
+package conformance;
+
+message Address {
+  string city = 1;
+}
+
+message Oneofs {
+  string id = 1;
+  oneof contact {
+    string email = 2;
+    string phone = 3;
+    Address address = 4;
+  }
+  oneof amount {
+    int64 number = 5;
+    double fraction = 6;
+  }
+}

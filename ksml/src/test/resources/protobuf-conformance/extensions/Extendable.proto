@@ -1,0 +1,11 @@
+syntax = "proto2";
+package conformance;
+
+message Extendable {
+  optional string id = 1;
+  extensions 100 to 199;
+}
+
+extend Extendable {
+  optional int32 priority = 100;
+}

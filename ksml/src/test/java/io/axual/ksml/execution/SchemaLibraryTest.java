@@ -171,6 +171,27 @@ class SchemaLibraryTest {
         verify(lookup).resolve(dir.toString(), "Sensor");
     }
 
+    @Test
+    @DisplayName("A new schema directory loads a schema with the same name again")
+    void newSchemaDirectoryForgetsLoadedSchemas(@TempDir Path dir) throws IOException {
+        final var oldDirectory = Files.createDirectory(dir.resolve("old"));
+        final var newDirectory = Files.createDirectory(dir.resolve("new"));
+        Files.writeString(oldDirectory.resolve("Sensor.avsc"), "old");
+        Files.writeString(newDirectory.resolve("Sensor.avsc"), "new");
+        final var newSchema = mock(NamedSchema.class);
+        when(notation.name()).thenReturn("avro");
+        when(notation.filenameExtension()).thenReturn(".avsc");
+        when(notation.schemaParser()).thenReturn((context, name, schema) -> schema.equals("new") ? newSchema : remoteSchema);
+
+        library.schemaDirectory(oldDirectory.toString());
+        assertThat(library.getSchema(notation, "Sensor", false)).isSameAs(remoteSchema);
+        library.schemaDirectory(oldDirectory.toString());
+        assertThat(library.getSchema("Sensor", false)).isSameAs(remoteSchema);
+        library.schemaDirectory(newDirectory.toString());
+        assertThat(library.getSchema("Sensor", true)).isNull();
+        assertThat(library.getSchema(notation, "Sensor", false)).isSameAs(newSchema);
+    }
+
     private static Notation notationEntry(String entryName) {
         final var result = mock(Notation.class);
         when(result.entryName()).thenReturn(entryName);

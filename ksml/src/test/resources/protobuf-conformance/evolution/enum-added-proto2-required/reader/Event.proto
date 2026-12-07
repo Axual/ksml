@@ -1,0 +1,13 @@
+syntax = "proto2";
+
+package conformance;
+
+enum Shade {
+  LIGHT = 1;
+  DARK = 3;
+}
+
+message Event {
+  optional string id = 1;
+  required Shade shade = 2;
+}

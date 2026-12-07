@@ -1,0 +1,8 @@
+syntax = "proto3";
+package conformance;
+
+import weak "unused/unused.proto";
+
+message Weak {
+  string id = 1;
+}

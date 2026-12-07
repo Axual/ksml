@@ -26,22 +26,30 @@ import io.apicurio.registry.resolver.client.RegistryVersionCoordinates;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.apicurio.registry.resolver.strategy.ArtifactReference;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * An Apicurio registry in memory. A new schema text of an artifact gets a new version with a new global id and
+ * content id, and the references of a schema are kept, as in the real registry.
+ */
 public class MockApicurioSchemaRegistryClient implements RegistryClientFacade {
     private long lastGlobalId = 0;
     private long lastContentId = 10000;
 
-    private record RegistryEntry(long globalId, long contentId, String artifactId, String schema) {
+    private record RegistryEntry(long globalId, long contentId, String artifactId, String version, String schema,
+                                 List<RegistryArtifactReference> references) {
+        RegistryVersionCoordinates coordinates() {
+            return RegistryVersionCoordinates.create(globalId, contentId, null, artifactId, version);
+        }
     }
 
-    private final Map<String, RegistryEntry> entryByArtifactId = new HashMap<>();
+    private final Map<String, List<RegistryEntry>> entriesByArtifactId = new HashMap<>();
     private final Map<Long, RegistryEntry> entryByGlobalId = new HashMap<>();
     private final Map<Long, RegistryEntry> entryByContentId = new HashMap<>();
-    private final Map<Long, List<RegistryArtifactReference>> references = new HashMap<>();
 
     public Map<String, String> configs() {
         final var result = new HashMap<String, String>();
@@ -49,38 +57,86 @@ public class MockApicurioSchemaRegistryClient implements RegistryClientFacade {
         return result;
     }
 
+    /**
+     * Returns the schema text of the newest version of an artifact.
+     *
+     * @param artifactId the artifact id, such as {@code topic-value}
+     * @return the schema text, or {@code null} when the artifact does not exist
+     */
+    public synchronized String latestSchema(String artifactId) {
+        final var entry = latest(artifactId);
+        return entry != null ? entry.schema : null;
+    }
+
+    /**
+     * @return the ids of all artifacts, sorted
+     */
+    public synchronized List<String> artifactIds() {
+        return entriesByArtifactId.keySet().stream().sorted().toList();
+    }
+
+    /**
+     * Returns the references of the newest version of an artifact.
+     *
+     * @param artifactId the artifact id, such as {@code topic-value}
+     * @return the references, empty when there are none
+     */
+    public synchronized List<RegistryArtifactReference> latestReferences(String artifactId) {
+        final var entry = latest(artifactId);
+        return entry != null ? entry.references : List.of();
+    }
+
     private RuntimeException error() {
         return new RuntimeException("Not implemented");
     }
 
-    private RegistryVersionCoordinates registerOrFind(String artifactId, String schemaString) {
-        if (!entryByArtifactId.containsKey(artifactId)) {
-            final var globalId = ++lastGlobalId;
-            final var contentId = ++lastContentId;
-            final var entry = new RegistryEntry(globalId, contentId, artifactId, schemaString);
-            entryByArtifactId.put(artifactId, entry);
-            entryByGlobalId.put(globalId, entry);
-            entryByContentId.put(contentId, entry);
-        }
-        final var entry = entryByArtifactId.get(artifactId);
-        return RegistryVersionCoordinates.create(entry.globalId, entry.contentId, null, entry.artifactId, null);
+    private RegistryEntry latest(String artifactId) {
+        final var entries = entriesByArtifactId.get(artifactId);
+        return entries != null && !entries.isEmpty() ? entries.getLast() : null;
+    }
+
+    private RegistryEntry find(String artifactId, String version) {
+        if (version == null || version.equals("latest")) return latest(artifactId);
+        return entriesByArtifactId.getOrDefault(artifactId, List.of()).stream()
+                .filter(entry -> entry.version.equals(version))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private RegistryEntry findByContent(String artifactId, String schemaString) {
+        return entriesByArtifactId.getOrDefault(artifactId, List.of()).stream()
+                .filter(entry -> entry.schema.equals(schemaString))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private synchronized RegistryVersionCoordinates registerOrFind(String artifactId, String schemaString, Set<RegistryArtifactReference> references) {
+        final var existing = findByContent(artifactId, schemaString);
+        if (existing != null) return existing.coordinates();
+        final var entries = entriesByArtifactId.computeIfAbsent(artifactId, id -> new ArrayList<>());
+        final var entry = new RegistryEntry(++lastGlobalId, ++lastContentId, artifactId, String.valueOf(entries.size() + 1),
+                schemaString, references != null ? List.copyOf(references) : List.of());
+        entries.add(entry);
+        entryByGlobalId.put(entry.globalId, entry);
+        entryByContentId.put(entry.contentId, entry);
+        return entry.coordinates();
     }
 
     @Override
-    public String getSchemaByContentId(Long contentId) {
+    public synchronized String getSchemaByContentId(Long contentId) {
         final var entry = entryByContentId.get(contentId);
         return entry != null ? entry.schema : null;
     }
 
     @Override
-    public String getSchemaByGlobalId(long globalId, boolean dereferenced) {
+    public synchronized String getSchemaByGlobalId(long globalId, boolean dereferenced) {
         final var entry = entryByGlobalId.get(globalId);
         return entry != null ? entry.schema : null;
     }
 
     @Override
-    public String getSchemaByGAV(String groupId, String artifactId, String version) {
-        final var entry = entryByArtifactId.get(artifactId);
+    public synchronized String getSchemaByGAV(String groupId, String artifactId, String version) {
+        final var entry = find(artifactId, version);
         return entry != null ? entry.schema : null;
     }
 
@@ -90,20 +146,21 @@ public class MockApicurioSchemaRegistryClient implements RegistryClientFacade {
     }
 
     @Override
-    public List<RegistryArtifactReference> getReferencesByContentId(long contentId) {
-        final var result = references.get(contentId);
-        return result != null ? result : List.of();
+    public synchronized List<RegistryArtifactReference> getReferencesByContentId(long contentId) {
+        final var entry = entryByContentId.get(contentId);
+        return entry != null ? entry.references : List.of();
     }
 
     @Override
-    public List<RegistryArtifactReference> getReferencesByGlobalId(long globalId) {
-        final var result = references.get(globalId);
-        return result != null ? result : List.of();
+    public synchronized List<RegistryArtifactReference> getReferencesByGlobalId(long globalId) {
+        final var entry = entryByGlobalId.get(globalId);
+        return entry != null ? entry.references : List.of();
     }
 
     @Override
-    public List<RegistryArtifactReference> getReferencesByGAV(String groupId, String artifactId, String version) {
-        return List.of();
+    public synchronized List<RegistryArtifactReference> getReferencesByGAV(String groupId, String artifactId, String version) {
+        final var entry = find(artifactId, version);
+        return entry != null ? entry.references : List.of();
     }
 
     @Override
@@ -112,24 +169,24 @@ public class MockApicurioSchemaRegistryClient implements RegistryClientFacade {
     }
 
     @Override
-    public List<RegistryVersionCoordinates> searchVersionsByContent(String schemaString, String artifactType, ArtifactReference reference, boolean canonical) {
+    public synchronized List<RegistryVersionCoordinates> searchVersionsByContent(String schemaString, String artifactType, ArtifactReference reference, boolean canonical) {
         final var artifactId = reference != null ? reference.getArtifactId() : null;
         if (artifactId == null) return List.of();
-        final var entry = entryByArtifactId.get(artifactId);
-        if (entry == null) return List.of();
-        return List.of(RegistryVersionCoordinates.create(entry.globalId, entry.contentId, null, entry.artifactId, null));
+        // Without the same text the newest version is found, so a serializer with auto-registration off still works
+        final var entry = findByContent(artifactId, schemaString);
+        final var result = entry != null ? entry : latest(artifactId);
+        return result != null ? List.of(result.coordinates()) : List.of();
     }
 
     @Override
     public RegistryVersionCoordinates createSchema(String artifactType, String groupId, String artifactId, String version, String autoCreateBehavior, boolean canonical, String schemaString, Set<RegistryArtifactReference> schemaReferences) {
-        return registerOrFind(artifactId, schemaString);
+        return registerOrFind(artifactId, schemaString, schemaReferences);
     }
 
     @Override
-    public RegistryVersionCoordinates getVersionCoordinatesByGAV(String groupId, String artifactId, String version) {
-        final var entry = entryByArtifactId.get(artifactId);
-        if (entry == null) return null;
-        return RegistryVersionCoordinates.create(entry.globalId, entry.contentId, null, entry.artifactId, null);
+    public synchronized RegistryVersionCoordinates getVersionCoordinatesByGAV(String groupId, String artifactId, String version) {
+        final var entry = find(artifactId, version);
+        return entry != null ? entry.coordinates() : null;
     }
 
     @Override

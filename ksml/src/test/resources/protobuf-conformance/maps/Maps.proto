@@ -1,0 +1,19 @@
+syntax = "proto3";
+package conformance;
+
+enum Tone {
+  TONE_UNSPECIFIED = 0;
+  WARM = 1;
+  COLD = 2;
+}
+
+message Item {
+  string name = 1;
+}
+
+message Maps {
+  map<string, int32> counts = 1;
+  map<int64, Item> items = 2;
+  map<string, Tone> tones = 3;
+  map<bool, bytes> flags = 4;
+}

@@ -1,0 +1,18 @@
+syntax = "proto2";
+package conformance;
+
+import "common/money.proto";
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+extend google.protobuf.FieldOptions {
+  optional string label = 50002;
+}
+
+message Printed {
+  optional string id = 1 [(label) = "key"];
+  map<string, int32> counts = 2;
+  optional conformance.common.Money total = 3;
+  optional google.protobuf.Timestamp created = 4;
+  optional bytes magic = 5 [default = "\001\377ab"];
+}

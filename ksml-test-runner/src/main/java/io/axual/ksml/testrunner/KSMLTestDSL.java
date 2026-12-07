@@ -20,6 +20,7 @@ package io.axual.ksml.testrunner;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.notation.NotationSettings;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -28,7 +29,7 @@ import java.util.regex.Pattern;
 /**
  * Single source of truth for the YAML field names of the KSML test-runner test-definition
  * format. The nesting mirrors the YAML object graph: top-level fields live on the outer
- * class, and one nested static class exists per YAML object ({@link Streams}, {@link Tests},
+ * class, and one nested static class exists per YAML object ({@link Notations}, {@link Streams}, {@link Tests},
  * {@link Produce}, {@link Assert}, {@link Message}).
  *
  * <p>This class mirrors the design of {@code io.axual.ksml.dsl.KSMLDSL} in the {@code ksml}
@@ -41,6 +42,7 @@ public final class KSMLTestDSL {
     public static final String DEFINITION = "definition";
     public static final String SCHEMA_DIRECTORY = "schemaDirectory";
     public static final String MODULE_DIRECTORY = "moduleDirectory";
+    public static final String NOTATIONS = "notations";
     public static final String STREAMS = "streams";
     public static final String TESTS = "tests";
 
@@ -53,6 +55,14 @@ public final class KSMLTestDSL {
 
     /** Compiled form of {@link #IDENTIFIER_REGEX}, for parser-side validation. */
     public static final Pattern IDENTIFIER_PATTERN = Pattern.compile(IDENTIFIER_REGEX);
+
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
+    public static final class Notations {
+        public static final String TYPE = "type";
+        public static final String WIRE_FORMAT = NotationSettings.WIRE_FORMAT;
+        public static final String EXTRA_FIELDS = NotationSettings.EXTRA_FIELDS;
+        public static final String WRITER_SCHEMA_CHECK = NotationSettings.WRITER_SCHEMA_CHECK;
+    }
 
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class Streams {

@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package conformance;
+
+message Location {
+  string city = 1;
+  string country = 2;
+}
+
+message Event {
+  string id = 1;
+  Location location = 2;
+}

@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
  * @param definition       path to the KSML pipeline definition YAML
  * @param schemaDirectory  optional path to schema files
  * @param moduleDirectory  optional path to externalized Python modules
+ * @param notations        named notations with their settings, empty when the file has none
  * @param streams          named topic+type bindings, referenced from {@code to:} and {@code on:}
  * @param tests            named tests; insertion order is preserved
  */
@@ -54,6 +55,10 @@ public record TestSuiteDefinition(
         @JsonSchema(yamlName = KSMLTestDSL.MODULE_DIRECTORY,
                 description = "Path to externalized Python modules", examples = {"modules"})
         String moduleDirectory,
+
+        @JsonSchema(yamlName = KSMLTestDSL.NOTATIONS,
+                description = "Named notations with their settings, such as extraFields; streams use the name as their notation")
+        LinkedHashMap<String, NotationDefinition> notations,
 
         @JsonSchema(yamlName = KSMLTestDSL.STREAMS,
                 description = "Named topic+type bindings, referenced from to:/on: in produce/assert blocks")

@@ -1,0 +1,8 @@
+syntax = "proto3";
+package conformance;
+
+message Tree {
+  string name = 1;
+  Tree child = 2;
+  repeated Tree children = 3;
+}
