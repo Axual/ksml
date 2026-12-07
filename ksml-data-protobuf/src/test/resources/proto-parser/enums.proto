@@ -1,0 +1,15 @@
+syntax = "proto3";
+package pp.enums;
+
+enum Status {
+  option allow_alias = true;
+  STATUS_UNKNOWN = 0;
+  STATUS_ACTIVE = 5;
+  STATUS_RUNNING = 5;
+  STATUS_DONE = 10;
+  STATUS_NEG = -1;
+}
+message Msg {
+  Status s = 1;
+  repeated Status hist = 2;
+}

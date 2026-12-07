@@ -77,14 +77,22 @@ public final class OperationChain {
             final var operation = operations.get(index);
             // A named operation with a stream input after a punctuate operation gets a side path from it
             if (!punctuates.isEmpty() && cursor instanceof KStreamWrapper stream && isNamed(operation)) {
+                final var before = stream;
                 for (final var punctuate : punctuates) stream = punctuate.sidePathTo((BaseOperation) operation, stream);
+                context.protobufKeyChecks().copy(before, stream);
                 cursor = stream;
             }
             if (operation instanceof PunctuateOperation punctuate)
                 punctuate.namedOperationsFollow(namedTargetFollows(operations.subList(index + 1, operations.size())));
             if (isOneOf(OPTIONAL_TABLE_STORE_OPERATIONS, operation))
                 ((StoreOperation) operation).nextStepReadsTable(index + 1 < operations.size() && isOneOf(TABLE_READING_OPERATIONS, operations.get(index + 1)));
+            final var input = cursor;
+            if (operation instanceof JoinOperation<?> join)
+                context.protobufKeyChecks().checkJoin(operation, input, context.builtStreamWrapper(join.joinInput()));
             cursor = cursor.apply(operation, context);
+            context.protobufKeyChecks().derive(operation, input, cursor);
+            if (operation instanceof MergeOperation merge)
+                context.protobufKeyChecks().merge(context.builtStreamWrapper(merge.mergeStream()), cursor);
             if (operation instanceof PunctuateOperation punctuate) punctuates.add(punctuate);
             if (isRepartitioningOperation(operation)) punctuates.clear();
             applied.accept(operation, cursor);

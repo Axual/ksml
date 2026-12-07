@@ -1,0 +1,16 @@
+syntax = "proto3";
+package pp.shop.address;
+
+import "shop/common.proto";
+import "google/protobuf/timestamp.proto";
+
+message Address {
+  string city = 1;
+  pp.shop.common.Level level = 2;
+  google.protobuf.Timestamp since = 3;
+  message Geo {
+    double lat = 1;
+    double lon = 2;
+  }
+  Geo geo = 4;
+}

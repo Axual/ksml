@@ -70,6 +70,11 @@
       "description" : "Contains the configuration on how to handle Errors.",
       "additionalProperties" : false
     },
+    "ExtraFields" : {
+      "type" : "string",
+      "enum" : [ "fail", "drop" ],
+      "description" : "What to do with fields that are not in the schema."
+    },
     "Handler" : {
       "type" : "string",
       "enum" : [ "stopOnFail", "continueOnFail", "retryOnFail" ],
@@ -183,6 +188,10 @@
           "$ref" : "#/$defs/StringMap",
           "description" : "Additional properties for the serializer, these will be added to any configuration options defined for the the schema registry"
         },
+        "extraFields" : {
+          "$ref" : "#/$defs/ExtraFields",
+          "description" : "Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop. This version accepts only fail, another value stops KSML at startup"
+        },
         "schemaRegistry" : {
           "type" : "string",
           "description" : "The name of the Schema Registry configuration to use, if applicable for the type"
@@ -190,6 +199,14 @@
         "type" : {
           "$ref" : "#/$defs/NotationType",
           "description" : "Serializer implementation type"
+        },
+        "wireFormat" : {
+          "$ref" : "#/$defs/WireFormat",
+          "description" : "Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. This version accepts only apicurio, another value stops KSML at startup"
+        },
+        "writerSchemaCheck" : {
+          "$ref" : "#/$defs/WriterSchemaCheck",
+          "description" : "Only for Protobuf: what to do when the writer schema of a record does not match the schema of the definition, fail (default) or warn. This version accepts only fail, another value stops KSML at startup. The check itself is not built yet: a record written with a changed schema is read with the .proto of the stream and is not refused"
         }
       },
       "required" : [ "type" ],
@@ -302,6 +319,16 @@
       "additionalProperties" : {
         "type" : [ "string", "number", "integer", "boolean" ]
       }
+    },
+    "WireFormat" : {
+      "type" : "string",
+      "enum" : [ "apicurio", "confluent" ],
+      "description" : "The wire format of Protobuf records."
+    },
+    "WriterSchemaCheck" : {
+      "type" : "string",
+      "enum" : [ "fail", "warn" ],
+      "description" : "What to do when the writer schema of a record does not match the schema of the definition."
     }
   },
   "type" : "object",

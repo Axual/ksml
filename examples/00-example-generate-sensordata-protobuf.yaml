@@ -24,7 +24,7 @@ functions:
               }
 
       # Build the result value using any of the above measurement types
-      value = { "name": key, "timestamp": str(round(time.time()*1000)), **random.choice(types) }
+      value = { "name": key, "timestamp": round(time.time()*1000), **random.choice(types) }
       value["color"] = random.choice([ "black", "blue", "red", "yellow", "white" ])
       value["owner"] = random.choice([ "Alice", "Bob", "Charlie", "Dave", "Evan" ])
       value["city"] = random.choice([ "Amsterdam", "Xanten", "Utrecht", "Alkmaar", "Leiden" ])

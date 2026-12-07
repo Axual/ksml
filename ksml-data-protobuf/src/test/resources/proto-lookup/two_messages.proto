@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package io.example;
+
+message First {
+  string id = 1;
+}
+
+message Second {
+  string id = 1;
+}

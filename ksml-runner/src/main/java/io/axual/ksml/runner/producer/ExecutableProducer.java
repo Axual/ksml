@@ -151,6 +151,7 @@ public class ExecutableProducer {
     /** Returns the serializer for a key or value type. It writes null as a tombstone, like in pipelines. */
     static Serializer<Object> serializerFor(UserType type, boolean isKey, Map<String, String> kafkaConfig) {
         final var notation = ExecutionContext.INSTANCE.notationLibrary().get(type.notation());
+        notation.checkWrite(type.dataType(), isKey);
         final var serde = new TombstoneSerde(notation.serde(type.dataType(), isKey));
         return new ResolvingSerializer<>(serde.serializer(), kafkaConfig);
     }

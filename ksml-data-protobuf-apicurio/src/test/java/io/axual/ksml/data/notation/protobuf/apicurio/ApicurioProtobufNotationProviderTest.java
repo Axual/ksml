@@ -23,11 +23,23 @@ package io.axual.ksml.data.notation.protobuf.apicurio;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.axual.ksml.data.notation.apicurio.ApicurioConfigChecks;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationMetrics;
+import io.axual.ksml.data.notation.NotationSettings;
+import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
+import io.axual.ksml.data.notation.protobuf.ProtobufDescriptorSchemaMapper;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
+import io.axual.ksml.data.notation.protobuf.ProtobufSerde;
+import io.axual.ksml.data.notation.protobuf.ProtobufWriteException;
+import io.axual.ksml.data.object.DataInteger;
+import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.type.StructType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -42,6 +54,20 @@ class ApicurioProtobufNotationProviderTest {
         assertThat(new ApicurioProtobufNotationProvider())
                 .returns(ProtobufNotation.NOTATION_NAME, ApicurioProtobufNotationProvider::notationName)
                 .returns("apicurio", ApicurioProtobufNotationProvider::vendorName);
+    }
+
+    @Test
+    @DisplayName("createNotation stops at a setting value that does not work yet, and accepts the default values")
+    void createNotation_withValueThatIsNotBuiltYet_throws() {
+        final var prov = new ApicurioProtobufNotationProvider();
+        for (final var setting : Map.of(NotationSettings.WIRE_FORMAT, "confluent", NotationSettings.EXTRA_FIELDS, "drop", NotationSettings.WRITER_SCHEMA_CHECK, "warn").entrySet()) {
+            final var ctx = new NotationContext("pb", Map.of(setting.getKey(), setting.getValue()), null, null, null, Map.of());
+            assertThatThrownBy(() -> prov.createNotation(ctx))
+                    .isInstanceOf(DataException.class)
+                    .hasMessageContaining("Notation 'pb': the value '" + setting.getValue() + "' of setting '" + setting.getKey() + "' is not supported yet");
+        }
+        final var defaults = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "apicurio", NotationSettings.EXTRA_FIELDS, "fail", NotationSettings.WRITER_SCHEMA_CHECK, "fail"), null, null, null, Map.of());
+        assertThat(prov.createNotation(defaults)).isNotNull();
     }
 
     @Test
@@ -92,5 +118,120 @@ class ApicurioProtobufNotationProviderTest {
         assertThatThrownBy(() -> prov.createNotation(ctx))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(SchemaResolverConfig.TLS_CLIENT_KEY);
+    }
+
+    @Test
+    @DisplayName("Apicurio Protobuf accepts the wire format, extra fields and writer schema check settings")
+    void acceptedSettings_areTheProtobufSettings() {
+        assertThat(new ApicurioProtobufNotationProvider().acceptedSettings())
+                .containsExactlyInAnyOrder(NotationSettings.WIRE_FORMAT, NotationSettings.EXTRA_FIELDS, NotationSettings.WRITER_SCHEMA_CHECK);
+    }
+
+    @Test
+    @DisplayName("createNotation keeps the type name and the entry name, and needs a schema")
+    void createNotation_keepsNamesAndNeedsSchema() {
+        final var ctx = new NotationContext("protobuf_two", Map.of(), null, null, null, null);
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(ctx);
+        assertThat(notation).isInstanceOf(ProtobufNotation.class);
+        assertThat(notation.name()).isEqualTo("apicurio_protobuf");
+        assertThat(notation.entryName()).isEqualTo("protobuf_two");
+        assertThat(notation.schemaUsage()).isEqualTo(Notation.SchemaUsage.SCHEMA_REQUIRED);
+        assertThatThrownBy(() -> notation.serde(DataString.DATATYPE, false))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("apicurio_protobuf serde not available");
+    }
+
+    @Test
+    @DisplayName("Writing a nested message fails at startup, because the Apicurio wire format holds only the simple name")
+    void checkWrite_failsForANestedMessage() {
+        final var file = ProtoFileParser.parse(Map.of("shop.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { string id = 1; message Item { string sku = 1; } }
+                """), "shop.proto");
+        final var schemaMapper = new ProtobufDescriptorSchemaMapper();
+        final var order = new StructType(schemaMapper.toDataSchema(file.findMessageTypeByName("Order")));
+        final var item = new StructType(schemaMapper.toDataSchema(file.findMessageTypeByName("Order").findNestedTypeByName("Item")));
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(new NotationContext("protobuf_ap", Map.of(), null, null, null, null));
+
+        notation.checkWrite(order, false);
+        assertThatThrownBy(() -> notation.checkWrite(item, true))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation protobuf_ap can not write the nested message shop.Order.Item as the key of a record");
+    }
+
+    @Test
+    @DisplayName("checkValue fails for a struct that does not fit the message, and names the notation entry")
+    void checkValue_failsForAStructThatDoesNotFit() {
+        final var file = ProtoFileParser.parse(Map.of("shop.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { string id = 1; }
+                """), "shop.proto");
+        final var order = new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(file.findMessageTypeByName("Order")));
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(new NotationContext("protobuf_ap", Map.of(), null, null, null, null));
+        final var good = new DataStruct();
+        good.put("id", new DataString("o1"));
+        final var typo = new DataStruct();
+        typo.put("idd", new DataString("o1"));
+
+        notation.checkValue(order, good);
+        notation.checkValue(DataString.DATATYPE, typo);
+        assertThatThrownBy(() -> notation.checkValue(order, typo))
+                .isInstanceOf(DataException.class)
+                .hasMessage("KSML data error: Notation protobuf_ap can not write the value: Protobuf message shop.Order has no fields [idd]");
+    }
+
+    @Test
+    @DisplayName("checkValue counts each failure once, with the tags of the serializer and the topic none")
+    void checkValue_countsTheFailure() {
+        final var file = ProtoFileParser.parse(Map.of("shop.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { string id = 1; }
+                """), "shop.proto");
+        final var order = new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(file.findMessageTypeByName("Order")));
+        final var counted = new ArrayList<Map<String, String>>();
+        final NotationMetrics metrics = (name, tags) -> {
+            assertThat(name).isEqualTo(ProtobufSerde.ERRORS_METRIC);
+            counted.add(tags);
+        };
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(new NotationContext("protobuf_ap", Map.of(), metrics, null, null, null));
+        final var good = new DataStruct();
+        good.put("id", new DataString("o1"));
+        final var number = new DataStruct();
+        number.put("id", new DataInteger(5));
+        final var typo = new DataStruct();
+        typo.put("idd", new DataString("o1"));
+
+        notation.checkValue(order, good);
+        assertThatThrownBy(() -> notation.checkValue(order, number))
+                .hasMessage("KSML data error: Notation protobuf_ap can not write the value: Protobuf message shop.Order, field 'id': can not write integer to a field of type string");
+        assertThatThrownBy(() -> notation.checkValue(order, typo)).isInstanceOf(DataException.class);
+
+        assertThat(counted).containsExactly(
+                Map.of("topic", ProtobufSerde.NO_TOPIC, "direction", ProtobufSerde.DIRECTION_WRITE, "reason", ProtobufWriteException.REASON_VALUE),
+                Map.of("topic", ProtobufSerde.NO_TOPIC, "direction", ProtobufSerde.DIRECTION_WRITE, "reason", ProtobufWriteException.REASON_EXTRA_FIELD));
+    }
+
+    @Test
+    @DisplayName("checkValue gives the write error also when the counter fails")
+    void checkValue_givesTheErrorWhenTheCounterFails() {
+        final var file = ProtoFileParser.parse(Map.of("shop.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { string id = 1; }
+                """), "shop.proto");
+        final var order = new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(file.findMessageTypeByName("Order")));
+        final NotationMetrics metrics = (name, tags) -> {
+            throw new IllegalArgumentException("broken counter");
+        };
+        final var notation = new ApicurioProtobufNotationProvider().createNotation(new NotationContext("protobuf_ap", Map.of(), metrics, null, null, null));
+        final var number = new DataStruct();
+        number.put("id", new DataInteger(5));
+
+        assertThatThrownBy(() -> notation.checkValue(order, number))
+                .isInstanceOf(DataException.class)
+                .hasMessage("KSML data error: Notation protobuf_ap can not write the value: Protobuf message shop.Order, field 'id': can not write integer to a field of type string");
     }
 }

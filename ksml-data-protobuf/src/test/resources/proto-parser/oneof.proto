@@ -1,0 +1,11 @@
+syntax = "proto3";
+package pp.oneof;
+
+message Msg {
+  string id = 1;
+  oneof contact {
+    string email = 4;
+    string phone = 5;
+    int64 pager = 6;
+  }
+}

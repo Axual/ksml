@@ -41,6 +41,7 @@ import io.axual.ksml.data.object.DataTuple;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.type.DataType;
+import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.data.value.Struct;
 import io.axual.ksml.data.value.Tuple;
 import lombok.extern.slf4j.Slf4j;
@@ -140,6 +141,27 @@ class NativeDataObjectMapperTest {
                 entry("y", null)
         );
         log.info("end: convertDataStructToMapSchemalessCopiesAll");
+    }
+
+    @Test
+    @DisplayName("toDataObject: a map keeps its values for a struct schema that does not convert field values")
+    void toDataObjectKeepsMapValuesForSchemaThatDoesNotConvertThem() {
+        final var schema = new StructSchema("example", "Person", "doc", List.of(
+                new StructSchema.Field("name", DataSchema.STRING_SCHEMA),
+                new StructSchema.Field("age", DataSchema.INTEGER_SCHEMA))) {
+            @Override
+            public boolean convertsFieldValues() {
+                return false;
+            }
+        };
+
+        final var result = mapper.toDataObject(new StructType(schema), Map.of("name", 5, "age", "abc"));
+
+        assertThat(result).isInstanceOf(DataStruct.class);
+        final var struct = (DataStruct) result;
+        assertThat(struct.type().schema()).isSameAs(schema);
+        assertThat(struct.get("name")).isEqualTo(new DataInteger(5));
+        assertThat(struct.get("age")).isEqualTo(new DataString("abc"));
     }
 
     @Test

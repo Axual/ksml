@@ -23,6 +23,7 @@ package io.axual.ksml.data.type;
 import io.axual.ksml.data.compare.Assignable;
 import io.axual.ksml.data.compare.Equality;
 import io.axual.ksml.data.compare.EqualityFlags;
+import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.schema.DataSchemaConstants;
 import io.axual.ksml.data.schema.EnumSchema;
@@ -49,7 +50,14 @@ public class EnumType extends SimpleType {
     }
 
     @Override
+    public Assignable isAssignableFrom(DataType type) {
+        if (type == DataInteger.DATATYPE && schema.acceptsUnknownNumbers()) return Assignable.assignable();
+        return super.isAssignableFrom(type);
+    }
+
+    @Override
     public Assignable isAssignableFrom(DataObject value) {
+        if (value instanceof DataInteger && schema.acceptsUnknownNumbers()) return Assignable.assignable();
         final var superAssignable = super.isAssignableFrom(value);
         if (superAssignable.isNotAssignable()) return superAssignable;
         final var valueStr = value.toString();

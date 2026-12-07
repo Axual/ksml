@@ -28,6 +28,11 @@ import io.axual.ksml.data.notation.avro.confluent.ConfluentAvroNotationProvider;
 import io.axual.ksml.data.notation.json.JsonNotation;
 import io.axual.ksml.data.notation.jsonschema.JsonSchemaNotation;
 import io.axual.ksml.data.notation.jsonschema.confluent.ConfluentJsonSchemaNotationProvider;
+import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
+import io.axual.ksml.data.notation.protobuf.ProtobufDescriptorSchemaMapper;
+import io.axual.ksml.data.notation.protobuf.ProtobufMessageMapper;
+import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
+import io.axual.ksml.data.notation.protobuf.ProtobufWriteException;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataList;
@@ -557,6 +562,64 @@ class ExecutableProducerTest {
             assertThatThrownBy(() -> producer.produceMessages(mockProducer))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("value does not match the schema");
+            assertThat(mockProducer.history()).isEmpty();
+        } finally {
+            setProduceHandler(ErrorHandler.HandlerType.CONTINUE_ON_FAIL);
+        }
+    }
+
+    /** A producer whose generator returns Protobuf orders with amount 1, "abc" and 2; the real write check runs in the serializer. */
+    private static ExecutableProducer producerWithWrongProtobufField() {
+        final var descriptor = ProtoFileParser.parse(Map.of("order.proto", """
+                syntax = "proto3";
+                package shop;
+                message Order { int32 amount = 1; }
+                """), "order.proto").findMessageTypeByName("Order");
+        final var valueType = new UserType(ProtobufNotation.NOTATION_NAME, new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(descriptor)));
+        final var messages = new DataList();
+        messages.add(new DataTuple(new DataString("k1"), order(new DataInteger(1))));
+        messages.add(new DataTuple(new DataString("k2"), order(new DataString("abc"))));
+        messages.add(new DataTuple(new DataString("k3"), order(new DataInteger(2))));
+        final Serializer<Object> protobufSerializer = (topic, data) -> new ProtobufMessageMapper().toMessage((DataObject) data, descriptor).toByteArray();
+        final var tags = new MetricTags();
+        final var target = new ExecutableProducer.ProducerTarget(TOPIC, STRING_TYPE, valueType, passthroughSerializer(), protobufSerializer);
+        final var strategy = new ProducerStrategy(null, "gen", tags, new ProducerDefinition(null, null, null, null, 3L, 3L, null));
+        return new ExecutableProducer(generatorReturning(messages), strategy, tags, null, target);
+    }
+
+    private static DataStruct order(DataObject amount) {
+        final var result = new DataStruct();
+        result.put("amount", amount);
+        return result;
+    }
+
+    @Test
+    @DisplayName("produceMessages skips a Protobuf message with a wrong field value when the produce handler is continueOnFail")
+    void produceMessagesSkipsWrongProtobufFieldOnContinue() {
+        setProduceHandler(ErrorHandler.HandlerType.CONTINUE_ON_FAIL);
+        final var producer = producerWithWrongProtobufField();
+        final var mockProducer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
+
+        producer.produceMessages(mockProducer);
+
+        // Only the orders with amount 1 and amount 2 are sent
+        assertThat(mockProducer.history()).extracting(ProducerRecord::value)
+                .containsExactly(new byte[]{8, 1}, new byte[]{8, 2});
+        assertThat(producer.shouldReschedule()).isFalse();
+    }
+
+    @Test
+    @DisplayName("produceMessages names the Protobuf field, not the value, when the produce handler is stopOnFail")
+    void produceMessagesThrowsForWrongProtobufFieldOnStop() {
+        setProduceHandler(ErrorHandler.HandlerType.STOP_ON_FAIL);
+        try {
+            final var producer = producerWithWrongProtobufField();
+            final var mockProducer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
+
+            assertThatThrownBy(() -> producer.produceMessages(mockProducer))
+                    .isInstanceOf(ProtobufWriteException.class)
+                    .hasMessageContaining("Protobuf message shop.Order, field 'amount'")
+                    .message().doesNotContain("abc");
             assertThat(mockProducer.history()).isEmpty();
         } finally {
             setProduceHandler(ErrorHandler.HandlerType.CONTINUE_ON_FAIL);

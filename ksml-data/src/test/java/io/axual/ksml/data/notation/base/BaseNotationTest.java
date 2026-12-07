@@ -28,6 +28,8 @@ import org.apache.kafka.common.serialization.Serde;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -96,5 +98,15 @@ class BaseNotationTest {
         assertThatThrownBy(() -> notation.serde(wrongType, true))
                 .hasMessageEndingWith("dummy serde not available for data type: " + wrongType)
                 .isInstanceOf(io.axual.ksml.data.exception.DataException.class);
+    }
+
+    @Test
+    @DisplayName("entryName() comes from the context and falls back to name(); there is no schema lookup by default")
+    void entryNameAndSchemaLookup() {
+        final var named = new DummyNotation(new NotationContext("dummy_two", Map.of(), null, null, null, null));
+        assertThat(named.name()).isEqualTo("dummy");
+        assertThat(named.entryName()).isEqualTo("dummy_two");
+        assertThat(new DummyNotation(new NotationContext()).entryName()).isEqualTo("dummy");
+        assertThat(named.schemaLookup()).isNull();
     }
 }

@@ -1,0 +1,23 @@
+syntax = "proto2";
+package pp.proto2;
+
+message Msg {
+  required string id = 1;
+  optional int32 count = 2 [default = 42];
+  optional string label = 3 [default = "none"];
+  optional Color color = 4 [default = GREEN];
+  repeated int32 nums = 5;
+  repeated int32 packed_nums = 6 [packed = true];
+  optional double ratio = 7 [default = 1.5];
+  optional bytes raw = 8 [default = "a\001b"];
+  extensions 100 to 199;
+}
+enum Color {
+  RED = 0;
+  GREEN = 1;
+  BLUE = 2;
+}
+extend Msg {
+  optional string ext_note = 100;
+  repeated int64 ext_codes = 101;
+}

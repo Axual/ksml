@@ -40,6 +40,7 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.schema.DataSchemaConstants;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.EnumType;
 import io.axual.ksml.data.type.ListType;
@@ -281,6 +282,13 @@ public class ConvertUtil {
         if (targetType == DataLong.DATATYPE) return new DataLong(val.value().longValue());
         if (targetType == DataDouble.DATATYPE) return new DataDouble(val.value().doubleValue());
         if (targetType == DataFloat.DATATYPE) return new DataFloat(val.value().floatValue());
+        if (targetType instanceof EnumType enumType) {
+            final var schema = enumType.schema();
+            final var symbol = ListUtil.find(schema.symbols(),
+                    s -> s.tag() == val.value() && (s.tag() != DataSchemaConstants.NO_TAG || schema.acceptsUnknownNumbers()));
+            if (symbol != null) return new DataEnum(enumType, symbol.name());
+            if (schema.acceptsUnknownNumbers()) return val;
+        }
         throw new DataException("Can not convert DataInteger value to " + targetType);
     }
 
@@ -291,6 +299,8 @@ public class ConvertUtil {
         if (targetType == DataType.UNKNOWN || targetType == DataLong.DATATYPE) return val;
         if (targetType == DataDouble.DATATYPE) return new DataDouble(val.value().doubleValue());
         if (targetType == DataFloat.DATATYPE) return new DataFloat(val.value().floatValue());
+        if (targetType instanceof EnumType && val.value() >= Integer.MIN_VALUE && val.value() <= Integer.MAX_VALUE)
+            return convertIntegerToTargetType(new DataInteger(val.value().intValue()), targetType);
         throw new DataException("Can not convert DataLong value to " + targetType);
     }
 
@@ -487,7 +497,7 @@ public class ConvertUtil {
 
     private BiConsumer<String, Object> structFiller(StructType expected, DataStruct result, boolean allowFail) {
         return (key, value) -> {
-            final var field = expected.schema() != null ? expected.schema().field(key) : null;
+            final var field = expected.schema() != null && expected.schema().convertsFieldValues() ? expected.schema().field(key) : null;
             final var fieldType = field != null ? dataSchemaMapper.fromDataSchema(field.schema()) : null;
             final var convertedValue = fieldType != null
                     ? convertDataObject(fieldType, dataObjectMapper.toDataObject(value), allowFail)

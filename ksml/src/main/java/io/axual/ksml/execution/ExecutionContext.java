@@ -20,6 +20,7 @@ package io.axual.ksml.execution;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.notation.InternalTopicNames;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,7 @@ public class ExecutionContext {
     private final ErrorHandling errorHandling = new ErrorHandling();
     private final NotationLibrary notationLibrary = new NotationLibrary();
     private final SchemaLibrary schemaLibrary = new SchemaLibrary();
+    private final InternalTopicNames internalTopicNames = new InternalTopicNames();
 
     private ExecutionContext() {
     }

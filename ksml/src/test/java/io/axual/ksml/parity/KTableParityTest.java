@@ -20,6 +20,12 @@ package io.axual.ksml.parity;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.client.resolving.ResolvingClientConfig;
+import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
+import io.axual.ksml.data.notation.protobuf.apicurio.ApicurioProtobufNotationProvider;
+import io.axual.ksml.execution.ExecutionContext;
+import io.axual.ksml.notation.MockApicurioSchemaRegistryClient;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.common.utils.Bytes;
@@ -35,7 +41,13 @@ import org.apache.kafka.streams.state.KeyValueStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.net.URISyntaxException;
+import java.nio.file.Path;
 import java.time.Duration;
+
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Parity cases for KTable operations, table-table joins and foreign-key joins.
@@ -417,6 +429,50 @@ class KTableParityTest {
                 .pipe("t_customers", "c1", "{\"name\":\"Cid\"}", 4000)
                 .pipe("s_orders", "o1", null, 5000)
                 .check();
+    }
+
+    @Test
+    void c36jForeignKeyJoinWithProtobufAndTheTopicPattern() throws URISyntaxException {
+        // The parity harness has no Protobuf format, so Protobuf is used only on the internal topics and stores
+        final var registryClient = spy(new MockApicurioSchemaRegistryClient());
+        final var context = ExecutionContext.INSTANCE;
+        context.schemaLibrary().schemaDirectory(Path.of(ClassLoader.getSystemResource("parity/protobuf").toURI()).toString());
+        final var notationContext = new NotationContext(ProtobufNotation.NOTATION_NAME, null, null, null, null,
+                registryClient.configs(), context.internalTopicNames());
+        context.notationLibrary().register(ProtobufNotation.NOTATION_NAME,
+                new ApicurioProtobufNotationProvider(registryClient).createNotation(notationContext));
+        clearInvocations(registryClient);
+        try {
+            ParityCase.of("C36j", "stream to table and a foreign-key join with Protobuf keys and values on the internal topics and stores, with the Axual topic pattern")
+                    .input("s_orders").input("t_customers").output("out")
+                    .config(ResolvingClientConfig.TOPIC_PATTERN_CONFIG, "{tenant}-{instance}-{environment}-{topic}")
+                    .config("tenant", "acme").config("instance", "dev").config("environment", "test")
+                    .skipInDocker("the topic pattern renames the topics on the broker, which the producer and consumer of "
+                            + "Docker mode do not do, and the runner of Docker mode has no Protobuf notation")
+                    .reference(builder -> {
+                        final var customers = builder.table("t_customers", CONSUMED);
+                        builder.stream("s_orders", CONSUMED)
+                                .toTable(Materialized.with(Serdes.String(), Serdes.String()))
+                                .join(customers, (String v) -> Json.text(v, "customer"), ENRICH, Materialized.with(Serdes.String(), Serdes.String()))
+                                .toStream()
+                                .to("out", PRODUCED);
+                    })
+                    .ksml("parity/c36j-fk-join-protobuf-topic-pattern.yaml")
+                    .pipe("t_customers", "c1", "{\"name\":\"Ann\"}", 1000)
+                    .pipe("s_orders", "o1", "{\"customer\":\"c1\",\"amount\":10}", 2000)
+                    .pipe("s_orders", "o2", "{\"customer\":\"c2\",\"amount\":5}", 3000)
+                    .pipe("t_customers", "c2", "{\"name\":\"Bob\"}", 4000)
+                    .pipe("s_orders", "o1", "{\"customer\":\"c2\",\"amount\":11}", 5000)
+                    .pipe("t_customers", "c1", null, 6000)
+                    .pipe("s_orders", "o2", null, 7000)
+                    .pipe("t_customers", "c2", null, 8000)
+                    .check();
+            // All internal topics and stores were on the list, so no Protobuf record went through the registry
+            verifyNoInteractions(registryClient);
+        } finally {
+            context.notationLibrary().unregister(ProtobufNotation.NOTATION_NAME);
+            context.schemaLibrary().schemaDirectory("");
+        }
     }
 
     @Test

@@ -1,0 +1,10 @@
+syntax = "proto3";
+package pp.maps;
+
+message Msg {
+  map<string, int32> by_string = 1;
+  map<int32, string> by_int = 2;
+  map<bool, string> by_bool = 3;
+  map<uint64, Inner> by_u64 = 4;
+  message Inner { string v = 1; }
+}

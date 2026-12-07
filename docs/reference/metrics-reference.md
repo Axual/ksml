@@ -103,6 +103,17 @@ metric name can be reused with different tag combinations to produce distinct se
 | Type     | Gauge |
 | Labels   | `app_id`, `name`, `version`, `build_time` |
 
+### Protobuf Errors
+
+`ksml_protobuf_errors_total` counts the Protobuf records that KSML could not read or write. The `topic` label is
+`none` when the result of a Python function fails its Protobuf check, because the topic is not known yet.
+
+| Property | Value |
+|----------|-------|
+| Metric   | `ksml_protobuf_errors_total` |
+| Type     | Counter |
+| Labels   | `topic`, `direction` (`read`, `write`), `reason` (`header`, `parse`, `value`, `extra-field`, `registry`; `registry` only on write) |
+
 ## Exported Series per Metric Type
 
 A single counter, meter, timer or gauge is exported as several Prometheus series that share the metric

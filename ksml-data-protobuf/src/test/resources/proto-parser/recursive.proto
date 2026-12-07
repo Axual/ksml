@@ -1,0 +1,10 @@
+syntax = "proto3";
+package pp.recursive;
+
+message Node {
+  string name = 1;
+  repeated Node children = 2;
+  Node parent = 3;
+}
+message A { B b = 1; }
+message B { A a = 1; }

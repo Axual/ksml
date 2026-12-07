@@ -374,6 +374,12 @@ store:
     # Kubernetes evicts the pod when the stores use more. Leave empty for no limit.
     sizeLimit: 1Gi
 
+# -- The in-memory emptyDir on `/tmp`. RocksDB, the JVM and the Apicurio client write temporary files there. For
+# `readOnlyRootFilesystem: true`, also mount a writable volume on `/home/ksml/.cache`.
+tmp:
+  # -- Size limit of the `/tmp` emptyDir. It counts towards the memory of the container. Leave empty for no limit.
+  sizeLimit: 64Mi
+
 prometheus:
   # -- KSML prometheus server port defined in the StatefulSet/Job. Note that this must match the port defined in ksmlRunnerConfig.
   enabled: false

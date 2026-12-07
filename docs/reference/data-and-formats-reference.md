@@ -592,7 +592,7 @@ namely when you say `keyType: xml` you refer to a schemaless XML type. See the t
 | csv        | No         | Always      | n/a                                  | Loads Schema.csv from disk   |
 | json       | No         | Never       | Schemaless JSON                      | n/a                          |
 | jsonschema | No         | Always      | Loads latest JSON Schema from SR     | Loads Schema.json from disk  |
-| protobuf   | No         | Always      | Loads latest Protobuf schema from SR | Loads Schema.proto from disk |
+| protobuf   | No         | Always      | n/a (stops at startup)               | Loads Schema.proto from disk |
 | xml        | No         | Optional    | Schemaless XML                       | Loads Schema.xsd from disk   |
 
 ### Format Selection Guide
@@ -886,18 +886,19 @@ mapped to logical types yet.
 
 ### Protobuf
 
-Protobuf is a popular encoding format developed by Google. Make sure to specify
-the [correct notation configuration](configuration-reference.md#notation-configuration) in `ksml-runner.yaml` to select
-the correct implementation (Apicurio or Confluent).
+Protobuf is a popular encoding format developed by Google. KSML reads and writes Protobuf records itself, with a
+message from a `.proto` file in the schema directory. In `ksml-runner.yaml`, use a notation entry of type
+`apicurio_protobuf`, see [Notation Configuration](configuration-reference.md#notation-configuration).
 
 **Syntax:**
 
 ```yaml
-# Loads schema_name.proto from the local schema directory
-keyType: protobuf:<schema_name>
-# Or for the dynamic lookup in the configured schema registry
-valueType: protobuf
+# Loads <name>.proto from the schema directory, with the top-level message of the same name
+valueType: protobuf:<name>
 ```
+
+The file and the message must have the same name: `protobuf:UserProfile` reads the message `UserProfile` from
+`UserProfile.proto`. A Protobuf type without a message name, such as `valueType: protobuf`, stops KSML at startup.
 
 **Example:**
 
@@ -910,8 +911,18 @@ streams:
   orders:
     topic: orders
     keyType: string
-    valueType: protobuf
+    valueType: protobuf:Order
 ```
+
+A `bytes` field takes Python `bytes`, or a text with base64. KSML reads every text for a `bytes` field as base64, so a
+Python function that wants to write raw bytes must return `bytes`, not a string. For example, the text `"test"` is
+valid base64, so KSML writes it as 3 other bytes, without an error. Return `b"test"` to write the 4 bytes of `test`.
+
+A `oneof` shows in Python as one field for each of its members, under the name of the member. A member that is not
+set is not in the record, so read a member with `value.get("text")`, which gives `None` then. To write a `oneof`, set one of its members. The name of the `oneof` itself is not a field.
+
+A whole number written to a `float` or `double` field is rounded when the field can not hold it exactly. For example,
+`9007199254740993` becomes `9007199254740992` in a `double` field.
 
 ### XML
 

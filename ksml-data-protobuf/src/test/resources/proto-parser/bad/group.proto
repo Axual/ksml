@@ -1,0 +1,9 @@
+syntax = "proto2";
+package pp.bad;
+
+message Msg {
+  optional string id = 1;
+  optional group Grp = 2 {
+    optional int32 gx = 3;
+  }
+}
