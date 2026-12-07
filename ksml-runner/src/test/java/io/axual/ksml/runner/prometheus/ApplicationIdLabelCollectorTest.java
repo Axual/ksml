@@ -49,8 +49,8 @@ import java.util.function.Predicate;
 
 import static io.axual.ksml.runner.prometheus.ApplicationIdLabelCollector.APPLICATION_ID_LABEL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -121,7 +121,7 @@ class ApplicationIdLabelCollectorTest {
         private void assertApplicationId(MetricSnapshots snapshots, String name, String sourceLabel) {
             final var labels = byName(snapshots, name).getDataPoints().get(0).getLabels();
             assertEquals(APP_ID, labels.get(APPLICATION_ID_LABEL), "Wrong application_id on " + name + ": " + labels);
-            assertFalse(labels.get(sourceLabel) == null, "Lost the " + sourceLabel + " label on " + name + ": " + labels);
+            assertNotNull(labels.get(sourceLabel), "Lost the " + sourceLabel + " label on " + name + ": " + labels);
         }
     }
 

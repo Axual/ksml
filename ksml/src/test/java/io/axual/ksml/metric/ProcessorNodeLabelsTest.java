@@ -277,10 +277,10 @@ class ProcessorNodeLabelsTest {
                           code: log.info("other {}", key)
                 """);
 
-        assertThat(labels.get("stable_pipelines_returns_branch_branch1_branch_branch1_to"))
-                .isEqualTo(new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch1"), new MetricTag("branch_2", "branch1"))));
-        assertThat(labels.get("stable_pipelines_returns_branch_branch2_forEach"))
-                .isEqualTo(new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch2"))));
+        assertThat(labels).containsEntry("stable_pipelines_returns_branch_branch1_branch_branch1_to",
+                new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch1"), new MetricTag("branch_2", "branch1"))));
+        assertThat(labels).containsEntry("stable_pipelines_returns_branch_branch2_forEach",
+                new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch2"))));
     }
 
     @Test
@@ -312,8 +312,12 @@ class ProcessorNodeLabelsTest {
                 final var tags = e2eLatencyTags(enricher, node.name());
                 assertThat(tags).as("tags of node %s", node.name())
                         .containsEntry("namespace", labels.get(node.name()).namespace());
-                assertThat(tags.get("pipeline")).as("pipeline of node %s", node.name())
-                        .isEqualTo(labels.get(node.name()).pipeline());
+                final var pipeline = labels.get(node.name()).pipeline();
+                if (pipeline == null) {
+                    assertThat(tags).as("pipeline of node %s", node.name()).doesNotContainKey("pipeline");
+                } else {
+                    assertThat(tags).as("pipeline of node %s", node.name()).containsEntry("pipeline", pipeline);
+                }
             }));
             // The operation and the step come from the generated node name. Other nodes, like a step with name:, have their
             // name without the namespace as operation, and no step

@@ -67,7 +67,7 @@ class MetricLabelsIT {
     private static final Duration TIMEOUT = Duration.ofSeconds(90);
     // name{label="value",...} value
     private static final Pattern SAMPLE = Pattern.compile("^(\\w+)\\{(.*)} \\S+$");
-    private static final Pattern LABEL = Pattern.compile("(\\w+)=\"((?:[^\"\\\\]|\\\\.)*)\"");
+    private static final Pattern LABEL = Pattern.compile("(\\w+)=\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
 
     @TempDir
     Path workDirectory;

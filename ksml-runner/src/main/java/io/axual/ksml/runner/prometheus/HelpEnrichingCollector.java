@@ -70,7 +70,7 @@ public final class HelpEnrichingCollector implements MultiCollector {
     // description of the attribute, for example
     // "The current number of active connections. kafka.admin.client:name=null,type=admin-client-metrics,attribute=connection-count".
     private static final Pattern JMX_BEAN_SUFFIX = Pattern.compile(
-            "\\s*kafka(?:\\.[\\w-]+)+:name=[^,]*,type=[^,]*,attribute=\\S*$");
+            "\\s*kafka\\.[\\w.-]++:name=[^,]*+,type=[^,]*+,attribute=\\S*+$");
 
     private final MultiCollector delegate;
 
