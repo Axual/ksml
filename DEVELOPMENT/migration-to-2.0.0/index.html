@@ -3150,7 +3150,14 @@
 <p>A Protobuf key or value type must name a message from a <code>.proto</code> file in the schema directory, such as <code>protobuf:SensorData</code>. A type without a message now fails with an error that says so.</p>
 <h3 id="protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</h3>
 <p>Breaking change. KSML now writes Protobuf keys and values in its internal topics (repartition, changelog and the subscription topics of foreign key joins) and in its state stores with its own header, and it does not call the schema registry for them. No subject is registered for an internal topic, so a stateful pipeline also works when auto-registration is off. A value holds the byte <code>02</code>, an 8-byte id of the message descriptor and the message. A key holds the byte <code>02</code> and the message.</p>
-<p>KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before the first start on 2.0.0, reset the application with the Kafka Streams reset tool (<code>kafka-streams-application-reset.sh</code>) or give it a new application id, and delete its local state directory. If you do not reset it:</p>
+<p>KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before the first start on 2.0.0, reset the application with the Kafka Streams reset tool (<code>kafka-streams-application-reset.sh</code>) or give it a new application id, and delete its local state directory.</p>
+<p>At startup, KSML reads the first records of each changelog and repartition topic that holds Protobuf keys or values. When such a topic holds Protobuf data that KSML 1.x wrote, KSML stops with an error that names the topic. When KSML can not read a topic, it logs a warning and starts anyway.</p>
+<p>The check does not see all old state, so still reset the application yourself:</p>
+<ul>
+<li>A store with <code>logging: false</code> has no changelog topic, so KSML does not check it.</li>
+<li>KSML does not check the subscription topics of foreign key joins, the shared store of a <code>leftJoin</code> or <code>outerJoin</code> between two streams, and the buffer of <code>suppress</code>.</li>
+</ul>
+<p>If you do not reset the application and the check does not find the old state:</p>
 <ul>
 <li>A store with a Protobuf value stops KSML at the first old record, with an error that names the topic.</li>
 <li>A store with a Protobuf key does not stop KSML. KSML never finds the old entries, so counts and aggregates start again from zero, without an error.</li>
