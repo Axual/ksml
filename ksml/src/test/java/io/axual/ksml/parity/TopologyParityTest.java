@@ -104,7 +104,6 @@ class TopologyParityTest {
                 .pipe("in", "{\"id\":1}", "{\"user\":\"alice\"}", 1000)
                 .pipe("in", "{\"id\":2}", "{\"user\":\"bob\"}", 2000)
                 .pipe("in", "{\"id\":1}", "{\"user\":\"alice\"}", 3000)
-                .knownDifference("F28", "optimization 'all' moves a KSML transformValue behind the repartition topic of convertKey", 5)
                 .check();
     }
 

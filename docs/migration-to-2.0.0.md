@@ -50,6 +50,7 @@ Before you upgrade, check each item below:
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
 * Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; or a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * If you set `topology.optimization: none`, add a `store` to each table that a join or `groupBy` uses. Without one, KSML does not start. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
+* If a pipeline has a `transformValue` or `flatMapValues` without stores after `convertKey` and before a `groupByKey` or another step that repartitions, wait until the application has no consumer lag before you stop it. See [Value steps after `convertKey` stay before the repartition topic](#value-steps-after-convertkey-stay-before-the-repartition-topic).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
 * If you build your own code on top of the KSML libraries, update the Jackson package names.
@@ -845,6 +846,14 @@ because both can lose digits.
   and reaches Python as bytes.
 * Logical types come from the schema, so they work when the schema is loaded from a `.avsc` file or
   from the schema registry. An inline KSML schema cannot express one.
+
+## Value steps after `convertKey` stay before the repartition topic
+
+With `topology.optimization: all`, the default of the runner, Kafka Streams moves a repartition topic directly behind a step that changes the key. In 1.x, it also moved a `transformValue` or `flatMapValues` between `convertKey` and the step that repartitions, such as `groupByKey`, behind the repartition topic, because Kafka Streams does not see that these steps change the value ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)). When the step changed the value type, KSML failed with a `ClassCastException` on the repartition topic.
+
+KSML 2.0.0 builds these steps with the Kafka Streams `mapValues` and `flatMapValues` when the function uses no state stores, so they run before the repartition topic again. A step whose function uses stores still runs behind it.
+
+What you need to do: if such a pipeline ran on 1.x, because its step kept the value type, wait until the application has no consumer lag before you stop it. Records that are still in the repartition topic were written before the step, and 2.0.0 no longer runs the step after the topic.
 
 ## Kafka Streams error handlers
 
