@@ -188,9 +188,10 @@ public interface Notation {
      * {@code apicurio.registry.headers.value.globalId.name}. KSML removes these headers before it writes a record to
      * an output topic, together with the default names of {@link SchemaIdHeaders}.
      *
+     * @param isKey true for the names of key headers, false for the names of value headers
      * @return the renamed header names, empty by default
      */
-    default Set<String> renamedSchemaIdHeaders() {
+    default Set<String> renamedSchemaIdHeaders(boolean isKey) {
         return Set.of();
     }
 

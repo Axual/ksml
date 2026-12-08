@@ -61,8 +61,12 @@ public class NotationLibrary {
      * @return the schema id headers
      */
     public SchemaIdHeaders schemaIdHeaders() {
-        final var renamed = new TreeSet<String>();
-        notations.values().forEach(notation -> renamed.addAll(notation.renamedSchemaIdHeaders()));
-        return new SchemaIdHeaders(renamed);
+        final var keyNames = new TreeSet<String>();
+        final var valueNames = new TreeSet<String>();
+        notations.values().forEach(notation -> {
+            keyNames.addAll(notation.renamedSchemaIdHeaders(true));
+            valueNames.addAll(notation.renamedSchemaIdHeaders(false));
+        });
+        return new SchemaIdHeaders(keyNames, valueNames);
     }
 }

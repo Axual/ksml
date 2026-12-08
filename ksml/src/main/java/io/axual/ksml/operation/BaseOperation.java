@@ -24,6 +24,7 @@ import io.axual.ksml.data.compare.Assignable;
 import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
+import io.axual.ksml.data.object.DataBytes;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
@@ -453,14 +454,27 @@ public abstract class BaseOperation implements StreamOperation {
      * @param stream the stream that is written
      * @return the stream without the copied schema id headers
      */
-    protected KStream<Object, Object> withoutSchemaIdHeaders(KStream<Object, Object> stream) {
+    protected KStream<Object, Object> withoutSchemaIdHeaders(KStream<Object, Object> stream, StreamDataType keyType, StreamDataType valueType) {
         final var schemaIdHeaders = ExecutionContext.INSTANCE.notationLibrary().schemaIdHeaders();
-        final FixedKeyProcessorSupplier<Object, Object, Object> supplier = () -> new RemoveSchemaIdHeadersProcessor(schemaIdHeaders);
+        final var removeKey = !isBytes(keyType);
+        final var removeValue = !isBytes(valueType);
+        final FixedKeyProcessorSupplier<Object, Object, Object> supplier = () -> new RemoveSchemaIdHeadersProcessor(schemaIdHeaders, removeKey, removeValue);
         if (name == null) return stream.processValues(supplier);
-        // Kafka Streams allows names of at most 249 characters
-        final var stepName = name.substring(0, Math.min(name.length(), MAX_NAME_LENGTH - REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length()))
-                + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
-        return stream.processValues(supplier, Named.as(stepName));
+        return stream.processValues(supplier, Named.as(removeSchemaIdHeadersStepName(name)));
+    }
+
+    // Kafka Streams allows names of at most 249 characters. A cut name gets a hash of the full name, so two long
+    // names that start the same still give two step names.
+    static String removeSchemaIdHeadersStepName(String name) {
+        if (name.length() + REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length() <= MAX_NAME_LENGTH)
+            return name + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
+        final var hash = "-" + String.format("%08x", name.hashCode());
+        return name.substring(0, MAX_NAME_LENGTH - REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length() - hash.length())
+                + hash + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
+    }
+
+    private static boolean isBytes(StreamDataType type) {
+        return type != null && type.userType().dataType() == DataBytes.DATATYPE;
     }
 
     private void checkWrite(StreamDataType type) {

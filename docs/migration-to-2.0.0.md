@@ -172,14 +172,16 @@ KSML 2.0.0 removes these headers before it writes a record with `to` or `toTopic
 * Every header that starts with `apicurio.key.` or `apicurio.value.`, and `apicurio.protobuf.type` and `apicurio.protobuf.type.key` (Apicurio).
 * The header names that a notation renames with a setting `apicurio.registry.headers.<key or value>.<id>.name`.
 
-All other headers stay, such as `traceparent`. When the serializer of the output writes a schema id header, the record has exactly one, with the new id. A producer starts each record without headers, so it never writes old ones.
+All other headers stay, such as `traceparent`. Headers that a custom `apicurio.registry.headers.handler` writes under other names stay too. When the serializer of the output writes a schema id header, the record has exactly one, with the new id. A producer starts each record without headers, so it never writes old ones.
+
+When the key or the value of the output is written as `bytes`, the schema id headers of that side stay. KSML writes these bytes as they came in, so the id in the header still fits them. For example, with `keyType: string` and `valueType: bytes`, KSML removes `__key_schema_id` and the `apicurio.key.*` headers, and keeps `__value_schema_id` and the `apicurio.value.*` headers.
 
 What you need to do:
 
-* If a consumer of an output topic needs one of these headers, set it with a header name that is not in the list above. A header with one of these names is removed, also when your own code sets it.
+* If a consumer of an output topic needs one of these headers, set it with a header name that is not in the list above. A header with one of these names is removed, also when your own code sets it, unless that side of the output is written as `bytes`.
 * A `toTopicNameExtractor` function and the `partitioner` of a `to` step no longer see these headers. If one of them reads a schema id header, read it in an earlier step instead.
 
-KSML does not remove the headers from the repartition topics that Kafka Streams writes. When the input record has a `__value_schema_id` header and a step before the repartition changes the value into another `confluent_avro` schema, the step after the repartition reads the value with the schema of the input record. Producers of the input topic that write the schema id in the payload, the Confluent default, are not affected.
+KSML does not remove the headers from the repartition topics that Kafka Streams writes. When the input record has a `__value_schema_id` header and a step before the repartition changes the value into another `confluent_avro` schema, the step after the repartition reads the value with the schema of the input record. The same applies to state stores with `dsl.store.format: HEADERS` and their changelog topics. Producers of the input topic that write the schema id in the payload, the Confluent default, are not affected.
 
 ## Protobuf records are read with the local schema
 

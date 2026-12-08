@@ -65,8 +65,8 @@ public abstract class BaseNotation implements Notation {
     }
 
     @Override
-    public Set<String> renamedSchemaIdHeaders() {
-        return SchemaIdHeaders.renamedNames(context.serdeConfigs());
+    public Set<String> renamedSchemaIdHeaders(boolean isKey) {
+        return SchemaIdHeaders.renamedNames(context.serdeConfigs(), isKey);
     }
 
     protected RuntimeException noSerdeFor(DataType type) {

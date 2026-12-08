@@ -15,6 +15,8 @@ Before KSML writes a record to an output topic with `to` or `toTopicNameExtracto
 
 KSML SHALL remove them on a copy of the headers, so that other children of the same step keep theirs.
 
+When the key or the value of the output is written as `bytes`, KSML SHALL keep the schema id headers of that side (the `key` or the `value` names above), because it writes these bytes unchanged.
+
 #### Scenario: Stale Apicurio and Confluent headers
 - **WHEN** a record with the headers `apicurio.value.globalId`, `apicurio.value.contentId` and `__value_schema_id` goes to a `to` step
 - **THEN** the output record has none of these headers
@@ -22,6 +24,10 @@ KSML SHALL remove them on a copy of the headers, so that other children of the s
 #### Scenario: Renamed header
 - **WHEN** a notation sets `apicurio.registry.headers.value.globalId.name: my.value.id` and a record with the header `my.value.id` goes to a `to` step
 - **THEN** the output record does not have the header `my.value.id`
+
+#### Scenario: Value written as bytes
+- **WHEN** a record with the headers `__key_schema_id` and `__value_schema_id` goes to a `to` step with `keyType: string` and `valueType: bytes`
+- **THEN** the output record has the header `__value_schema_id` and not `__key_schema_id`
 
 #### Scenario: Topic name extractor
 - **WHEN** a record with stale schema id headers goes to a `toTopicNameExtractor` step

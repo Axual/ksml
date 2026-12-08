@@ -29,13 +29,18 @@ import org.apache.kafka.streams.processor.api.FixedKeyRecord;
  * Forwards each record with its own copy of the headers, without the schema id headers that Kafka Streams copied
  * from the input record. Placed just before a sink to an output topic, so the serializer adds the only schema id
  * header. The copy also keeps headers that the serializer adds away from other branches of the stream.
+ * The headers of a side that is written as {@code bytes} stay, because those bytes are written as they came in.
  */
 public class RemoveSchemaIdHeadersProcessor implements FixedKeyProcessor<Object, Object, Object> {
     private final SchemaIdHeaders schemaIdHeaders;
+    private final boolean removeKey;
+    private final boolean removeValue;
     private FixedKeyProcessorContext<Object, Object> context;
 
-    public RemoveSchemaIdHeadersProcessor(SchemaIdHeaders schemaIdHeaders) {
+    public RemoveSchemaIdHeadersProcessor(SchemaIdHeaders schemaIdHeaders, boolean removeKey, boolean removeValue) {
         this.schemaIdHeaders = schemaIdHeaders;
+        this.removeKey = removeKey;
+        this.removeValue = removeValue;
     }
 
     @Override
@@ -45,6 +50,6 @@ public class RemoveSchemaIdHeadersProcessor implements FixedKeyProcessor<Object,
 
     @Override
     public void process(FixedKeyRecord<Object, Object> rec) {
-        context.forward(rec.withHeaders(schemaIdHeaders.without(rec.headers())));
+        context.forward(rec.withHeaders(schemaIdHeaders.without(rec.headers(), removeKey, removeValue)));
     }
 }

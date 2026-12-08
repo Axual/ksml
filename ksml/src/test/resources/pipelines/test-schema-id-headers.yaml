@@ -20,8 +20,20 @@ streams:
     topic: avroOutput
     keyType: string
     valueType: header_avro:SensorData
+  rawEvents:
+    topic: rawEvents
+    keyType: string
+    valueType: bytes
+  rawOutput:
+    topic: rawOutput
+    keyType: string
+    valueType: bytes
 
 pipelines:
+  to_raw:
+    from: rawEvents
+    to: rawOutput
+
   to_plain:
     from: events
     to: plainOutput

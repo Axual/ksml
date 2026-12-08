@@ -858,7 +858,7 @@ Output operations represent the end of a processing pipeline, sending records to
 
 ### `to`
 
-Sends records to a specific Kafka topic.
+Sends records to a specific Kafka topic. Before the write, KSML removes the schema id headers that the record got from the input record, see [Upgrading to 2.0.0](../migration-to-2.0.0.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 
@@ -891,7 +891,7 @@ Sends records to a specific Kafka topic.
 
 ### `toTopicNameExtractor`
 
-Sends records to topics determined dynamically based on the record content. This operation enables content-based routing, allowing you to distribute messages to different topics based on their attributes, priorities, or business logic.
+Sends records to topics determined dynamically based on the record content. This operation enables content-based routing, allowing you to distribute messages to different topics based on their attributes, priorities, or business logic. Before the write, KSML removes the schema id headers that the record got from the input record, see [Upgrading to 2.0.0](../migration-to-2.0.0.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 

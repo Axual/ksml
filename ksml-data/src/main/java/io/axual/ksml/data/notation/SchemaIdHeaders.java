@@ -41,61 +41,80 @@ public final class SchemaIdHeaders {
     public static final String APICURIO_PROTOBUF_TYPE = "apicurio.protobuf.type";
     public static final String APICURIO_PROTOBUF_TYPE_KEY = "apicurio.protobuf.type.key";
     // Apicurio settings that rename a header: apicurio.registry.headers.(key|value).(globalId|contentId|...).name
-    private static final String APICURIO_RENAME_PREFIX = "apicurio.registry.headers.";
+    private static final String APICURIO_RENAME_KEY_PREFIX = "apicurio.registry.headers.key.";
+    private static final String APICURIO_RENAME_VALUE_PREFIX = "apicurio.registry.headers.value.";
     private static final String APICURIO_RENAME_SUFFIX = ".name";
 
-    private final Set<String> renamedNames;
+    private final Set<String> renamedKeyNames;
+    private final Set<String> renamedValueNames;
 
     /**
-     * @param renamedNames header names that notation settings give to schema id headers
+     * @param renamedKeyNames   header names that notation settings give to the schema id headers of keys
+     * @param renamedValueNames header names that notation settings give to the schema id headers of values
      */
-    public SchemaIdHeaders(Set<String> renamedNames) {
-        this.renamedNames = Set.copyOf(renamedNames);
+    public SchemaIdHeaders(Set<String> renamedKeyNames, Set<String> renamedValueNames) {
+        this.renamedKeyNames = Set.copyOf(renamedKeyNames);
+        this.renamedValueNames = Set.copyOf(renamedValueNames);
     }
 
     /**
      * @param name a Kafka header name
-     * @return whether the header holds or describes the schema of a record key or value
+     * @return whether the header holds or describes the schema of a record key
      */
-    public boolean isSchemaIdHeader(String name) {
+    public boolean isKeySchemaIdHeader(String name) {
         if (name == null) return false;
         return name.equals(CONFLUENT_KEY)
-                || name.equals(CONFLUENT_VALUE)
                 || name.startsWith(APICURIO_KEY_PREFIX)
-                || name.startsWith(APICURIO_VALUE_PREFIX)
-                || name.equals(APICURIO_PROTOBUF_TYPE)
                 || name.equals(APICURIO_PROTOBUF_TYPE_KEY)
-                || renamedNames.contains(name);
+                || renamedKeyNames.contains(name);
     }
 
     /**
-     * Returns new headers without the schema id headers. The given headers are not changed, because Kafka Streams
-     * shares them between all branches of a stream.
+     * @param name a Kafka header name
+     * @return whether the header holds or describes the schema of a record value
+     */
+    public boolean isValueSchemaIdHeader(String name) {
+        if (name == null) return false;
+        return name.equals(CONFLUENT_VALUE)
+                || name.startsWith(APICURIO_VALUE_PREFIX)
+                || name.equals(APICURIO_PROTOBUF_TYPE)
+                || renamedValueNames.contains(name);
+    }
+
+    /**
+     * Returns new headers without the schema id headers of the key, the value or both. The given headers are not
+     * changed, because Kafka Streams shares them between all branches of a stream.
      *
-     * @param headers the headers of a record, may be null
+     * @param headers     the headers of a record, may be null
+     * @param removeKey   whether to remove the schema id headers of the key
+     * @param removeValue whether to remove the schema id headers of the value
      * @return a new headers object with all other headers, in the same order
      */
-    public Headers without(Headers headers) {
+    public Headers without(Headers headers, boolean removeKey, boolean removeValue) {
         final var result = new RecordHeaders();
         if (headers == null) return result;
         for (Header header : headers) {
-            if (!isSchemaIdHeader(header.key())) result.add(header);
+            final var remove = (removeKey && isKeySchemaIdHeader(header.key()))
+                    || (removeValue && isValueSchemaIdHeader(header.key()));
+            if (!remove) result.add(header);
         }
         return result;
     }
 
     /**
-     * Returns the header names that the settings of a notation give to schema id headers, for keys and values.
+     * Returns the header names that the settings of a notation give to the schema id headers of keys or values.
      *
      * @param serdeConfigs the serde settings of a notation, may be null
+     * @param isKey        true for the names of key headers, false for the names of value headers
      * @return the renamed header names, may be empty
      */
-    public static Set<String> renamedNames(Map<String, ?> serdeConfigs) {
+    public static Set<String> renamedNames(Map<String, ?> serdeConfigs, boolean isKey) {
         final var result = new TreeSet<String>();
         if (serdeConfigs == null) return result;
+        final var prefix = isKey ? APICURIO_RENAME_KEY_PREFIX : APICURIO_RENAME_VALUE_PREFIX;
         for (final var entry : serdeConfigs.entrySet()) {
             final var key = entry.getKey();
-            if (key != null && key.startsWith(APICURIO_RENAME_PREFIX) && key.endsWith(APICURIO_RENAME_SUFFIX)
+            if (key != null && key.startsWith(prefix) && key.endsWith(APICURIO_RENAME_SUFFIX)
                     && entry.getValue() != null && !entry.getValue().toString().isBlank()) {
                 result.add(entry.getValue().toString().trim());
             }

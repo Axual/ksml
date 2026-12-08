@@ -35,7 +35,9 @@ import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
@@ -128,6 +130,20 @@ class KSMLSchemaIdHeadersTest {
         assertThat(ids).hasSize(1);
         assertThat(ids.getFirst().value()).isNotEqualTo(STALE);
         assertThat(names(headers)).containsExactly("traceparent", "user-header", "__value_schema_id");
+    }
+
+    @KSMLTest(topology = "pipelines/test-schema-id-headers.yaml", schemaDirectory = "schemas")
+    void bytesValueKeepsItsSchemaIdHeaders() {
+        final var rawEvents = driver.createInputTopic("rawEvents", new StringSerializer(), new ByteArraySerializer());
+        rawEvents.pipeInput(new TestRecord<>("sensor1", new byte[]{0, 1, 2}, inputHeaders()));
+
+        final var rawOutput = driver.createOutputTopic("rawOutput", new StringDeserializer(), new ByteArrayDeserializer());
+        final var output = rawOutput.readRecord();
+        assertThat(output.value()).containsExactly(0, 1, 2);
+        // The value bytes are written as they came in, so their schema id headers stay. The key is a string.
+        assertThat(names(output.headers())).containsExactly("traceparent",
+                "apicurio.value.globalId", "apicurio.value.contentId", "apicurio.value.contentHash",
+                "apicurio.value.msgType", "apicurio.protobuf.type", "__value_schema_id", RENAMED_HEADER, "user-header");
     }
 
     private static Headers inputHeaders() {
