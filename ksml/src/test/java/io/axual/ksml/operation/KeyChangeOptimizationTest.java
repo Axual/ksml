@@ -169,6 +169,30 @@ class KeyChangeOptimizationTest {
     }
 
     @Test
+    void ksmlTransformValueWithStoreAndOtherValueTypeFailsOnTheRepartitionTopic() throws Exception {
+        // Canary for KAFKA-19668, documented in the upgrade guide: a transformValue with stores needs processValues, so
+        // the optimizer moves it behind the repartition topic, which gets the json values with the string serde. KSML
+        // 1.x ran it before the topic after a selectKey. When this fails, update F28 and the upgrade guide.
+        withKsmlTopology("pipelines/test-select-key-stateful-to-string-count.yaml", topology ->
+                assertThatThrownBy(() -> runOrdersWithAmount(topology, "o1", "o2", "o3")).hasStackTraceContaining("ClassCastException"));
+        // the same after convertKey (F28)
+        withKsmlTopology("pipelines/test-convert-key-stateful-to-string-count.yaml", topology ->
+                assertThatThrownBy(() -> runOrdersWithAmount(topology, "{\"id\":1}", "{\"id\":2}", "{\"id\":3}")).hasStackTraceContaining("ClassCastException"));
+    }
+
+    @Test
+    void ksmlRepartitionStepBeforeTransformValueWithOtherValueTypeAvoidsTheFailure() throws Exception {
+        // the fix that the upgrade guide gives: the step runs behind a repartition topic with the serde of its input
+        withKsmlTopology("pipelines/test-select-key-repartition-stateful-to-string-count.yaml", topology -> {
+            assertThat(sourceTopicsOf(topology, "test_remember")).containsExactly("test_by_user-repartition");
+            assertThat(runOrdersWithAmount(topology, "o1", "o2", "o3")).containsExactly(
+                    KeyValue.pair("alice", 1L),
+                    KeyValue.pair("bob", 1L),
+                    KeyValue.pair("alice", 2L));
+        });
+    }
+
+    @Test
     void ksmlSelectKeyGivesTwoAggregationsOneRepartitionTopic() throws Exception {
         // F12: KSML's selectKey uses the Kafka Streams selectKey, so the optimizer merges the repartition topics
         withKsmlTopology("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
@@ -334,6 +358,18 @@ class KeyChangeOptimizationTest {
             final var in = driver.createInputTopic("in", new StringSerializer(), new StringSerializer());
             final var out = driver.createOutputTopic("out", new StringDeserializer(), new LongDeserializer());
             ORDERS.forEach(order -> in.pipeInput(order.key, order.value));
+            return out.readKeyValuesToList();
+        }
+    }
+
+    // Orders o1 to o3 of alice, bob and alice, with an amount, under the given keys
+    private static List<KeyValue<String, Long>> runOrdersWithAmount(Topology topology, String... keys) {
+        try (final var driver = new TopologyTestDriver(topology, optimizeAll())) {
+            final var in = driver.createInputTopic("in", new StringSerializer(), new StringSerializer());
+            final var out = driver.createOutputTopic("out", new StringDeserializer(), new LongDeserializer());
+            in.pipeInput(keys[0], "{\"user\":\"alice\",\"amount\":1}");
+            in.pipeInput(keys[1], "{\"user\":\"bob\",\"amount\":2}");
+            in.pipeInput(keys[2], "{\"user\":\"alice\",\"amount\":3}");
             return out.readKeyValuesToList();
         }
     }

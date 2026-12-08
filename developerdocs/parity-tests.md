@@ -185,7 +185,7 @@ the cases or tests in the last column.
 | F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
 | F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |
 | F27 | The runner did not close Kafka Streams on SIGTERM, so a static member could not join again | Fixed (#750) | C53 (Docker), `RunnerShutdownIT` |
-| F28 | With `optimization: all`, a `transformValue` after `convertKey` crashed on the repartition topic when it changed the value type. KSML built it with `processValues()`, which Kafka Streams does not mark as value-changing ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)), so the optimizer moved it behind the repartition topic | Fixed: stateless value steps use `mapValues` and `flatMapValues` | C54, `KeyChangeOptimizationTest` |
+| F28 | With `optimization: all`, a `transformValue` after `convertKey` crashed on the repartition topic when it changed the value type. KSML built it with `processValues()`, which Kafka Streams does not mark as value-changing ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)), so the optimizer moved it behind the repartition topic | Partly fixed: stateless value steps use `mapValues` and `flatMapValues`. A step with stores that changes the value type still fails, as in Kafka Streams, now also after `selectKey`, `map` and `flatMap` (F12); the upgrade guide says to add a `repartition` step | C54, `KeyChangeOptimizationTest` |
 
 ## Add a case
 
