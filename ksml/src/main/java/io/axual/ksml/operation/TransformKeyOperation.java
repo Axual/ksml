@@ -75,9 +75,9 @@ public class TransformKeyOperation extends BaseOperation {
                 (stores, rec) -> userMap.apply(stores, flattenValue(rec.key()), flattenValue(rec.value())),
                 storeNames,
                 storeDefinitions(context, storeNames));
-        final KStream<Object, Object> output = named != null
+        final KStream<Object, Object> output = markKeyChange(named != null
                 ? input.stream.process(supplier, named, storeNames)
-                : input.stream.process(supplier, storeNames);
+                : input.stream.process(supplier, storeNames));
         return new KStreamWrapper(output, kr, v);
     }
 }

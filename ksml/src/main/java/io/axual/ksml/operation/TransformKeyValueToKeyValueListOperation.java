@@ -87,9 +87,9 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
                     (stores, rec) -> userMap.apply(stores, rec.key(), rec.value()),
                     storeNames,
                     storeDefinitions(context, storeNames));
-            final var output = named != null
+            final var output = markKeyChange(named != null
                     ? input.stream.process(supplier, named, storeNames)
-                    : input.stream.process(supplier, storeNames);
+                    : input.stream.process(supplier, storeNames));
             return new KStreamWrapper(output, kr, vr);
         }
         throw new ExecutionException("ResultType of keyValueToKeyValueListTransformer not correctly specified");

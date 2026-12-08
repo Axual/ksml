@@ -177,10 +177,25 @@ class KeyChangeOptimizationTest {
     }
 
     @Test
-    void ksmlSelectKeyWithStoreKeepsARepartitionTopicPerAggregation() throws Exception {
-        // a key mapper with stores needs process(), which the optimizer does not see as a key change
-        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
-                topology -> assertThat(repartitionTopicsOf(topology)).hasSize(2));
+    void ksmlSelectKeyWithStoreGivesTwoAggregationsOneRepartitionTopic() throws Exception {
+        // a key mapper with stores needs process(), which the optimizer does not see as a key change, so KSML marks
+        // the key change after it. The step and its store stay before the repartition topic.
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(repartitionTopicsOf(topology)).hasSize(1);
+            assertThat(sourceTopicsOf(topology, "test_rekey")).containsExactly("in");
+        });
+    }
+
+    @Test
+    void ksmlKeyOperationWithStoreAfterSelectKeyRunsBeforeTheRepartitionTopic() throws Exception {
+        // Without the marker, Kafka Streams fails to build this topology ("Found a null keyChangingChild node"), and
+        // with one aggregation it moves the second key change behind the repartition topic, which is then
+        // partitioned by the first key
+        withKsmlTopology("pipelines/test-select-key-then-store-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(repartitionTopicsOf(topology)).hasSize(1);
+            assertThat(sourceTopicsOf(topology, "test_by_country")).containsExactly("in");
+            assertThat(subTopologyOf(topology, "test_by_country-key")).isEqualTo(subTopologyOf(topology, "test_by_user"));
+        });
     }
 
     @Test
@@ -205,6 +220,26 @@ class KeyChangeOptimizationTest {
                 in.pipeInput("o3", "{\"user\":\"alice\",\"amount\":3}");
                 assertThat(out.readKeyValuesToList()).containsExactly(KeyValue.pair("bob", 1L), KeyValue.pair("alice", 1L));
             }
+        });
+    }
+
+    @Test
+    void ksmlPunctuateAfterSelectKeyIsMovedBehindTheRepartitionTopic() throws Exception {
+        // punctuate uses process() and gets no marker, as in Kafka Streams: the optimizer moves it and its store behind
+        // the repartition topic. Records that it forwards with another key then need a repartition step of their own.
+        withKsmlTopology("pipelines/test-select-key-punctuate-unnamed-count.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(subTopologyOf(topology, "test_emit")).isNotEqualTo(subTopologyOf(topology, "test_by_user"));
+            assertThat(sourceTopicsOf(topology, "test_emit")).allMatch(topic -> topic.endsWith("-repartition"));
+        });
+    }
+
+    @Test
+    void ksmlPunctuateBeforeNamedStepsStaysBeforeTheRepartitionTopic() throws Exception {
+        // With named steps after it, punctuate gets pass-through nodes and a merge, so that it can forward to them by
+        // name. The optimizer does not move steps across the merge, so punctuate stays before the repartition topic.
+        withKsmlTopology("pipelines/test-select-key-punctuate-count.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(subTopologyOf(topology, "test_emit")).isEqualTo(subTopologyOf(topology, "test_by_user"));
+            assertThat(sourceTopicsOf(topology, "test_emit")).containsExactly("in");
         });
     }
 

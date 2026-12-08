@@ -62,6 +62,7 @@ import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.utils.Bytes;
 import org.apache.kafka.streams.kstream.Grouped;
 import org.apache.kafka.streams.kstream.JoinWindows;
+import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Joined;
 import org.apache.kafka.streams.kstream.KeyValueMapper;
 import org.apache.kafka.streams.kstream.Materialized;
@@ -423,6 +424,18 @@ public abstract class BaseOperation implements StreamOperation {
 
     protected Named namedOf() {
         return name != null ? Named.as(name) : null;
+    }
+
+    /**
+     * Marks a key change made in a {@code process} step, which a key operation uses when its function uses state
+     * stores. Kafka Streams doesn't see a key change in {@code process} (KAFKA-19668), so with optimization 'all' it
+     * would put the repartition topic before the step, partitioned by an older key, or fail to build the topology. The
+     * marker is a {@code selectKey} that keeps the key, so the repartition topic comes after the step.
+     */
+    protected KStream<Object, Object> markKeyChange(KStream<Object, Object> stream) {
+        return name != null
+                ? stream.selectKey((key, value) -> key, Named.as(name + "-key"))
+                : stream.selectKey((key, value) -> key);
     }
 
     protected Grouped<Object, Object> groupedOf(StreamDataType k, StreamDataType v, KeyValueStateStoreDefinition store) {

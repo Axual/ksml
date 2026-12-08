@@ -30,7 +30,10 @@ import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.kstream.Repartitioned;
+import org.apache.kafka.streams.processor.api.ContextualProcessor;
+import org.apache.kafka.streams.processor.api.Record;
 import org.apache.kafka.streams.state.KeyValueStore;
+import org.apache.kafka.streams.state.Stores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -172,6 +175,33 @@ class TopologyParityTest {
                 .pipe("in", "k1", "{\"user\":\"alice\",\"amount\":1}", 1000)
                 .pipe("in", "k2", "{\"user\":\"bob\",\"amount\":2}", 2000)
                 .pipe("in", "k3", "{\"user\":\"alice\",\"amount\":3}", 3000)
+                .check();
+    }
+
+    @Test
+    void c59OptimizationAfterKeyOperationWithStore() {
+        ParityCase.of("C59", "selectKey, then a key operation with a store, then two aggregations: optimization 'all' puts one repartition topic after the second key change")
+                .input("in").output("out_count", Format.STRING, Format.LONG).output("out_reduce").compareShape()
+                .reference(builder -> {
+                    builder.addStateStore(Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore("seen"), Serdes.String(), Serdes.String()));
+                    final var rekeyed = builder.stream("in", CONSUMED)
+                            .selectKey((k, v) -> Json.text(v, "user"))
+                            .process(() -> new ContextualProcessor<String, String, String, String>() {
+                                @Override
+                                public void process(Record<String, String> rec) {
+                                    context().<KeyValueStore<String, String>>getStateStore("seen").put(rec.key(), rec.value());
+                                    context().forward(rec.withKey(Json.text(rec.value(), "country")));
+                                }
+                            }, "seen")
+                            // Kafka Streams does not see the key change in process() (KAFKA-19668): without this
+                            // selectKey, it fails to build the topology with optimization 'all'
+                            .selectKey((k, v) -> k);
+                    countAndReduce(rekeyed);
+                })
+                .ksml("parity/c59-optimization-key-operation-with-store.yaml")
+                .pipe("in", "k1", "{\"user\":\"alice\",\"country\":\"nl\",\"amount\":1}", 1000)
+                .pipe("in", "k2", "{\"user\":\"bob\",\"country\":\"be\",\"amount\":2}", 2000)
+                .pipe("in", "k3", "{\"user\":\"carol\",\"country\":\"nl\",\"amount\":3}", 3000)
                 .check();
     }
 
