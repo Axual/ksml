@@ -1844,6 +1844,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pipeline-labels-of-processor-nodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pipeline Labels of Processor Nodes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#exported-series-per-metric-type" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2067,6 +2078,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pipeline-labels-of-processor-nodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pipeline Labels of Processor Nodes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#exported-series-per-metric-type" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2184,6 +2206,11 @@ recorded for all function types (forEach, mapper, predicate, etc.).</p>
 <h3 id="record-end-to-end-latency">Record End-to-End Latency</h3>
 <p>The <code>ksml_record_e2e_latency_*_ms</code> gauges report the latency of a record measured from the source topic
 to a specific processor node, as reported by Kafka Streams and enriched with KSML context.</p>
+<p>The <code>namespace</code>, <code>pipeline</code> and <code>branch</code> labels follow the
+<a href="#pipeline-labels-of-processor-nodes">Pipeline Labels of Processor Nodes</a>. The <code>operation_name</code> and <code>step</code> labels
+come from the generated node name. A step with <code>name:</code> has its name as <code>operation_name</code>, and no <code>step</code> label. An
+operation with a store and without <code>name:</code> has its type as <code>operation_name</code>, for example <code>count</code>, and no <code>step</code>
+label. The nodes that Kafka Streams adds to a step keep their suffix, for example <code>join-repartition-sink</code>.</p>
 <table>
 <thead>
 <tr>
@@ -2206,7 +2233,7 @@ to a specific processor node, as reported by Kafka Streams and enriched with KSM
 </tr>
 <tr>
 <td>Labels</td>
-<td><code>namespace</code>, <code>pipeline</code>, <code>operation_name</code>, <code>processor_node_id</code>, <code>step</code>, <code>task_id</code>, <code>subtopology</code>, <code>partition</code>, <code>unit</code></td>
+<td><code>namespace</code>, <code>pipeline</code>, <code>operation_name</code>, <code>processor_node_id</code>, <code>step</code>, <code>branch</code>, <code>task_id</code>, <code>subtopology</code>, <code>partition</code>, <code>unit</code></td>
 </tr>
 </tbody>
 </table>
@@ -2303,6 +2330,20 @@ metric name can be reused with different tag combinations to produce distinct se
 </tr>
 </tbody>
 </table>
+<h2 id="pipeline-labels-of-processor-nodes">Pipeline Labels of Processor Nodes</h2>
+<p>The <code>ksml_record_e2e_latency_*</code> metrics and the per-node metrics of Kafka Streams get their <code>namespace</code>,
+<code>pipeline</code> and <code>branch</code> labels in the same way:</p>
+<ul>
+<li>A node gets the namespace and pipeline of the step it belongs to, with or without <code>name:</code>.</li>
+<li>The nodes that Kafka Streams adds to a step, such as those of a join or a repartition, get the labels of that step.</li>
+<li>Nodes in a <code>branch</code> get the pipeline of the branch. The steps in a branch also get a <code>branch</code> label, for example
+  <code>branch="branch1"</code>, as on the <code>ksml_execution_time</code> metric. A nested branch also has <code>branch_2</code>, <code>branch_3</code> and so
+  on.</li>
+<li>A source node read by several pipelines of one namespace has only <code>namespace</code>.</li>
+<li>A source node read by several namespaces has no labels, and no <code>ksml_record_e2e_latency_*</code> metrics.</li>
+<li>The nodes of a table get the labels of the steps that read the table, also when a join reads it through its store.</li>
+<li>The nodes of a global table get no labels, and no <code>ksml_record_e2e_latency_*</code> metrics.</li>
+</ul>
 <h2 id="exported-series-per-metric-type">Exported Series per Metric Type</h2>
 <p>A single counter, meter, timer or gauge is exported as several Prometheus series that share the metric
 name as a prefix. For example, a timer named <code>ksml_execution_time</code> produces <code>ksml_execution_time_count</code>,
@@ -2338,7 +2379,15 @@ name as a prefix. For example, a timer named <code>ksml_execution_time</code> pr
 defined by KSML and are documented by their respective projects, so they are listed here by category
 rather than individually:</p>
 <ul>
-<li>Kafka Streams, producer, consumer and admin client metrics, under their original <code>kafka.*</code> names. These are described in the <a href="https://kafka.apache.org/documentation/#monitoring">Apache Kafka Monitoring documentation</a>.</li>
+<li>Kafka Streams, producer, consumer and admin client metrics, under their original <code>kafka.*</code> names. The
+  <a href="https://kafka.apache.org/documentation/#monitoring">Apache Kafka Monitoring documentation</a> describes them, and
+  their <code># HELP</code> line has Kafka's description when Kafka has one.</li>
+<li>The metrics of Kafka Streams and its clients have an <code>application_id</code> label with the <code>application.id</code> of the KSML
+  application. The producer that runs KSML <code>producers:</code> definitions has this label only when you set <code>client.id</code> in
+  the Kafka configuration.</li>
+<li>The per-node metrics of Kafka Streams (<code>kafka_streams_stream_processor_node_metrics_*</code>) also have <code>namespace</code>,
+  <code>pipeline</code> and <code>branch</code> labels for the node in <code>processor_node_id</code>. See
+  <a href="#pipeline-labels-of-processor-nodes">Pipeline Labels of Processor Nodes</a>.</li>
 <li>JVM metrics (memory, garbage collection, threads) under the <code>jvm_</code> prefix.</li>
 <li>Operating system metrics (memory and CPU) under the <code>os_</code> prefix.</li>
 <li>Exporter operational metrics such as <code>jmx_scrape_duration_seconds</code> and <code>jmx_config_reload_success_total</code>.</li>
@@ -2355,9 +2404,13 @@ rather than individually:</p>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a># TYPE ksml_record_e2e_latency_avg_ms_value gauge
 <a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>ksml_record_e2e_latency_avg_ms_value{namespace="inspect",operation_name="peek",pipeline="consume_avro",processor_node_id="...",task_id="0_0",unit="ms"} 12.5
 <a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a># HELP ksml_user_defined_counter_count User-defined counter metric registered from KSML user code
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a># TYPE ksml_user_defined_counter_count counter
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>ksml_user_defined_counter_count{custom_name="received-records",format="AVRO"} 18.0
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a># HELP kafka_streams_stream_processor_node_metrics_record_e2e_latency_avg The average end-to-end latency of a record, measuring by comparing the record timestamp with the system time when it has been fully processed by the node
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a># TYPE kafka_streams_stream_processor_node_metrics_record_e2e_latency_avg gauge
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>kafka_streams_stream_processor_node_metrics_record_e2e_latency_avg{application_id="inspect-app",namespace="inspect",pipeline="consume_avro",processor_node_id="inspect_pipelines_consume_avro_forEach",task_id="0_0",thread_id="inspect-app-2b74d04b-002f-4e10-9f5c-2f225e6e3ac2-StreamThread-1"} 12.5
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a># HELP ksml_user_defined_counter_count User-defined counter metric registered from KSML user code
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a># TYPE ksml_user_defined_counter_count counter
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>ksml_user_defined_counter_count{custom_name="received-records",format="AVRO"} 18.0
 </code></pre></div>
 </details>
 <h2 id="related-documentation">Related Documentation</h2>

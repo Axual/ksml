@@ -3599,6 +3599,10 @@ the arrow in the error when the steps may start with new names. See
   happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
   first record fails. Protobuf internal topics need no subject, see
   <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</a>.</li>
+<li>In the <code>ksml_record_e2e_latency_*</code> metrics, a step in a <code>branch</code> has the pipeline of the branch in the <code>pipeline</code>
+  label, and the branch in a new <code>branch</code> label, as on the <code>ksml_execution_time</code> metric. Update dashboards and
+  alerts that use the old value: <code>{pipeline="returns_branch_branch1"}</code> becomes
+  <code>{pipeline="returns", branch="branch1"}</code>. A nested branch also has <code>branch_2</code>, <code>branch_3</code> and so on.</li>
 </ul>
 <h3 id="delete-the-old-topics">Delete the old topics</h3>
 <p>Kafka Streams doesn't delete the internal topics of the old names. Once KSML 2.0.0 runs and you don't go back to
