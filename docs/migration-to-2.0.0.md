@@ -732,6 +732,10 @@ the arrow in the error when the steps may start with new names. See
   happens with the first record. When auto-register is off, register these subjects before the upgrade, or the
   first record fails. Protobuf internal topics need no subject, see
   [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
+* In the `ksml_record_e2e_latency_*` metrics, a step in a `branch` has the pipeline of the branch in the `pipeline`
+  label, and the branch in a new `branch` label, as on the `ksml_execution_time` metric. Update dashboards and
+  alerts that use the old value: `{pipeline="returns_branch_branch1"}` becomes
+  `{pipeline="returns", branch="branch1"}`. A nested branch also has `branch_2`, `branch_3` and so on.
 
 ### Delete the old topics
 

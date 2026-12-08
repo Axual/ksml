@@ -45,12 +45,22 @@ import java.util.Optional;
 public class PrometheusExport implements Closeable {
 
     private final PrometheusConfig config;
+    private final StreamsMetricLabels streamsMetricLabels;
 
     private HTTPServer httpServer;
 
     public PrometheusExport(PrometheusConfig config) {
+        this(config, StreamsMetricLabels.EMPTY);
+    }
+
+    /**
+     * @param config              the configuration, of which a copy is used
+     * @param streamsMetricLabels what the labels of the metrics of Kafka Streams are made of
+     */
+    public PrometheusExport(PrometheusConfig config, StreamsMetricLabels streamsMetricLabels) {
         // Use a copy of the provided config
         this.config = new PrometheusConfig(config);
+        this.streamsMetricLabels = streamsMetricLabels;
     }
 
     @Synchronized
@@ -69,7 +79,7 @@ public class PrometheusExport implements Closeable {
 
         new BuildInfoMetrics().register(PrometheusRegistry.defaultRegistry);
         JvmMetrics.builder().register(PrometheusRegistry.defaultRegistry);
-        registerJmxCollectorWithHelpText(PrometheusRegistry.defaultRegistry, configFile);
+        registerJmxCollectorWithHelpText(PrometheusRegistry.defaultRegistry, configFile, streamsMetricLabels);
 
         httpServer = new HTTPServerFactory()
                 .createHTTPServer(
@@ -86,13 +96,17 @@ public class PrometheusExport implements Closeable {
      * (jmx_scrape_duration_seconds, jmx_config_reload_*) as separate collectors on the registry. It is
      * then unregistered and replaced by a {@link HelpEnrichingCollector} wrapper: unregistering the
      * MultiCollector leaves those operational metrics in place, while the wrapper exposes the JMX
-     * metrics with descriptive HELP text.
+     * metrics with descriptive HELP text. An {@link ApplicationIdLabelCollector} around it adds the
+     * {@code application_id} label to the Kafka metrics, and a {@link ProcessorNodeLabelCollector} the
+     * {@code namespace}, {@code pipeline} and {@code branch} labels to the per-node metrics of Kafka Streams.
      */
-    static void registerJmxCollectorWithHelpText(PrometheusRegistry registry, File configFile) throws IOException, MalformedObjectNameException {
+    static void registerJmxCollectorWithHelpText(PrometheusRegistry registry, File configFile, StreamsMetricLabels labels) throws IOException, MalformedObjectNameException {
         final var jmxCollector = new JmxCollector(configFile, JmxCollector.Mode.AGENT);
         jmxCollector.register(registry);
         registry.unregister(jmxCollector);
-        registry.register(new HelpEnrichingCollector(jmxCollector));
+        final var withHelp = new HelpEnrichingCollector(jmxCollector);
+        final var withApplicationId = new ApplicationIdLabelCollector(withHelp, labels.applicationId(), labels.clientId());
+        registry.register(new ProcessorNodeLabelCollector(withApplicationId, labels.processorNodeLabels()));
     }
 
     public synchronized void stop() {

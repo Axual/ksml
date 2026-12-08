@@ -26,6 +26,7 @@ import org.apache.kafka.streams.TopologyDescription;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -68,10 +69,18 @@ public final class KsmlTagEnricher {
         this.nodeToOperation = Map.copyOf(node2OperationMap);
     }
 
-    record OperationMeta(String namespace, String pipeline, String operation, String step) {
+    record OperationMeta(String namespace, String pipeline, String operation, String step, List<MetricTag> branches) {
     }
 
-    public static KsmlTagEnricher from(TopologyDescription desc) {
+    // The operation and the step that a generated node name contains
+    private record NodeName(String operation, String step) {
+    }
+
+    /**
+     * Creates the enricher for a topology. Namespace, pipeline and branches come from {@code labels}, like on the
+     * per-node metrics of Kafka Streams. Operation and step come from the node name.
+     */
+    public static KsmlTagEnricher from(TopologyDescription desc, ProcessorNodeLabels labels) {
         if (desc == null) {
             throw new IllegalArgumentException("TopologyDescription cannot be null");
         }
@@ -79,20 +88,22 @@ public final class KsmlTagEnricher {
         Map<String, OperationMeta> node2Operation = new HashMap<>();
 
         for (TopologyDescription.Subtopology st : desc.subtopologies()) {
-            processSubtopology(st, node2Operation);
+            processSubtopology(st, labels, node2Operation);
         }
 
         return new KsmlTagEnricher(node2Operation);
     }
 
     private static void processSubtopology(TopologyDescription.Subtopology subtopology,
+                                           ProcessorNodeLabels labels,
                                            Map<String, OperationMeta> node2Operation) {
         for (TopologyDescription.Node node : subtopology.nodes()) {
-            processNode(node, node2Operation);
+            processNode(node, labels, node2Operation);
         }
     }
 
     private static void processNode(TopologyDescription.Node node,
+                                    ProcessorNodeLabels labels,
                                     Map<String, OperationMeta> node2Operation) {
         String nodeName = node.name();
 
@@ -101,7 +112,7 @@ public final class KsmlTagEnricher {
             return;
         }
 
-        extractAndStoreOperationMeta(nodeName, node2Operation);
+        extractAndStoreOperationMeta(nodeName, labels.get(nodeName), labels.operationName(nodeName), node2Operation);
     }
 
     private static boolean isValidNodeName(String nodeName) {
@@ -109,16 +120,33 @@ public final class KsmlTagEnricher {
     }
 
     private static void extractAndStoreOperationMeta(String nodeName,
+                                                     ProcessorNodeLabels.Labels labels,
+                                                     String operationName,
                                                      Map<String, OperationMeta> node2Operation) {
+        // Like the per-node metrics of Kafka Streams, a node without labels, like a source that several namespaces
+        // read, gets no metrics. The namespace and pipeline never come from the node name.
+        if (labels == null) {
+            return;
+        }
         try {
-            Optional<OperationMeta> operationMeta = parseNodeName(nodeName);
-            operationMeta.ifPresent(meta -> node2Operation.put(nodeName, meta));
+            final var parsed = parseNodeName(nodeName);
+            // A node of an operation with a store and a generated name, like ns_orders_join-repartition-sink, gets the
+            // type of the operation (join-repartition-sink). Another node that the regex does not match, like a step with
+            // name: or a topic source, is named after itself, without the namespace.
+            final var operation = parsed.map(NodeName::operation)
+                    .orElseGet(() -> operationName != null ? operationName : withoutNamespace(nodeName, labels.namespace()));
+            final var step = parsed.map(NodeName::step).orElse(null);
+            node2Operation.put(nodeName, new OperationMeta(labels.namespace(), labels.pipeline(), operation, step, labels.branches()));
         } catch (Exception e) {
             log.warn("Failed to process node name: {}", nodeName, e);
         }
     }
 
-    private static Optional<OperationMeta> parseNodeName(String nodeName) {
+    private static String withoutNamespace(String nodeName, String namespace) {
+        return nodeName.startsWith(namespace + "_") ? nodeName.substring(namespace.length() + 1) : nodeName;
+    }
+
+    private static Optional<NodeName> parseNodeName(String nodeName) {
         Matcher m = NODE_PATTERN.matcher(nodeName);
 
         if (!m.matches()) {
@@ -135,7 +163,7 @@ public final class KsmlTagEnricher {
             return Optional.empty();
         }
 
-        return Optional.of(new OperationMeta(namespace, pipeline, operation, step));
+        return Optional.of(new NodeName(operation, step));
     }
 
     /**
@@ -224,11 +252,16 @@ public final class KsmlTagEnricher {
 
         MetricTags tags = new MetricTags()
                 .append("namespace", op.namespace)
-                .append("pipeline", op.pipeline)
+                // Missing for a source node that several pipelines read
+                .appendIfPresent("pipeline", op.pipeline)
                 .append("operation_name", op.operation)
                 .append("processor_node_id", nodeId)
                 .append("unit", "ms")
                 .appendIfPresent("step", op.step);
+        // branch, and branch_2 and so on for nested branches
+        for (final var branch : op.branches) {
+            tags = tags.append(branch);
+        }
 
         // Add task-id and its components
         String taskId = kafkaName.tags().get("task-id");

@@ -35,12 +35,19 @@ import io.prometheus.metrics.model.snapshots.GaugeSnapshot;
 import io.prometheus.metrics.model.snapshots.Labels;
 import io.prometheus.metrics.model.snapshots.MetricSnapshot;
 import io.prometheus.metrics.model.snapshots.MetricSnapshots;
+import org.apache.kafka.common.metrics.JmxReporter;
+import org.apache.kafka.common.metrics.KafkaMetricsContext;
+import org.apache.kafka.common.metrics.MetricConfig;
+import org.apache.kafka.common.metrics.Metrics;
+import org.apache.kafka.common.metrics.stats.Value;
+import org.apache.kafka.common.utils.Time;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -48,6 +55,7 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -156,7 +164,7 @@ class HelpEnrichingCollectorTest {
             prometheusConfig.enabled(true);
             final var prometheusRegistry = new PrometheusRegistry();
 
-            PrometheusExport.registerJmxCollectorWithHelpText(prometheusRegistry, prometheusConfig.getConfigFile());
+            PrometheusExport.registerJmxCollectorWithHelpText(prometheusRegistry, prometheusConfig.getConfigFile(), StreamsMetricLabels.EMPTY);
 
             final var snapshots = prometheusRegistry.scrape();
             final var names = snapshots.stream().map(s -> s.getMetadata().getName()).toList();
@@ -204,6 +212,77 @@ class HelpEnrichingCollectorTest {
     }
 
     /**
+     * Verifies that the metrics of Kafka Streams and its Kafka clients, exported through the shipped
+     * default Prometheus configuration, keep Kafka's description as HELP text without the JMX bean name
+     * that the JMX exporter appends to it.
+     */
+    @Nested
+    @DisplayName("Kafka metrics through the real JMX exporter and shipped default configuration")
+    class KafkaMetricsViaJmxExporter {
+        private final List<Metrics> kafkaMetrics = new ArrayList<>();
+
+        @BeforeEach
+        void registerKafkaMetricsAsJmxBeans() {
+            // Kafka Streams and the Kafka clients report their metrics to JMX this way, with the
+            // namespace as JMX domain
+            register("kafka.streams", "alive-stream-threads", "stream-metrics",
+                    "The current number of alive stream threads that are running or participating in rebalance");
+            register("kafka.consumer", "assigned-partitions", "consumer-coordinator-metrics",
+                    "The number of partitions currently assigned to this consumer");
+            register("kafka.producer", "buffer-available-bytes", "producer-metrics",
+                    "The total amount of buffer memory that is not being used (either unallocated or in the free list).");
+            register("kafka.admin.client", "connection-count", "admin-client-metrics",
+                    "The current number of active connections.");
+        }
+
+        private void register(String namespace, String name, String group, String description) {
+            final var metrics = new Metrics(new MetricConfig(), List.of(new JmxReporter()), Time.SYSTEM,
+                    new KafkaMetricsContext(namespace));
+            final var sensor = metrics.sensor(name);
+            sensor.add(metrics.metricName(name, group, description, "client-id", "app-1234-StreamThread-1"), new Value());
+            sensor.record(1.0);
+            kafkaMetrics.add(metrics);
+        }
+
+        @AfterEach
+        void cleanup() {
+            kafkaMetrics.forEach(Metrics::close);
+        }
+
+        @Test
+        @DisplayName("Kafka metrics keep Kafka's description without the JMX bean name, and their labels")
+        void stripsJmxBeanNameAndPreservesLabels() throws Exception {
+            final var prometheusConfig = new PrometheusConfig();
+            prometheusConfig.enabled(true);
+            final var jmxCollector = new JmxCollector(prometheusConfig.getConfigFile())
+                    .register(new PrometheusRegistry());
+            final var collector = new HelpEnrichingCollector(jmxCollector);
+
+            final var snapshots = collector.collect();
+
+            assertKafkaHelp(snapshots, "kafka_streams_stream_metrics_alive_stream_threads",
+                    "The current number of alive stream threads that are running or participating in rebalance");
+            assertKafkaHelp(snapshots, "kafka_consumer_consumer_coordinator_metrics_assigned_partitions",
+                    "The number of partitions currently assigned to this consumer");
+            assertKafkaHelp(snapshots, "kafka_producer_producer_metrics_buffer_available_bytes",
+                    "The total amount of buffer memory that is not being used (either unallocated or in the free list).");
+            assertKafkaHelp(snapshots, "kafka_admin_client_admin_client_metrics_connection_count",
+                    "The current number of active connections.");
+        }
+
+        private void assertKafkaHelp(MetricSnapshots snapshots, String name, String expectedHelp) {
+            final var snapshot = snapshots.stream()
+                    .filter(s -> s.getMetadata().getName().equals(name))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("No exported metric '" + name + "'. Exported names: "
+                            + snapshots.stream().map(s -> s.getMetadata().getName()).sorted().toList()));
+            assertEquals(expectedHelp, snapshot.getMetadata().getHelp());
+            final var labels = snapshot.getDataPoints().get(0).getLabels();
+            assertEquals("app-1234-StreamThread-1", labels.get("client_id"), "Lost the client_id label: " + labels);
+        }
+    }
+
+    /**
      * Exercises the rewrite logic with a stub delegate, covering branches the JMX-backed group cannot
      * reach: counter-typed metrics, non-matching/pre-set HELP passthrough, the predicate-based collect
      * overloads, and name delegation.
@@ -244,6 +323,36 @@ class HelpEnrichingCollectorTest {
             // unchanged snapshots are passed through as the exact same object (no needless rebuild)
             assertSame(nonKsml, byName(result, "jvm_threads_current"));
             assertSame(alreadySet, byName(result, "ksml_execution_time_count"));
+        }
+
+        @Test
+        @DisplayName("Removes the JMX bean name from the HELP of Kafka metrics, and leaves no HELP when nothing else is left")
+        void stripsJmxBeanNameFromKafkaMetrics() {
+            final var input = MetricSnapshots.builder()
+                    .metricSnapshot(gauge("kafka_streams_stream_thread_metrics_poll_rate",
+                            "The average number of calls to poll per second kafka.streams:name=null,type=stream-thread-metrics,attribute=poll-rate"))
+                    .metricSnapshot(gauge("kafka_admin_client_admin_client_metrics_connection_count",
+                            "The current number of active connections. kafka.admin.client:name=null,type=admin-client-metrics,attribute=connection-count"))
+                    .metricSnapshot(gauge("kafka_producer_producer_metrics_batch_size_avg",
+                            " kafka.producer:name=null,type=producer-metrics,attribute=batch-size-avg"))
+                    .build();
+            final var collector = new HelpEnrichingCollector(new StubCollector(input));
+
+            final var result = collector.collect();
+
+            assertEquals("The average number of calls to poll per second", helpOf(result, "kafka_streams_stream_thread_metrics_poll_rate"));
+            assertEquals("The current number of active connections.", helpOf(result, "kafka_admin_client_admin_client_metrics_connection_count"));
+            assertNull(helpOf(result, "kafka_producer_producer_metrics_batch_size_avg"));
+        }
+
+        @Test
+        @DisplayName("Leaves Kafka metrics without a JMX bean name in their HELP untouched (same instance)")
+        void leavesCleanKafkaHelpUntouched() {
+            final var clean = gauge("kafka_consumer_consumer_metrics_connection_count", "The current number of active connections.");
+            final var input = MetricSnapshots.builder().metricSnapshot(clean).build();
+            final var collector = new HelpEnrichingCollector(new StubCollector(input));
+
+            assertSame(clean, byName(collector.collect(), "kafka_consumer_consumer_metrics_connection_count"));
         }
 
         @Test

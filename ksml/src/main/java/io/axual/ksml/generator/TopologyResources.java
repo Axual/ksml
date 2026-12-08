@@ -28,6 +28,7 @@ import io.axual.ksml.dsl.KSMLDSL;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.metric.MetricTag;
 import io.axual.ksml.metric.MetricTags;
+import io.axual.ksml.metric.ProcessorNodeLabels;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -46,6 +47,8 @@ public class TopologyResources extends TopologyBaseResources {
     private final Map<String, TopicDefinition> topics = new HashMap<>();
     // All registered operation names
     private final Set<String> operationNames = new HashSet<>();
+    // The namespace, pipeline and branches of each operation, for the labels of the metrics of its processor nodes
+    private final Map<String, ProcessorNodeLabels.Labels> operationLabels = new HashMap<>();
     // Number of operations with a store per pipeline, branches and type, for their names
     private final Map<List<String>, Integer> storeOperationCounts = new HashMap<>();
     // Names of operations with a store, generated or from name:, which may not get a suffix to make them unique
@@ -99,6 +102,26 @@ public class TopologyResources extends TopologyBaseResources {
         operationNames.addAll(names);
     }
 
+    // The namespace, pipeline and branches of each operation, by operation name
+    public Map<String, ProcessorNodeLabels.Labels> operationLabels() {
+        return Collections.unmodifiableMap(operationLabels);
+    }
+
+    public void addOperationLabels(Map<String, ProcessorNodeLabels.Labels> labels) {
+        operationLabels.putAll(labels);
+    }
+
+    private String addOperationLabels(String name, MetricTags tags) {
+        String pipeline = null;
+        final var branches = new ArrayList<MetricTag>();
+        for (final var tag : tags) {
+            if (tag.key().equals(KSMLDSL.PIPELINE)) pipeline = tag.value();
+            if (isBranchTag(tag.key())) branches.add(tag);
+        }
+        operationLabels.put(name, new ProcessorNodeLabels.Labels(namespace(), pipeline, branches));
+        return name;
+    }
+
     public boolean isSavedName(String name) {
         return savedNames.containsKey(name);
     }
@@ -128,11 +151,11 @@ public class TopologyResources extends TopologyBaseResources {
 
     public String getUniqueOperationName(MetricTags tags) {
         final var basename = String.join("_", tags.stream().map(MetricTag::value).toArray(String[]::new));
-        return getUniqueOperationNameInternal(basename);
+        return addOperationLabels(getUniqueOperationNameInternal(basename), tags);
     }
 
-    public String getUniqueOperationName(String name) {
-        return getUniqueOperationNameInternal(namespace() + "_" + name);
+    public String getUniqueOperationName(String name, MetricTags tags) {
+        return addOperationLabels(getUniqueOperationNameInternal(namespace() + "_" + name), tags);
     }
 
     // For example myapp_count_clicks_count, or myapp_count_clicks_count_2 for the second count, and
@@ -154,17 +177,17 @@ public class TopologyResources extends TopologyBaseResources {
         operationNames.add(name);
         storeOperationNames.add(name);
         storeOperationIndex.addOperation(name, name.substring(namespace().length() + 1), type, tags, true);
-        return name;
+        return addOperationLabels(name, tags);
     }
 
     // The name: of an operation with a store. A suffix would make its stores and topics depend on the order of the
     // pipelines, so a name that is already used fails.
-    public String getExactStoreOperationName(String name) {
+    public String getExactStoreOperationName(String name, MetricTags tags) {
         final var result = namespace() + "_" + name;
         if (operationNames.contains(result)) throw storeOperationNameCollision(result);
         operationNames.add(result);
         storeOperationNames.add(result);
-        return result;
+        return addOperationLabels(result, tags);
     }
 
     private static TopologyException storeOperationNameCollision(String name) {

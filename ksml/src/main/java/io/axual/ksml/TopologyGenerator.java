@@ -33,6 +33,7 @@ import io.axual.ksml.generator.StoreOperationIndex;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyDefinition;
+import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.operation.DualStoreOperation;
 import io.axual.ksml.operation.LeftJoinWithStreamOperation;
 import io.axual.ksml.operation.OuterJoinWithStreamOperation;
@@ -82,6 +83,8 @@ public class TopologyGenerator implements AutoCloseable {
     private List<ProtobufInternalTopics.Topic> protobufInternalTopics = List.of();
     // The names of the last created topology for the upgrade check of the runner
     private StoreUpgrade.TopologyNames upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
+    // The namespace and pipeline of the processor nodes of the last created topology, for the labels of their metrics
+    private ProcessorNodeLabels processorNodeLabels = ProcessorNodeLabels.EMPTY;
     // The contexts of all topologies that this generator created, closed by close()
     private final List<TopologyBuildContext> buildContexts = new ArrayList<>();
 
@@ -189,6 +192,11 @@ public class TopologyGenerator implements AutoCloseable {
         return protobufInternalTopics;
     }
 
+    /** The namespace and pipeline of the processor nodes of the last created topology, for the labels of their metrics. */
+    public ProcessorNodeLabels processorNodeLabels() {
+        return processorNodeLabels;
+    }
+
     public Topology create(StreamsBuilder streamsBuilder, Map<String, TopologyDefinition> definitions) {
         userStateStores.clear();
         upgradeCheckedStores.clear();
@@ -198,6 +206,7 @@ public class TopologyGenerator implements AutoCloseable {
         internalTopics = List.of();
         protobufInternalTopics = List.of();
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
+        processorNodeLabels = ProcessorNodeLabels.EMPTY;
         if (definitions.isEmpty()) return null;
         checkOperationNames(definitions);
 
@@ -264,6 +273,13 @@ public class TopologyGenerator implements AutoCloseable {
         storeNames = storeNamesOf(description);
         final var namespaces = definitions.values().stream().map(TopologyDefinition::namespace).filter(Objects::nonNull).collect(Collectors.toSet());
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(storeNames, InternalTopics.namesOf(description, applicationId), namespaces);
+        final var operationLabels = new HashMap<String, ProcessorNodeLabels.Labels>();
+        definitions.values().forEach(definition -> operationLabels.putAll(definition.operationLabels()));
+        // A generated name of an operation with a store has the pipeline in it, so its metrics get the type as operation name
+        final var operationTypes = index.operations().stream()
+                .filter(StoreOperationIndex.Operation::generated)
+                .collect(Collectors.toMap(StoreOperationIndex.Operation::name, StoreOperationIndex.Operation::type));
+        processorNodeLabels = ProcessorNodeLabels.of(description, operationLabels, operationTypes);
 
         return topology;
     }

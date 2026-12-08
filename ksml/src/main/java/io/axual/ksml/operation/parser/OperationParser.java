@@ -106,7 +106,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     protected OperationConfig operationConfig(String definedName, MetricTags tags) {
         final var name = FieldParsers.validateName("Operation", definedName, defaultLongName != null ? defaultLongName + "_" + type : type);
         return new OperationConfig(
-                name != null ? resources().getUniqueOperationName(name) : resources().getUniqueOperationName(tags),
+                name != null ? resources().getUniqueOperationName(name, tags) : resources().getUniqueOperationName(tags),
                 definedName,
                 tags);
     }
@@ -155,7 +155,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     // Named after the pipeline and the type, not the step, because Kafka Streams names stores and topics after it
     private String storeOperationName(String name, MetricTags tags) {
         if (name == null) return resources().getStoreOperationName(tags, type);
-        final var result = resources().getExactStoreOperationName(name);
+        final var result = resources().getExactStoreOperationName(name, tags);
         resources().storeOperationIndex().addOperation(result, name, type, tags, false);
         return result;
     }

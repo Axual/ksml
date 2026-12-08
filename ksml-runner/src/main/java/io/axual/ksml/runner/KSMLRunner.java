@@ -47,6 +47,7 @@ import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.execution.FatalError;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.metric.Metrics;
+import io.axual.ksml.metric.ProcessorNodeLabels;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContext;
 import io.axual.ksml.rest.server.ComponentState;
@@ -70,6 +71,7 @@ import io.axual.ksml.runner.exception.ConfigException;
 import io.axual.ksml.runner.notation.MetricsRegistryNotationMetrics;
 import io.axual.ksml.runner.notation.NotationFactories;
 import io.axual.ksml.runner.prometheus.PrometheusExport;
+import io.axual.ksml.runner.prometheus.StreamsMetricLabels;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -265,7 +267,7 @@ public class KSMLRunner {
             try (final var producer = createProducerRunner(definitionSplit.producers(), kafkaConfig, ksmlConfig);
                  final var streams = createStreamsRunner(definitionSplit.pipelines(), kafkaConfig, ksmlConfig)) {
                     if (producer != null || streams != null) {
-                        runRunners(producer, streams, restServer, ksmlConfig.prometheusConfig());
+                        runRunners(producer, streams, restServer, ksmlConfig.prometheusConfig(), metricLabels(streams, kafkaConfig));
                     }
                 }
         } catch (Throwable t) {
@@ -341,6 +343,21 @@ public class KSMLRunner {
     }
 
     /**
+     * The labels that the Prometheus export adds to the metrics of Kafka Streams and its clients. Without pipelines
+     * they come from the Kafka configuration, so the producer of {@code producers:} also gets {@code application_id}
+     * when {@code client.id} is set.
+     *
+     * @param streams     the streams runner, or {@code null} when there are no pipelines
+     * @param kafkaConfig the Kafka configuration
+     */
+    static StreamsMetricLabels metricLabels(KafkaStreamsRunner streams, Map<String, String> kafkaConfig) {
+        if (streams != null) {
+            return streams.metricLabels();
+        }
+        return new StreamsMetricLabels(kafkaConfig.get(StreamsConfig.APPLICATION_ID_CONFIG), KafkaStreamsRunner.clientId(kafkaConfig), ProcessorNodeLabels.EMPTY);
+    }
+
+    /**
      * Runs the producer and/or streams runners to completion: registers a shutdown hook, starts the
      * Prometheus exporter, submits the runners to an executor, wires the REST querier and the
      * cross-stop-on-failure handlers, waits for both to finish and finally cleans everything up.
@@ -350,23 +367,24 @@ public class KSMLRunner {
      * @param streams          the streams runner, or {@code null}
      * @param restServer       the REST server, or {@code null} when disabled
      * @param prometheusConfig the Prometheus exporter configuration
+     * @param metricLabels     the labels that the Prometheus exporter adds, see {@link #metricLabels}
      * @throws Exception when the Prometheus exporter or executor shutdown fails
      */
-    static void runRunners(KafkaProducerRunner producer, KafkaStreamsRunner streams, RestServer restServer, PrometheusConfig prometheusConfig) throws Exception {
-        runRunners(producer, streams, restServer, prometheusConfig, RUNNER_STARTUP_WAIT);
+    static void runRunners(KafkaProducerRunner producer, KafkaStreamsRunner streams, RestServer restServer, PrometheusConfig prometheusConfig, StreamsMetricLabels metricLabels) throws Exception {
+        runRunners(producer, streams, restServer, prometheusConfig, metricLabels, RUNNER_STARTUP_WAIT);
     }
 
     /**
-     * Same as {@link #runRunners(KafkaProducerRunner, KafkaStreamsRunner, RestServer, PrometheusConfig)},
+     * Same as {@link #runRunners(KafkaProducerRunner, KafkaStreamsRunner, RestServer, PrometheusConfig, StreamsMetricLabels)},
      * with a configurable wait for the runners to start, so tests do not need to wait.
      */
-    static void runRunners(KafkaProducerRunner producer, KafkaStreamsRunner streams, RestServer restServer, PrometheusConfig prometheusConfig, Duration startupWait) throws Exception {
+    static void runRunners(KafkaProducerRunner producer, KafkaStreamsRunner streams, RestServer restServer, PrometheusConfig prometheusConfig, StreamsMetricLabels metricLabels, Duration startupWait) throws Exception {
         // Completed when both runners have finished, so the shutdown hook can wait for them
         final var runnersDone = new CompletableFuture<Void>();
         var shutdownHook = new Thread(() -> shutdownRunners(producer, streams, runnersDone, SHUTDOWN_HOOK_TIMEOUT));
         Runtime.getRuntime().addShutdownHook(shutdownHook);
 
-        try (var prometheusExport = new PrometheusExport(prometheusConfig)) {
+        try (var prometheusExport = new PrometheusExport(prometheusConfig, metricLabels)) {
             prometheusExport.start();
             final var executorService = Executors.newFixedThreadPool(2);
 
