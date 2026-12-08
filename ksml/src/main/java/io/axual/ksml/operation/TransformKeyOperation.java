@@ -41,10 +41,14 @@ public class TransformKeyOperation extends BaseOperation {
 
     @Override
     public StreamWrapper apply(KStreamWrapper input, TopologyBuildContext context) {
-        /*    Kafka Streams method signature:
+        /*    Kafka Streams method signatures:
          *    <KR> KStream<KR, V> selectKey(
          *          final KeyValueMapper<? super K, ? super V, ? extends KR> mapper,
          *          final Named named)
+         *    <KOut, VOut> KStream<KOut, VOut> process(
+         *          final ProcessorSupplier<? super K, ? super V, KOut, VOut> processorSupplier,
+         *          final Named named,
+         *          final String... stateStoreNames)
          */
 
         checkNotNull(mapper, MAPPER_NAME.toLowerCase());
@@ -53,6 +57,17 @@ public class TransformKeyOperation extends BaseOperation {
         final var kr = streamDataTypeOf(firstSpecificType(mapper, k), true);
         final var map = userFunctionOf(context, MAPPER_NAME, mapper, kr, superOf(k), superOf(v.flatten()));
         final var userMap = new UserKeyTransformer(map, tags);
+        final var named = namedOf();
+
+        // Without stores, use selectKey: the optimizer knows that it changes the key, so with optimization 'all' it
+        // gives the steps after it one repartition topic. It does not see a key change in a process step.
+        if (mapper.storeNames().isEmpty()) {
+            final KStream<Object, Object> output = named != null
+                    ? input.stream.selectKey(userMap, named)
+                    : input.stream.selectKey(userMap);
+            return new KStreamWrapper(output, kr, v);
+        }
+
         final var storeNames = mapper.storeNames().toArray(String[]::new);
         final var supplier = new OperationProcessorSupplier<>(
                 name,
@@ -60,7 +75,6 @@ public class TransformKeyOperation extends BaseOperation {
                 (stores, rec) -> userMap.apply(stores, flattenValue(rec.key()), flattenValue(rec.value())),
                 storeNames,
                 storeDefinitions(context, storeNames));
-        final var named = namedOf();
         final KStream<Object, Object> output = named != null
                 ? input.stream.process(supplier, named, storeNames)
                 : input.stream.process(supplier, storeNames);

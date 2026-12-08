@@ -56,7 +56,9 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -165,17 +167,62 @@ class KeyChangeOptimizationTest {
         });
     }
 
+    @Test
+    void ksmlSelectKeyGivesTwoAggregationsOneRepartitionTopic() throws Exception {
+        // F12: KSML's selectKey uses the Kafka Streams selectKey, so the optimizer merges the repartition topics
+        withKsmlTopology("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
+                topology -> assertThat(repartitionTopicsOf(topology)).hasSize(1));
+        withKsmlTopology("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.NO_OPTIMIZATION,
+                topology -> assertThat(repartitionTopicsOf(topology)).hasSize(2));
+    }
+
+    @Test
+    void ksmlSelectKeyWithStoreKeepsARepartitionTopicPerAggregation() throws Exception {
+        // a key mapper with stores needs process(), which the optimizer does not see as a key change
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
+                topology -> assertThat(repartitionTopicsOf(topology)).hasSize(2));
+    }
+
+    @Test
+    void ksmlStatefulStepAfterSelectKeyRunsBehindTheRepartitionTopic() throws Exception {
+        // without optimization the step with a store runs before the repartition topic, on records that are still
+        // partitioned by the old key, so the state of one new key can be spread over several partitions
+        withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.NO_OPTIMIZATION, topology -> {
+            assertThat(subTopologyOf(topology, "test_remember")).isEqualTo(subTopologyOf(topology, "test_rekey"));
+            assertThat(subTopologyOf(topology, "test_large")).isEqualTo(subTopologyOf(topology, "test_rekey"));
+        });
+        // with optimization 'all' the optimizer moves it, and the filter, behind the repartition topic, so the step
+        // reads records partitioned by the new key, like in plain Kafka Streams
+        withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(subTopologyOf(topology, "test_remember")).isNotEqualTo(subTopologyOf(topology, "test_rekey"));
+            assertThat(subTopologyOf(topology, "test_large")).isEqualTo(subTopologyOf(topology, "test_remember"));
+            assertThat(sourceTopicsOf(topology, "test_remember")).allMatch(topic -> topic.endsWith("-repartition"));
+            try (final var driver = new TopologyTestDriver(topology, optimizeAll())) {
+                final var in = driver.createInputTopic("in", new StringSerializer(), new StringSerializer());
+                final var out = driver.createOutputTopic("out", new StringDeserializer(), new LongDeserializer());
+                in.pipeInput("o1", "{\"user\":\"alice\",\"amount\":1}");
+                in.pipeInput("o2", "{\"user\":\"bob\",\"amount\":2}");
+                in.pipeInput("o3", "{\"user\":\"alice\",\"amount\":3}");
+                assertThat(out.readKeyValuesToList()).containsExactly(KeyValue.pair("bob", 1L), KeyValue.pair("alice", 1L));
+            }
+        });
+    }
+
     private interface TopologyCheck {
         void check(Topology topology);
     }
 
     private static void withKsmlTopology(String resource, TopologyCheck check) throws Exception {
-        try (final var generator = new TopologyGenerator("app", StreamsConfig.OPTIMIZE, PythonContextConfig.builder().build())) {
+        withKsmlTopology(resource, StreamsConfig.OPTIMIZE, check);
+    }
+
+    private static void withKsmlTopology(String resource, String optimization, TopologyCheck check) throws Exception {
+        try (final var generator = new TopologyGenerator("app", optimization, PythonContextConfig.builder().build())) {
             final var uri = ClassLoader.getSystemResource(resource).toURI();
             final var yaml = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
             final var definition = new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(yaml, "test"));
             final var props = new Properties();
-            props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE);
+            props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, optimization);
             final var topology = generator.create(TestStreamsBuilder.create(props), Map.of("definition", definition));
             ExecutionContext.INSTANCE.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), "app"));
             try {
@@ -226,6 +273,25 @@ class KeyChangeOptimizationTest {
         props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE);
         props.put(StreamsConfig.STATESTORE_CACHE_MAX_BYTES_CONFIG, 0);
         return props;
+    }
+
+    private static Set<String> repartitionTopicsOf(Topology topology) {
+        return topology.describe().subtopologies().stream()
+                .flatMap(subTopology -> subTopology.nodes().stream())
+                .filter(TopologyDescription.Source.class::isInstance)
+                .flatMap(source -> ((TopologyDescription.Source) source).topicSet().stream())
+                .filter(topic -> topic.endsWith("-repartition"))
+                .collect(Collectors.toSet());
+    }
+
+    private static Set<String> sourceTopicsOf(Topology topology, String nodeName) {
+        final var id = subTopologyOf(topology, nodeName);
+        return topology.describe().subtopologies().stream()
+                .filter(subTopology -> subTopology.id() == id)
+                .flatMap(subTopology -> subTopology.nodes().stream())
+                .filter(TopologyDescription.Source.class::isInstance)
+                .flatMap(source -> ((TopologyDescription.Source) source).topicSet().stream())
+                .collect(Collectors.toSet());
     }
 
     private static int subTopologyOf(Topology topology, String nodeName) {

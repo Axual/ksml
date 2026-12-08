@@ -16,7 +16,7 @@ Issues, pull requests and the reports name cases and findings by short codes:
 
 | Code | Meaning | List |
 |---|---|---|
-| `C01` to `C54` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
+| `C01` to `C58` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
 | `F01` to `F27` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
 | `u01` to `u13` | A usability probe: a definition with a typical mistake, to see what KSML reports | `UsabilityProbeParityTest.java` |
 | Marker | `.knownDifference("Fxx", ...)` on a case: the case is known to differ because of finding `Fxx` | [Known differences](#known-differences) |
@@ -169,7 +169,7 @@ the cases or tests in the last column.
 | F09 | `toStream` with a `mapper` fails on a windowed table | Open | C24b |
 | F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | Open | C22b |
 | F11 | `cogroup` took only one grouped stream | Fixed (#733) | C17 |
-| F12 | `optimization: all` does not merge repartition topics after a KSML `selectKey` | Open | C41 |
+| F12 | `optimization: all` did not merge repartition topics after a KSML `selectKey`, `map` or `flatMap`, because KSML built them with `process()`, which Kafka Streams does not mark as key-changing | Fixed: key operations without stores use `selectKey`, `map` and `flatMap` | C41, C55, C56, C57, C58, `KeyChangeOptimizationTest` |
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
 | F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result. Since #794 a declared window or session store without `retention` gets the retention of its windows (C27c) | Open | C27, C27c |
 | F15 | Error messages hide the real reason of a mistake | Partly fixed (#803): parse errors; errors found while building the topology are still open (u05, u06, u08, u10, u13) | u01, u02 |
@@ -341,3 +341,7 @@ Docker mode. Add a new case to this table.
 | C52 | `Kafka44ParityTest` | group.protocol=streams: count with a persistent, logged store survives a restart |
 | C53 | `Kafka44ParityTest` | group.protocol=streams with static membership (group.instance.id): count survives a restart |
 | C54 | `TopologyParityTest` | convertKey, then transformValue to another value type, then groupByKey + count: optimization 'all' keeps the value step before the repartition topic |
+| C55 | `TopologyParityTest` | two aggregations on one stream re-keyed with map: optimization 'all' merges the repartition topics |
+| C56 | `TopologyParityTest` | two aggregations on one stream re-keyed with flatMap: optimization 'all' merges the repartition topics |
+| C57 | `TopologyParityTest` | selectKey, then transformValue to another value type, then groupByKey + count: optimization 'all' keeps the value step before the repartition topic |
+| C58 | `TopologyParityTest` | selectKey, then filter, then groupByKey + count: optimization 'all' moves the filter behind the repartition topic |

@@ -34,6 +34,7 @@ import io.axual.ksml.stream.StreamWrapper;
 import io.axual.ksml.type.UserTupleType;
 import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserKeyValueToKeyValueListTransformer;
+import org.apache.kafka.streams.kstream.KStream;
 
 public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
     private static final String MAPPER_NAME = "Mapper";
@@ -46,10 +47,14 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
 
     @Override
     public StreamWrapper apply(KStreamWrapper input, TopologyBuildContext context) {
-        /*    Kafka Streams method signature:
+        /*    Kafka Streams method signatures:
          *    <KR, VR> KStream<KR, VR> flatMap(
          *          final KeyValueMapper<? super K, ? super V, ? extends Iterable<? extends KeyValue<? extends KR, ? extends VR>>> mapper,
          *          final Named named)
+         *    <KOut, VOut> KStream<KOut, VOut> process(
+         *          final ProcessorSupplier<? super K, ? super V, KOut, VOut> processorSupplier,
+         *          final Named named,
+         *          final String... stateStoreNames)
          */
 
         checkNotNull(mapper, MAPPER_NAME.toLowerCase());
@@ -64,6 +69,17 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
             final var kr = streamDataTypeOf(mapperResultListTupleValueType.getUserType(0), true);
             final var vr = streamDataTypeOf(mapperResultListTupleValueType.getUserType(1), false);
             final var userMap = new UserKeyValueToKeyValueListTransformer(map, tags);
+            final var named = namedOf();
+
+            // Without stores, use flatMap: the optimizer knows that it changes the key, so with optimization 'all' it
+            // gives the steps after it one repartition topic. It does not see a key change in a process step.
+            if (mapper.storeNames().isEmpty()) {
+                final KStream<Object, Object> output = named != null
+                        ? input.stream.flatMap(userMap, named)
+                        : input.stream.flatMap(userMap);
+                return new KStreamWrapper(output, kr, vr);
+            }
+
             final var storeNames = mapper.storeNames().toArray(String[]::new);
             final var supplier = new OperationProcessorSupplier<>(
                     name,
@@ -71,7 +87,6 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
                     (stores, rec) -> userMap.apply(stores, rec.key(), rec.value()),
                     storeNames,
                     storeDefinitions(context, storeNames));
-            final var named = namedOf();
             final var output = named != null
                     ? input.stream.process(supplier, named, storeNames)
                     : input.stream.process(supplier, storeNames);

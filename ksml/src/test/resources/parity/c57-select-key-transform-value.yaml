@@ -1,0 +1,26 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_amounts:
+    from: input
+    via:
+      - type: selectKey
+        mapper:
+          resultType: string
+          expression: value["user"]
+      - type: transformValue
+        mapper:
+          resultType: long
+          expression: value["amount"]
+      - type: groupByKey
+      - type: count
+      - type: toStream
+    to: output
