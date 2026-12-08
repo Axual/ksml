@@ -22,6 +22,7 @@ package io.axual.ksml.operation;
 
 import io.axual.ksml.stream.KStreamWrapper;
 import org.apache.kafka.streams.kstream.KStream;
+import org.apache.kafka.streams.kstream.Named;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.processor.TopicNameExtractor;
 import org.junit.jupiter.api.DisplayName;
@@ -36,18 +37,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class ToTopicNameExtractorOperationTest extends OperationTestBase {
 
     @Test
-    @DisplayName("toTopicNameExtractor is a terminal operation that writes to the extracted topic and returns null")
+    @DisplayName("toTopicNameExtractor is a terminal operation that removes schema id headers, writes to the extracted topic and returns null")
     @SuppressWarnings("unchecked")
     void applyIsTerminalAndReturnsNull() {
         final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> output = mock(KStream.class);
+        when(stream.processValues(any(), any(Named.class))).thenReturn(output);
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new ToTopicNameExtractorOperation(operationConfig("toExtractor"), topicNameExtractor(), null);
 
         assertThat(operation.apply(input, mockContext())).isNull();
-        verify(stream).to(any(TopicNameExtractor.class), any(Produced.class));
+        verify(output).to(any(TopicNameExtractor.class), any(Produced.class));
     }
 }

@@ -14,6 +14,7 @@ Before you upgrade, check each item below:
 * Rename the Apicurio basic-auth keys from `apicurio.auth.*` to `apicurio.registry.auth.*`.
 * Replace any `apicurio.registry.auto-register.if-exists: RETURN` with a valid v3 value such as `FIND_OR_CREATE_VERSION`.
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
+* If a consumer of an output topic, a `toTopicNameExtractor` function or the `partitioner` of a `to` step reads a schema id header such as `__value_schema_id` or `apicurio.value.globalId` of the input record, change it: KSML no longer writes these headers. See [Schema id headers of the input are not written](#schema-id-headers-of-the-input-are-not-written).
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 * If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns `"5"` into a number), that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
 * If Python code reads or writes a Protobuf `oneof` by its name, use the names of its members instead. See [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
@@ -160,6 +161,25 @@ apicurio.registry.tls.keystore.type: JKS             # JKS (default), PKCS12 or 
 ```
 
 KSML creates the registry client when it starts, so incomplete TLS settings stop KSML at startup.
+
+## Schema id headers of the input are not written
+
+Kafka Streams copies the headers of an input record to every record that comes from it. KSML 1.x wrote these headers to the output topic too. When the input record had its schema id in a header (Apicurio with `apicurio.registry.headers.enabled: true`, or Confluent with `HeaderSchemaIdSerializer`), the output record kept the old id. A reader that looks at the header first, such as an Apicurio deserializer with headers enabled or a Confluent deserializer with its defaults, then used the schema of the input record and failed or read wrong data. When the serializer of the output also wrote a schema id header, the record had two.
+
+KSML 2.0.0 removes these headers before it writes a record with `to` or `toTopicNameExtractor`, for every format, also when the output is not written with a schema registry:
+
+* `__key_schema_id` and `__value_schema_id` (Confluent).
+* Every header that starts with `apicurio.key.` or `apicurio.value.`, and `apicurio.protobuf.type` and `apicurio.protobuf.type.key` (Apicurio).
+* The header names that a notation renames with a setting `apicurio.registry.headers.<key or value>.<id>.name`.
+
+All other headers stay, such as `traceparent`. When the serializer of the output writes a schema id header, the record has exactly one, with the new id. A producer starts each record without headers, so it never writes old ones.
+
+What you need to do:
+
+* If a consumer of an output topic needs one of these headers, set it with a header name that is not in the list above. A header with one of these names is removed, also when your own code sets it.
+* A `toTopicNameExtractor` function and the `partitioner` of a `to` step no longer see these headers. If one of them reads a schema id header, read it in an earlier step instead.
+
+KSML does not remove the headers from the repartition topics that Kafka Streams writes. When the input record has a `__value_schema_id` header and a step before the repartition changes the value into another `confluent_avro` schema, the step after the repartition reads the value with the schema of the input record. Producers of the input topic that write the schema id in the payload, the Confluent default, are not affected.
 
 ## Protobuf records are read with the local schema
 

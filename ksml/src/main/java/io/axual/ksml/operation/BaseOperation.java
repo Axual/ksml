@@ -47,6 +47,7 @@ import io.axual.ksml.generator.StreamDataType;
 import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyResources;
 import io.axual.ksml.metric.MetricTags;
+import io.axual.ksml.operation.processor.RemoveSchemaIdHeadersProcessor;
 import io.axual.ksml.store.StoreUtil;
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.KTableWrapper;
@@ -63,6 +64,7 @@ import org.apache.kafka.common.utils.Bytes;
 import org.apache.kafka.streams.kstream.Grouped;
 import org.apache.kafka.streams.kstream.JoinWindows;
 import org.apache.kafka.streams.kstream.Joined;
+import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.KeyValueMapper;
 import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Named;
@@ -75,6 +77,7 @@ import org.apache.kafka.streams.kstream.ValueJoiner;
 import org.apache.kafka.streams.kstream.ValueJoinerWithKey;
 import org.apache.kafka.streams.kstream.ValueJoinerWithStreamAndMappedKey;
 import org.apache.kafka.streams.processor.StreamPartitioner;
+import org.apache.kafka.streams.processor.api.FixedKeyProcessorSupplier;
 import org.apache.kafka.streams.state.KeyValueStore;
 import org.apache.kafka.streams.state.SessionStore;
 import org.apache.kafka.streams.state.WindowStore;
@@ -92,6 +95,8 @@ import static io.axual.ksml.definition.DefinitionConstants.HEADERS_TYPE;
 public abstract class BaseOperation implements StreamOperation {
     private static final String ERROR_IN_TOPOLOGY = "Error in topology";
     private static final String PARTITIONER_NAME = "Partitioner";
+    private static final int MAX_NAME_LENGTH = 249;
+    private static final String REMOVE_SCHEMA_ID_HEADERS_SUFFIX = "-remove-schema-id-headers";
 
     private static final DataObjectFlattener DATA_OBJECT_FLATTENER = new DataObjectFlattener();
     protected final String name;
@@ -439,6 +444,23 @@ public abstract class BaseOperation implements StreamOperation {
         if (partitioner != null) produced = produced.withStreamPartitioner(partitioner);
         if (name != null) produced = produced.withName(name);
         return produced;
+    }
+
+    /**
+     * Adds a step that removes the schema id headers that Kafka Streams copied from the input record, for a write to
+     * an output topic. Never used for internal topics or stores.
+     *
+     * @param stream the stream that is written
+     * @return the stream without the copied schema id headers
+     */
+    protected KStream<Object, Object> withoutSchemaIdHeaders(KStream<Object, Object> stream) {
+        final var schemaIdHeaders = ExecutionContext.INSTANCE.notationLibrary().schemaIdHeaders();
+        final FixedKeyProcessorSupplier<Object, Object, Object> supplier = () -> new RemoveSchemaIdHeadersProcessor(schemaIdHeaders);
+        if (name == null) return stream.processValues(supplier);
+        // Kafka Streams allows names of at most 249 characters
+        final var stepName = name.substring(0, Math.min(name.length(), MAX_NAME_LENGTH - REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length()))
+                + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
+        return stream.processValues(supplier, Named.as(stepName));
     }
 
     private void checkWrite(StreamDataType type) {

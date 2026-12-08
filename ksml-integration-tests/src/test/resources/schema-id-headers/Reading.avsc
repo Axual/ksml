@@ -1,0 +1,9 @@
+{
+  "namespace": "io.axual.ksml.headers",
+  "name": "Reading",
+  "type": "record",
+  "fields": [
+    {"name": "name", "type": "string"},
+    {"name": "value", "type": "string"}
+  ]
+}

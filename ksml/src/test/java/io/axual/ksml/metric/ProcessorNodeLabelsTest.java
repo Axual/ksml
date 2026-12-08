@@ -132,6 +132,7 @@ class ProcessorNodeLabelsTest {
                 Map.entry("stable_pipelines_audit_via_step1_filter", audit),
                 Map.entry("stable_log-order", audit),
                 Map.entry("stable_pipelines_audit_forEach", audit),
+                Map.entry("stable_pipelines_billing_to-remove-schema-id-headers", new Labels(NAMESPACE, "billing")),
                 Map.entry("stable_pipelines_billing_to", new Labels(NAMESPACE, "billing")),
                 // Read by audit and billing, so only the namespace
                 Map.entry("orders", new Labels(NAMESPACE, null)),
@@ -144,6 +145,7 @@ class ProcessorNodeLabelsTest {
                 Map.entry("stable_stock_groupBy-repartition-source", stock),
                 Map.entry("stable_stock_count", stock),
                 Map.entry("stable_pipelines_stock_via_step3_toStream", stock),
+                Map.entry("stable_pipelines_stock_to-remove-schema-id-headers", stock),
                 Map.entry("stable_pipelines_stock_to", stock),
                 // The nodes of a branch are in the pipeline of the branch, and the nodes of the pipelines in it also
                 // get their branch
@@ -152,6 +154,7 @@ class ProcessorNodeLabelsTest {
                 Map.entry("stable_pipelines_returns_branch0", returns),
                 Map.entry("stable_pipelines_returns_branch1", returns),
                 Map.entry("stable_pipelines_returns_branch_branch1_via_step1_peek", returnsBranch1),
+                Map.entry("stable_pipelines_returns_branch_branch1_to-remove-schema-id-headers", returnsBranch1),
                 Map.entry("stable_pipelines_returns_branch_branch1_to", returnsBranch1),
                 Map.entry("stable_pipelines_returns_branch_branch2_forEach", new Labels(NAMESPACE, "returns", List.of(new MetricTag("branch", "branch2"))))));
     }

@@ -109,4 +109,12 @@ class BaseNotationTest {
         assertThat(new DummyNotation(new NotationContext()).entryName()).isEqualTo("dummy");
         assertThat(named.schemaLookup()).isNull();
     }
+
+    @Test
+    @DisplayName("renamedSchemaIdHeaders() comes from the Apicurio header name settings of the context")
+    void renamedSchemaIdHeaders() {
+        final var notation = new DummyNotation(new NotationContext(Map.of("apicurio.registry.headers.value.globalId.name", "my.value.id")));
+        assertThat(notation.renamedSchemaIdHeaders()).containsExactly("my.value.id");
+        assertThat(new DummyNotation(new NotationContext()).renamedSchemaIdHeaders()).isEmpty();
+    }
 }

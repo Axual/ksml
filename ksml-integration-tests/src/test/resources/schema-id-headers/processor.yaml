@@ -1,0 +1,61 @@
+# $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
+
+# Writes each JSON input record in five formats. The input records carry stale schema id headers, which KSML must
+# remove before every write.
+
+streams:
+  input:
+    topic: schema_id_headers_input
+    keyType: string
+    valueType: json
+
+pipelines:
+  to_apicurio_avro:
+    from: input
+    via:
+      - type: convertValue
+        into: ap_avro:Reading
+    to:
+      topic: schema_id_headers_apicurio_avro
+      keyType: string
+      valueType: ap_avro:Reading
+
+  to_apicurio_avro_headers:
+    from: input
+    via:
+      - type: convertValue
+        into: ap_avro_headers:Reading
+    to:
+      topic: schema_id_headers_apicurio_avro_headers
+      keyType: string
+      valueType: ap_avro_headers:Reading
+
+  to_apicurio_jsonschema:
+    from: input
+    via:
+      - type: convertValue
+        into: ap_jsonschema:Reading
+    to:
+      topic: schema_id_headers_apicurio_jsonschema
+      keyType: string
+      valueType: ap_jsonschema:Reading
+
+  to_apicurio_protobuf:
+    from: input
+    via:
+      - type: convertValue
+        into: ap_protobuf:Reading
+    to:
+      topic: schema_id_headers_apicurio_protobuf
+      keyType: string
+      valueType: ap_protobuf:Reading
+
+  to_confluent_avro:
+    from: input
+    via:
+      - type: convertValue
+        into: cf_avro:Reading
+    to:
+      topic: schema_id_headers_confluent_avro
+      keyType: string
+      valueType: cf_avro:Reading

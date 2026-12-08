@@ -3,7 +3,10 @@ Topologies:
     Source: ksml_sensordata_avro (topics: [ksml_sensordata_avro])
       --> test_before-peek
     Processor: test_before-peek (stores: [])
-      --> test_pipelines_main_toTopicNameExtractor
+      --> test_pipelines_main_toTopicNameExtractor-remove-schema-id-headers
       <-- ksml_sensordata_avro
-    Sink: test_pipelines_main_toTopicNameExtractor (extractor class: io.axual.ksml.user.UserTopicNameExtractor)
+    Processor: test_pipelines_main_toTopicNameExtractor-remove-schema-id-headers (stores: [])
+      --> test_pipelines_main_toTopicNameExtractor
       <-- test_before-peek
+    Sink: test_pipelines_main_toTopicNameExtractor (extractor class: io.axual.ksml.user.UserTopicNameExtractor)
+      <-- test_pipelines_main_toTopicNameExtractor-remove-schema-id-headers

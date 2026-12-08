@@ -1,0 +1,51 @@
+# $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
+
+# KSML removes the schema id headers that Kafka Streams copies from the input record before every write to an
+# output topic. Other headers stay. The test registers the notations renamed_json and header_avro.
+
+streams:
+  events:
+    topic: events
+    keyType: string
+    valueType: string
+  plainOutput:
+    topic: plainOutput
+    keyType: string
+    valueType: string
+  renamedOutput:
+    topic: renamedOutput
+    keyType: string
+    valueType: renamed_json
+  avroOutput:
+    topic: avroOutput
+    keyType: string
+    valueType: header_avro:SensorData
+
+pipelines:
+  to_plain:
+    from: events
+    to: plainOutput
+
+  to_extracted:
+    from: events
+    toTopicNameExtractor:
+      topicNameExtractor:
+        expression: "'extractedOutput'"
+
+  to_renamed:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'text': value}"
+          resultType: renamed_json
+    to: renamedOutput
+
+  to_avro:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
+          resultType: header_avro:SensorData
+    to: avroOutput

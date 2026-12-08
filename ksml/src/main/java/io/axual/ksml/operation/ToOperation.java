@@ -58,10 +58,11 @@ public class ToOperation extends BaseOperation {
         checkType("Target topic valueType", vt, superOf(v));
         final var userPart = userStreamPartitionerOf(context, partitioner, k, v);
         final var produced = producedOf(kt, vt, userPart);
+        final var output = withoutSchemaIdHeaders(input.stream);
         if (produced != null)
-            input.stream.to(topic.topic(), produced);
+            output.to(topic.topic(), produced);
         else
-            input.stream.to(topic.topic());
+            output.to(topic.topic());
         return null;
     }
 }
