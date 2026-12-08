@@ -57,6 +57,8 @@ public class ConvertKeyOperation extends BaseOperation {
         final var output = name != null
                 ? input.stream.selectKey(converter, Named.as(name))
                 : input.stream.selectKey(converter);
+        // KSML 1.x used this Kafka Streams method too, so the steps after it ran behind the repartition topic already
+        context.registerKeyChange(name, true);
 
         return new KStreamWrapper(output, kr, v);
     }

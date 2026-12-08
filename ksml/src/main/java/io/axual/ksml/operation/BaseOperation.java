@@ -432,7 +432,8 @@ public abstract class BaseOperation implements StreamOperation {
      * would put the repartition topic before the step, partitioned by an older key, or fail to build the topology. The
      * marker is a {@code selectKey} that keeps the key, so the repartition topic comes after the step.
      */
-    protected KStream<Object, Object> markKeyChange(KStream<Object, Object> stream) {
+    protected KStream<Object, Object> markKeyChange(KStream<Object, Object> stream, TopologyBuildContext context) {
+        if (name != null) context.registerKeyChange(name + "-key", false);
         return name != null
                 ? stream.selectKey((key, value) -> key, Named.as(name + "-key"))
                 : stream.selectKey((key, value) -> key);

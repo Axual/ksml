@@ -47,6 +47,7 @@ import java.util.stream.Stream;
 
 import static io.axual.ksml.testutil.LogCapture.stderrOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -998,9 +999,8 @@ class StoreUpgradeTest {
         assertThat(log.lines().filter(line -> line.contains("INFO") && line.contains("window_timestamped"))).hasSize(1);
     }
 
-    // As a step that uses the store 'last_order', that optimization moved behind the repartition topic of a groupByKey,
-    // and that now runs in sub-topology 1. KSML 1.x ran it in sub-topology 0.
-    private static final StoreUpgrade.MovedStore MOVED_STORE = new StoreUpgrade.MovedStore("last_order", "myapp_remember", "myapp_group-repartition", 1);
+    // As a step that uses the store 'last_order', that optimization moved behind the repartition topic of a groupByKey
+    private static final StoreUpgrade.MovedStore MOVED_STORE = new StoreUpgrade.MovedStore("last_order", "myapp_remember", "myapp_group-repartition");
 
     private void prepareWithMovedStore(List<String> topics, boolean allowUnusedKsml1State) {
         final var store = keyValueStore("last_order", true, true);
@@ -1053,13 +1053,14 @@ class StoreUpgradeTest {
     }
 
     @Test
-    @DisplayName("starts when a store that optimization moved has local state in the sub-topology that its step runs in now")
-    void startsForStateOfMovedStoreInItsSubtopology() throws IOException {
+    @DisplayName("stops when a store that optimization moved has local state in a task with the sub-topology number of its step now: the numbers are counted over the whole topology, so KSML 1.x can have used the same one")
+    void stopsForStateOfMovedStoreInItsSubtopology() throws IOException {
         createKeyValueStore("1_0", "last_order");
 
-        prepareWithMovedStore(List.of("app-last_order-changelog"), false);
-
-        assertThat(marker()).exists();
+        assertThatThrownBy(() -> prepareWithMovedStore(List.of("app-last_order-changelog"), false))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'last_order' has local state in task 1_0, from before its step moved.");
+        assertThat(marker()).doesNotExist();
     }
 
     @Test
@@ -1069,7 +1070,8 @@ class StoreUpgradeTest {
         assertThat(marker()).exists();
 
         // State that an earlier start wrote in sub-topology 0, as with topology.optimization: none before
-        createKeyValueStore("0_1", "last_order");
-        prepareWithMovedStore(List.of("app-last_order-changelog"), false);
+        final var keyValue = createKeyValueStore("0_1", "last_order");
+        assertThatCode(() -> prepareWithMovedStore(List.of("app-last_order-changelog"), false)).doesNotThrowAnyException();
+        assertThat(keyValue).exists();
     }
 }

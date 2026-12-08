@@ -74,6 +74,7 @@ public class TransformKeyValueOperation extends BaseOperation {
                 final KStream<Object, Object> output = named != null
                         ? input.stream.map(userMap, named)
                         : input.stream.map(userMap);
+                context.registerKeyChange(name, false);
                 return new KStreamWrapper(output, kr, vr);
             }
 
@@ -86,7 +87,7 @@ public class TransformKeyValueOperation extends BaseOperation {
                     storeDefinitions(context, storeNames));
             final KStream<Object, Object> output = markKeyChange(named != null
                     ? input.stream.process(supplier, named, storeNames)
-                    : input.stream.process(supplier, storeNames));
+                    : input.stream.process(supplier, storeNames), context);
             return new KStreamWrapper(output, kr, vr);
         }
         throw new ExecutionException("ResultType of keyValueTransformer not defined as a tuple of key and value");

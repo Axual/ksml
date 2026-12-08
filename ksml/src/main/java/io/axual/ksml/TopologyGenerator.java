@@ -266,7 +266,9 @@ public class TopologyGenerator implements AutoCloseable {
         if (mergesRepartitionTopics()) {
             final var functionStores = userStateStores.stream().map(StateStoreDefinition::name).collect(Collectors.toSet());
             final var repartitionSteps = buildContexts.stream().flatMap(context -> context.repartitionStepNames().stream()).collect(Collectors.toSet());
-            movedStores = MovedStores.of(description, functionStores, repartitionSteps);
+            final var keyChangeSteps = new HashMap<String, Boolean>();
+            buildContexts.forEach(context -> keyChangeSteps.putAll(context.keyChangeSteps()));
+            movedStores = MovedStores.of(description, functionStores, repartitionSteps, keyChangeSteps);
         }
 
         return topology;

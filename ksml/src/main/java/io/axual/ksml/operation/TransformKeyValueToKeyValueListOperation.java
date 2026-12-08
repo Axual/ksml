@@ -77,6 +77,7 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
                 final KStream<Object, Object> output = named != null
                         ? input.stream.flatMap(userMap, named)
                         : input.stream.flatMap(userMap);
+                context.registerKeyChange(name, false);
                 return new KStreamWrapper(output, kr, vr);
             }
 
@@ -89,7 +90,7 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
                     storeDefinitions(context, storeNames));
             final var output = markKeyChange(named != null
                     ? input.stream.process(supplier, named, storeNames)
-                    : input.stream.process(supplier, storeNames));
+                    : input.stream.process(supplier, storeNames), context);
             return new KStreamWrapper(output, kr, vr);
         }
         throw new ExecutionException("ResultType of keyValueToKeyValueListTransformer not correctly specified");

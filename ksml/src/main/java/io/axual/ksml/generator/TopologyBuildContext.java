@@ -86,6 +86,8 @@ public class TopologyBuildContext implements AutoCloseable {
     private final Set<String> generatedStores = new HashSet<>();
     // The names of the repartition steps, which name their repartition topics
     private final Set<String> repartitionStepNames = new HashSet<>();
+    // The steps that change the key, with whether Kafka Streams saw the key change in KSML 1.x too
+    private final Map<String, Boolean> keyChangeSteps = new HashMap<>();
     private final ProtobufKeyChecks protobufKeyChecks;
 
     public TopologyBuildContext(StreamsBuilder builder,
@@ -111,6 +113,14 @@ public class TopologyBuildContext implements AutoCloseable {
 
     public Set<String> repartitionStepNames() {
         return Set.copyOf(repartitionStepNames);
+    }
+
+    public void registerKeyChange(String name, boolean seenInKsml1) {
+        if (name != null) keyChangeSteps.put(name, seenInKsml1);
+    }
+
+    public Map<String, Boolean> keyChangeSteps() {
+        return Map.copyOf(keyChangeSteps);
     }
 
     public String namespace() {

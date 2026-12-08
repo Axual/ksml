@@ -247,7 +247,7 @@ class KeyChangeOptimizationTest {
     @Test
     void ksmlFindsTheStoresThatOptimizationMoves() throws Exception {
         assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE))
-                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition", 1));
+                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition"));
         assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.NO_OPTIMIZATION)).isEmpty();
         // a step after a repartition step runs behind its topic on purpose
         assertThat(movedStoresOf("pipelines/test-select-key-repartition-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
@@ -255,6 +255,17 @@ class KeyChangeOptimizationTest {
         assertThat(movedStoresOf("pipelines/test-select-key-then-store-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
         // the store of an aggregation is not a store of a Python function
         assertThat(movedStoresOf("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+    }
+
+    @Test
+    void ksmlLeavesOutTheStoresAfterAKeyChangeThatKsml1ShowedToKafkaStreams() throws Exception {
+        // KSML 1.x built convertKey with selectKey too, so the step with the store ran behind the repartition topic already
+        assertThat(movedStoresOf("pipelines/test-convert-key-transform-value-with-store-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+        // the nearest key change before the repartition topic decides: here convertKey
+        assertThat(movedStoresOf("pipelines/test-select-key-convert-key-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+        // here selectKey, which KSML 1.x built with process(), so the repartition topic moved before the step
+        assertThat(movedStoresOf("pipelines/test-convert-key-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE))
+                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition"));
     }
 
     private static List<StoreUpgrade.MovedStore> movedStoresOf(String resource, String optimization) throws Exception {

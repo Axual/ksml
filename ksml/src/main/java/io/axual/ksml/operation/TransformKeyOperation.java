@@ -65,6 +65,7 @@ public class TransformKeyOperation extends BaseOperation {
             final KStream<Object, Object> output = named != null
                     ? input.stream.selectKey(userMap, named)
                     : input.stream.selectKey(userMap);
+            context.registerKeyChange(name, false);
             return new KStreamWrapper(output, kr, v);
         }
 
@@ -77,7 +78,7 @@ public class TransformKeyOperation extends BaseOperation {
                 storeDefinitions(context, storeNames));
         final KStream<Object, Object> output = markKeyChange(named != null
                 ? input.stream.process(supplier, named, storeNames)
-                : input.stream.process(supplier, storeNames));
+                : input.stream.process(supplier, storeNames), context);
         return new KStreamWrapper(output, kr, v);
     }
 }

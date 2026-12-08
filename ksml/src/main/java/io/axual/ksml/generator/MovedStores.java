@@ -24,9 +24,12 @@ import io.axual.ksml.store.StoreUpgrade.MovedStore;
 import org.apache.kafka.streams.TopologyDescription;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 
 /**
@@ -39,7 +42,8 @@ import java.util.TreeMap;
  * <p>
  * In an optimized topology, such a step is between the source of a repartition topic and the aggregation or join that
  * reads it. The aggregation or join is the first step with a store that no Python function uses. The topics of
- * repartition steps are left out: steps after them run there on purpose.
+ * repartition steps are left out: steps after them run there on purpose. So are the topics after a key change that
+ * Kafka Streams saw in KSML 1.x too, such as {@code convertKey}: KSML 1.x already ran the steps behind them.
  */
 public final class MovedStores {
     private static final String REPARTITION_SUFFIX = "-repartition";
@@ -51,18 +55,28 @@ public final class MovedStores {
      * @param description          the description of the optimized topology
      * @param functionStores       the names of the stores that Python functions use
      * @param repartitionStepNames the names of the repartition steps, which name their topics
+     * @param keyChangeSteps       the steps that change the key, with whether Kafka Streams saw the key change in
+     *                             KSML 1.x too
      * @return the moved stores, sorted by store name
      */
-    public static List<MovedStore> of(TopologyDescription description, Collection<String> functionStores, Collection<String> repartitionStepNames) {
+    public static List<MovedStore> of(TopologyDescription description, Collection<String> functionStores, Collection<String> repartitionStepNames,
+                                      Map<String, Boolean> keyChangeSteps) {
         final var stepTopics = new HashSet<String>();
         repartitionStepNames.forEach(name -> stepTopics.add(name + REPARTITION_SUFFIX));
+        final var sinks = new HashMap<String, List<TopologyDescription.Node>>();
+        description.subtopologies().forEach(subtopology -> subtopology.nodes().forEach(node -> {
+            if (node instanceof TopologyDescription.Sink sink && sink.topic() != null) {
+                sinks.computeIfAbsent(sink.topic(), topic -> new ArrayList<>()).add(sink);
+            }
+        }));
         final var result = new TreeMap<String, MovedStore>();
         for (final var subtopology : description.subtopologies()) {
             for (final var node : subtopology.nodes()) {
                 if (!(node instanceof TopologyDescription.Source source)) continue;
                 for (final var topic : source.topicSet()) {
-                    if (topic.endsWith(REPARTITION_SUFFIX) && !stepTopics.contains(topic)) {
-                        collectMoved(subtopology.id(), source, topic, functionStores, result);
+                    if (topic.endsWith(REPARTITION_SUFFIX) && !stepTopics.contains(topic)
+                            && !keyChangeSeenInKsml1(sinks.getOrDefault(topic, List.of()), keyChangeSteps)) {
+                        collectMoved(source, topic, functionStores, result);
                     }
                 }
             }
@@ -70,8 +84,29 @@ public final class MovedStores {
         return List.copyOf(result.values());
     }
 
+    // Whether the nearest key change before each sink of the topic is one that Kafka Streams saw in KSML 1.x too. A
+    // path without a known key change counts as moved, so that the check stops rather than misses 1.x state.
+    private static boolean keyChangeSeenInKsml1(List<TopologyDescription.Node> sinks, Map<String, Boolean> keyChangeSteps) {
+        if (sinks.isEmpty()) return false;
+        final var seen = new HashSet<TopologyDescription.Node>();
+        final var previous = new ArrayDeque<>(sinks);
+        while (!previous.isEmpty()) {
+            final var node = previous.poll();
+            if (!seen.add(node)) continue;
+            final var seenInKsml1 = keyChangeSteps.get(node.name());
+            if (seenInKsml1 != null) {
+                if (!seenInKsml1) return false;
+            } else if (node.predecessors().isEmpty()) {
+                return false;
+            } else {
+                previous.addAll(node.predecessors());
+            }
+        }
+        return true;
+    }
+
     // Follows the steps after the source up to the first step with a store that no Python function uses
-    private static void collectMoved(int subtopology, TopologyDescription.Source source, String topic, Collection<String> functionStores, TreeMap<String, MovedStore> result) {
+    private static void collectMoved(TopologyDescription.Source source, String topic, Collection<String> functionStores, TreeMap<String, MovedStore> result) {
         final var seen = new HashSet<TopologyDescription.Node>();
         final var next = new ArrayDeque<>(source.successors());
         while (!next.isEmpty()) {
@@ -79,7 +114,7 @@ public final class MovedStores {
             if (!seen.add(node) || !(node instanceof TopologyDescription.Processor processor)) continue;
             final var stores = processor.stores();
             if (!functionStores.containsAll(stores)) continue;
-            stores.forEach(store -> result.putIfAbsent(store, new MovedStore(store, processor.name(), topic, subtopology)));
+            stores.forEach(store -> result.putIfAbsent(store, new MovedStore(store, processor.name(), topic)));
             next.addAll(processor.successors());
         }
     }
