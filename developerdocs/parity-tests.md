@@ -16,7 +16,7 @@ Issues, pull requests and the reports name cases and findings by short codes:
 
 | Code | Meaning | List |
 |---|---|---|
-| `C01` to `C53` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
+| `C01` to `C54` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
 | `F01` to `F27` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
 | `u01` to `u13` | A usability probe: a definition with a typical mistake, to see what KSML reports | `UsabilityProbeParityTest.java` |
 | Marker | `.knownDifference("Fxx", ...)` on a case: the case is known to differ because of finding `Fxx` | [Known differences](#known-differences) |
@@ -185,6 +185,7 @@ the cases or tests in the last column.
 | F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
 | F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |
 | F27 | The runner did not close Kafka Streams on SIGTERM, so a static member could not join again | Fixed (#750) | C53 (Docker), `RunnerShutdownIT` |
+| F28 | With `optimization: all`, a `transformValue` after `convertKey` crashes on the repartition topic when it changes the value type. KSML builds it with `processValues()`, which Kafka Streams does not mark as value-changing ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)), so the optimizer moves it behind the repartition topic | Open | C54 |
 
 ## Add a case
 
@@ -339,3 +340,4 @@ Docker mode. Add a new case to this table.
 | C50b | `Kafka44ParityTest` | dsl.store.format=HEADERS: stream-stream join and leftJoin, left-only results come from a buffer, headers compared |
 | C52 | `Kafka44ParityTest` | group.protocol=streams: count with a persistent, logged store survives a restart |
 | C53 | `Kafka44ParityTest` | group.protocol=streams with static membership (group.instance.id): count survives a restart |
+| C54 | `TopologyParityTest` | convertKey, then transformValue to another value type, then groupByKey + count: optimization 'all' keeps the value step before the repartition topic |

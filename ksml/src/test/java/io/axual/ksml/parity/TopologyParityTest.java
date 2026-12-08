@@ -91,6 +91,24 @@ class TopologyParityTest {
     }
 
     @Test
+    void c54ConvertKeyThenTransformValue() {
+        ParityCase.of("C54", "convertKey, then transformValue to another value type, then groupByKey + count: optimization 'all' keeps the value step before the repartition topic")
+                .input("in").output("out", Format.JSON, Format.LONG).compareShape()
+                .reference(builder -> builder.stream("in", CONSUMED)
+                        .selectKey((k, v) -> k)
+                        .mapValues(v -> Json.text(v, "user"))
+                        .groupByKey(GROUPED)
+                        .count(Materialized.with(Serdes.String(), Serdes.Long()))
+                        .toStream().to("out", Produced.with(Serdes.String(), Serdes.Long())))
+                .ksml("parity/c54-convert-key-transform-value.yaml")
+                .pipe("in", "{\"id\":1}", "{\"user\":\"alice\"}", 1000)
+                .pipe("in", "{\"id\":2}", "{\"user\":\"bob\"}", 2000)
+                .pipe("in", "{\"id\":1}", "{\"user\":\"alice\"}", 3000)
+                .knownDifference("F28", "optimization 'all' moves a KSML transformValue behind the repartition topic of convertKey", 5)
+                .check();
+    }
+
+    @Test
     void c42bAggregateStoreWithKafkaStreamsDefaults() {
         ParityCase.of("C42b", "aggregate with a KSML store set to persistent, logging and timestamped: same changelog as Kafka Streams")
                 .input("in").output("out").store("agg_store").compareChangelogs()
