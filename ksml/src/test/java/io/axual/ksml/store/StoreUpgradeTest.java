@@ -998,8 +998,9 @@ class StoreUpgradeTest {
         assertThat(log.lines().filter(line -> line.contains("INFO") && line.contains("window_timestamped"))).hasSize(1);
     }
 
-    // As a step that uses the store 'last_order' and that optimization moved behind the repartition topic of a groupByKey
-    private static final StoreUpgrade.MovedStore MOVED_STORE = new StoreUpgrade.MovedStore("last_order", "myapp_remember", "myapp_group-repartition");
+    // As a step that uses the store 'last_order', that optimization moved behind the repartition topic of a groupByKey,
+    // and that now runs in sub-topology 1. KSML 1.x ran it in sub-topology 0.
+    private static final StoreUpgrade.MovedStore MOVED_STORE = new StoreUpgrade.MovedStore("last_order", "myapp_remember", "myapp_group-repartition", 1);
 
     private void prepareWithMovedStore(List<String> topics, boolean allowUnusedKsml1State) {
         final var store = keyValueStore("last_order", true, true);
@@ -1008,15 +1009,15 @@ class StoreUpgradeTest {
     }
 
     @Test
-    @DisplayName("stops when a store that optimization moved behind a repartition topic has local KSML 1.x state, and names the ways out")
+    @DisplayName("stops when a store that optimization moved has local state in a task of its old sub-topology, and names the ways out")
     void stopsForLocalStateOfMovedStore() throws IOException {
         final var keyValue = createKeyValueStore("0_1", "last_order");
 
-        assertThatThrownBy(() -> prepareWithMovedStore(List.of(), false))
+        assertThatThrownBy(() -> prepareWithMovedStore(List.of("app-last_order-changelog"), false))
                 .isInstanceOf(ExecutionException.class)
-                .hasMessageContaining("Store 'last_order' has local state in task 0_1.")
+                .hasMessageContaining("Store 'last_order' has local state in task 0_1, from before its step moved.")
                 .hasMessageContaining("its step 'myapp_remember' now runs behind the repartition topic 'myapp_group-repartition'")
-                .hasMessageContaining("To start the store empty, delete " + keyValue + ".")
+                .hasMessageContaining("To start the store empty, delete " + keyValue + " and the topic 'app-last_order-changelog'.")
                 .hasMessageContaining("reprocess the input with the Kafka Streams application reset tool")
                 .hasMessageContaining("set 'topology.optimization: none'");
         assertThat(keyValue).exists();
@@ -1024,30 +1025,50 @@ class StoreUpgradeTest {
     }
 
     @Test
-    @DisplayName("stops when a store that optimization moved behind a repartition topic has a KSML 1.x changelog topic, also with an empty state directory")
-    void stopsForChangelogOfMovedStore() {
+    @DisplayName("stops when a store that optimization moved has RocksDB files without data in its old sub-topology: KSML 1.3 left its data in the changelog only")
+    void stopsForUnflushedStateOfMovedStore() throws IOException {
+        createEmptyRocksDb(applicationDirectory().resolve("0_2").resolve("rocksdb").resolve("last_order"));
+
         assertThatThrownBy(() -> prepareWithMovedStore(List.of("app-last_order-changelog"), false))
                 .isInstanceOf(ExecutionException.class)
-                .hasMessageContaining("Store 'last_order' has the changelog topic 'app-last_order-changelog'.")
-                .hasMessageContaining("To start the store empty, delete the topic 'app-last_order-changelog'.");
-        assertThat(marker()).doesNotExist();
+                .hasMessageContaining("Store 'last_order' has local state in task 0_2, from before its step moved.");
     }
 
     @Test
     @DisplayName("allowUnusedKsml1State does not skip the check of a store that optimization moved: the store is used, in another place")
-    void allowUnusedDoesNotSkipMovedStore() {
-        assertThatThrownBy(() -> prepareWithMovedStore(List.of("app-last_order-changelog"), true))
+    void allowUnusedDoesNotSkipMovedStore() throws IOException {
+        createKeyValueStore("0_1", "last_order");
+
+        assertThatThrownBy(() -> prepareWithMovedStore(List.of(), true))
                 .isInstanceOf(ExecutionException.class)
-                .hasMessageContaining("Store 'last_order' has the changelog topic 'app-last_order-changelog'.");
+                .hasMessageContaining("Store 'last_order' has local state in task 0_1, from before its step moved.");
     }
 
     @Test
-    @DisplayName("starts when a store that optimization moved has no KSML 1.x state, and does not check it again")
-    void startsForMovedStoreWithoutState() throws IOException {
+    @DisplayName("starts when a store that optimization moved has only a changelog topic, as on a new instance: 2.0 writes it under the same name")
+    void startsForChangelogOfMovedStore() {
+        prepareWithMovedStore(List.of("app-last_order-changelog"), false);
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("starts when a store that optimization moved has local state in the sub-topology that its step runs in now")
+    void startsForStateOfMovedStoreInItsSubtopology() throws IOException {
+        createKeyValueStore("1_0", "last_order");
+
+        prepareWithMovedStore(List.of("app-last_order-changelog"), false);
+
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("checks a store that optimization moved once per state directory: a later change of topology.optimization is not checked, as in Kafka Streams")
+    void checksMovedStoreOnce() throws IOException {
         prepareWithMovedStore(List.of(), false);
         assertThat(marker()).exists();
 
-        // State that 2.0 wrote after the first start is in the right partitions
+        // State that an earlier start wrote in sub-topology 0, as with topology.optimization: none before
         createKeyValueStore("0_1", "last_order");
         prepareWithMovedStore(List.of("app-last_order-changelog"), false);
     }

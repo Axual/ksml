@@ -247,7 +247,7 @@ class KeyChangeOptimizationTest {
     @Test
     void ksmlFindsTheStoresThatOptimizationMoves() throws Exception {
         assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE))
-                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition"));
+                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition", 1));
         assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.NO_OPTIMIZATION)).isEmpty();
         // a step after a repartition step runs behind its topic on purpose
         assertThat(movedStoresOf("pipelines/test-select-key-repartition-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();

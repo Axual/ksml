@@ -62,7 +62,7 @@ public final class MovedStores {
                 if (!(node instanceof TopologyDescription.Source source)) continue;
                 for (final var topic : source.topicSet()) {
                     if (topic.endsWith(REPARTITION_SUFFIX) && !stepTopics.contains(topic)) {
-                        collectMoved(source, topic, functionStores, result);
+                        collectMoved(subtopology.id(), source, topic, functionStores, result);
                     }
                 }
             }
@@ -71,7 +71,7 @@ public final class MovedStores {
     }
 
     // Follows the steps after the source up to the first step with a store that no Python function uses
-    private static void collectMoved(TopologyDescription.Source source, String topic, Collection<String> functionStores, TreeMap<String, MovedStore> result) {
+    private static void collectMoved(int subtopology, TopologyDescription.Source source, String topic, Collection<String> functionStores, TreeMap<String, MovedStore> result) {
         final var seen = new HashSet<TopologyDescription.Node>();
         final var next = new ArrayDeque<>(source.successors());
         while (!next.isEmpty()) {
@@ -79,7 +79,7 @@ public final class MovedStores {
             if (!seen.add(node) || !(node instanceof TopologyDescription.Processor processor)) continue;
             final var stores = processor.stores();
             if (!functionStores.containsAll(stores)) continue;
-            stores.forEach(store -> result.putIfAbsent(store, new MovedStore(store, processor.name(), topic)));
+            stores.forEach(store -> result.putIfAbsent(store, new MovedStore(store, processor.name(), topic, subtopology)));
             next.addAll(processor.successors());
         }
     }
