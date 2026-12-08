@@ -40,11 +40,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Fails when a library update (Wire, or the Apicurio or Confluent serde) changes the schema text that KSML registers
- * or the bytes around a record (design question 48). The schema has a {@code map}, an import, a well-known type, a
- * custom option and a {@code bytes} default.
+ * or the bytes around a record, because that can break other clients of the same topic. The schema has a
+ * {@code map}, an import, a well-known type, a custom option and a {@code bytes} default.
  * <p>
- * When a change is expected, run this test with {@code -Dprotobuf.golden.update=true} and review the diff of the
- * golden files. The registered text has no custom option today (AXPD-13015).
+ * To update the golden files after an expected change, see {@code developerdocs/protobuf-conformance.md}. The
+ * registered text has no custom option today (AXPD-13015).
  */
 @EnabledIf(value = "onGraalVM", disabledReason = "This test needs GraalVM to run")
 class ProtobufSchemaPrintingGoldenTest {
@@ -92,7 +92,7 @@ class ProtobufSchemaPrintingGoldenTest {
         }
         final var expected = Files.readString(ConformanceSchemas.directory(SET).resolve(name), StandardCharsets.UTF_8);
         assertThat(actual)
-                .as("The registered schema or the record bytes changed. If this is expected, update the golden file (see the Javadoc).")
+                .as("The registered schema or the record bytes changed. If this is expected, update the golden files as developerdocs/protobuf-conformance.md says.")
                 .isEqualTo(expected);
     }
 

@@ -45,8 +45,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * Records what the REST API shows for a store value that came from a Protobuf record (design question 71): a
- * {@code uint64} above 2^63 - 1 and a field that the local schema does not have.
+ * Records what the REST API shows for a store value that came from a Protobuf record, so a change of that output is
+ * seen: a {@code uint64} above 2^63 - 1 and a field that the local schema does not have.
  */
 @ExtendWith(MockitoExtension.class)
 class ProtobufStoreValueTest {
