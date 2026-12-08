@@ -47,6 +47,7 @@ public class RepartitionOperation extends BaseOperation {
         final var v = input.valueType();
         final var userPart = userStreamPartitionerOf(context, partitioner, k, v);
         final var repartitioned = repartitionedOf(k, v, numberOfPartitions, userPart);
+        if (name != null) context.registerRepartitionStep(name);
         final KStream<Object, Object> output = input.stream.repartition(repartitioned);
         return new KStreamWrapper(output, k, v);
     }

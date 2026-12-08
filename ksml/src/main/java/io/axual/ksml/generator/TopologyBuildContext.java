@@ -84,6 +84,8 @@ public class TopologyBuildContext implements AutoCloseable {
     private final Map<String, Boolean> tableStores = new HashMap<>();
     // The stores of steps that declare none. Kafka Streams chooses their type and format, as on main
     private final Set<String> generatedStores = new HashSet<>();
+    // The names of the repartition steps, which name their repartition topics
+    private final Set<String> repartitionStepNames = new HashSet<>();
     private final ProtobufKeyChecks protobufKeyChecks;
 
     public TopologyBuildContext(StreamsBuilder builder,
@@ -101,6 +103,14 @@ public class TopologyBuildContext implements AutoCloseable {
     @Override
     public void close() {
         pythonContext.close();
+    }
+
+    public void registerRepartitionStep(String name) {
+        repartitionStepNames.add(name);
+    }
+
+    public Set<String> repartitionStepNames() {
+        return Set.copyOf(repartitionStepNames);
     }
 
     public String namespace() {

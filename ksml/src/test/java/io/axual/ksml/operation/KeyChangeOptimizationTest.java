@@ -27,6 +27,7 @@ import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContextConfig;
+import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.apache.kafka.common.serialization.Serdes;
@@ -241,6 +242,31 @@ class KeyChangeOptimizationTest {
             assertThat(subTopologyOf(topology, "test_emit")).isEqualTo(subTopologyOf(topology, "test_by_user"));
             assertThat(sourceTopicsOf(topology, "test_emit")).containsExactly("in");
         });
+    }
+
+    @Test
+    void ksmlFindsTheStoresThatOptimizationMoves() throws Exception {
+        assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE))
+                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition"));
+        assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.NO_OPTIMIZATION)).isEmpty();
+        // a step after a repartition step runs behind its topic on purpose
+        assertThat(movedStoresOf("pipelines/test-select-key-repartition-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+        // a key operation with a store stays before the repartition topic, because of the marker after it
+        assertThat(movedStoresOf("pipelines/test-select-key-then-store-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+        // the store of an aggregation is not a store of a Python function
+        assertThat(movedStoresOf("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+    }
+
+    private static List<StoreUpgrade.MovedStore> movedStoresOf(String resource, String optimization) throws Exception {
+        try (final var generator = new TopologyGenerator("app", optimization, PythonContextConfig.builder().build())) {
+            final var uri = ClassLoader.getSystemResource(resource).toURI();
+            final var yaml = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
+            final var definition = new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(yaml, "test"));
+            final var props = new Properties();
+            props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, optimization);
+            generator.create(TestStreamsBuilder.create(props), Map.of("definition", definition));
+            return generator.movedStores();
+        }
     }
 
     private interface TopologyCheck {

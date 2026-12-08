@@ -28,6 +28,7 @@ import io.axual.ksml.definition.TableDefinition;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.generator.GeneratedNames;
 import io.axual.ksml.generator.InternalTopics;
+import io.axual.ksml.generator.MovedStores;
 import io.axual.ksml.generator.StoreOperationIndex;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
@@ -73,6 +74,7 @@ public class TopologyGenerator implements AutoCloseable {
     private final List<StateStoreDefinition> upgradeCheckedStores = new ArrayList<>();
     private final List<SharedJoinStore> sharedJoinStores = new ArrayList<>();
     private final List<GeneratedTableStore> generatedTableStores = new ArrayList<>();
+    private List<StoreUpgrade.MovedStore> movedStores = List.of();
     // All stores of the last created topology, also those that Kafka Streams creates itself
     private Set<String> storeNames = Set.of();
     // The internal topics of the last created topology, for the name length check of the runner
@@ -122,6 +124,14 @@ public class TopologyGenerator implements AutoCloseable {
      */
     public List<StateStoreDefinition> upgradeCheckedStores() {
         return List.copyOf(upgradeCheckedStores);
+    }
+
+    /**
+     * The stores of Python functions that topology optimization moved behind a repartition topic in the last
+     * {@link #create}, see {@link MovedStores}. Their KSML 1.x state is partitioned by an older key.
+     */
+    public List<StoreUpgrade.MovedStore> movedStores() {
+        return movedStores;
     }
 
     /**
@@ -186,6 +196,7 @@ public class TopologyGenerator implements AutoCloseable {
         upgradeCheckedStores.clear();
         sharedJoinStores.clear();
         generatedTableStores.clear();
+        movedStores = List.of();
         storeNames = Set.of();
         internalTopics = List.of();
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
@@ -252,6 +263,11 @@ public class TopologyGenerator implements AutoCloseable {
         storeNames = storeNamesOf(description);
         final var namespaces = definitions.values().stream().map(TopologyDefinition::namespace).filter(Objects::nonNull).collect(Collectors.toSet());
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(storeNames, InternalTopics.namesOf(description, applicationId), namespaces);
+        if (mergesRepartitionTopics()) {
+            final var functionStores = userStateStores.stream().map(StateStoreDefinition::name).collect(Collectors.toSet());
+            final var repartitionSteps = buildContexts.stream().flatMap(context -> context.repartitionStepNames().stream()).collect(Collectors.toSet());
+            movedStores = MovedStores.of(description, functionStores, repartitionSteps);
+        }
 
         return topology;
     }
@@ -490,6 +506,12 @@ public class TopologyGenerator implements AutoCloseable {
     }
 
     // Parsed as Kafka Streams does when it builds the topology
+    // Only this optimization moves steps behind a repartition topic
+    private boolean mergesRepartitionTopics() {
+        final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
+        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.MERGE_REPARTITION_TOPICS);
+    }
+
     private boolean reusesTableSourceTopics() {
         final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
         return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS);
