@@ -24,6 +24,7 @@ import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.vendor.VendorNotationProvider;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.notation.avro.AvroNotation;
@@ -51,7 +52,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
 
 /**
  * Sets up the KSML execution context for test runs, registering notations
@@ -151,18 +151,10 @@ public class TestExecutionContext {
             configs = apicurioClient.configs();
         }
 
-        final var accepted = provider.acceptedSettings();
-        for (var setting : settings.keySet()) {
-            if (!accepted.contains(setting)) {
-                final var allowed = accepted.isEmpty() ? "none" : String.join(", ", new TreeSet<>(accepted));
-                throw new TestDefinitionException("Notation '" + name + "' of type '" + type
-                        + "' does not accept the setting '" + setting + "'. Settings this type accepts: " + allowed);
-            }
-        }
-
         final var context = new NotationContext(name, settings, null, null, null, configs,
                 ExecutionContext.INSTANCE.internalTopicNames());
         try {
+            NotationSettings.checkAccepted(name, type, settings, provider.acceptedSettings());
             ExecutionContext.INSTANCE.notationLibrary().register(name, provider.createNotation(context));
         } catch (DataException e) {
             throw new TestDefinitionException(e.getMessage(), e);

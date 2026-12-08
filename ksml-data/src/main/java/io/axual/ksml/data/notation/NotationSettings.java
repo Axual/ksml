@@ -20,6 +20,12 @@ package io.axual.ksml.data.notation;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.exception.DataException;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
 /**
  * The names of the notation settings in the runner config. A notation gets them in
  * {@link NotationContext#settings()}, apart from the serde configs.
@@ -30,5 +36,25 @@ public final class NotationSettings {
     public static final String WRITER_SCHEMA_CHECK = "writerSchemaCheck";
 
     private NotationSettings() {
+    }
+
+    /**
+     * Refuses a notation entry that has a setting its type does not accept. The KSML runner and the test runner
+     * both use this check, so they give the same message.
+     *
+     * @param notationName the name of the notation entry
+     * @param notationType the type of the notation entry
+     * @param settings     the settings of the notation entry
+     * @param accepted     the settings that the type accepts
+     * @throws DataException when a setting is not accepted
+     */
+    public static void checkAccepted(String notationName, String notationType, Map<String, String> settings, Set<String> accepted) {
+        for (final var setting : settings.keySet()) {
+            if (!accepted.contains(setting)) {
+                final var allowed = accepted.isEmpty() ? "none" : String.join(", ", new TreeSet<>(accepted));
+                throw new DataException("Notation '" + notationName + "' of type '" + notationType
+                        + "' does not accept the setting '" + setting + "'. Settings this type accepts: " + allowed);
+            }
+        }
     }
 }

@@ -315,6 +315,8 @@ class KSMLRunnerHelpersTest {
         assertThatCode(() -> KSMLRunner.checkNotationSettings("pb", "apicurio_protobuf", settings, Set.of(NotationSettings.WIRE_FORMAT)))
                 .doesNotThrowAnyException();
         assertThatThrownBy(() -> KSMLRunner.checkNotationSettings("pb", "confluent_protobuf", settings, accepted))
+                .hasRootCauseInstanceOf(ConfigException.class)
+                .hasMessageStartingWith("Notation 'pb' of type 'confluent_protobuf' does not accept the setting 'wireFormat'.")
                 .hasMessageEndingWith("Settings this type accepts: extraFields, writerSchemaCheck");
         assertThatThrownBy(() -> KSMLRunner.checkNotationSettings("pb", "csv", settings, Set.of()))
                 .hasMessageEndingWith("Settings this type accepts: none");

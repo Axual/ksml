@@ -34,6 +34,7 @@ import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidatio
 import io.axual.ksml.client.serde.ResolvingDeserializer;
 import io.axual.ksml.client.serde.ResolvingSerializer;
 import io.axual.ksml.data.exception.BaseException;
+import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.mapper.DataObjectFlattener;
 import io.axual.ksml.data.mapper.DataTypeFlattener;
 import io.axual.ksml.data.notation.NotationContext;
@@ -98,7 +99,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -682,12 +682,10 @@ public class KSMLRunner {
      * @throws RuntimeException when a setting is not accepted
      */
     static void checkNotationSettings(String notationName, String notationType, Map<String, String> settings, Set<String> accepted) {
-        for (final var setting : settings.keySet()) {
-            if (!accepted.contains(setting)) {
-                final var allowed = accepted.isEmpty() ? "none" : String.join(", ", new TreeSet<>(accepted));
-                throw FatalError.report(new ConfigException("Notation '" + notationName + "' of type '" + notationType
-                        + "' does not accept the setting '" + setting + "'. Settings this type accepts: " + allowed));
-            }
+        try {
+            NotationSettings.checkAccepted(notationName, notationType, settings, accepted);
+        } catch (DataException e) {
+            throw FatalError.report(new ConfigException(BaseException.reasonOf(e)));
         }
     }
 
