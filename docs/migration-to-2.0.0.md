@@ -50,6 +50,8 @@ Before you upgrade, check each item below:
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
 * Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; or a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * If you set `topology.optimization: none`, add a `store` to each table that a join or `groupBy` uses. Without one, KSML does not start. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
+* If a pipeline changes the key (`selectKey`, `transformKey`, `mapKey`, `map`, `flatMap` and their long names) and then reads the stream in two or more `groupByKey` or join steps, wait until the application has no consumer lag before you stop it. These steps now share one repartition topic, and records left in the other topics are lost. See [Repartition topics after a key change are shared](#repartition-topics-after-a-key-change-are-shared).
+* If KSML stops on the first start because a store "now runs behind the repartition topic", choose how to handle that store's 1.x state. See [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic).
 * If a pipeline has a `transformValue` or `flatMapValues` without stores after `convertKey` and before a `groupByKey` or another step that repartitions, wait until the application has no consumer lag before you stop it. See [Value steps after `convertKey` stay before the repartition topic](#value-steps-after-convertkey-stay-before-the-repartition-topic).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
@@ -854,6 +856,35 @@ With `topology.optimization: all`, the default of the runner, Kafka Streams move
 KSML 2.0.0 builds these steps with the Kafka Streams `mapValues` and `flatMapValues` when the function uses no state stores, so they run before the repartition topic again. A step whose function uses stores still runs behind it.
 
 What you need to do: if such a pipeline ran on 1.x, because its step kept the value type, wait until the application has no consumer lag before you stop it. Records that are still in the repartition topic were written before the step, and 2.0.0 no longer runs the step after the topic.
+
+## Repartition topics after a key change are shared
+
+A `groupByKey` or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. With `topology.optimization: all`, the default of the runner, Kafka Streams gives all steps after one key change a single repartition topic. It only does that for steps that it knows change the key.
+
+KSML 1.x built its key operations so that Kafka Streams did not see the key change. Two aggregations after one `selectKey` got two repartition topics, and each record was written twice. KSML 2.0.0 builds them so that Kafka Streams sees the key change, so these aggregations share one repartition topic, as in Kafka Streams. A key operation whose function uses stores gets a pass-through step named `<step>-key` after it, which shows Kafka Streams the key change.
+
+What changes for a running application:
+
+* Kafka Streams keeps the repartition topic of the first step and stops reading the others. Records that are still unread in those topics are lost, so wait until the application has no consumer lag before you stop it, for example by stopping the producers first.
+* The sub-topologies and tasks get other numbers, so Kafka Streams rebuilds local state from the changelog topics after the upgrade. This takes time for large stores. The changelog topics keep their names.
+* KSML warns on every start about the repartition topics that no step reads anymore. You can delete them, see [Delete the old topics](#delete-the-old-topics).
+* With `topology.optimization: none`, nothing changes.
+
+## Steps with a store after a key change move behind the repartition topic
+
+With `topology.optimization: all`, Kafka Streams puts the repartition topic directly after the step that changes the key. The steps between the key change and the `groupByKey` or join then run after the repartition topic, as in Kafka Streams. This includes `filter`, `peek` and steps whose function uses a store. The results are the same, but a `filter` now runs after the topic, so the records it drops are still written to it.
+
+For a step with a store, this also changes which records its store sees. In 1.x the step ran before the repartition topic, on records that were still partitioned by the old key. The state of one new key could then be spread over several partitions. For example, a running total per user was split into parts. In 2.0.0 the step runs after the repartition topic, where all records of a key are in one partition, so its state is correct from now on.
+
+The state that 1.x wrote is still in the old partitions. KSML can not move it, because a store holds results, not the records that made them. So on the first start, KSML stops when such a store has 1.x state, local or in its changelog topic. The message names the store, the step and the repartition topic. `allowUnusedKsml1State` does not skip this check.
+
+What you need to do: choose one of these for each store that the message names.
+
+| Situation | What to do | Result |
+|---|---|---|
+| History does not matter, or the store fills itself again (a cache, the last value of a key) | Delete the state of the store: its changelog topic `<application.id>-<store>-changelog`, and its local directory in each task | The store starts empty, in the right partitions |
+| The state must be complete, such as a total since the start | Reset the application with the Kafka Streams application reset tool (`kafka-streams-application-reset`), with the input topics from the earliest offset, and start 2.0.0 | The input is processed again, and the state is correct for the first time. The input topics must still have all records, and the output topics get the results again |
+| You can not change the state now, or the input topic has one partition, so the 1.x state is already in the right place | Set `topology.optimization: none` in the `kafka` section of the runner configuration | The 1.x topology stays, with one repartition topic per step, and the store keeps its 1.x behavior |
 
 ## Kafka Streams error handlers
 

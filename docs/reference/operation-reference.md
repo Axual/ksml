@@ -387,6 +387,16 @@ Converts the value to a different data format.
 
 Grouping and partitioning operations organize data by keys and control how records are distributed across partitions, preparing data for aggregation or improving processing parallelism.
 
+### Repartition topics after a key change
+
+A `groupByKey` or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. With `topology.optimization: all`, the default of the KSML runner, Kafka Streams handles this as follows:
+
+- All `groupByKey` and join steps after one key change share a single repartition topic, so each record is written once.
+- The repartition topic comes directly after the key change. Steps between the key change and the `groupByKey` or join, such as `filter`, `peek` or a step with a store, run after the repartition topic, on records partitioned by the new key.
+- A `transformValue` or `flatMapValues` without stores stays before the repartition topic.
+
+The key operations are `selectKey`, `transformKey`, `mapKey`, `map`, `flatMap` and their long names. A key operation whose function uses stores gets a pass-through step named `<step>-key` after it, so that Kafka Streams sees the key change. A `punctuate` step is not a key operation, see [`punctuate`](#punctuate).
+
 ### `groupBy`
 
 Groups records by a new key derived from the record.
@@ -1073,6 +1083,13 @@ stream.
 
 Kafka Streams schedules the punctuator once for each stream task. With an input topic of 3 partitions, it runs in
 each of the 3 tasks, each with that task's stores.
+
+Kafka Streams does not know which keys a punctuator forwards. When a punctuator forwards records with another key and a
+`groupByKey` or join follows, put a [`repartition`](#repartition) step after `punctuate`. Without it, these records can
+reach the aggregation in a partition that does not belong to their key. After a key change with
+`topology.optimization: all`, `punctuate` and its stores run behind the repartition topic. They stay before it when a
+step with a `name` follows `punctuate`, up to and including the `groupByKey` or join, because `punctuate` can then
+forward records to that step by name.
 
 #### Forwarding records
 
