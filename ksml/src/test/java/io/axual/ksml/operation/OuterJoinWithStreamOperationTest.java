@@ -35,6 +35,7 @@ import static io.axual.ksml.operation.OperationTestSupport.dualStoreConfig;
 import static io.axual.ksml.operation.OperationTestSupport.kStream;
 import static io.axual.ksml.operation.OperationTestSupport.kTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.mockStream;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
 import static io.axual.ksml.operation.OperationTestSupport.saveStream;
 import static io.axual.ksml.operation.OperationTestSupport.savedTarget;
@@ -44,7 +45,6 @@ import static io.axual.ksml.operation.OperationTestSupport.valueJoiner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 class OuterJoinWithStreamOperationTest extends OperationTestBase {
@@ -53,7 +53,7 @@ class OuterJoinWithStreamOperationTest extends OperationTestBase {
     @DisplayName("outer join with a stream produces a KStream result using a JoinWindows-based outerJoin")
     @SuppressWarnings("unchecked")
     void applyToStreamReturnsStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> stream = mockStream();
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new OuterJoinWithStreamOperation(
                 dualStoreConfig("outerJoin"), streamTarget(), valueJoiner(), Duration.ofSeconds(1), null);
@@ -66,7 +66,7 @@ class OuterJoinWithStreamOperationTest extends OperationTestBase {
     @DisplayName("outer join with a stream saved with \"as\" looks the stream up by name")
     @SuppressWarnings("unchecked")
     void applyToStreamWithSavedStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> stream = mockStream();
         final var input = new KStreamWrapper(stream, key(), value());
         final var context = mockContext();
         saveStream(context, "saved_stream", kStream());
@@ -80,7 +80,7 @@ class OuterJoinWithStreamOperationTest extends OperationTestBase {
     @Test
     @DisplayName("outerJoin with an unknown saved stream explains how to define or save it")
     void unknownSavedStreamIsNotFound() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var operation = new OuterJoinWithStreamOperation(
                 dualStoreConfig("outerJoin"), savedTarget("missing"), valueJoiner(), Duration.ofSeconds(1), null);
 
@@ -93,7 +93,7 @@ class OuterJoinWithStreamOperationTest extends OperationTestBase {
     @Test
     @DisplayName("outerJoin with a saved table as stream is rejected")
     void savedTableIsNotAStream() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var context = mockContext();
         saveStream(context, "saved_table", kTable());
         final var operation = new OuterJoinWithStreamOperation(

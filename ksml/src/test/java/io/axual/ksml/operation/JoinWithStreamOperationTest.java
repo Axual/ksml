@@ -35,6 +35,7 @@ import static io.axual.ksml.operation.OperationTestSupport.dualStoreConfig;
 import static io.axual.ksml.operation.OperationTestSupport.kStream;
 import static io.axual.ksml.operation.OperationTestSupport.kTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.mockStream;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
 import static io.axual.ksml.operation.OperationTestSupport.joinWindowStore;
 import static io.axual.ksml.operation.OperationTestSupport.saveStream;
@@ -45,7 +46,6 @@ import static io.axual.ksml.operation.OperationTestSupport.valueJoiner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 class JoinWithStreamOperationTest extends OperationTestBase {
@@ -54,7 +54,7 @@ class JoinWithStreamOperationTest extends OperationTestBase {
     @DisplayName("joining two streams over a window delegates to KStream.join and returns a stream")
     @SuppressWarnings("unchecked")
     void applyToStreamReturnsStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> stream = mockStream();
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new JoinWithStreamOperation(
                 dualStoreConfig("join"), streamTarget(), valueJoiner(), Duration.ofSeconds(1), null);
@@ -67,7 +67,7 @@ class JoinWithStreamOperationTest extends OperationTestBase {
     @DisplayName("joining two streams with explicit join stores delegates to KStream.join and returns a stream")
     @SuppressWarnings("unchecked")
     void applyToStreamWithStoresReturnsStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> stream = mockStream();
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new JoinWithStreamOperation(
                 dualStoreConfig("join", joinWindowStore("thisStore"), joinWindowStore("otherStore")),
@@ -90,7 +90,7 @@ class JoinWithStreamOperationTest extends OperationTestBase {
     @DisplayName("joining with a stream saved with \"as\" looks the stream up by name")
     @SuppressWarnings("unchecked")
     void applyToStreamWithSavedStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> stream = mockStream();
         final var input = new KStreamWrapper(stream, key(), value());
         final var context = mockContext();
         saveStream(context, "saved_stream", kStream());
@@ -104,7 +104,7 @@ class JoinWithStreamOperationTest extends OperationTestBase {
     @Test
     @DisplayName("joining with an unknown saved stream explains how to define or save it")
     void unknownSavedStreamIsNotFound() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var operation = new JoinWithStreamOperation(
                 dualStoreConfig("join"), savedTarget("missing"), valueJoiner(), Duration.ofSeconds(1), null);
 
@@ -117,7 +117,7 @@ class JoinWithStreamOperationTest extends OperationTestBase {
     @Test
     @DisplayName("joining with a saved table as stream is rejected")
     void savedTableIsNotAStream() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var context = mockContext();
         saveStream(context, "saved_table", kTable());
         final var operation = new JoinWithStreamOperation(

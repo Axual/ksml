@@ -73,9 +73,11 @@ public class LeftJoinWithStreamOperation extends DualStoreOperation implements J
         final var otherStore = validateWindowStore(otherStore(), k, vr);
         final var streamJoined = streamJoinedOf(context, thisStore, otherStore, input, otherStream, joinWindows, true);
         final var userJoiner = valueJoinerWithKey(joiner, tags);
+        final var stream = withoutSchemaIdHeaders(input.stream, k, v);
+        final var other = withoutSchemaIdHeadersOfOtherStream(otherStream);
         final KStream<Object, Object> output = streamJoined != null
-                ? input.stream.leftJoin(otherStream.stream, userJoiner, joinWindows, streamJoined)
-                : input.stream.leftJoin(otherStream.stream, userJoiner, joinWindows);
+                ? stream.leftJoin(other, userJoiner, joinWindows, streamJoined)
+                : stream.leftJoin(other, userJoiner, joinWindows);
         return new KStreamWrapper(output, k, vr);
     }
 }

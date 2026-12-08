@@ -61,6 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class KSMLSchemaIdHeadersTest {
     private static final String RENAMED_JSON = "renamed_json";
     private static final String HEADER_AVRO = "header_avro";
+    private static final String PREFIX_AVRO = "prefix_avro";
     private static final String RENAMED_HEADER = "my.value.id";
     private static final byte[] STALE = "stale".getBytes(StandardCharsets.UTF_8);
     private static final List<String> SCHEMA_ID_HEADERS = List.of(
@@ -97,12 +98,18 @@ class KSMLSchemaIdHeadersTest {
         configs.put("value.schema.id.serializer", "io.confluent.kafka.serializers.schema.id.HeaderSchemaIdSerializer");
         library.register(HEADER_AVRO, new ConfluentAvroNotationProvider(registryClient)
                 .createNotation(new NotationContext(dataMapper, typeMapper, configs)));
+
+        // Default Confluent settings: the id goes in the value, but the reader looks at __value_schema_id first
+        final var prefixRegistryClient = new MockConfluentSchemaRegistryClient();
+        library.register(PREFIX_AVRO, new ConfluentAvroNotationProvider(prefixRegistryClient)
+                .createNotation(new NotationContext(dataMapper, typeMapper, prefixRegistryClient.configs())));
     }
 
     @AfterAll
     static void unregisterNotations() {
         ExecutionContext.INSTANCE.notationLibrary().unregister(RENAMED_JSON);
         ExecutionContext.INSTANCE.notationLibrary().unregister(HEADER_AVRO);
+        ExecutionContext.INSTANCE.notationLibrary().unregister(PREFIX_AVRO);
     }
 
     @KSMLTest(topology = "pipelines/test-schema-id-headers.yaml", schemaDirectory = "schemas")
@@ -144,6 +151,17 @@ class KSMLSchemaIdHeadersTest {
         assertThat(names(output.headers())).containsExactly("traceparent",
                 "apicurio.value.globalId", "apicurio.value.contentId", "apicurio.value.contentHash",
                 "apicurio.value.msgType", "apicurio.protobuf.type", "__value_schema_id", RENAMED_HEADER, "user-header");
+    }
+
+    @KSMLTest(topology = "pipelines/test-schema-id-headers.yaml", schemaDirectory = "schemas")
+    void repartitionTopicGetsNoCopiedSchemaIdHeaders() {
+        events.pipeInput(new TestRecord<>("sensor1", "42", inputHeaders()));
+
+        // A copied __value_schema_id on the repartition topic would make the reader after it use a wrong schema
+        final var prefixOutput = driver.createOutputTopic("prefixOutput", new StringDeserializer(), new ByteArrayDeserializer());
+        final var output = prefixOutput.readRecord();
+        assertThat(output.value()).isNotEmpty();
+        assertThat(names(output.headers())).containsExactly("traceparent", "user-header");
     }
 
     private static Headers inputHeaders() {

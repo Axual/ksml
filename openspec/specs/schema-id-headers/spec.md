@@ -1,7 +1,7 @@
 # schema-id-headers Specification
 
 ## Purpose
-Which Kafka headers KSML removes before it writes a record to an output topic, so that a downstream reader never finds the schema id of the input record.
+Which Kafka headers KSML removes before it writes a record to an output topic, a repartition topic or a state store, so that a reader never finds the schema id of the input record.
 
 ## Requirements
 
@@ -47,9 +47,22 @@ When the serializer of the output writes a schema id header, the output record S
 - **WHEN** a notation uses `HeaderSchemaIdSerializer` and the input record has a `__value_schema_id` header with another id
 - **THEN** the output record has one `__value_schema_id` header, with the id of the output schema
 
-### Requirement: Internal topics and stores are not changed
-KSML SHALL NOT remove headers in the serializer of a state store or a changelog topic, and SHALL NOT remove them on a repartition topic.
+### Requirement: Schema id headers are removed before a stream is written to a repartition topic or a store
+Before these steps, KSML SHALL remove the same headers from the records of a stream, with the same `bytes` rule:
+
+- `groupBy` and `groupByKey` on a stream
+- `repartition`
+- `toTable`
+- `join`, `leftJoin` and `outerJoin` of two streams, on both streams
+- `join` and `leftJoin` of a stream with a table, on the stream
 
 #### Scenario: Repartition topic
-- **WHEN** a `groupBy` writes a record with a `__value_schema_id` header to its repartition topic
+- **WHEN** a record with a `__value_schema_id` header goes to a `repartition` step after a step that changed its value into another schema
+- **THEN** the record in the repartition topic has no `__value_schema_id` header from the input record, and the step after the repartition reads the value with its new schema
+
+### Requirement: Internal topics and stores that Kafka Streams writes itself are not changed
+KSML SHALL NOT remove headers in the serializer of a state store or a changelog topic. The store and changelog topic of a table read from a topic, the repartition topic of `groupBy` on a table, and the stores of a join of two tables SHALL keep the headers of their records.
+
+#### Scenario: Repartition topic of a table
+- **WHEN** a `groupBy` on a table writes a record with a `__value_schema_id` header to its repartition topic
 - **THEN** the record in the repartition topic still has the header

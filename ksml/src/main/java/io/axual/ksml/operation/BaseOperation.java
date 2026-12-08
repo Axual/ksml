@@ -448,19 +448,33 @@ public abstract class BaseOperation implements StreamOperation {
     }
 
     /**
-     * Adds a step that removes the schema id headers that Kafka Streams copied from the input record, for a write to
-     * an output topic. Never used for internal topics or stores.
+     * Adds a step that removes the schema id headers that Kafka Streams copied from the input record, before a write
+     * to an output topic, a repartition topic or a store.
      *
-     * @param stream the stream that is written
+     * @param stream    the stream that is written
+     * @param keyType   the type of the key that is written
+     * @param valueType the type of the value that is written
      * @return the stream without the copied schema id headers
      */
     protected KStream<Object, Object> withoutSchemaIdHeaders(KStream<Object, Object> stream, StreamDataType keyType, StreamDataType valueType) {
+        return withoutSchemaIdHeaders(stream, keyType, valueType, name);
+    }
+
+    /**
+     * Same as {@link #withoutSchemaIdHeaders(KStream, StreamDataType, StreamDataType)}, for the other stream of a
+     * join, which needs a step name of its own.
+     */
+    protected KStream<Object, Object> withoutSchemaIdHeadersOfOtherStream(KStreamWrapper other) {
+        return withoutSchemaIdHeaders(other.stream, other.keyType(), other.valueType(), name != null ? name + "-other" : null);
+    }
+
+    private static KStream<Object, Object> withoutSchemaIdHeaders(KStream<Object, Object> stream, StreamDataType keyType, StreamDataType valueType, String stepName) {
         final var schemaIdHeaders = ExecutionContext.INSTANCE.notationLibrary().schemaIdHeaders();
         final var removeKey = !isBytes(keyType);
         final var removeValue = !isBytes(valueType);
         final FixedKeyProcessorSupplier<Object, Object, Object> supplier = () -> new RemoveSchemaIdHeadersProcessor(schemaIdHeaders, removeKey, removeValue);
-        if (name == null) return stream.processValues(supplier);
-        return stream.processValues(supplier, Named.as(removeSchemaIdHeadersStepName(name)));
+        if (stepName == null) return stream.processValues(supplier);
+        return stream.processValues(supplier, Named.as(removeSchemaIdHeadersStepName(stepName)));
     }
 
     // Kafka Streams allows names of at most 249 characters. A cut name gets a hash of the full name, so two long

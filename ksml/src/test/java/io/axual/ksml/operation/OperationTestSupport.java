@@ -88,6 +88,7 @@ import org.apache.kafka.streams.kstream.SessionWindowedCogroupedKStream;
 import org.apache.kafka.streams.kstream.SessionWindowedKStream;
 import org.apache.kafka.streams.kstream.TimeWindowedCogroupedKStream;
 import org.apache.kafka.streams.kstream.TimeWindowedKStream;
+import org.mockito.Answers;
 
 import java.time.Duration;
 import java.util.List;
@@ -381,9 +382,19 @@ final class OperationTestSupport {
         return new TimeWindowedKStreamWrapper(mock(TimeWindowedKStream.class), Duration.ofMinutes(1), Duration.ofMinutes(1), key(), value());
     }
 
-    @SuppressWarnings("unchecked")
     static KStreamWrapper kStream() {
-        return new KStreamWrapper(mock(KStream.class), key(), value());
+        return new KStreamWrapper(mockStream(), key(), value());
+    }
+
+    /**
+     * A mocked stream that returns itself from the step that removes the schema id headers. It uses an answer, not
+     * when(), so it can be made inside the stubbing of another mock.
+     */
+    @SuppressWarnings("unchecked")
+    static KStream<Object, Object> mockStream() {
+        return mock(KStream.class, invocation -> "processValues".equals(invocation.getMethod().getName())
+                ? invocation.getMock()
+                : Answers.RETURNS_DEFAULTS.answer(invocation));
     }
 
     @SuppressWarnings("unchecked")

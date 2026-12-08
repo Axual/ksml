@@ -27,8 +27,9 @@ import org.apache.kafka.streams.processor.api.FixedKeyRecord;
 
 /**
  * Forwards each record with its own copy of the headers, without the schema id headers that Kafka Streams copied
- * from the input record. Placed just before a sink to an output topic, so the serializer adds the only schema id
- * header. The copy also keeps headers that the serializer adds away from other branches of the stream.
+ * from the input record. Placed just before KSML writes a stream to an output topic, a repartition topic or a store,
+ * so the serializer adds the only schema id header. The copy also keeps headers that the serializer adds away from
+ * other branches of the stream.
  * The headers of a side that is written as {@code bytes} stay, because those bytes are written as they came in.
  */
 public class RemoveSchemaIdHeadersProcessor implements FixedKeyProcessor<Object, Object, Object> {

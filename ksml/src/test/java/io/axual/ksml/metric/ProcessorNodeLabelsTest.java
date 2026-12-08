@@ -139,6 +139,7 @@ class ProcessorNodeLabelsTest {
                 // Read by one pipeline
                 Map.entry("stock_updates", stock),
                 // The repartition of groupBy, named after it
+                Map.entry("stable_stock_groupBy-remove-schema-id-headers", stock),
                 Map.entry("stable_stock_groupBy", stock),
                 Map.entry("stable_stock_groupBy-repartition-filter", stock),
                 Map.entry("stable_stock_groupBy-repartition-sink", stock),

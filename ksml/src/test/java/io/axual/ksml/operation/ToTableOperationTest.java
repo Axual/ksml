@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.mockStream;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueStore;
 import static io.axual.ksml.operation.OperationTestSupport.kStream;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
@@ -39,7 +40,6 @@ import static io.axual.ksml.operation.OperationTestSupport.storeConfig;
 import static io.axual.ksml.operation.OperationTestSupport.value;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -67,7 +67,7 @@ class ToTableOperationTest extends OperationTestBase {
     @DisplayName("toTable on a stream without a store still passes the key and value serdes")
     @SuppressWarnings("unchecked")
     void applyToStreamWithoutStorePassesSerdes() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> stream = mockStream();
         final var operation = new ToTableOperation(storeConfig("toTable"));
         final var context = mockContext();
 

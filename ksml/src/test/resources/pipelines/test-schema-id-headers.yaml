@@ -1,7 +1,8 @@
 # $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
 
 # KSML removes the schema id headers that Kafka Streams copies from the input record before every write to an
-# output topic. Other headers stay. The test registers the notations renamed_json and header_avro.
+# output topic, a repartition topic or a store. Other headers stay. The test registers the notations renamed_json,
+# header_avro and prefix_avro.
 
 streams:
   events:
@@ -20,6 +21,10 @@ streams:
     topic: avroOutput
     keyType: string
     valueType: header_avro:SensorData
+  prefixOutput:
+    topic: prefixOutput
+    keyType: string
+    valueType: prefix_avro:SensorData
   rawEvents:
     topic: rawEvents
     keyType: string
@@ -61,3 +66,13 @@ pipelines:
           expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
           resultType: header_avro:SensorData
     to: avroOutput
+
+  to_repartitioned_avro:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
+          resultType: prefix_avro:SensorData
+      - type: repartition
+    to: prefixOutput

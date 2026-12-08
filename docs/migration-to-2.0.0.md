@@ -166,7 +166,7 @@ KSML creates the registry client when it starts, so incomplete TLS settings stop
 
 Kafka Streams copies the headers of an input record to every record that comes from it. KSML 1.x wrote these headers to the output topic too. When the input record had its schema id in a header (Apicurio with `apicurio.registry.headers.enabled: true`, or Confluent with `HeaderSchemaIdSerializer`), the output record kept the old id. A reader that looks at the header first, such as an Apicurio deserializer with headers enabled or a Confluent deserializer with its defaults, then used the schema of the input record and failed or read wrong data. When the serializer of the output also wrote a schema id header, the record had two.
 
-KSML 2.0.0 removes these headers before it writes a record with `to` or `toTopicNameExtractor`, for every format, also when the output is not written with a schema registry:
+KSML 2.0.0 removes these headers before it writes a record with `to` or `toTopicNameExtractor`, and before it writes the records of a stream to a repartition topic or a state store, for every format, also when the output is not written with a schema registry:
 
 * `__key_schema_id` and `__value_schema_id` (Confluent).
 * Every header that starts with `apicurio.key.` or `apicurio.value.`, and `apicurio.protobuf.type` and `apicurio.protobuf.type.key` (Apicurio).
@@ -181,7 +181,9 @@ What you need to do:
 * If a consumer of an output topic needs one of these headers, set it with a header name that is not in the list above. A header with one of these names is removed, also when your own code sets it, unless that side of the output is written as `bytes`.
 * A `toTopicNameExtractor` function and the `partitioner` of a `to` step no longer see these headers. If one of them reads a schema id header, read it in an earlier step instead.
 
-KSML does not remove the headers from the repartition topics that Kafka Streams writes. When the input record has a `__value_schema_id` header and a step before the repartition changes the value into another `confluent_avro` schema, the step after the repartition reads the value with the schema of the input record. The same applies to state stores with `dsl.store.format: HEADERS` and their changelog topics. Producers of the input topic that write the schema id in the payload, the Confluent default, are not affected.
+The steps that write the records of a stream to a repartition topic or a state store remove the headers too: `groupBy` and `groupByKey` on a stream, `repartition`, `toTable`, the `join`, `leftJoin` and `outerJoin` of two streams (on both streams), and the `join` and `leftJoin` of a stream with a table (on the stream). Without this, when the input record has a `__value_schema_id` header and a step before the repartition changes the value into another `confluent_avro` schema, the step after the repartition reads the value with the schema of the input record and KSML stops. Stores with `dsl.store.format: HEADERS` and their changelog topics would have the same problem.
+
+Kafka Streams writes some internal topics and stores without a KSML step before them, and these keep the headers: the store and changelog topic of a table that is read from a topic, the repartition topic of `groupBy` on a table, and the stores of a join of two tables. After a `groupBy` on a table or a join of two tables that changes the value into another schema, a reader of these topics and stores can still use the schema of the input record. Producers of the input topic that write the schema id in the payload, the Confluent default, are not affected.
 
 ## Protobuf records are read with the local schema
 
