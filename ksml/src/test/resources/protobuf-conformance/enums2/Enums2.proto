@@ -1,0 +1,12 @@
+syntax = "proto2";
+package conformance;
+
+enum Shade {
+  LIGHT = 1;
+  DARK = 3;
+}
+
+message Enums2 {
+  optional Shade shade = 1;
+  repeated Shade shades = 2;
+}

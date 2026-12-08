@@ -191,7 +191,7 @@ the runner collects `*.yaml` / `*.yml` files from its **direct children only** (
 To test files in nested folders, pass each subdirectory explicitly:
 
 ```bash
-java -Djava.security.manager=allow \
+java --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow \
   -cp "ksml-test-runner/target/ksml-test-runner-1.2.0-SNAPSHOT.jar:ksml-test-runner/target/libs/*" \
   io.axual.ksml.testrunner.KSMLTestRunner \
   path/to/test1.yaml path/to/tests/
@@ -200,7 +200,7 @@ java -Djava.security.manager=allow \
 Or using the JAR directly (the manifest classpath expects `libs/` next to the JAR):
 
 ```bash
-java -Djava.security.manager=allow \
+java --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow \
   -jar ksml-test-runner/target/ksml-test-runner-1.2.0-SNAPSHOT.jar \
   path/to/test1.yaml path/to/tests/
 ```
@@ -215,7 +215,7 @@ The exit code is `0` if all tests pass, `1` otherwise.
    - **Module:** `ksml-test-runner`
    - **Main class:** `io.axual.ksml.testrunner.KSMLTestRunner`
    - **Program arguments:** path(s) to your test YAML file(s), e.g. `src/test/resources/sample-filter-test.yaml`
-   - **VM options:** `-Djava.security.manager=allow`
+   - **VM options:** `--enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow`
    - **Use classpath of module:** `ksml-test-runner`
 4. Click **Run**.
 
@@ -233,14 +233,14 @@ docker run --rm \
   -v ./my-tests:/tests \
   --entrypoint java \
   axual/ksml:local \
-  -Djava.security.manager=allow -jar /opt/ksml/ksml-test.jar /tests/my-test.yaml
+  --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar /opt/ksml/ksml-test.jar /tests/my-test.yaml
 
 # Run every *.yaml / *.yml test inside a directory (walked recursively)
 docker run --rm \
   -v ./my-tests:/tests \
   --entrypoint java \
   axual/ksml:local \
-  -Djava.security.manager=allow -jar /opt/ksml/ksml-test.jar /tests/
+  --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar /opt/ksml/ksml-test.jar /tests/
 ```
 
 Letting the runner expand the directory inside the container avoids shell glob

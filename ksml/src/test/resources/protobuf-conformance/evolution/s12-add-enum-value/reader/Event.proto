@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package conformance;
+
+enum Status {
+  ACTIVE = 0;
+  INACTIVE = 1;
+  PENDING = 2;
+}
+
+message Event {
+  string name = 1;
+  Status status = 2;
+}

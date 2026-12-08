@@ -23,6 +23,44 @@
       "description" : "Path to externalized Python modules",
       "examples" : [ "modules" ]
     },
+    "notations" : {
+      "type" : "object",
+      "additionalProperties" : false,
+      "patternProperties" : {
+        "^[a-zA-Z]\\w*$" : {
+          "type" : "object",
+          "additionalProperties" : false,
+          "description" : "A notation with its settings; streams use the entry name as their notation, for example myProtobuf:Order",
+          "properties" : {
+            "type" : {
+              "type" : "string",
+              "description" : "The notation type; it uses the mock registry of the test runner",
+              "enum" : [ "apicurio_protobuf", "confluent_protobuf" ]
+            },
+            "wireFormat" : {
+              "type" : "string",
+              "description" : "Only for apicurio_protobuf: the wire format of the records. This version accepts only apicurio",
+              "default" : "apicurio",
+              "enum" : [ "apicurio", "confluent" ]
+            },
+            "extraFields" : {
+              "type" : "string",
+              "description" : "What to do with fields that are not in the schema. This version accepts only fail",
+              "default" : "fail",
+              "enum" : [ "fail", "drop" ]
+            },
+            "writerSchemaCheck" : {
+              "type" : "string",
+              "description" : "What to do when the writer schema of a record does not match the schema of the definition. This version accepts only fail",
+              "default" : "fail",
+              "enum" : [ "fail", "warn" ]
+            }
+          },
+          "required" : [ "type" ]
+        }
+      },
+      "description" : "Named notations with their settings, such as extraFields; streams use the name as their notation"
+    },
     "streams" : {
       "type" : "object",
       "additionalProperties" : false,

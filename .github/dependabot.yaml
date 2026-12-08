@@ -25,12 +25,17 @@ updates:
       # and a group without "patterns" beats "org.graalvm.*".
       graalvm:
         patterns: [ "org.graalvm.*" ]
+      # Wire and the Apicurio and Confluent serdes print the registered schema text and
+      # write the bytes in front of each record, so an update can change both.
+      # ProtobufSchemaPrintingGoldenTest in the ksml module fails when that happens.
+      schema-serdes:
+        patterns: [ "com.squareup.wire:*", "io.apicurio:*", "io.confluent:*" ]
       dev-deps:
         dependency-type: "development"
-        exclude-patterns: [ "org.graalvm.*" ]
+        exclude-patterns: [ "org.graalvm.*", "com.squareup.wire:*", "io.apicurio:*", "io.confluent:*" ]
       prod-deps:
         dependency-type: "production"
-        exclude-patterns: [ "org.graalvm.*" ]
+        exclude-patterns: [ "org.graalvm.*", "com.squareup.wire:*", "io.apicurio:*", "io.confluent:*" ]
   - package-ecosystem: "pip"
     directory: "/"
     schedule:

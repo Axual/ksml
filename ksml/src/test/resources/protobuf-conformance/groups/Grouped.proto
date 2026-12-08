@@ -1,0 +1,9 @@
+syntax = "proto2";
+package conformance;
+
+message Grouped {
+  optional string id = 1;
+  optional group Result = 2 {
+    optional string url = 3;
+  }
+}

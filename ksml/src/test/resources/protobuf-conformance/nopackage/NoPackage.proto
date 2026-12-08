@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+message NoPackage {
+  string id = 1;
+  Part part = 2;
+}
+
+message Part {
+  int32 number = 1;
+}

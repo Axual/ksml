@@ -44,6 +44,9 @@ public @interface JsonSchema {
     /** Default value, emitted as the JSON Schema {@code default}. */
     String defaultValue() default "";
 
+    /** The only values a string may have, emitted as the JSON Schema {@code enum} array. */
+    String[] allowedValues() default {};
+
     /** Example values, emitted as the JSON Schema {@code examples} array. */
     String[] examples() default {};
 

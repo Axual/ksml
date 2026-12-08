@@ -60,6 +60,7 @@ tests:
 | `definition` | yes | Path to the KSML pipeline definition YAML (relative to the test file, on the classpath, or absolute). |
 | `schemaDirectory` | no | Path to schema files. Required when any stream uses a schema-bearing notation like `avro:Foo`. |
 | `moduleDirectory` | no | Path to externalized Python modules accessible to the pipeline. |
+| `notations` | no | Map of named Protobuf notations with their settings. See [Notations](#notations). |
 | `streams` | no | Map of named topic+type bindings, referenced by `to:` and `on:`. See below. |
 | `tests` | yes | Map of named tests. Must contain at least one entry. See below. |
 
@@ -76,15 +77,58 @@ The `streams:` map declares every Kafka topic the test suite produces to or asse
 Type strings follow KSML's standard type grammar — the same one `StreamDefinitionParser` uses in pipeline yamls:
 
 - **Schema-less notations** (`string`, `long`, `int`, `boolean`, `bytes`, `json`, `binary`) may appear unqualified.
-- **Schema-bearing notations** (`avro`, `confluent_avro`, `apicurio_avro`) **must** be qualified with a schema name (e.g., `avro:SensorData`). The named schema is loaded from `schemaDirectory` and registered in an in-memory mock registry under `<topic>-key` / `<topic>-value`.
+- **Schema-bearing notations** (`avro`, `confluent_avro`, `apicurio_avro`, `protobuf`, `apicurio_protobuf`, `protobuf_cf`, `confluent_protobuf`) **must** be qualified with a schema name (e.g., `avro:SensorData`). The named schema is loaded from `schemaDirectory` and registered in an in-memory mock registry under `<topic>-key` / `<topic>-value`.
 - **Bare schema-bearing notations** (e.g., `confluent_avro` without `:Schema`) are rejected — the test runner has no real registry to resolve them against.
 
-**Note:** The test runner supports: `string`, `int`, `long`, `boolean`, `bytes`, `json`, `binary`, `avro`, `confluent_avro`, `apicurio_avro`.
+**Note:** The test runner supports: `string`, `int`, `long`, `boolean`, `bytes`, `json`, `binary`, `avro`, `confluent_avro`, `apicurio_avro`, `protobuf`, `apicurio_protobuf`, `protobuf_cf`, `confluent_protobuf`.
 
 `apicurio_avro` is backed by a Confluent-compatible mock registry. It works for logic-level tests, but uses 
 Confluent wire format rather than Apicurio's.
 
-The following notations are **not yet supported** and will produce a runtime error if used: `xml`, `csv`, `protobuf`, `json_schema`.
+The following notations are **not yet supported** and will produce a runtime error if used: `xml`, `csv`, `json_schema`.
+
+### Protobuf
+
+For a Protobuf stream, put the `.proto` file of the message in `schemaDirectory`, with the files it imports. The test runner registers the `.proto` and its imports under the subject of the topic, as a producer with auto-register would do.
+
+- `protobuf` and `apicurio_protobuf` use a mock Apicurio registry and the Apicurio wire format.
+- `protobuf_cf` and `confluent_protobuf` use a mock Confluent registry and the Confluent wire format.
+
+The runner itself knows only `apicurio_protobuf` and `confluent_protobuf` by default. A definition that uses `protobuf` or `protobuf_cf` needs an entry with that name in the `notations` section of `ksml-runner.yaml`.
+
+The values in `messages` and in `records` are dicts with the field names of the message. Internal topics, such as the changelog of a store, are written without a registry, as in the real runner.
+
+```yaml
+schemaDirectory: schemas                   # holds SensorReading.proto and the files it imports
+streams:
+  sensor_source:
+    topic: ksml_sensor_protobuf
+    valueType: "protobuf:SensorReading"
+```
+
+### Notations
+
+The `notations:` map gives a Protobuf notation its own name and settings, as the `notations` section of the runner configuration does. A stream uses the name as its notation (e.g., `sensor_protobuf:SensorReading`). Each key matches `^[a-zA-Z][a-zA-Z0-9_]*$`.
+
+| Field | Required | Default | Description |
+|---|---|---|---|
+| `type` | yes | | `apicurio_protobuf` or `confluent_protobuf`. |
+| `wireFormat` | no | `apicurio` | Only for `apicurio_protobuf`. The wire format of the records. |
+| `extraFields` | no | `fail` | What to do with a field that the message does not have, `fail` or `drop`. |
+| `writerSchemaCheck` | no | `fail` | What to do when a record was written with another schema than the one of the stream, `fail` or `warn`. |
+
+This version accepts only the default value of each setting, as the runner does. Another value, or a setting that the type does not have (such as `wireFormat` on `confluent_protobuf`), gives an ERROR result that names the setting. An unknown field or type in the `notations:` map is refused when the file is read.
+
+```yaml
+notations:
+  sensor_protobuf:
+    type: confluent_protobuf
+    extraFields: fail
+streams:
+  sensor_source:
+    topic: ksml_sensor_protobuf
+    valueType: "sensor_protobuf:SensorReading"
+```
 
 ### Tests
 
@@ -213,7 +257,7 @@ docker run --rm \
   -v ./my-tests:/tests \
   --entrypoint java \
   axual/ksml:latest \
-  -Djava.security.manager=allow -jar /opt/ksml/ksml-test.jar \
+  --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar /opt/ksml/ksml-test.jar \
   /tests/my-test.yaml
 ```
 
@@ -224,7 +268,7 @@ docker run --rm \
   -v ./my-tests:/tests \
   --entrypoint java \
   axual/ksml:latest \
-  -Djava.security.manager=allow -jar /opt/ksml/ksml-test.jar \
+  --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar /opt/ksml/ksml-test.jar \
   /tests/
 ```
 

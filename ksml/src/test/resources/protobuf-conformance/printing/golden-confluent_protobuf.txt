@@ -1,0 +1,66 @@
+== subject common/money.proto
+references: []
+syntax = "proto3";
+package conformance.common;
+
+message Money {
+  string currency = 1;
+  int64 cents = 2;
+}
+== subject input-value
+references: [common/money.proto]
+package conformance;
+
+import "common/money.proto";
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+message Printed {
+  optional string id = 1 [json_name = "id"];
+  repeated .conformance.Printed.CountsEntry counts = 2 [json_name = "counts"];
+  optional .conformance.common.Money total = 3 [json_name = "total"];
+  optional .google.protobuf.Timestamp created = 4 [json_name = "created"];
+  optional bytes magic = 5 [
+    default = \001\377ab,
+    json_name = "magic"
+  ];
+
+  message CountsEntry {
+    option map_entry = true;
+  
+    optional string key = 1 [json_name = "key"];
+    optional int32 value = 2 [json_name = "value"];
+  }
+}
+
+extend .google.protobuf.FieldOptions {
+  optional string label = 50002 [json_name = "label"];
+}
+== subject output-value
+references: [common/money.proto]
+package conformance;
+
+import "common/money.proto";
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+message Printed {
+  optional string id = 1;
+  repeated .conformance.Printed.CountsEntry counts = 2;
+  optional .conformance.common.Money total = 3;
+  optional .google.protobuf.Timestamp created = 4;
+  optional bytes magic = 5 [default = \001\377ab];
+
+  message CountsEntry {
+    option map_entry = true;
+  
+    optional string key = 1 [json_name = "key"];
+    optional int32 value = 2 [json_name = "value"];
+  }
+}
+
+extend .google.protobuf.FieldOptions {
+  optional string label = 50002;
+}
+== output record
+value: 0000000004000a02703112050a0161100112050a016210021a070a034555521064220608a087dad8062a0200ff

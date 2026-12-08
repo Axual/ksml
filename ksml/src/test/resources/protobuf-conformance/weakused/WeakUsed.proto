@@ -1,0 +1,9 @@
+syntax = "proto3";
+package conformance;
+
+import weak "used/used.proto";
+
+message WeakUsed {
+  string id = 1;
+  conformance.used.Used used = 2;
+}

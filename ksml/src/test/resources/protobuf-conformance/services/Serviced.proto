@@ -1,0 +1,10 @@
+syntax = "proto3";
+package conformance;
+
+message Serviced {
+  string id = 1;
+}
+
+service OrderService {
+  rpc Get(Serviced) returns (Serviced);
+}

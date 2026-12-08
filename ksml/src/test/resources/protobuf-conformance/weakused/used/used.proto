@@ -1,0 +1,6 @@
+syntax = "proto3";
+package conformance.used;
+
+message Used {
+  string id = 1;
+}

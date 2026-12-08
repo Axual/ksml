@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package io.axual.ksml.example.common;
+
+enum Unit {
+  UNIT_UNSPECIFIED = 0;
+  CELSIUS = 1;
+  FAHRENHEIT = 2;
+}

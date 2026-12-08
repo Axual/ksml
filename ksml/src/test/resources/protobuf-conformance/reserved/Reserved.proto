@@ -1,0 +1,16 @@
+syntax = "proto3";
+package conformance;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.FieldOptions {
+  string label = 50001;
+}
+
+message Reserved {
+  option deprecated = true;
+  reserved 2, 15, 9 to 11;
+  reserved "old_name";
+  string id = 1 [deprecated = true, (label) = "key"];
+  int32 count = 3 [json_name = "cnt"];
+}

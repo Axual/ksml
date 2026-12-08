@@ -1,0 +1,28 @@
+name: "A setting that the notation type does not accept"
+definition: pipelines/test-filter-protobuf-notations.yaml
+schemaDirectory: schemas
+
+notations:
+  sensor_protobuf:
+    type: confluent_protobuf
+    wireFormat: apicurio
+
+streams:
+  sensor_source:
+    topic: ksml_sensor_protobuf
+    keyType: string
+    valueType: "sensor_protobuf:SensorReading"
+
+tests:
+  never_runs:
+    produce:
+      - to: sensor_source
+        messages:
+          - key: "s1"
+            value:
+              name: "s1"
+              color: "blue"
+    assert:
+      - on: sensor_source
+        code: |
+          assert False, "the notation setting must stop the test before this point"

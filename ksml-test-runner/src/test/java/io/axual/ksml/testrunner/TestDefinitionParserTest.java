@@ -21,10 +21,17 @@ package io.axual.ksml.testrunner;
  */
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -269,5 +276,74 @@ class TestDefinitionParserTest {
         var path = resource("advance-wall-clock-invalid.yaml");
         var e = assertThrows(TestDefinitionException.class, () -> parser.parse(path));
         assertTrue(e.getMessage().contains("Invalid 'advanceWallClockTime' in produce block to 'input' in test 'bad_time_step'"), e.getMessage());
+    }
+
+    @Test
+    void parsesNotationsBlock()throws IOException {
+        var suite = parser.parse(resource("sample-filter-test-protobuf-notations.yaml"));
+        var notation = suite.notations().get("sensor_protobuf");
+        assertNotNull(notation, "notation 'sensor_protobuf' not parsed");
+        assertEquals(NotationDefinition.CONFLUENT_PROTOBUF, notation.type());
+        assertEquals(Map.of("extraFields", "fail", "writerSchemaCheck", "fail"), notation.settings());
+    }
+
+    @Test
+    void suiteWithoutNotationsBlockHasNoNotations() throws IOException {
+        assertTrue(parser.parse(resource("sample-filter-test.yaml")).notations().isEmpty());
+    }
+
+    static Stream<Arguments> invalidNotations() {
+        return Stream.of(
+                Arguments.of("""
+                          my_proto:
+                            type: apicurio_protobuf
+                            extraField: drop
+                        """, List.of("Notation 'my_proto' has the unknown field 'extraField'",
+                        "extraFields, type, wireFormat, writerSchemaCheck")),
+                Arguments.of("""
+                          my_proto:
+                            type: protobuf
+                        """, List.of("Notation 'my_proto' has the type 'protobuf'; allowed types: apicurio_protobuf, confluent_protobuf")),
+                Arguments.of("""
+                          my_proto:
+                            extraFields: fail
+                        """, List.of("Missing required field 'type'")),
+                Arguments.of("""
+                          - my_proto
+                        """, List.of("'notations' must be a map")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidNotations")
+    void rejectsInvalidNotations(String notations, List<String> expectedTexts, @TempDir Path dir) throws IOException {
+        var path = suiteWithNotations(dir, notations);
+        var e = assertThrows(TestDefinitionException.class, () -> parser.parse(path));
+        for (var text : expectedTexts) {
+            assertTrue(e.getMessage().contains(text), e.getMessage());
+        }
+    }
+
+    private static Path suiteWithNotations(Path dir, String notations) throws IOException {
+        var file = dir.resolve("suite.yaml");
+        Files.writeString(file, """
+                definition: pipelines/test-passthrough.yaml
+                notations:
+                """ + notations + """
+                streams:
+                  source:
+                    topic: input_topic
+                tests:
+                  one:
+                    produce:
+                      - to: source
+                        messages:
+                          - key: "k1"
+                            value: "v1"
+                    assert:
+                      - on: source
+                        code: |
+                          assert len(records) == 1
+                """);
+        return file;
     }
 }

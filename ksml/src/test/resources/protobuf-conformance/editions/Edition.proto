@@ -1,0 +1,6 @@
+edition = "2023";
+package conformance;
+
+message Edition {
+  string id = 1;
+}

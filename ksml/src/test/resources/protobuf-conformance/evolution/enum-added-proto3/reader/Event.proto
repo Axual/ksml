@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package conformance;
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  RED = 1;
+}
+
+message Event {
+  string id = 1;
+  Color color = 2;
+}

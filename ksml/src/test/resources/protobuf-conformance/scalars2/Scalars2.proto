@@ -1,0 +1,13 @@
+syntax = "proto2";
+package conformance;
+
+message Scalars2 {
+  required string id = 1;
+  optional int32 count = 2 [default = 7];
+  optional double ratio = 3;
+  optional bool flag = 4;
+  optional bytes data = 5;
+  repeated sint64 values = 6;
+  optional string label = 7 [default = "none"];
+  repeated int32 packed = 8 [packed = true];
+}

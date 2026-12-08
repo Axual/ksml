@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package conformance;
+
+message Event {
+  string name = 1;
+  oneof payload {
+    string text = 2;
+    int32 count = 3;
+  }
+}

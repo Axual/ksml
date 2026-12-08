@@ -1,0 +1,85 @@
+== subject common/money.proto
+references: []
+// Proto schema formatted by Wire, do not edit.
+// Source: 
+
+syntax = "proto3";
+
+package conformance.common;
+
+message Money {
+  string currency = 1;
+
+  int64 cents = 2;
+}
+== subject google/protobuf/descriptor.proto
+references: []
+sha256: ab6b9e09324bf13b844e77d67fae61f4de7c586fb9d9b9da2717ca6364e60915
+== subject google/protobuf/timestamp.proto
+references: []
+// Proto schema formatted by Wire, do not edit.
+// Source: 
+
+syntax = "proto3";
+
+package google.protobuf;
+
+option java_package = "com.google.protobuf";
+option java_outer_classname = "TimestampProto";
+option java_multiple_files = true;
+option cc_enable_arenas = true;
+option csharp_namespace = "Google.Protobuf.WellKnownTypes";
+option go_package = "google.golang.org/protobuf/types/known/timestamppb";
+option objc_class_prefix = "GPB";
+
+message Timestamp {
+  int64 seconds = 1;
+
+  int32 nanos = 2;
+}
+== subject input-value
+references: [google/protobuf/descriptor.proto, google/protobuf/timestamp.proto, common/money.proto]
+// Proto schema formatted by Wire, do not edit.
+// Source: 
+
+package conformance;
+
+import "common/money.proto";
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+message Printed {
+  optional string id = 1;
+
+  map<string, int32> counts = 2;
+
+  optional .conformance.common.Money total = 3;
+
+  optional .google.protobuf.Timestamp created = 4;
+
+  optional bytes magic = 5 [default = \001\377ab];
+}
+== subject output-value
+references: [google/protobuf/timestamp.proto, common/money.proto, google/protobuf/descriptor.proto]
+// Proto schema formatted by Wire, do not edit.
+// Source: 
+
+package conformance;
+
+import "common/money.proto";
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+message Printed {
+  optional string id = 1;
+
+  map<string, int32> counts = 2;
+
+  optional .conformance.common.Money total = 3;
+
+  optional .google.protobuf.Timestamp created = 4;
+
+  optional bytes magic = 5 [default = \001\377ab];
+}
+== output record
+value: 0000002716090a075072696e7465640a02703112050a0161100112050a016210021a070a034555521064220608a087dad8062a0200ff

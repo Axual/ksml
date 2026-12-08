@@ -1,0 +1,25 @@
+streams:
+  sensor_source:
+    topic: ksml_sensor_protobuf
+    keyType: string
+    valueType: protobuf:SensorReading
+  sensor_latest:
+    topic: ksml_sensor_protobuf_latest
+    keyType: string
+    valueType: protobuf:SensorReading
+
+functions:
+  keep_highest:
+    type: reducer
+    expression: value1 if value1["value"] >= value2["value"] else value2
+    resultType: protobuf:SensorReading
+
+pipelines:
+  highest_pipeline:
+    from: sensor_source
+    via:
+      - type: groupByKey
+      - type: reduce
+        reducer: keep_highest
+      - type: toStream
+    to: sensor_latest

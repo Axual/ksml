@@ -90,6 +90,15 @@ The parity tests compare KSML with plain Kafka Streams. See `developerdocs/parit
 - A new or changed operation needs a parity case.
 - After changing `ParityCase` or `DockerParity`, run one case in Docker mode, because test driver mode cannot show class path problems of the reference app. Build the image with `./build-local-docker.sh`, delete `ksml/target/parity-report-docker/`, and run the case with `-Dparity.mode=docker`. Docker mode never fails a test, so read `ksml/target/parity-report-docker/summary.tsv` and look for `DIFF`, `HARNESS-ERROR` or `MARKER-GONE`. Stop the brokers afterwards (see `developerdocs/parity-tests.md`).
 
+### Protobuf conformance tests
+
+The conformance suite checks the Protobuf notations against the Protobuf design. See `developerdocs/protobuf-conformance.md`.
+
+- Run it with `mvn test -pl ksml -am -Dtest='Protobuf*ConformanceTest,ProtobufSchemaPrintingGoldenTest,ConformanceDescriptorsTest' -Dsurefire.failIfNoSpecifiedTests=false`.
+- If a case says "case passes now, remove the marker", remove its gap marker in the same PR.
+- If `ProtobufSchemaPrintingGoldenTest` fails after a library update and the change is expected, run it once with `-Dprotobuf.golden.update=true`, review the diff of the golden files, and run it again without the property.
+- After changing a `.proto` file in `ksml/src/test/resources/protobuf-conformance/`, run `generate-descriptors.sh` in that folder (it needs `protoc`) and commit the result.
+
 ## Docs examples
 
 ### How to write them
