@@ -1977,6 +1977,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#protobuf-registry-calls-end-after-10-seconds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf registry calls end after 10 seconds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#protobuf-parts-that-are-not-in-this-version-yet" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2589,6 +2600,17 @@
     <span class="md-ellipsis">
       
         Joins of Protobuf keys of two writers stop at startup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protobuf-registry-calls-end-after-10-seconds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf registry calls end after 10 seconds
       
     </span>
   </a>
@@ -3215,6 +3237,9 @@
 <li>A Python function that reads the store of such a table or global table, because <code>get()</code> can return <code>None</code> for a key that is in the table. The way out is the same as for the join.</li>
 </ul>
 <p>The error names the join or the function, the table and the way out.</p>
+<h3 id="protobuf-registry-calls-end-after-10-seconds">Protobuf registry calls end after 10 seconds</h3>
+<p>A Protobuf write calls the schema registry with the registry settings of the notation, and each call now ends after 10 seconds. Before, a write to a registry that did not answer could wait without an end. If your registry can take longer than 10 seconds to answer, KSML now stops with "did not answer within 10 seconds". With the Confluent Protobuf notation, set <code>http.read.timeout.ms</code> in the notation config to a larger value: the time limit is then that value.</p>
+<p>Java code that uses the Confluent Protobuf module gets <code>http.read.timeout.ms</code> and <code>http.connect.timeout.ms</code> of 10000 when it does not set them, and the time limit also covers the retries of the client. With <code>use.schema.id</code>, a schema id that the registry does not know follows the error handler. See <a href="../reference/configuration-reference/#schema-registry-errors-of-protobuf-notations">Schema registry errors of Protobuf notations</a>.</p>
 <h3 id="protobuf-parts-that-are-not-in-this-version-yet">Protobuf parts that are not in this version yet</h3>
 <ul>
 <li>A <code>uint64</code> value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.</li>

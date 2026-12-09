@@ -1878,6 +1878,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#schema-registry-errors-of-protobuf-notations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Schema registry errors of Protobuf notations
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2423,6 +2434,17 @@
     <span class="md-ellipsis">
       
         Records that KSML can not write
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#schema-registry-errors-of-protobuf-notations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Schema registry errors of Protobuf notations
       
     </span>
   </a>
@@ -3047,6 +3069,13 @@ server is present. In production using a schema server is preferred.</p>
 </table>
 <p>With <code>continueOnFail</code>, KSML still stops when the error comes from the schema registry or the network, for example when the registry can not be reached or refuses the login. The record itself is fine in that case, so KSML does not skip it, and writes it after a restart.</p>
 <p>The log line names the topic and the reason. It shows the key and the value only when <code>logPayload</code> is <code>true</code>.</p>
+<h4 id="schema-registry-errors-of-protobuf-notations">Schema registry errors of Protobuf notations</h4>
+<p>The Protobuf notations call the schema registry when they write a record, with the registry settings of the notation: authentication, TLS and mutual TLS, and the proxy. A read does not call the registry, because KSML reads Protobuf with the local schema. Each call ends after 10 seconds. A Confluent Protobuf notation that sets <code>http.read.timeout.ms</code> or <code>http.connect.timeout.ms</code> above 10000 gets the larger value as the time limit. A registry error then gets one of two kinds:</p>
+<ul>
+<li>The registry can not be reached: no answer within the time limit, HTTP 401, 403 or 5xx, or a TLS error. KSML always stops, with every handler, because the record itself is fine. The first line of the error names the registry, the subject or the schema id, and the cause.</li>
+<li>A Protobuf record has a header that KSML can not read. This is a problem of the record, so the handler decides, and <code>continueOnFail</code> skips the record.</li>
+</ul>
+<p>Avro and JSON Schema notations keep the behaviour described above.</p>
 <h3 id="stopping-ksml">Stopping KSML</h3>
 <p>When an error stops processing, KSML closes Kafka Streams and exits with code 1, so Docker or Kubernetes can restart it. This happens with the <code>stopOnFail</code> handler, with <code>retryOnFail</code> for a record that can not be serialized, and with errors KSML cannot handle, for example when a producer can not send a record. Errors handled with <code>continueOnFail</code> do not stop KSML.</p>
 <p>On SIGTERM (for example <code>docker stop</code> or a Kubernetes pod stop), KSML commits the offsets of processed records and closes Kafka Streams before it exits. This can take up to 25 seconds, so give the container enough time:</p>
