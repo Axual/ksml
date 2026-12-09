@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
 
@@ -108,6 +109,16 @@ class ConfluentProtobufNotationProviderTest {
         assertThat(new ConfluentRegistryCalls().describe(lookup, new Object[]{"orders", null, "topic", null, null, 0, -1}))
                 .isEqualTo("looked up the subject of the topic");
         assertThat(new ConfluentRegistryCalls().fetchesById(lookup)).isFalse();
+    }
+
+    @Test
+    @DisplayName("A registry call ends after 10 seconds, or after a larger HTTP timeout of the notation")
+    void callTimeout_isTheLargerOfTenSecondsAndTheHttpTimeouts() {
+        assertThat(ConfluentProtobufNotationProvider.callTimeout(Map.of())).isEqualTo(Duration.ofSeconds(10));
+        assertThat(ConfluentProtobufNotationProvider.callTimeout(Map.of("http.read.timeout.ms", 5000))).isEqualTo(Duration.ofSeconds(10));
+        assertThat(ConfluentProtobufNotationProvider.callTimeout(Map.of("http.read.timeout.ms", 30000))).isEqualTo(Duration.ofSeconds(30));
+        assertThat(ConfluentProtobufNotationProvider.callTimeout(Map.of("http.read.timeout.ms", "20000", "http.connect.timeout.ms", "25000")))
+                .isEqualTo(Duration.ofSeconds(25));
     }
 
     private static void invoke(Method method, Object target, Object... args) throws Throwable {

@@ -35,6 +35,7 @@ import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchemaProvider;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializerConfig;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +80,22 @@ public class ConfluentProtobufNotationProvider extends VendorNotationProvider {
                 config.requestHeaders());
         // The HTTP timeouts end each request, the guard ends the whole call with the retries of the client
         final var guard = new RegistryCallGuard(String.join(",", config.getSchemaRegistryUrls()),
-                entryName != null ? entryName : name(), RegistryCallGuard.CALL_TIMEOUT, new ConfluentRegistryCalls());
+                entryName != null ? entryName : name(), callTimeout(configs), new ConfluentRegistryCalls());
         return guard.wrap(SchemaRegistryClient.class, client);
+    }
+
+    /**
+     * Returns the time limit of one registry call: 10 seconds, or a larger HTTP timeout that the notation sets.
+     *
+     * @param configs the serde settings of the notation
+     * @return the time limit of one registry call
+     */
+    static Duration callTimeout(Map<String, ?> configs) {
+        var millis = RegistryCallGuard.CALL_TIMEOUT.toMillis();
+        for (final var key : List.of(SchemaRegistryClientConfig.HTTP_READ_TIMEOUT_MS, SchemaRegistryClientConfig.HTTP_CONNECT_TIMEOUT_MS)) {
+            final var value = configs.get(key);
+            if (value != null) millis = Math.max(millis, Long.parseLong(value.toString().trim()));
+        }
+        return Duration.ofMillis(millis);
     }
 }

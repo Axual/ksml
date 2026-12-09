@@ -222,9 +222,9 @@ The log line names the topic and the reason. It shows the key and the value only
 
 #### Schema registry errors of Protobuf notations
 
-The Protobuf notations call the schema registry when they write a record, with the registry settings of the notation: authentication, TLS and mutual TLS, and the proxy. A read does not call the registry, because KSML reads Protobuf with the local schema. Each call ends after 10 seconds. A registry error then gets one of two kinds:
+The Protobuf notations call the schema registry when they write a record, with the registry settings of the notation: authentication, TLS and mutual TLS, and the proxy. A read does not call the registry, because KSML reads Protobuf with the local schema. Each call ends after 10 seconds. A Confluent Protobuf notation that sets `http.read.timeout.ms` or `http.connect.timeout.ms` above 10000 gets the larger value as the time limit. A registry error then gets one of two kinds:
 
-* The registry can not be reached: no answer within 10 seconds, HTTP 401, 403 or 5xx, or a TLS error. KSML always stops, with every handler, because the record itself is fine. The first line of the error names the registry, the subject or the schema id, and the cause.
+* The registry can not be reached: no answer within the time limit, HTTP 401, 403 or 5xx, or a TLS error. KSML always stops, with every handler, because the record itself is fine. The first line of the error names the registry, the subject or the schema id, and the cause.
 * A Protobuf record has a header that KSML can not read. This is a problem of the record, so the handler decides, and `continueOnFail` skips the record.
 
 Avro and JSON Schema notations keep the behaviour described above.
