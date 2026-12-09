@@ -45,7 +45,8 @@ import java.util.Map;
  * It calls no registry.</p>
  *
  * <p>Write: KSML maps the struct to a message of the descriptor and gives it to the registry serializer, which writes
- * the header. Data that does not fit the message fails the record.</p>
+ * the header. Data that does not fit the message fails the record. When the notation does not register schemas, the
+ * serializer writes the id of the registered version that {@link ProtobufVersionPinner} picks for the topic.</p>
  *
  * <p>Internal topics and state stores: for a topic on the list of internal topics, KSML writes and reads its own
  * header ({@link ProtobufInternalHeader}) and calls no registry. The list is asked for each call, because Kafka
@@ -74,6 +75,7 @@ public class ProtobufSerde implements Serde<Object> {
     private final ProtobufStructSchema schema;
     private final NotationMetrics metrics;
     private final InternalTopicNames internalTopics;
+    private final ProtobufVersionPinning versionPinner;
     private final boolean isKey;
     private final ProtobufHeaderReader internalHeaderReader;
     private final long descriptorId;
@@ -108,7 +110,27 @@ public class ProtobufSerde implements Serde<Object> {
     public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
                          ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics,
                          InternalTopicNames internalTopics, boolean isKey) {
+        this(entryName, registrySerializer, headerReader, mapper, schema, metrics, internalTopics, null, isKey);
+    }
+
+    /**
+     * @param entryName          the name of the notation entry, for errors
+     * @param registrySerializer the Apicurio or Confluent serializer that writes the header
+     * @param headerReader       the reader of the record header
+     * @param mapper             the mapper between messages and KSML data
+     * @param schema             the schema of the stream, with its descriptor
+     * @param metrics            the metrics to count failures in
+     * @param internalTopics     the internal topics of the app, which get KSML's own header
+     * @param versionPinner      the picker of the registered version to write, or null when the registry serializer
+     *                           registers or picks the schema itself
+     * @param isKey              whether this serde is for record keys
+     */
+    @SuppressWarnings("java:S107") // the parts of the serde, each given by the notation
+    public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
+                         ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics,
+                         InternalTopicNames internalTopics, ProtobufVersionPinning versionPinner, boolean isKey) {
         this.entryName = entryName;
+        this.versionPinner = versionPinner;
         this.registrySerializer = registrySerializer;
         this.headerReader = headerReader;
         this.mapper = mapper;
@@ -163,7 +185,10 @@ public class ProtobufSerde implements Serde<Object> {
                 return message == null ? null : ProtobufInternalHeader.write(protobufMessage(topic, message), descriptorId, isKey);
             }
             try {
-                return headers != null ? registrySerializer.serialize(topic, headers, message) : registrySerializer.serialize(topic, message);
+                final var target = versionPinner != null && message instanceof Message
+                        ? versionPinner.pin(topic, isKey, schema.descriptor()).serializer()
+                        : registrySerializer;
+                return headers != null ? target.serialize(topic, headers, message) : target.serialize(topic, message);
             } catch (RuntimeException e) {
                 // The message is valid here, so a failure comes from the registry (register or look up the schema)
                 if (message instanceof Message) count(topic, DIRECTION_WRITE, REASON_REGISTRY);

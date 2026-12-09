@@ -20,6 +20,7 @@ package io.axual.ksml.runner.producer;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.client.serde.ResolvingSerializer;
 import io.axual.ksml.data.mapper.DataObjectConverter;
 import io.axual.ksml.data.object.DataList;
@@ -140,8 +141,8 @@ public class ExecutableProducer {
         final var producerStrategy = new ProducerStrategy(context, name, tags, producerDefinition);
 
         // Initialize serializers
-        final var keySerializer = serializerFor(target.keyType(), true, kafkaConfig);
-        final var valueSerializer = serializerFor(target.valueType(), false, kafkaConfig);
+        final var keySerializer = serializerFor(target.keyType(), true, kafkaConfig, target.topic());
+        final var valueSerializer = serializerFor(target.valueType(), false, kafkaConfig, target.topic());
 
         // Set up the producer
         final var producerTarget = new ProducerTarget(target.topic(), target.keyType(), target.valueType(), keySerializer, valueSerializer);
@@ -150,8 +151,14 @@ public class ExecutableProducer {
 
     /** Returns the serializer for a key or value type. It writes null as a tombstone, like in pipelines. */
     static Serializer<Object> serializerFor(UserType type, boolean isKey, Map<String, String> kafkaConfig) {
+        return serializerFor(type, isKey, kafkaConfig, null);
+    }
+
+    /** Returns the serializer for a key or value type, and checks that the type can be written to the topic. */
+    static Serializer<Object> serializerFor(UserType type, boolean isKey, Map<String, String> kafkaConfig, String topic) {
         final var notation = ExecutionContext.INSTANCE.notationLibrary().get(type.notation());
-        notation.checkWrite(type.dataType(), isKey);
+        final var resolvedTopic = topic != null ? new ResolvingClientConfig(kafkaConfig).topicResolver().resolve(topic) : null;
+        notation.checkWrite(type.dataType(), isKey, resolvedTopic);
         final var serde = new TombstoneSerde(notation.serde(type.dataType(), isKey));
         return new ResolvingSerializer<>(serde.serializer(), kafkaConfig);
     }

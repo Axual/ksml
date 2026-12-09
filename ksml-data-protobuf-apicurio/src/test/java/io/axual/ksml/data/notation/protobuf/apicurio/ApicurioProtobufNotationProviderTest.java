@@ -238,6 +238,21 @@ class ApicurioProtobufNotationProviderTest {
     }
 
     @Test
+    @DisplayName("The version lister of the notation stops with a clear error when the registry can not be reached")
+    void createVersionLister_guardsTheCalls() {
+        final var provider = new ApicurioProtobufNotationProvider();
+        assertThat(provider.createVersionLister("protobuf_ap", Map.of(), null)).isNull();
+
+        final Map<String, Object> configs = Map.of(SchemaResolverConfig.REGISTRY_URL, "http://localhost:1/apis/registry/v3");
+        final var lister = provider.createVersionLister("protobuf_ap", configs, provider.createSrClient("protobuf_ap", configs));
+        assertThat(Proxy.isProxyClass(lister.getClass())).isTrue();
+        assertThatThrownBy(() -> lister.listVersions("default", "sensors-value"))
+                .isInstanceOf(SchemaRegistryUnreachableException.class)
+                .hasMessageContaining("could not be reached")
+                .hasMessageContaining("when KSML fetched the versions of artifact 'sensors-value'");
+    }
+
+    @Test
     @DisplayName("The registry client of the notation stops with a clear error when the registry can not be reached")
     void createSrClient_guardsTheCalls() {
         final var provider = new ApicurioProtobufNotationProvider();

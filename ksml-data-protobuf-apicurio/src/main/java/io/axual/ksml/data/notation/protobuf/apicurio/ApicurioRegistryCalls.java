@@ -58,7 +58,7 @@ final class ApicurioRegistryCalls implements RegistryCallGuard.Client {
                     "looked up the schema of " + (args[2] instanceof ArtifactReference reference ? artifact(reference.getArtifactId()) : "a record");
             case "createSchema" -> "registered a schema for " + artifact(args[2]);
             case "getContractRuleset", "getVersionContractRuleset" -> "fetched the rules of " + artifact(args[1]);
-            case "getArtifactVersions" -> "fetched the versions of " + artifact(args[1]);
+            case "getArtifactVersions", "listVersions" -> "fetched the versions of " + artifact(args[1]);
             default -> "called " + method.getName();
         };
     }

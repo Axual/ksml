@@ -30,6 +30,7 @@ import io.apicurio.registry.serde.protobuf.ProtobufKafkaSerializer;
 import io.apicurio.registry.serde.strategy.TopicIdStrategy;
 import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
 import io.axual.ksml.data.notation.protobuf.ProtobufSerdeSupplier;
+import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinning;
 import io.axual.ksml.data.serde.ConfigInjectionSerde;
 import io.axual.ksml.data.type.DataType;
 import org.apache.kafka.common.serialization.Serde;
@@ -39,13 +40,19 @@ import java.util.Map;
 
 public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
     private final RegistryClientFacade registryClient;
+    private final ApicurioVersionLister versionLister;
 
     public ApicurioProtobufSerdeSupplier() {
         this(null);
     }
 
     public ApicurioProtobufSerdeSupplier(RegistryClientFacade registryClient) {
+        this(registryClient, null);
+    }
+
+    ApicurioProtobufSerdeSupplier(RegistryClientFacade registryClient, ApicurioVersionLister versionLister) {
         this.registryClient = registryClient;
+        this.versionLister = versionLister;
     }
 
     @Override
@@ -56,6 +63,11 @@ public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
     @Override
     public ProtobufHeaderReader headerReader(boolean isKey) {
         return new ApicurioProtobufHeaderReader(isKey);
+    }
+
+    @Override
+    public ProtobufVersionPinning versionPinner(String entryName, Map<String, ?> serdeConfigs) {
+        return ApicurioProtobufVersionPinner.create(entryName, registryClient, versionLister, serdeConfigs);
     }
 
     @Override
@@ -84,6 +96,10 @@ public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
 
         @Override
         protected Map<String, Object> modifyConfigs(Map<String, Object> configs, boolean isKey) {
+            return withDefaults(configs);
+        }
+
+        static Map<String, Object> withDefaults(Map<String, Object> configs) {
             if (configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, false) == Boolean.FALSE ||
                     configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, "false").equals("false")) {
                 // Encode the schema id in the payload in the Confluent-compatible way.

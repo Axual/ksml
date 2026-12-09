@@ -62,6 +62,7 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,7 +81,9 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -249,6 +252,24 @@ class ExecutableProducerTest {
         final var serializer = ExecutableProducer.serializerFor(ORDER_TYPE_JSON_SCHEMA, true, Map.of());
 
         assertThat(serializer.serialize(TOPIC, new RecordHeaders(), null)).isNull();
+    }
+
+    @Test
+    @DisplayName("The producer checks the write against the topic name on the cluster")
+    @SuppressWarnings("unchecked")
+    void checksTheWriteWithTheResolvedTopicName() {
+        final var notation = mock(Notation.class);
+        final Serde<Object> serde = mock(Serde.class);
+        when(notation.serde(any(), anyBoolean())).thenReturn(serde);
+        ExecutionContext.INSTANCE.notationLibrary().register("recording", notation);
+        try {
+            final var type = new UserType("recording", new StructType(ORDER_SCHEMA));
+            ExecutableProducer.serializerFor(type, false, Map.of("axual.topic.pattern", "{tenant}-{topic}", "tenant", "tenant"), "orders");
+
+            verify(notation).checkWrite(type.dataType(), false, "tenant-orders");
+        } finally {
+            ExecutionContext.INSTANCE.notationLibrary().unregister("recording");
+        }
     }
 
     private static void registerVendorNotations() {

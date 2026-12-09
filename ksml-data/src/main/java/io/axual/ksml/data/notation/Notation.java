@@ -173,6 +173,19 @@ public interface Notation {
     }
 
     /**
+     * Checks at startup that this notation can write records of the given type to a topic. The default calls
+     * {@link #checkWrite(DataType, boolean)}.
+     *
+     * @param type  the data type of the records
+     * @param isKey whether the type is for record keys
+     * @param topic the resolved name of the topic
+     * @throws io.axual.ksml.data.exception.DataException when the notation can not write the type to the topic
+     */
+    default void checkWrite(DataType type, boolean isKey, String topic) {
+        checkWrite(type, isKey);
+    }
+
+    /**
      * Checks that a value, for example the result of a Python function, can be written with the given type. The
      * default accepts every value.
      *

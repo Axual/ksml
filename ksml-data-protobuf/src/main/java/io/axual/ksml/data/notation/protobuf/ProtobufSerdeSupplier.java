@@ -22,6 +22,8 @@ package io.axual.ksml.data.notation.protobuf;
 
 import io.axual.ksml.data.serde.SerdeSupplier;
 
+import java.util.Map;
+
 /**
  * Marker interface for vendor-backed Protobuf Serde suppliers.
  *
@@ -44,5 +46,16 @@ public interface ProtobufSerdeSupplier extends SerdeSupplier {
      */
     default boolean writesNestedMessages() {
         return true;
+    }
+
+    /**
+     * Returns the picker of the registered version to write, when the notation does not register schemas.
+     *
+     * @param entryName    the name of the notation entry, for messages
+     * @param serdeConfigs the serde settings of the notation
+     * @return the picker, or null when the serializer registers or picks the schema itself
+     */
+    default ProtobufVersionPinning versionPinner(String entryName, Map<String, ?> serdeConfigs) {
+        return null;
     }
 }
