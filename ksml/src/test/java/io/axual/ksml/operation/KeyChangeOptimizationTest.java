@@ -27,6 +27,7 @@ import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContextConfig;
+import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.store.StoreUpgrade.MovedStore;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import io.axual.ksml.testutil.TestStreamsBuilder;
@@ -293,6 +294,21 @@ class KeyChangeOptimizationTest {
         assertThat(movedStoresOf("pipelines/test-select-key-then-store-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
         // the store of an aggregation is not a store of a Python function
         assertThat(movedStoresOf("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+    }
+
+    @Test
+    void ksmlKeepsTheKsml1PlacementWithTheOptimizationThatTheMovedStoreMessageOffers() throws Exception {
+        // only the merge of repartition topics moves steps, so the message offers the other optimizations
+        final var withoutMerge = StoreUpgrade.OPTIMIZATION_WITHOUT_MERGE;
+        assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", withoutMerge)).isEmpty();
+        withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", withoutMerge, topology -> {
+            assertThat(subTopologyOf(topology, "test_remember")).isEqualTo(subTopologyOf(topology, "test_rekey"));
+            assertThat(sourceTopicsOf(topology, "test_remember")).containsExactly("in");
+        });
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", withoutMerge, topology -> {
+            assertThat(nodeNamesOf(topology)).contains("test_rekey").doesNotContain("test_rekey-key");
+            assertThat(repartitionTopicsOf(topology)).hasSize(2);
+        });
     }
 
     @Test

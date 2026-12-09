@@ -1013,7 +1013,7 @@ class StoreUpgradeTest {
     }
 
     @Test
-    @DisplayName("stops when a store whose step moved before the repartition topic has local state, without 'topology.optimization: none' as a way out: the step runs before the topic then too")
+    @DisplayName("stops when a store whose step moved before the repartition topic has local state, without 'topology.optimization' as a way out: the step runs before the topic then too")
     void stopsForLocalStateOfStoreMovedBeforeTheTopic() throws IOException {
         createKeyValueStore("0_1", "last_order");
         final var moved = new StoreUpgrade.MovedStore("last_order", "myapp_by_user", "myapp_group-repartition", StoreUpgrade.MovedStore.Move.BEFORE, true);
@@ -1050,7 +1050,7 @@ class StoreUpgradeTest {
                 .hasMessageContaining("its step 'myapp_remember' now runs behind the repartition topic 'myapp_group-repartition'")
                 .hasMessageContaining("To start the store empty, delete " + keyValue + " and the topic 'app-last_order-changelog'.")
                 .hasMessageContaining("reprocess the input with the Kafka Streams application reset tool")
-                .hasMessageContaining("set 'topology.optimization: none'");
+                .hasMessageContaining("set 'topology.optimization: reuse.ktable.source.topics,single.store.self.join'");
         assertThat(keyValue).exists();
         assertThat(marker()).doesNotExist();
     }
