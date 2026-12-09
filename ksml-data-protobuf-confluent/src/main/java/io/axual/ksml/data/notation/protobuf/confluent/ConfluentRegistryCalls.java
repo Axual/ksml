@@ -59,6 +59,7 @@ final class ConfluentRegistryCalls implements RegistryCallGuard.Client {
             case "getId", "getVersion" -> "looked up the schema id" + subject;
             case "getLatestSchemaMetadata", "getLatestWithMetadata" -> "fetched the latest schema" + subject;
             case "getSchemaMetadata" -> "fetched a schema version" + subject;
+            case "getAssociationsByResourceName" -> "looked up the subject of the topic";
             default -> "called " + name + subject;
         };
     }

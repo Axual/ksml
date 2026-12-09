@@ -99,6 +99,17 @@ class ConfluentProtobufNotationProviderTest {
                 .hasMessageContaining("fetched schema id 99");
     }
 
+    @Test
+    @DisplayName("The subject lookup of the Confluent 8 naming strategy names the topic, not a subject")
+    void associationsLookup_isDescribedInPlainWords() {
+        final var lookup = Arrays.stream(SchemaRegistryClient.class.getMethods())
+                .filter(m -> m.getName().equals("getAssociationsByResourceName"))
+                .findFirst().orElseThrow();
+        assertThat(new ConfluentRegistryCalls().describe(lookup, new Object[]{"orders", null, "topic", null, null, 0, -1}))
+                .isEqualTo("looked up the subject of the topic");
+        assertThat(new ConfluentRegistryCalls().fetchesById(lookup)).isFalse();
+    }
+
     private static void invoke(Method method, Object target, Object... args) throws Throwable {
         try {
             method.invoke(target, args);

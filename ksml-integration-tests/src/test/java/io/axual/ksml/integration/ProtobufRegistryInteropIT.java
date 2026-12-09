@@ -64,7 +64,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * KSML's own Protobuf registry clients against real registries: Apicurio Registry with basic auth, OAuth, TLS and
- * mTLS, and Confluent Schema Registry with basic auth and TLS. A good setting writes a record; a wrong one stops with
+ * mTLS, and Confluent Schema Registry with basic auth and mTLS. A good setting writes a record; a wrong one stops with
  * an error that names the registry and the cause.
  */
 class ProtobufRegistryInteropIT {
@@ -129,6 +129,7 @@ class ProtobufRegistryInteropIT {
                 .withNetworkAliases("confluent-schema-registry")
                 .withExposedPorts(CONFLUENT_HTTPS)
                 .withCopyFileToContainer(MountableFile.forHostPath(certs.resolve("server.p12"), 0644), CERTS + "server.p12")
+                .withCopyFileToContainer(MountableFile.forHostPath(certs.resolve("server-trust.p12"), 0644), CERTS + "server-trust.p12")
                 .withCopyFileToContainer(MountableFile.forClasspathResource("/registry-interop/confluent-jaas.conf", 0644), "/etc/schema-registry/interop/jaas.conf")
                 .withCopyFileToContainer(MountableFile.forClasspathResource("/registry-interop/confluent-passwords", 0644), "/etc/schema-registry/interop/passwords")
                 .withEnv("SCHEMA_REGISTRY_HOST_NAME", "confluent-schema-registry")
@@ -140,6 +141,10 @@ class ProtobufRegistryInteropIT {
                 .withEnv("SCHEMA_REGISTRY_SSL_KEYSTORE_PASSWORD", STORE_PASSWORD)
                 .withEnv("SCHEMA_REGISTRY_SSL_KEY_PASSWORD", STORE_PASSWORD)
                 .withEnv("SCHEMA_REGISTRY_SSL_KEYSTORE_TYPE", "PKCS12")
+                .withEnv("SCHEMA_REGISTRY_SSL_TRUSTSTORE_LOCATION", CERTS + "server-trust.p12")
+                .withEnv("SCHEMA_REGISTRY_SSL_TRUSTSTORE_PASSWORD", STORE_PASSWORD)
+                .withEnv("SCHEMA_REGISTRY_SSL_TRUSTSTORE_TYPE", "PKCS12")
+                .withEnv("SCHEMA_REGISTRY_SSL_CLIENT_AUTHENTICATION", "REQUIRED")
                 .withEnv("SCHEMA_REGISTRY_AUTHENTICATION_METHOD", "BASIC")
                 .withEnv("SCHEMA_REGISTRY_AUTHENTICATION_REALM", "SchemaRegistry")
                 .withEnv("SCHEMA_REGISTRY_AUTHENTICATION_ROLES", "admin")
@@ -270,6 +275,19 @@ class ProtobufRegistryInteropIT {
     }
 
     @Test
+    void confluentWithoutAClientCertificateStops() {
+        final var configs = confluentConfigs("ksml-secret");
+        configs.keySet().removeIf(key -> key.startsWith("schema.registry.ssl.key"));
+        final var notation = confluent(configs);
+        assertThatThrownBy(() -> write(notation))
+                .isInstanceOf(SchemaRegistryUnreachableException.class)
+                .hasMessageStartingWith("KSML schema registry error: Schema registry " + configs.get("schema.registry.url"))
+                .hasMessageContaining("refused the TLS connection")
+                .hasMessageContaining("when KSML looked up the subject of the topic")
+                .hasMessageContaining("Check the trust store and key store settings");
+    }
+
+    @Test
     void confluentThatDoesNotAnswerStopsAfterTenSeconds() throws IOException {
         try (var silent = new ServerSocket(0)) {
             // The default retries of the client stay, the time limit covers them
@@ -358,6 +376,10 @@ class ProtobufRegistryInteropIT {
         configs.put("schema.registry.ssl.truststore.location", certs.resolve("client-trust.p12").toString());
         configs.put("schema.registry.ssl.truststore.password", STORE_PASSWORD);
         configs.put("schema.registry.ssl.truststore.type", "PKCS12");
+        configs.put("schema.registry.ssl.keystore.location", certs.resolve("client.p12").toString());
+        configs.put("schema.registry.ssl.keystore.password", STORE_PASSWORD);
+        configs.put("schema.registry.ssl.key.password", STORE_PASSWORD);
+        configs.put("schema.registry.ssl.keystore.type", "PKCS12");
         configs.put("max.retries", "0");
         return configs;
     }
@@ -388,6 +410,9 @@ class ProtobufRegistryInteropIT {
                 "-storetype", "PKCS12", "-keystore", file("client-trust.p12"), "-storepass", STORE_PASSWORD);
         keytool("-genkeypair", "-alias", "client", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
                 "-dname", "CN=ksml", "-storetype", "PKCS12", "-keystore", file("client.p12"), "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD);
+        keytool("-exportcert", "-alias", "client", "-keystore", file("client.p12"), "-storepass", STORE_PASSWORD, "-file", file("client.crt"));
+        keytool("-importcert", "-noprompt", "-alias", "client", "-file", file("client.crt"),
+                "-storetype", "PKCS12", "-keystore", file("server-trust.p12"), "-storepass", STORE_PASSWORD);
         // HAProxy reads PEM: the server certificate with its key, and the client certificate that it trusts
         Files.writeString(certs.resolve("server.pem"), pem("server", true));
         Files.writeString(certs.resolve("client.pem"), pem("client", false));
