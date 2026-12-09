@@ -21,6 +21,8 @@ package io.axual.ksml.execution;
  */
 
 import com.microsoft.kiota.ApiException;
+import io.axual.ksml.data.exception.RecordSchemaException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -291,6 +293,62 @@ class ErrorHandlingTest {
                 .isEqualTo(ProductionExceptionHandler.Result.FAIL));
         assertThat(log).contains("KSML stops instead of skipping it");
         assertThat(errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", exception, SerializationExceptionOrigin.VALUE)).isFalse();
+    }
+
+    private static Exception registryUnreachable() {
+        return new SerializationException("could not serialize", new SchemaRegistryUnreachableException(
+                "Schema registry https://sr did not answer within 10 seconds when KSML fetched schema id 42",
+                "Check that the registry runs and that KSML can reach it.",
+                new TimeoutException()));
+    }
+
+    private static Exception recordSchemaError() {
+        return new SerializationException("could not read", new RecordSchemaException(
+                "Schema registry https://sr does not know the schema (HTTP 404)",
+                new RestClientException("Schema not found", 404, 40403)));
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail consume handler stops when the schema registry can not be reached")
+    void deserializationContinueOnFailStopsWhenRegistryUnreachable() {
+        errorHandling.setConsumeHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> assertThat(errorHandling.handle(context, consumerRecord(), registryUnreachable()).result())
+                .isEqualTo(DeserializationExceptionHandler.Result.FAIL));
+        assertThat(log).contains("The schema registry can not be reached");
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail process handler stops when the schema registry can not be reached")
+    void processingContinueOnFailStopsWhenRegistryUnreachable() {
+        errorHandling.setProcessHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), registryUnreachable()).result())
+                .isEqualTo(ProcessingExceptionHandler.Result.FAIL));
+        assertThat(log).contains("The schema registry can not be reached");
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail process handler skips a record with a wrong schema, also when a registry error is the cause")
+    void processingContinueOnFailSkipsRecordSchemaError() {
+        errorHandling.setProcessHandler(handler(false, false, CONTINUE_ON_FAIL));
+        assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), recordSchemaError()).result())
+                .isEqualTo(ProcessingExceptionHandler.Result.RESUME);
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail produce handler stops when the schema registry can not be reached")
+    void serializationContinueOnFailStopsWhenRegistryUnreachable() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), registryUnreachable(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL));
+        assertThat(log).contains("The schema registry can not be reached");
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail produce handler skips a record with a wrong schema, also when a registry error is the cause")
+    void serializationContinueOnFailSkipsRecordSchemaError() {
+        errorHandling.setProduceHandler(handler(false, false, CONTINUE_ON_FAIL));
+        assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), recordSchemaError(), SerializationExceptionOrigin.VALUE).result())
+                .isEqualTo(ProductionExceptionHandler.Result.RESUME);
     }
 
     @Test

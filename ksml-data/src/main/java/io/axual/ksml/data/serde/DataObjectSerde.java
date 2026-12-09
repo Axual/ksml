@@ -21,6 +21,7 @@ package io.axual.ksml.data.serde;
  */
 
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.mapper.DataObjectMapper;
 import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.type.DataType;
@@ -114,6 +115,8 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
     public Object deserialize(final String topic, final byte[] data) {
         try {
             return serdeMapper.toDataObject(expectedDataType, deserializer.deserialize(topic, data));
+        } catch (SchemaRegistryUnreachableException e) {
+            throw e;
         } catch (Exception e) {
             throw new DataException(name + DESERIALIZATION_ERROR_MSG + topic, e);
         }
@@ -132,6 +135,8 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
     public Object deserialize(final String topic, final Headers headers, final byte[] data) {
         try {
             return serdeMapper.toDataObject(expectedDataType, deserializer.deserialize(topic, headers, data));
+        } catch (SchemaRegistryUnreachableException e) {
+            throw e;
         } catch (Exception e) {
             throw new DataException(name + DESERIALIZATION_ERROR_MSG + topic, e);
         }
@@ -150,6 +155,8 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
     public Object deserialize(final String topic, final Headers headers, final ByteBuffer data) {
         try {
             return serdeMapper.toDataObject(expectedDataType, deserializer.deserialize(topic, headers, data));
+        } catch (SchemaRegistryUnreachableException e) {
+            throw e;
         } catch (Exception e) {
             throw new DataException(name + DESERIALIZATION_ERROR_MSG + topic, e);
         }
@@ -170,6 +177,8 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
             if (dataObject == DataNull.INSTANCE) return serializer.serialize(topic, null);
             final var serdeObject = serdeMapper.fromDataObject(dataObject);
             return serializer.serialize(topic, serdeObject);
+        } catch (SchemaRegistryUnreachableException e) {
+            throw e;
         } catch (Exception e) {
             throw new DataException(name + SERIALIZATION_ERROR_MSG + topic, e);
         }
@@ -192,6 +201,8 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
             if (dataObject == DataNull.INSTANCE) return serializer.serialize(topic, null);
             final var serdeObject = serdeMapper.fromDataObject(dataObject);
             return serializer.serialize(topic, headers, serdeObject);
+        } catch (SchemaRegistryUnreachableException e) {
+            throw e;
         } catch (Exception e) {
             throw new DataException(name + SERIALIZATION_ERROR_MSG + topic, e);
         }

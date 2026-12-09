@@ -23,6 +23,8 @@ package io.axual.ksml.data.notation.protobuf;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.RecordSchemaException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.object.DataLong;
@@ -155,7 +157,7 @@ class ProtobufSerdeTest {
         final var data = sensor("s1", 7);
 
         assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
-                .isInstanceOf(DataException.class)
+                .isInstanceOf(RecordSchemaException.class)
                 .hasMessage("KSML data error: Notation my_protobuf can not read the value of a record on topic sensors: "
                         + "Test Protobuf record value (6 bytes): no magic byte");
         assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "header"));
@@ -167,7 +169,7 @@ class ProtobufSerdeTest {
         final var data = recordBytes("Order", sensor("s1", 7));
 
         assertThatThrownBy(() -> deserializer.deserialize("sensors", data))
-                .isInstanceOf(DataException.class)
+                .isInstanceOf(RecordSchemaException.class)
                 .hasMessageContaining("Order")
                 .hasMessageContaining("Sensor (pp.serde.Sensor)");
         assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "read", "reason", "header"));
@@ -330,6 +332,24 @@ class ProtobufSerdeTest {
         final var struct = sensorStruct("k", 1);
 
         assertThatThrownBy(() -> serializer.serialize("sensors", headers, struct)).isInstanceOf(SerializationException.class);
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "registry"));
+    }
+
+    @Test
+    void namesTheTopicWhenTheRegistryCanNotBeReached() {
+        final var unreachable = new SchemaRegistryUnreachableException(
+                "Schema registry https://sr did not answer within 10 seconds when KSML registered a schema for artifact 'sensors-value'",
+                "Check that the registry runs and that KSML can reach it.", null);
+        final Serializer<Object> failing = (topic, data) -> {
+            throw new SerializationException("Error registering Protobuf schema", new RuntimeException(unreachable));
+        };
+        final var serializer = new ProtobufSerde("my_protobuf", failing, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, false).serializer();
+        final var struct = sensorStruct("s1", 7);
+
+        assertThatThrownBy(() -> serializer.serialize("sensors", struct))
+                .isInstanceOf(SchemaRegistryUnreachableException.class)
+                .hasMessage("KSML schema registry error: Schema registry https://sr did not answer within 10 seconds when KSML registered "
+                        + "a schema for artifact 'sensors-value' for topic 'sensors'. Check that the registry runs and that KSML can reach it.");
         assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "registry"));
     }
 

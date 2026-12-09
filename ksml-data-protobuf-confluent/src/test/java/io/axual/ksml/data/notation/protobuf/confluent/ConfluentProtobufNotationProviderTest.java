@@ -21,6 +21,7 @@ package io.axual.ksml.data.notation.protobuf.confluent;
  */
 
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.NotationSettings;
@@ -29,6 +30,7 @@ import io.axual.ksml.data.object.DataString;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,5 +57,20 @@ class ConfluentProtobufNotationProviderTest {
         assertThatThrownBy(() -> notation.serde(DataString.DATATYPE, false))
                 .isInstanceOf(DataException.class)
                 .hasMessageContaining("confluent_protobuf serde not available");
+    }
+
+    @Test
+    @DisplayName("The registry client of the notation stops with a clear error when the registry can not be reached")
+    void createSrClient_guardsTheCalls() {
+        final var provider = new ConfluentProtobufNotationProvider();
+        assertThat(provider.createSrClient("protobuf_cf", Map.of())).isNull();
+
+        final var client = provider.createSrClient("protobuf_cf", Map.of("schema.registry.url", "http://localhost:1", "max.retries", 0));
+        assertThat(Proxy.isProxyClass(client.getClass())).isTrue();
+        assertThatThrownBy(() -> client.getSchemaById(42))
+                .isInstanceOf(SchemaRegistryUnreachableException.class)
+                .hasMessageStartingWith("KSML schema registry error: Schema registry http://localhost:1 could not be reached")
+                .hasMessageContaining("when KSML fetched schema id 42")
+                .hasMessageContaining("Check the URL of notation 'protobuf_cf'");
     }
 }

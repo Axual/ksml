@@ -24,6 +24,8 @@ import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.BaseException;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.RecordSchemaException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.object.DataStruct;
@@ -165,7 +167,8 @@ public class ProtobufSerde implements Serde<Object> {
             } catch (RuntimeException e) {
                 // The message is valid here, so a failure comes from the registry (register or look up the schema)
                 if (message instanceof Message) count(topic, DIRECTION_WRITE, REASON_REGISTRY);
-                throw e;
+                final var unreachable = registryUnreachable(e);
+                throw unreachable != null ? unreachable.forTopic(topic) : e;
             }
         }
 
@@ -184,6 +187,13 @@ public class ProtobufSerde implements Serde<Object> {
                 count(topic, DIRECTION_WRITE, e.reason());
                 throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic + ": " + BaseException.reasonOf(e), e);
             }
+        }
+
+        private static SchemaRegistryUnreachableException registryUnreachable(Throwable error) {
+            for (var cause = error; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+                if (cause instanceof SchemaRegistryUnreachableException unreachable) return unreachable;
+            }
+            return null;
         }
 
         @Override
@@ -211,11 +221,11 @@ public class ProtobufSerde implements Serde<Object> {
                 header = internalTopics.contains(topic) ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
             } catch (ProtobufHeaderException e) {
                 count(topic, REASON_HEADER);
-                throw new DataException(prefix(topic) + e.detail(), e);
+                throw new RecordSchemaException(prefix(topic) + e.detail(), e);
             }
             if (header.messageName() != null && !header.messageName().equals(descriptor.getName())) {
                 count(topic, REASON_HEADER);
-                throw new DataException(prefix(topic) + "the record has message " + header.messageName()
+                throw new RecordSchemaException(prefix(topic) + "the record has message " + header.messageName()
                         + ", but the stream reads message " + descriptor.getName() + " (" + descriptor.getFullName() + ")");
             }
             final DynamicMessage message;
