@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+package headers;
+
+message Reading {
+  string name = 1;
+  string value = 2;
+}

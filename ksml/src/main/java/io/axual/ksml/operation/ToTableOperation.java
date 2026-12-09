@@ -50,9 +50,10 @@ public class ToTableOperation extends StoreOperation {
                 ? materializedOf(context, kvStore)
                 : Materialized.with(k.serde(), v.serde());
         final var named = namedOf();
+        final var stream = withoutSchemaIdHeaders(input.stream, k, v);
         final KTable<Object, Object> output = named != null
-                ? input.stream.toTable(named, mat)
-                : input.stream.toTable(mat);
+                ? stream.toTable(named, mat)
+                : stream.toTable(mat);
         return new KTableWrapper(output, k, v);
     }
 }

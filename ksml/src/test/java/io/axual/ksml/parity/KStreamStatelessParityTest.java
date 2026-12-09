@@ -248,6 +248,21 @@ class KStreamStatelessParityTest {
     }
 
     @Test
+    void c54ToRemovesSchemaIdHeaders() {
+        ParityCase.of("C54", "to removes the schema id headers of the input, other headers stay")
+                .input("in").output("out").compareHeaders()
+                .reference(builder -> builder.stream("in", CONSUMED).to("out", PRODUCED))
+                .ksml("parity/c54-to-schema-id-headers.yaml")
+                .pipe("in", "k1", "{\"amount\":1}", 1000, Map.of("__value_schema_id", "1", "traceparent", "t-1"))
+                .pipe("in", "k2", "{\"amount\":2}", 2000, Map.of("apicurio.value.globalId", "7", "traceparent", "t-2"))
+                .pipe("in", "k3", "{\"amount\":3}", 3000, Map.of("traceparent", "t-3"))
+                .pipe("in", null, "{\"amount\":4}", 4000, Map.of("__key_schema_id", "2"))
+                .pipe("in", "k5", null, 5000, Map.of("__value_schema_id", "3"))
+                .knownDifference("F28", "KSML removes the schema id headers of the input on purpose", 8)
+                .check();
+    }
+
+    @Test
     void c10ToTable() {
         ParityCase.of("C10", "toTable: updates, a tombstone deletes the key")
                 .input("in").output("out").store("table_store")

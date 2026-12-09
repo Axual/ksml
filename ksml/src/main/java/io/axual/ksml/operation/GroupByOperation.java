@@ -62,9 +62,10 @@ public class GroupByOperation extends StoreOperation {
         final var kvStore = validateKeyValueStore(store(), kr, v);
         final var userSel = new UserKeyTransformer(sel, tags);
         final var grouped = groupedOf(kr, v, kvStore);
+        final var stream = withoutSchemaIdHeaders(input.stream, kr, v);
         final KGroupedStream<Object, Object> output = grouped != null
-                ? input.stream.groupBy(userSel, grouped)
-                : input.stream.groupBy(userSel);
+                ? stream.groupBy(userSel, grouped)
+                : stream.groupBy(userSel);
         return new KGroupedStreamWrapper(output, kr, v);
     }
 

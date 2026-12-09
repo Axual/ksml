@@ -25,6 +25,8 @@ import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.type.DataType;
 import org.apache.kafka.common.serialization.Serde;
 
+import java.util.Set;
+
 /**
  * Describes a data notation used by KSML for serializing/deserializing records and parsing schemas.
  * Implementations provide the default data type, serde creation, and conversion/parsing capabilities.
@@ -179,6 +181,18 @@ public interface Notation {
      * @throws io.axual.ksml.data.exception.DataException when the value can not be written
      */
     default void checkValue(DataType type, DataObject value) {
+    }
+
+    /**
+     * Returns the header names that the settings of this notation give to schema id headers, for example with
+     * {@code apicurio.registry.headers.value.globalId.name}. KSML removes these headers before it writes a record to
+     * an output topic, together with the default names of {@link SchemaIdHeaders}.
+     *
+     * @param isKey true for the names of key headers, false for the names of value headers
+     * @return the renamed header names, empty by default
+     */
+    default Set<String> renamedSchemaIdHeaders(boolean isKey) {
+        return Set.of();
     }
 
     /**

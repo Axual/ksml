@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.mockStream;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueMapper;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
 import static io.axual.ksml.operation.OperationTestSupport.storeConfig;
@@ -51,13 +52,15 @@ class GroupByOperationTest extends OperationTestBase {
     @DisplayName("groupBy on a stream produces a grouped stream")
     @SuppressWarnings("unchecked")
     void applyToStreamReturnsGroupedStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
-        when(stream.groupBy(any(KeyValueMapper.class), any(Grouped.class))).thenReturn(mock(KGroupedStream.class));
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
+        final KGroupedStream<Object, Object> grouped = mock(KGroupedStream.class);
+        when(cleaned.groupBy(any(KeyValueMapper.class), any(Grouped.class))).thenReturn(grouped);
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new GroupByOperation(storeConfig("groupBy"), keyValueMapper());
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KGroupedStreamWrapper.class);
-        verify(stream).groupBy(any(KeyValueMapper.class), any(Grouped.class));
+        verify(cleaned).groupBy(any(KeyValueMapper.class), any(Grouped.class));
     }
 
     @Test

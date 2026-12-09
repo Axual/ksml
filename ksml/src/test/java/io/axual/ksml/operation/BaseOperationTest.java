@@ -54,6 +54,18 @@ import static org.mockito.Mockito.when;
 class BaseOperationTest {
 
     @Test
+    @DisplayName("the remove-schema-id-headers step name stays at most 249 characters and long names stay different")
+    void removeSchemaIdHeadersStepName() {
+        assertThat(BaseOperation.removeSchemaIdHeadersStepName("p_to")).isEqualTo("p_to-remove-schema-id-headers");
+
+        final var base = "p_" + "x".repeat(230);
+        final var first = BaseOperation.removeSchemaIdHeadersStepName(base + "_branch_1_to");
+        final var second = BaseOperation.removeSchemaIdHeadersStepName(base + "_branch_2_to");
+        assertThat(first).hasSize(249).endsWith("-remove-schema-id-headers").isNotEqualTo(second);
+        assertThat(second).hasSize(249);
+    }
+
+    @Test
     @DisplayName("a valid operation name appears in the toString() output")
     void acceptsValidNameInToString() {
         final var operation = new CountOperation(storeConfig("validName"));

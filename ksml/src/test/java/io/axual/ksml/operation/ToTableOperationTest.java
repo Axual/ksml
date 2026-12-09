@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.mockStream;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueStore;
 import static io.axual.ksml.operation.OperationTestSupport.kStream;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
@@ -67,14 +68,15 @@ class ToTableOperationTest extends OperationTestBase {
     @DisplayName("toTable on a stream without a store still passes the key and value serdes")
     @SuppressWarnings("unchecked")
     void applyToStreamWithoutStorePassesSerdes() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
         final var operation = new ToTableOperation(storeConfig("toTable"));
         final var context = mockContext();
 
         assertThat(operation.apply(new KStreamWrapper(stream, key(), value()), context)).isInstanceOf(KTableWrapper.class);
 
         final var captor = ArgumentCaptor.forClass(Materialized.class);
-        verify(stream).toTable(any(), captor.capture());
+        verify(cleaned).toTable(any(), captor.capture());
         verify(context, never()).materialize(any(KeyValueStateStoreDefinition.class));
         // Without serdes, the table's state store fails at startup, because KSML sets no default serdes
         final var materialized = new MaterializedInternal<Object, Object, StateStore>(captor.getValue());

@@ -90,7 +90,11 @@ public class KSMLContainer implements Startable {
                       "schema.registry.url: http://localhost:%d/apis/ccompat/v7"),
         APICURIO_JSON("apicurio_jsonschema",
                      "apicurio.registry.url: http://schema-registry:8081/apis/registry/v3",
-                     "apicurio.registry.url: http://localhost:%d/apis/registry/v3");
+                     "apicurio.registry.url: http://localhost:%d/apis/registry/v3"),
+        // Replaces both the Apicurio and the Confluent-compatible URL of the same registry
+        APICURIO_AND_CONFLUENT("apicurio_and_confluent",
+                     "http://schema-registry:8081/apis/",
+                     "http://localhost:%d/apis/");
 
         final String subdirectory;
         final String oldUrlPattern;
@@ -161,6 +165,18 @@ public class KSMLContainer implements Startable {
     public KSMLContainer withConfluentAvroRegistry(GenericContainer<?> schemaRegistry) {
         this.schemaRegistry = schemaRegistry;
         this.schemaRegistryType = SchemaRegistryType.CONFLUENT_AVRO;
+        return this;
+    }
+
+    /**
+     * Configures this KSML container to use the Apicurio and the Confluent-compatible API of one schema registry.
+     *
+     * @param schemaRegistry The Apicurio schema registry TestContainer
+     * @return this container for method chaining
+     */
+    public KSMLContainer withApicurioAndConfluentRegistry(GenericContainer<?> schemaRegistry) {
+        this.schemaRegistry = schemaRegistry;
+        this.schemaRegistryType = SchemaRegistryType.APICURIO_AND_CONFLUENT;
         return this;
     }
 

@@ -49,6 +49,7 @@ import static io.axual.ksml.operation.OperationTestSupport.genericFunction;
 import static io.axual.ksml.operation.OperationTestSupport.kStream;
 import static io.axual.ksml.operation.OperationTestSupport.kTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.mockStream;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueStore;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
 import static io.axual.ksml.operation.OperationTestSupport.saveStream;
@@ -70,13 +71,14 @@ class JoinWithTableOperationTest extends OperationTestBase {
     @DisplayName("joining a stream with a table delegates to KStream.join and returns a stream")
     @SuppressWarnings("unchecked")
     void applyToStreamReturnsStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new JoinWithTableOperation(
                 storeConfig("join"), tableTarget(), null, valueJoiner(), null, null, null);
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
-        verify(stream).join(any(KTable.class), any(ValueJoinerWithKey.class), any(Joined.class));
+        verify(cleaned).join(any(KTable.class), any(ValueJoinerWithKey.class), any(Joined.class));
     }
 
     @Test
@@ -184,7 +186,8 @@ class JoinWithTableOperationTest extends OperationTestBase {
     @DisplayName("joining a stream with a table saved with \"as\" looks the table up by name")
     @SuppressWarnings("unchecked")
     void applyToStreamWithSavedTable() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
         final var input = new KStreamWrapper(stream, key(), value());
         final var context = mockContext();
         saveStream(context, "saved_table", kTable());
@@ -192,7 +195,7 @@ class JoinWithTableOperationTest extends OperationTestBase {
                 storeConfig("join"), savedTarget("saved_table"), null, valueJoiner(), null, null, null);
 
         assertThat(operation.apply(input, context)).isInstanceOf(KStreamWrapper.class);
-        verify(stream).join(any(KTable.class), any(ValueJoinerWithKey.class), any(Joined.class));
+        verify(cleaned).join(any(KTable.class), any(ValueJoinerWithKey.class), any(Joined.class));
     }
 
     @Test
@@ -213,7 +216,7 @@ class JoinWithTableOperationTest extends OperationTestBase {
     @Test
     @DisplayName("joining with an unknown saved table explains how to define or save it")
     void unknownSavedTableIsNotFound() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var operation = new JoinWithTableOperation(
                 storeConfig("join"), savedTarget("missing"), null, valueJoiner(), null, null, null);
 
@@ -226,7 +229,7 @@ class JoinWithTableOperationTest extends OperationTestBase {
     @Test
     @DisplayName("joining with a saved stream as table is rejected")
     void savedStreamIsNotATable() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var context = mockContext();
         saveStream(context, "saved_stream", kStream());
         final var operation = new JoinWithTableOperation(

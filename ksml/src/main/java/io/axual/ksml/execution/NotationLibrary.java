@@ -22,9 +22,11 @@ package io.axual.ksml.execution;
 
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.Notation;
+import io.axual.ksml.data.notation.SchemaIdHeaders;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeSet;
 
 public class NotationLibrary {
     private final Map<String, Notation> notations = new HashMap<>();
@@ -49,5 +51,22 @@ public class NotationLibrary {
 
     public Notation getIfExists(String notationName) {
         return notations.get(notationName != null ? notationName.toUpperCase() : null);
+    }
+
+    /**
+     * Returns the schema id headers to remove before a write to an output topic: the default names, and the names
+     * that the settings of all registered notations give them. A record may have been read with another notation
+     * than the one that writes it, so the names of all notations count.
+     *
+     * @return the schema id headers
+     */
+    public SchemaIdHeaders schemaIdHeaders() {
+        final var keyNames = new TreeSet<String>();
+        final var valueNames = new TreeSet<String>();
+        notations.values().forEach(notation -> {
+            keyNames.addAll(notation.renamedSchemaIdHeaders(true));
+            valueNames.addAll(notation.renamedSchemaIdHeaders(false));
+        });
+        return new SchemaIdHeaders(keyNames, valueNames);
     }
 }

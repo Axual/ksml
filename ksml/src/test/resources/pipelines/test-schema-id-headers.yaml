@@ -1,0 +1,102 @@
+# $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
+
+# KSML removes the schema id headers that Kafka Streams copies from the input record before every write to an
+# output topic, a repartition topic or a store. Other headers stay. The test registers the notations renamed_json,
+# header_avro and prefix_avro.
+
+streams:
+  events:
+    topic: events
+    keyType: string
+    valueType: string
+  plainOutput:
+    topic: plainOutput
+    keyType: string
+    valueType: string
+  renamedOutput:
+    topic: renamedOutput
+    keyType: string
+    valueType: renamed_json
+  avroOutput:
+    topic: avroOutput
+    keyType: string
+    valueType: header_avro:SensorData
+  prefixOutput:
+    topic: prefixOutput
+    keyType: string
+    valueType: prefix_avro:SensorData
+  groupedOutput:
+    topic: groupedOutput
+    keyType: string
+    valueType: prefix_avro:SensorData
+  rawEvents:
+    topic: rawEvents
+    keyType: string
+    valueType: bytes
+  rawOutput:
+    topic: rawOutput
+    keyType: string
+    valueType: bytes
+
+pipelines:
+  to_raw:
+    from: rawEvents
+    to: rawOutput
+
+  to_plain:
+    from: events
+    to: plainOutput
+
+  to_extracted:
+    from: events
+    toTopicNameExtractor:
+      topicNameExtractor:
+        expression: "'extractedOutput'"
+
+  to_renamed:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'text': value}"
+          resultType: renamed_json
+    to: renamedOutput
+
+  to_avro:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
+          resultType: header_avro:SensorData
+    to: avroOutput
+
+  to_repartitioned_avro:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
+          resultType: prefix_avro:SensorData
+      - type: repartition
+    to: prefixOutput
+
+  to_grouped_avro:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
+          resultType: prefix_avro:SensorData
+      - type: selectKey
+        mapper:
+          expression: "key + '-grouped'"
+          resultType: string
+      # The new key makes groupByKey write to a repartition topic
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput

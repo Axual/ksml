@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ksml.io/schema-id-headers/reading.json",
+  "title": "Reading",
+  "type": "object",
+  "properties": {
+    "name": {"type": "string"},
+    "value": {"type": "string"}
+  },
+  "required": ["name", "value"],
+  "additionalProperties": false
+}

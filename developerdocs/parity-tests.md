@@ -16,8 +16,8 @@ Issues, pull requests and the reports name cases and findings by short codes:
 
 | Code | Meaning | List |
 |---|---|---|
-| `C01` to `C53` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
-| `F01` to `F27` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
+| `C01` to `C54` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
+| `F01` to `F28` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
 | `u01` to `u13` | A usability probe: a definition with a typical mistake, to see what KSML reports | `UsabilityProbeParityTest.java` |
 | Marker | `.knownDifference("Fxx", ...)` on a case: the case is known to differ because of finding `Fxx` | [Known differences](#known-differences) |
 
@@ -153,7 +153,8 @@ mode does not fail a test. When that difference is gone, the report shows
 
 ### Findings
 
-An open finding that has a case has a marker on that case. A fixed finding is guarded by
+An open finding that has a case has a marker on that case. So does a finding with the
+status `On purpose`, a difference that KSML keeps by design. A fixed finding is guarded by
 the cases or tests in the last column.
 
 | Finding | What is or was different | Status | Cases or tests |
@@ -185,6 +186,7 @@ the cases or tests in the last column.
 | F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
 | F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |
 | F27 | The runner did not close Kafka Streams on SIGTERM, so a static member could not join again | Fixed (#750) | C53 (Docker), `RunnerShutdownIT` |
+| F28 | KSML removes the schema id headers that a record got from its input record (`__value_schema_id`, `apicurio.value.*` and others) before `to`, `toTopicNameExtractor`, repartition topics and stores. Kafka Streams keeps them. Without this, a reader can read the record with the schema of the input record | On purpose (#813) | C54 |
 
 ## Add a case
 
@@ -272,6 +274,7 @@ Docker mode. Add a new case to this table.
 | C07 | `KStreamStatelessParityTest` | merge keeps the order and the timestamps of both inputs |
 | C08 | `KStreamStatelessParityTest` | split/branch: first match wins, default branch, no default branch |
 | C09 | `KStreamStatelessParityTest` | to(TopicNameExtractor) routes each record to a topic named in the record |
+| C54 | `KStreamStatelessParityTest` | to removes the schema id headers of the input, other headers stay |
 | C09b | `TopologyParityTest` | repartition with numberOfPartitions |
 | C09c | `TopologyParityTest` | repartition without numberOfPartitions or partitioner |
 | C10 | `KStreamStatelessParityTest` | toTable: updates, a tombstone deletes the key |

@@ -20,6 +20,7 @@ package io.axual.ksml.operation;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.definition.StreamDefinition;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.stream.KStreamWrapper;
 import org.apache.kafka.streams.kstream.JoinWindows;
@@ -35,7 +36,9 @@ import static io.axual.ksml.operation.OperationTestSupport.dualStoreConfig;
 import static io.axual.ksml.operation.OperationTestSupport.kStream;
 import static io.axual.ksml.operation.OperationTestSupport.kTable;
 import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.mockStream;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
+import static io.axual.ksml.operation.OperationTestSupport.processValuesCalls;
 import static io.axual.ksml.operation.OperationTestSupport.saveStream;
 import static io.axual.ksml.operation.OperationTestSupport.savedTarget;
 import static io.axual.ksml.operation.OperationTestSupport.streamTarget;
@@ -44,29 +47,51 @@ import static io.axual.ksml.operation.OperationTestSupport.valueJoiner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class LeftJoinWithStreamOperationTest extends OperationTestBase {
 
     @Test
-    @DisplayName("left-joining two streams over a window delegates to KStream.leftJoin and returns a stream")
+    @DisplayName("left-joining two streams removes the schema id headers of both streams, then delegates to KStream.leftJoin")
     @SuppressWarnings("unchecked")
     void applyToStreamReturnsStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
-        final var input = new KStreamWrapper(stream, key(), value());
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final KStream<Object, Object> otherCleaned = mock(KStream.class);
+        final var input = new KStreamWrapper(mockStream(cleaned), key(), value());
+        final var context = mockContext();
+        when(context.getStreamWrapper(any(StreamDefinition.class))).thenReturn(new KStreamWrapper(mockStream(otherCleaned), key(), value()));
         final var operation = new LeftJoinWithStreamOperation(
                 dualStoreConfig("leftJoin"), streamTarget(), valueJoiner(), Duration.ofSeconds(1), null);
 
-        assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
-        verify(stream).leftJoin(any(KStream.class), any(ValueJoinerWithKey.class), any(JoinWindows.class), any(StreamJoined.class));
+        assertThat(operation.apply(input, context)).isInstanceOf(KStreamWrapper.class);
+        verify(cleaned).leftJoin(eq(otherCleaned), any(ValueJoinerWithKey.class), any(JoinWindows.class), any(StreamJoined.class));
+    }
+
+    @Test
+    @DisplayName("left-joining a stream with itself removes the schema id headers once, so the join keeps one parent")
+    @SuppressWarnings("unchecked")
+    void selfJoinRemovesSchemaIdHeadersOnce() {
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
+        final var input = new KStreamWrapper(stream, key(), value());
+        final var context = mockContext();
+        when(context.getStreamWrapper(any(StreamDefinition.class))).thenReturn(input);
+        final var operation = new LeftJoinWithStreamOperation(
+                dualStoreConfig("leftJoin"), streamTarget(), valueJoiner(), Duration.ofSeconds(1), null);
+
+        assertThat(operation.apply(input, context)).isInstanceOf(KStreamWrapper.class);
+        assertThat(processValuesCalls(stream)).isOne();
+        verify(cleaned).leftJoin(eq(cleaned), any(ValueJoinerWithKey.class), any(JoinWindows.class), any(StreamJoined.class));
     }
 
     @Test
     @DisplayName("left-joining with a stream saved with \"as\" looks the stream up by name")
     @SuppressWarnings("unchecked")
     void applyToStreamWithSavedStream() {
-        final KStream<Object, Object> stream = mock(KStream.class);
+        final KStream<Object, Object> stream = mockStream();
         final var input = new KStreamWrapper(stream, key(), value());
         final var context = mockContext();
         saveStream(context, "saved_stream", kStream());
@@ -80,7 +105,7 @@ class LeftJoinWithStreamOperationTest extends OperationTestBase {
     @Test
     @DisplayName("leftJoin with an unknown saved stream explains how to define or save it")
     void unknownSavedStreamIsNotFound() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var operation = new LeftJoinWithStreamOperation(
                 dualStoreConfig("leftJoin"), savedTarget("missing"), valueJoiner(), Duration.ofSeconds(1), null);
 
@@ -93,7 +118,7 @@ class LeftJoinWithStreamOperationTest extends OperationTestBase {
     @Test
     @DisplayName("leftJoin with a saved table as stream is rejected")
     void savedTableIsNotAStream() {
-        final var input = new KStreamWrapper(mock(KStream.class), key(), value());
+        final var input = new KStreamWrapper(mockStream(), key(), value());
         final var context = mockContext();
         saveStream(context, "saved_table", kTable());
         final var operation = new LeftJoinWithStreamOperation(

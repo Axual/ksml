@@ -72,9 +72,11 @@ public class JoinWithStreamOperation extends DualStoreOperation implements JoinO
         final var otherStore = validateWindowStore(otherStore(), k, vr);
         final var streamJoined = streamJoinedOf(context, thisStore, otherStore, input, otherStream, joinWindows, false);
         final var userJoiner = valueJoinerWithKey(joiner, tags);
+        final var stream = withoutSchemaIdHeaders(input.stream, k, v);
+        final var other = withoutSchemaIdHeadersOfOtherStream(otherStream, input, stream);
         final KStream<Object, Object> output = streamJoined != null
-                ? input.stream.join(otherStream.stream, userJoiner, joinWindows, streamJoined)
-                : input.stream.join(otherStream.stream, userJoiner, joinWindows);
+                ? stream.join(other, userJoiner, joinWindows, streamJoined)
+                : stream.join(other, userJoiner, joinWindows);
         return new KStreamWrapper(output, k, vr);
     }
 }

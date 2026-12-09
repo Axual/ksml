@@ -90,9 +90,10 @@ public class LeftJoinWithTableOperation extends StoreOperation implements JoinOp
         final var joiner = userFunctionOf(context, VALUEJOINER_NAME, valueJoiner, vr, superOf(k), superOf(v), superOf(vt));
         final var joined = joinedOf(k, v, vt, gracePeriod);
         final var userJoiner = valueJoinerWithKey(joiner, tags);
+        final var stream = withoutSchemaIdHeaders(input.stream, k, v);
         final KStream<Object, Object> output = joined != null
-                ? input.stream.leftJoin(otherTable.table, userJoiner, joined)
-                : input.stream.leftJoin(otherTable.table, userJoiner);
+                ? stream.leftJoin(otherTable.table, userJoiner, joined)
+                : stream.leftJoin(otherTable.table, userJoiner);
         return new KStreamWrapper(output, k, vr);
     }
 

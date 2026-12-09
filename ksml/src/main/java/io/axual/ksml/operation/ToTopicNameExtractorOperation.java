@@ -59,10 +59,11 @@ public class ToTopicNameExtractorOperation extends BaseOperation {
         final var userExtract = new UserTopicNameExtractor(extract, tags);
         final var userPart = userStreamPartitionerOf(context, partitioner, k, v);
         final var produced = producedOf(k, v, userPart);
+        final var output = withoutSchemaIdHeaders(input.stream, k, v);
         if (produced != null)
-            input.stream.to(userExtract, produced);
+            output.to(userExtract, produced);
         else
-            input.stream.to(userExtract);
+            output.to(userExtract);
         return null;
     }
 }
