@@ -398,7 +398,7 @@ A `groupByKey` or a join after a key change needs a repartition topic, so that a
 
 Turning on `topology.optimization: all` for an existing application changes its topology in this way. Kafka Streams requires a stop and an application reset for that change ([Optimizing Kafka Streams topologies](https://docs.confluent.io/platform/current/streams/developer-guide/optimizing-streams.html)), because records can be left in the repartition topics that are no longer read, and the state of moved steps is in other partitions.
 
-The key operations are `selectKey`, `transformKey`, `mapKey`, `map`, `flatMap` and their long names. A key operation whose function uses stores gets a pass-through step named `<step>-key` after it, so that Kafka Streams sees the key change. A `punctuate` step is not a key operation, see [`punctuate`](#punctuate).
+The key operations are `selectKey`, `transformKey`, `mapKey`, `map`, `flatMap` and their long names. With `topology.optimization: all`, a key operation whose function uses stores gets a pass-through step named `<step>-key` after it, so that Kafka Streams sees the key change. A `punctuate` step is not a key operation, see [`punctuate`](#punctuate).
 
 ### `groupBy`
 

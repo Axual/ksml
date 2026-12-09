@@ -212,6 +212,18 @@ class KeyChangeOptimizationTest {
     }
 
     @Test
+    void ksmlMarksTheKeyChangeOnlyWhenTheOptimizationMergesRepartitionTopics() throws Exception {
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
+                topology -> assertThat(nodeNamesOf(topology)).contains("test_rekey", "test_rekey-key"));
+        // without that optimization each aggregation has its own repartition topic after the step, as in KSML 1.x
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.NO_OPTIMIZATION, topology -> {
+            assertThat(nodeNamesOf(topology)).contains("test_rekey").doesNotContain("test_rekey-key");
+            assertThat(repartitionTopicsOf(topology)).hasSize(2);
+            assertThat(sourceTopicsOf(topology, "test_rekey")).containsExactly("in");
+        });
+    }
+
+    @Test
     void ksmlKeyOperationWithStoreAfterSelectKeyRunsBeforeTheRepartitionTopic() throws Exception {
         // Without the marker, Kafka Streams fails to build this topology ("Found a null keyChangingChild node"), and
         // with one aggregation it moves the second key change behind the repartition topic, which is then
@@ -399,6 +411,13 @@ class KeyChangeOptimizationTest {
                 .flatMap(subTopology -> subTopology.nodes().stream())
                 .filter(TopologyDescription.Source.class::isInstance)
                 .flatMap(source -> ((TopologyDescription.Source) source).topicSet().stream())
+                .collect(Collectors.toSet());
+    }
+
+    private static Set<String> nodeNamesOf(Topology topology) {
+        return topology.describe().subtopologies().stream()
+                .flatMap(subTopology -> subTopology.nodes().stream())
+                .map(TopologyDescription.Node::name)
                 .collect(Collectors.toSet());
     }
 

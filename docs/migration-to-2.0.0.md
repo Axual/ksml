@@ -894,7 +894,7 @@ The store moves behind the new topic, so after `selectKey` and the other key ope
 
 A `groupByKey` or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. With `topology.optimization: all`, the default of the runner, Kafka Streams gives all steps after one key change a single repartition topic. It only does that for steps that it knows change the key.
 
-KSML 1.x built its key operations so that Kafka Streams did not see the key change. Two aggregations after one `selectKey` got two repartition topics, and each record was written twice. KSML 2.0.0 builds them so that Kafka Streams sees the key change, so these aggregations share one repartition topic, as in Kafka Streams. A key operation whose function uses stores gets a pass-through step named `<step>-key` after it, which shows Kafka Streams the key change.
+KSML 1.x built its key operations so that Kafka Streams did not see the key change. Two aggregations after one `selectKey` got two repartition topics, and each record was written twice. KSML 2.0.0 builds them so that Kafka Streams sees the key change, so these aggregations share one repartition topic, as in Kafka Streams. With `topology.optimization: all`, a key operation whose function uses stores gets a pass-through step named `<step>-key` after it, which shows Kafka Streams the key change.
 
 What changes for a running application:
 

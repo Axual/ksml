@@ -213,7 +213,7 @@ public class TopologyGenerator implements AutoCloseable {
                     definition.version() != null ? definition.version() : UNDEFINED,
                     definition.namespace() != null ? definition.namespace() : UNDEFINED);
 
-            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, headersStoreFormat);
+            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, headersStoreFormat, mergesRepartitionTopics());
             buildContexts.add(context);
             generate(definition, context);
             stores.putAll(definition.stateStores());
