@@ -5972,7 +5972,7 @@
 <h2 id="grouping-partitioning-operations">Grouping &amp; Partitioning Operations</h2>
 <p>Grouping and partitioning operations organize data by keys and control how records are distributed across partitions, preparing data for aggregation or improving processing parallelism.</p>
 <h3 id="groupby"><code>groupBy</code></h3>
-<p>Groups records by a new key derived from the record.</p>
+<p>Groups records by a new key derived from the record. On a stream, KSML first removes the schema id headers that the record got from the input record, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_11">Parameters</h4>
 <table>
 <thead>
@@ -6014,7 +6014,7 @@ in Kafka Streams.</p>
 <li><a href="../../tutorials/intermediate/state-stores/#2-inline-store-configuration">Tutorial: State Stores</a></li>
 </ul>
 <h3 id="groupbykey"><code>groupByKey</code></h3>
-<p>Groups records by their existing key for subsequent aggregation operations.</p>
+<p>Groups records by their existing key for subsequent aggregation operations. KSML first removes the schema id headers that the record got from the input record, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_12">Parameters</h4>
 <p>None. This operation is typically followed by an aggregation operation.</p>
 <p>A record with a <code>null</code> key is skipped by the next <code>count</code>, <code>reduce</code> or <code>aggregate</code>, like in Kafka Streams.</p>
@@ -6026,7 +6026,7 @@ in Kafka Streams.</p>
 <li><a href="../../tutorials/intermediate/aggregations/#count-example">Tutorial: Aggregations</a></li>
 </ul>
 <h3 id="repartition"><code>repartition</code></h3>
-<p>Redistributes records across partitions, optionally using custom partitioning logic. This operation allows you to control data distribution for performance optimization or to meet specific processing requirements.</p>
+<p>Redistributes records across partitions, optionally using custom partitioning logic. This operation allows you to control data distribution for performance optimization or to meet specific processing requirements. KSML first removes the schema id headers that the record got from the input record, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <p>Records with a <code>null</code> key are dropped without a log line, as in Kafka Streams.</p>
 <h4 id="parameters_13">Parameters</h4>
 <table>
@@ -6503,7 +6503,7 @@ called for it. A <code>reducer</code> that returns <code>None</code> deletes the
 </table>
 <p>A <code>valueJoiner</code> that returns <code>None</code> gives a tombstone. See <a href="../function-reference/#tombstones-and-none">Tombstones and <code>None</code></a>.</p>
 <h3 id="join"><code>join</code></h3>
-<p>Performs an inner join with a stream, table or global table.</p>
+<p>Performs an inner join with a stream, table or global table. When the input is a stream and the join is with a stream or table, KSML first removes the schema id headers that the records got from their input records, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_18">Parameters</h4>
 <table>
 <thead>
@@ -6602,7 +6602,7 @@ called for it. A <code>reducer</code> that returns <code>None</code> deletes the
 <li><a href="../../tutorials/intermediate/joins/#use-case-user-behavior-analysis">Tutorial: Joins</a></li>
 </ul>
 <h3 id="leftjoin"><code>leftJoin</code></h3>
-<p>Performs a left join with a stream, table or global table.</p>
+<p>Performs a left join with a stream, table or global table. When the input is a stream and the join is with a stream or table, KSML first removes the schema id headers that the records got from their input records, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_19">Parameters</h4>
 <table>
 <thead>
@@ -6847,7 +6847,7 @@ called for it. A <code>reducer</code> that returns <code>None</code> deletes the
 </ul>
 <p>Both streams flow through the unified pipeline after merging, demonstrating how merge combines multiple data sources for shared processing.</p>
 <h3 id="outerjoin"><code>outerJoin</code></h3>
-<p>Performs an outer join with a stream or table.</p>
+<p>Performs an outer join with a stream or table. When the input is a stream, KSML first removes the schema id headers that the records got from their input records, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_21">Parameters</h4>
 <table>
 <thead>
@@ -7006,7 +7006,7 @@ to the same session.</p>
 <h2 id="output-operations">Output Operations</h2>
 <p>Output operations represent the end of a processing pipeline, sending records to topics or performing terminal actions like logging.</p>
 <h3 id="to"><code>to</code></h3>
-<p>Sends records to a specific Kafka topic.</p>
+<p>Sends records to a specific Kafka topic. Before the write, KSML removes the schema id headers that the record got from the input record, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_24">Parameters</h4>
 <table>
 <thead>
@@ -7063,7 +7063,7 @@ to the same session.</p>
 <li><a href="../function-reference/#streampartitioner">streamPartitioner Function Reference</a></li>
 </ul>
 <h3 id="totopicnameextractor"><code>toTopicNameExtractor</code></h3>
-<p>Sends records to topics determined dynamically based on the record content. This operation enables content-based routing, allowing you to distribute messages to different topics based on their attributes, priorities, or business logic.</p>
+<p>Sends records to topics determined dynamically based on the record content. This operation enables content-based routing, allowing you to distribute messages to different topics based on their attributes, priorities, or business logic. Before the write, KSML removes the schema id headers that the record got from the input record, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_25">Parameters</h4>
 <table>
 <thead>

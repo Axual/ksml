@@ -7289,7 +7289,7 @@ operation reference.</p>
 <tr>
 <td>headers</td>
 <td>List</td>
-<td>The record headers, as a list of <code>{"key": ..., "value": ...}</code> like in <code>metadataTransformer</code></td>
+<td>The record headers, as a list of <code>{"key": ..., "value": ...}</code> like in <code>metadataTransformer</code>. In a <code>to</code>, <code>toTopicNameExtractor</code> or <code>repartition</code> step, without the <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">schema id headers of the input</a></td>
 </tr>
 <tr>
 <td>numPartitions</td>
@@ -7781,7 +7781,7 @@ The function has access to record context for advanced routing decisions.</p>
 <tr>
 <td>recordContext</td>
 <td>Object</td>
-<td>Record metadata and processing context</td>
+<td>Record metadata and processing context. The headers do not have the <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">schema id headers of the input</a></td>
 </tr>
 </tbody>
 </table>
