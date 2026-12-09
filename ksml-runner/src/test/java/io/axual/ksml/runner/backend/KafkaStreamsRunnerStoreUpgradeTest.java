@@ -124,6 +124,51 @@ class KafkaStreamsRunnerStoreUpgradeTest {
                 to: out
             """;
 
+    // A Python step with a store between a key change and a count. With topology optimization 'all' it runs behind the
+    // repartition topic of the count, where KSML 1.x ran it before that topic. The store sets 'logging' as KSML 1.x had
+    // it, so that only the check of moved stores can stop the start
+    private static final String SELECT_KEY_LAST_ORDER_COUNT = """
+            streams:
+              orders:
+                topic: orders
+                keyType: string
+                valueType: json
+              counts:
+                topic: counts
+                keyType: string
+                valueType: long
+            stores:
+              last_order:
+                type: keyValue
+                keyType: string
+                valueType: json
+                logging: false
+            pipelines:
+              count_users:
+                from: orders
+                via:
+                  - type: selectKey
+                    name: rekey
+                    mapper:
+                      resultType: string
+                      expression: value["user"]
+                  - type: transformValue
+                    name: remember
+                    mapper:
+                      resultType: json
+                      code: |
+                        last_order.put(key, value)
+                      expression: value
+                      stores:
+                        - last_order
+                  - type: groupByKey
+                    name: group
+                  - type: count
+                    name: count
+                  - type: toStream
+                to: counts
+            """;
+
     @TempDir
     Path stateDirectory;
 
@@ -291,6 +336,45 @@ class KafkaStreamsRunnerStoreUpgradeTest {
         start(COUNT.formatted(""), topologies, false, failingAdmin);
 
         assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+    }
+
+    @Test
+    @DisplayName("stops the start when a store that topology optimization moved behind a repartition topic has 1.x local state")
+    void stopsForLocalStateOfMovedStore() throws Exception {
+        final var store = createKeyValueStore("last_order");
+        final var topologies = new ArrayList<Topology>();
+
+        assertThatThrownBy(() -> start(SELECT_KEY_LAST_ORDER_COUNT, topologies))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Store 'last_order' has local state in task 0_0, from before its step moved.")
+                .hasMessageContaining("its step 'test_remember' now runs behind the repartition topic 'test_group-repartition'");
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
+        assertThat(store).exists();
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("starts when a store that topology optimization moved has no local state")
+    void startsForMovedStoreWithoutLocalState() throws Exception {
+        final var topologies = new ArrayList<Topology>();
+
+        start(SELECT_KEY_LAST_ORDER_COUNT, topologies);
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThat(marker()).exists();
+    }
+
+    @Test
+    @DisplayName("starts with the 1.x local state of the store when topology optimization is off, because then its step did not move")
+    void startsForLocalStateOfStoreWithoutOptimization() throws Exception {
+        final var store = createKeyValueStore("last_order");
+        final var topologies = new ArrayList<Topology>();
+
+        start(SELECT_KEY_LAST_ORDER_COUNT, topologies, Map.of(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.NO_OPTIMIZATION), TestAdmins.withoutTopics());
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThat(store).exists();
+        assertThat(marker()).exists();
     }
 
     // Creates a runner for the definition in a cluster without topics, and collects the topologies that Kafka Streams gets
