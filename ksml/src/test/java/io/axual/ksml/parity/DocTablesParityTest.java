@@ -67,8 +67,8 @@ class DocTablesParityTest {
     void openFindingsWithACaseMatchTheMarkers() throws IOException {
         final var markers = new TreeSet<String>();
         for (final var file : caseFiles()) markers.addAll(find(Pattern.compile("knownDifference\\(\"(F\\d+)\""), Files.readString(file)));
-        assertThat(find(Pattern.compile("(?m)^\\| (F\\d+) \\|[^|]*\\| Open \\| C\\d"), Files.readString(DOC)))
-                .as("open findings with a case in the Findings table of %s", DOC)
+        assertThat(find(Pattern.compile("(?m)^\\| (F\\d+) \\|[^|]*\\| (?:Open|On purpose[^|]*) \\| C\\d"), Files.readString(DOC)))
+                .as("open or on purpose findings with a case in the Findings table of %s", DOC)
                 .isEqualTo(markers);
     }
 
