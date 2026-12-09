@@ -99,6 +99,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 
 /**
@@ -394,6 +395,24 @@ final class OperationTestSupport {
     static KStream<Object, Object> mockStream() {
         return mock(KStream.class, invocation -> "processValues".equals(invocation.getMethod().getName())
                 ? invocation.getMock()
+                : Answers.RETURNS_DEFAULTS.answer(invocation));
+    }
+
+    // How often the step that removes the schema id headers was added to the mocked stream
+    static long processValuesCalls(KStream<Object, Object> stream) {
+        return mockingDetails(stream).getInvocations().stream()
+                .filter(invocation -> "processValues".equals(invocation.getMethod().getName()))
+                .count();
+    }
+
+    /**
+     * A mocked stream that returns {@code cleaned} from the step that removes the schema id headers, so a test can
+     * check that the operation runs on the cleaned stream and not on the input stream.
+     */
+    @SuppressWarnings("unchecked")
+    static KStream<Object, Object> mockStream(KStream<Object, Object> cleaned) {
+        return mock(KStream.class, invocation -> "processValues".equals(invocation.getMethod().getName())
+                ? cleaned
                 : Answers.RETURNS_DEFAULTS.answer(invocation));
     }
 

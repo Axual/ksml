@@ -25,6 +25,10 @@ streams:
     topic: prefixOutput
     keyType: string
     valueType: prefix_avro:SensorData
+  groupedOutput:
+    topic: groupedOutput
+    keyType: string
+    valueType: prefix_avro:SensorData
   rawEvents:
     topic: rawEvents
     keyType: string
@@ -76,3 +80,23 @@ pipelines:
           resultType: prefix_avro:SensorData
       - type: repartition
     to: prefixOutput
+
+  to_grouped_avro:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
+          resultType: prefix_avro:SensorData
+      - type: selectKey
+        mapper:
+          expression: "key + '-grouped'"
+          resultType: string
+      # The new key makes groupByKey write to a repartition topic
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput

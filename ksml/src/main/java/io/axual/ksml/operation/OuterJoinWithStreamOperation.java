@@ -74,7 +74,7 @@ public class OuterJoinWithStreamOperation extends DualStoreOperation implements 
         final var streamJoined = streamJoinedOf(context, thisStore, otherStore, input, otherStream, joinWindows, true);
         final var userJoiner = valueJoiner(joiner, tags);
         final var stream = withoutSchemaIdHeaders(input.stream, k, v);
-        final var other = withoutSchemaIdHeadersOfOtherStream(otherStream);
+        final var other = withoutSchemaIdHeadersOfOtherStream(otherStream, input, stream);
         final KStream<Object, Object> output = streamJoined != null
                 ? stream.outerJoin(other, userJoiner, joinWindows, streamJoined)
                 : stream.outerJoin(other, userJoiner, joinWindows);

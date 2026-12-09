@@ -462,9 +462,16 @@ public abstract class BaseOperation implements StreamOperation {
 
     /**
      * Same as {@link #withoutSchemaIdHeaders(KStream, StreamDataType, StreamDataType)}, for the other stream of a
-     * join, which needs a step name of its own.
+     * join, which needs a step name of its own. A join of a stream with itself gets the cleaned input stream, so the
+     * join keeps one parent and {@code topology.optimization: all} can still use one store for it.
+     *
+     * @param other        the other stream of the join
+     * @param input        the input stream of the join
+     * @param cleanedInput the input stream without the copied schema id headers
+     * @return the other stream without the copied schema id headers
      */
-    protected KStream<Object, Object> withoutSchemaIdHeadersOfOtherStream(KStreamWrapper other) {
+    protected KStream<Object, Object> withoutSchemaIdHeadersOfOtherStream(KStreamWrapper other, KStreamWrapper input, KStream<Object, Object> cleanedInput) {
+        if (other.stream == input.stream) return cleanedInput;
         return withoutSchemaIdHeaders(other.stream, other.keyType(), other.valueType(), name != null ? name + "-other" : null);
     }
 

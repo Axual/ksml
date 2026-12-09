@@ -35,6 +35,7 @@ import static io.axual.ksml.operation.OperationTestSupport.operationConfig;
 import static io.axual.ksml.operation.OperationTestSupport.value;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 class RepartitionOperationTest extends OperationTestBase {
@@ -43,12 +44,13 @@ class RepartitionOperationTest extends OperationTestBase {
     @DisplayName("repartition on a stream returns a KStream and invokes repartition with the given partition count")
     @SuppressWarnings("unchecked")
     void applyToStreamRepartitions() {
-        final KStream<Object, Object> stream = mockStream();
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new RepartitionOperation(operationConfig("repartition"), 3, null);
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
-        verify(stream).repartition(any(Repartitioned.class));
+        verify(cleaned).repartition(any(Repartitioned.class));
     }
 
     @Test
@@ -73,10 +75,11 @@ class RepartitionOperationTest extends OperationTestBase {
 
     @SuppressWarnings("unchecked")
     private static RepartitionedInternal<Object, Object> repartitionedFor(RepartitionOperation operation) {
-        final KStream<Object, Object> stream = mockStream();
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
         operation.apply(new KStreamWrapper(stream, key(), value()), mockContext());
         final ArgumentCaptor<Repartitioned<Object, Object>> captor = ArgumentCaptor.forClass(Repartitioned.class);
-        verify(stream).repartition(captor.capture());
+        verify(cleaned).repartition(captor.capture());
         return new RepartitionedInternal<>(captor.getValue());
     }
 }

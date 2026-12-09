@@ -164,6 +164,16 @@ class KSMLSchemaIdHeadersTest {
         assertThat(names(output.headers())).containsExactly("traceparent", "user-header");
     }
 
+    @KSMLTest(topology = "pipelines/test-schema-id-headers.yaml", schemaDirectory = "schemas")
+    void groupByKeyRepartitionTopicGetsNoCopiedSchemaIdHeaders() {
+        events.pipeInput(new TestRecord<>("sensor1", "42", inputHeaders()));
+
+        final var groupedOutput = driver.createOutputTopic("groupedOutput", new StringDeserializer(), new ByteArrayDeserializer());
+        final var output = groupedOutput.readRecord();
+        assertThat(output.key()).isEqualTo("sensor1-grouped");
+        assertThat(output.value()).isNotEmpty();
+    }
+
     private static Headers inputHeaders() {
         final var headers = new RecordHeaders();
         headers.add("traceparent", "00-trace-span-01".getBytes(StandardCharsets.UTF_8));

@@ -52,13 +52,15 @@ class GroupByOperationTest extends OperationTestBase {
     @DisplayName("groupBy on a stream produces a grouped stream")
     @SuppressWarnings("unchecked")
     void applyToStreamReturnsGroupedStream() {
-        final KStream<Object, Object> stream = mockStream();
-        when(stream.groupBy(any(KeyValueMapper.class), any(Grouped.class))).thenReturn(mock(KGroupedStream.class));
+        final KStream<Object, Object> cleaned = mock(KStream.class);
+        final var stream = mockStream(cleaned);
+        final KGroupedStream<Object, Object> grouped = mock(KGroupedStream.class);
+        when(cleaned.groupBy(any(KeyValueMapper.class), any(Grouped.class))).thenReturn(grouped);
         final var input = new KStreamWrapper(stream, key(), value());
         final var operation = new GroupByOperation(storeConfig("groupBy"), keyValueMapper());
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KGroupedStreamWrapper.class);
-        verify(stream).groupBy(any(KeyValueMapper.class), any(Grouped.class));
+        verify(cleaned).groupBy(any(KeyValueMapper.class), any(Grouped.class));
     }
 
     @Test
