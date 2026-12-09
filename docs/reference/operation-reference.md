@@ -1087,12 +1087,10 @@ stream.
 Kafka Streams schedules the punctuator once for each stream task. With an input topic of 3 partitions, it runs in
 each of the 3 tasks, each with that task's stores.
 
-Kafka Streams does not know which keys a punctuator forwards. When a punctuator forwards records with another key and a
-`groupByKey` or join follows, put a [`repartition`](#repartition) step after `punctuate`. Without it, these records can
-reach the aggregation in a partition that does not belong to their key. After a key change with
-`topology.optimization: all`, `punctuate` and its stores run behind the repartition topic. They stay before it when a
-step with a `name` follows `punctuate`, up to and including the `groupByKey` or join, because `punctuate` can then
-forward records to that step by name.
+Kafka Streams does not know which keys a punctuator forwards. When it forwards records with another key and a
+`groupByKey` or join follows, add a [`repartition`](#repartition) step after `punctuate`.
+With `topology.optimization: all`, `punctuate` after a key change runs behind the repartition topic, unless a later
+step up to the `groupByKey` or join has a `name`.
 
 #### Forwarding records
 
