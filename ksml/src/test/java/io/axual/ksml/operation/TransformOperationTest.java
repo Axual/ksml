@@ -52,7 +52,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class TransformOperationTest extends OperationTestBase {
 
@@ -64,9 +66,33 @@ class TransformOperationTest extends OperationTestBase {
         // Returns itself, so that a step can call the stream that process() returns
         final KStream<Object, Object> stream = mock(KStream.class, RETURNS_SELF);
         final var input = new KStreamWrapper(stream, key(), value());
+        // As with optimization 'all', which merges repartition topics
+        final var context = mockContext();
+        when(context.markKeyChanges()).thenReturn(true);
+
+        assertThat(operation.apply(input, context)).isInstanceOf(KStreamWrapper.class);
+        verification.accept(stream);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a key operation with stores does not mark the key change when optimization does not merge repartition topics")
+    @MethodSource("keyOperationsWithStores")
+    @SuppressWarnings("unchecked")
+    void keyOperationWithStoresDoesNotMarkKeyChangeWithoutMerge(String name, StreamOperation operation) {
+        final KStream<Object, Object> stream = mock(KStream.class, RETURNS_SELF);
+        final var input = new KStreamWrapper(stream, key(), value());
 
         assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
-        verification.accept(stream);
+        verify(stream).process(any(ProcessorSupplier.class), any(Named.class), any(String[].class));
+        verify(stream, never()).selectKey(any(KeyValueMapper.class), any(Named.class));
+    }
+
+    static Stream<Arguments> keyOperationsWithStores() {
+        return Stream.of(
+                Arguments.of("transformKey", new TransformKeyOperation(operationConfig("mapKey"), keyTransformerWithStore("store"))),
+                Arguments.of("transformKeyValue", new TransformKeyValueOperation(operationConfig("map"), keyValueTransformerWithStore("store"))),
+                Arguments.of("transformKeyValueToKeyValueList", new TransformKeyValueToKeyValueListOperation(operationConfig("flatMap"), keyValueToKeyValueListTransformerWithStore("store")))
+        );
     }
 
     static Stream<Arguments> transformCases() {
