@@ -40,7 +40,9 @@ import static io.axual.ksml.operation.OperationTestSupport.valueTransformer;
 import static io.axual.ksml.operation.OperationTestSupport.valueTransformerWithStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class TransformValueOperationTest extends OperationTestBase {
@@ -56,22 +58,26 @@ class TransformValueOperationTest extends OperationTestBase {
     }
 
     @Test
-    @DisplayName("transform value on a stream without stores uses mapValues")
+    @DisplayName("transform value on a stream without stores uses mapValues, and registers the value change that KSML 1.x did not have")
     @SuppressWarnings("unchecked")
     void applyToStreamWithoutStoresUsesMapValues() {
         final KStream<Object, Object> stream = mock(KStream.class);
-        operation().apply(new KStreamWrapper(stream, key(), value()), mockContext());
+        final var context = mockContext();
+        operation().apply(new KStreamWrapper(stream, key(), value()), context);
         verify(stream).mapValues(any(ValueMapperWithKey.class), any(Named.class));
+        verify(context).registerValueChange("mapValues", false);
     }
 
     @Test
-    @DisplayName("transform value on a stream with stores processes values via a fixed-key processor supplier")
+    @DisplayName("transform value on a stream with stores processes values via a fixed-key processor supplier, and registers no value change")
     @SuppressWarnings("unchecked")
     void applyToStreamWithStoresUsesProcessValues() {
         final KStream<Object, Object> stream = mock(KStream.class);
+        final var context = mockContext();
         new TransformValueOperation(storeConfig("mapValues"), valueTransformerWithStore("store"))
-                .apply(new KStreamWrapper(stream, key(), value()), mockContext());
+                .apply(new KStreamWrapper(stream, key(), value()), context);
         verify(stream).processValues(any(FixedKeyProcessorSupplier.class), any(Named.class), any(String[].class));
+        verify(context, never()).registerValueChange(any(), anyBoolean());
     }
 
     @Test

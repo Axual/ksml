@@ -69,6 +69,7 @@ public class TransformValueOperation extends StoreOperation {
             final KStream<Object, Object> output = named != null
                     ? input.stream.mapValues(userMap, named)
                     : input.stream.mapValues(userMap);
+            context.registerValueChange(name, false);
             return new KStreamWrapper(output, k, vr);
         }
 

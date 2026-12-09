@@ -119,14 +119,26 @@ public final class StoreUpgrade {
     }
 
     /**
-     * A store of a Python function that topology optimization moved behind a repartition topic. KSML 1.x ran its step
-     * before the repartition topic, so its 1.x state is partitioned by an older key than the records that reach it now.
+     * A store of a Python function whose step topology optimization put on another side of a repartition topic than in
+     * KSML 1.x, so its 1.x state is partitioned by another key than the records that reach it now.
      *
      * @param store            the name of the store
      * @param step             the processor of the step that uses it
-     * @param repartitionTopic the repartition topic that the step now runs behind, without the application id
+     * @param repartitionTopic the repartition topic, without the application id
+     * @param move             where the step runs now
+     * @param sure             whether KSML is sure of the move. It is not for a pipeline with a merge, or with steps
+     *                         that more than one repartition topic reads. Such a store only gets a warning
      */
-    public record MovedStore(String store, String step, String repartitionTopic) {
+    public record MovedStore(String store, String step, String repartitionTopic, Move move, boolean sure) {
+        /** Where the step of a moved store runs now. */
+        public enum Move {
+            /** Behind the repartition topic, before it in KSML 1.x */
+            BEHIND,
+            /** Before the repartition topic, behind it in KSML 1.x */
+            BEFORE,
+            /** Behind the repartition topic after a later key change, behind the topic after an earlier one in KSML 1.x */
+            LATER_KEY
+        }
     }
 
     /**
@@ -163,10 +175,11 @@ public final class StoreUpgrade {
      * @param stores               the stores to check, see {@code TopologyGenerator.upgradeCheckedStores()}
      * @param pythonStores         the stores among them that are built for Python functions
      * @param sharedJoinStores     the shared stores of stream-stream left and outer joins
-     * @param movedStores          the stores that optimization moved behind a repartition topic, see
+     * @param movedStores          the stores that optimization moved across a repartition topic, see
      *                             {@code TopologyGenerator.movedStores()}. Their local 1.x state, in any task, stops the
      *                             start, also with {@code allowUnusedKsml1State}, because it is in other partitions than
-     *                             their records. Their changelog topic is no evidence: 2.0 writes it under the same name
+     *                             their records. A store that KSML is not sure of only gets a warning. Their changelog
+     *                             topic is no evidence: 2.0 writes it under the same name
      * @param topology             the names of the topology, see {@code TopologyGenerator.upgradeTopologyNames()}
      * @param settings             how the runner starts
      */
@@ -630,16 +643,33 @@ public final class StoreUpgrade {
                     .filter(task -> hasStoreFiles(task, moved.store()))
                     .toList();
             if (storeTasks.isEmpty()) continue;
-            final var changelog = applicationId + "-" + moved.store() + CHANGELOG_SUFFIX;
-            result.add(STORE_PROBLEM + moved.store() + "' has local state in task " + taskNames(storeTasks) + ", from before its step moved."
-                    + " With topology optimization, its step '" + moved.step() + "' now runs behind the repartition topic '" + moved.repartitionTopic() + "',"
-                    + " on records partitioned by the new key, but KSML 1.x wrote this state, and its changelog topic '" + changelog + "',"
-                    + " on records partitioned by the old key, so the step would read it from the wrong partitions."
-                    + " To start the store empty, delete " + storePaths(moved.store(), storeTasks) + " and the topic '" + changelog + "'."
-                    + " To rebuild it, reprocess the input with the Kafka Streams application reset tool."
-                    + " To keep the KSML 1.x topology, set 'topology.optimization: none' in the 'kafka' section of the runner configuration.");
+            final var problem = movedProblem(moved, applicationId, storeTasks);
+            if (moved.sure()) {
+                result.add(problem);
+            } else {
+                log.warn("KSML may have moved a store. Check the pipeline, and handle the state as the message says when the step moved: {}", problem.substring(2));
+            }
         }
         return result;
+    }
+
+    private static String movedProblem(MovedStore moved, String applicationId, List<Path> storeTasks) {
+        final var changelog = applicationId + "-" + moved.store() + CHANGELOG_SUFFIX;
+        final var where = switch (moved.move()) {
+            case BEHIND -> "now runs behind the repartition topic '" + moved.repartitionTopic() + "', on records partitioned by the new key";
+            case BEFORE -> "now runs before the repartition topic '" + moved.repartitionTopic() + "', on records partitioned by an older key";
+            case LATER_KEY -> "now runs behind the repartition topic '" + moved.repartitionTopic() + "' after a later key change, on records partitioned by that key";
+        };
+        // Without optimization the topic is directly before the groupByKey or join, where only a step that ran before it in 1.x stays
+        final var withoutOptimization = moved.move() == MovedStore.Move.BEHIND
+                ? " To keep the KSML 1.x topology, set 'topology.optimization: none' in the 'kafka' section of the runner configuration."
+                : "";
+        return STORE_PROBLEM + moved.store() + "' has local state in task " + taskNames(storeTasks) + ", from before its step moved."
+                + " With topology optimization, its step '" + moved.step() + "' " + where + ", but KSML 1.x wrote this state, and its changelog topic '" + changelog + "',"
+                + " on records partitioned by another key, so the step would read it from the wrong partitions."
+                + " To start the store empty, delete " + storePaths(moved.store(), storeTasks) + " and the topic '" + changelog + "'."
+                + " To rebuild it, reprocess the input with the Kafka Streams application reset tool."
+                + withoutOptimization;
     }
 
     private static String hasLocalStateIn(List<Path> tasks) {

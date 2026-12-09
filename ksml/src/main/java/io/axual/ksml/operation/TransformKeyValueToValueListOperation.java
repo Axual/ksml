@@ -73,6 +73,7 @@ public class TransformKeyValueToValueListOperation extends BaseOperation {
             final KStream<Object, Object> output = named != null
                     ? input.stream.flatMapValues(userMap, named)
                     : input.stream.flatMapValues(userMap);
+            context.registerValueChange(name, false);
             return new KStreamWrapper(output, k, vr);
         }
 

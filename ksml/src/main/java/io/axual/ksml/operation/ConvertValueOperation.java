@@ -57,6 +57,8 @@ public class ConvertValueOperation extends BaseOperation {
         final var output = name != null
                 ? input.stream.mapValues(converter, Named.as(name))
                 : input.stream.mapValues(converter);
+        // KSML 1.x used this Kafka Streams method too, so a repartition topic after it stayed behind it
+        context.registerValueChange(name, true);
 
         return new KStreamWrapper(output, k, vr);
     }

@@ -277,7 +277,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param stores                the stores to check, see {@link TopologyGenerator#upgradeCheckedStores()}
      * @param pythonStores          the stores built for Python functions
      * @param sharedJoinStores      the shared stores of stream-stream left and outer joins
-     * @param movedStores           the stores that optimization moved behind a repartition topic, see
+     * @param movedStores           the stores that optimization moved across a repartition topic, see
      *                              {@link TopologyGenerator#movedStores()}
      * @param topology              the names of the topology, see {@link TopologyGenerator#upgradeTopologyNames()}
      * @param allowUnusedKsml1State whether to start without the KSML 1.x state that no store of the topology uses
@@ -293,7 +293,11 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
                                      boolean allowUnusedKsml1State,
                                      Supplier<Collection<String>> topics) {
         final var settings = new StoreUpgrade.Settings(wipesTasks(streamsConfig), dslStoresInMemory(streamsConfig), allowUnusedKsml1State, topics);
-        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, movedStores, topology, settings);
+        // With this setting Kafka Streams sees a key change in process() (KAFKA-19668). The check assumes that KSML 1.x ran without it
+        final var checkedStores = TopologyConfig.InternalConfig.getBoolean(streamsConfig.originals(), TopologyConfig.InternalConfig.ENABLE_PROCESS_PROCESSVALUE_FIX, false)
+                ? movedStores.stream().map(moved -> new StoreUpgrade.MovedStore(moved.store(), moved.step(), moved.repartitionTopic(), moved.move(), false)).toList()
+                : movedStores;
+        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, checkedStores, topology, settings);
     }
 
     /**

@@ -1000,12 +1000,43 @@ class StoreUpgradeTest {
     }
 
     // As a step that uses the store 'last_order', that optimization moved behind the repartition topic of a groupByKey
-    private static final StoreUpgrade.MovedStore MOVED_STORE = new StoreUpgrade.MovedStore("last_order", "myapp_remember", "myapp_group-repartition");
+    private static final StoreUpgrade.MovedStore MOVED_STORE = new StoreUpgrade.MovedStore("last_order", "myapp_remember", "myapp_group-repartition", StoreUpgrade.MovedStore.Move.BEHIND, true);
 
     private void prepareWithMovedStore(List<String> topics, boolean allowUnusedKsml1State) {
+        prepareWithMovedStore(MOVED_STORE, topics, allowUnusedKsml1State);
+    }
+
+    private void prepareWithMovedStore(StoreUpgrade.MovedStore moved, List<String> topics, boolean allowUnusedKsml1State) {
         final var store = keyValueStore("last_order", true, true);
-        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(store), List.of(), List.of(MOVED_STORE), names(List.of("last_order")),
+        StoreUpgrade.prepare(applicationDirectory(), List.of(store), List.of(store), List.of(), List.of(moved), names(List.of("last_order")),
                 new StoreUpgrade.Settings(false, false, allowUnusedKsml1State, () -> topics));
+    }
+
+    @Test
+    @DisplayName("stops when a store whose step moved before the repartition topic has local state, without 'topology.optimization: none' as a way out: the step runs before the topic then too")
+    void stopsForLocalStateOfStoreMovedBeforeTheTopic() throws IOException {
+        createKeyValueStore("0_1", "last_order");
+        final var moved = new StoreUpgrade.MovedStore("last_order", "myapp_by_user", "myapp_group-repartition", StoreUpgrade.MovedStore.Move.BEFORE, true);
+
+        assertThatThrownBy(() -> prepareWithMovedStore(moved, List.of("app-last_order-changelog"), false))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("its step 'myapp_by_user' now runs before the repartition topic 'myapp_group-repartition'")
+                .hasMessageContaining("reprocess the input with the Kafka Streams application reset tool")
+                .hasMessageNotContaining("topology.optimization");
+        assertThat(marker()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("warns, and does not stop, when KSML is not sure that the step of a store with local state moved")
+    void warnsForLocalStateOfStoreThatMayHaveMoved() throws Exception {
+        final var keyValue = createKeyValueStore("0_1", "last_order");
+        final var moved = new StoreUpgrade.MovedStore("last_order", "myapp_remember", "myapp_group-repartition", StoreUpgrade.MovedStore.Move.BEHIND, false);
+
+        final var log = stderrOf(() -> prepareWithMovedStore(moved, List.of("app-last_order-changelog"), false));
+
+        assertThat(log).contains("WARN").contains("KSML may have moved a store.").contains("Store 'last_order' has local state in task 0_1");
+        assertThat(keyValue).exists();
+        assertThat(marker()).exists();
     }
 
     @Test

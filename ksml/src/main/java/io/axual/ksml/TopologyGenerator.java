@@ -127,8 +127,8 @@ public class TopologyGenerator implements AutoCloseable {
     }
 
     /**
-     * The stores of Python functions that topology optimization moved behind a repartition topic in the last
-     * {@link #create}, see {@link MovedStores}. Their KSML 1.x state is partitioned by an older key.
+     * The stores of Python functions that topology optimization moved across a repartition topic in the last
+     * {@link #create}, see {@link MovedStores}. Their KSML 1.x state is partitioned by another key.
      */
     public List<StoreUpgrade.MovedStore> movedStores() {
         return movedStores;
@@ -266,10 +266,10 @@ public class TopologyGenerator implements AutoCloseable {
         if (mergesRepartitionTopics()) {
             final var functionStores = userStateStores.stream().map(StateStoreDefinition::name).collect(Collectors.toSet());
             final var repartitionSteps = buildContexts.stream().flatMap(context -> context.repartitionStepNames().stream()).collect(Collectors.toSet());
-            final var keyChangeSteps = new HashMap<String, Boolean>();
-            buildContexts.forEach(context -> keyChangeSteps.putAll(context.keyChangeSteps()));
+            final var changeSteps = new HashMap<String, MovedStores.Change>();
+            buildContexts.forEach(context -> changeSteps.putAll(context.changeSteps()));
             final var sourceTopics = buildContexts.stream().flatMap(context -> context.sourceTopics().stream()).collect(Collectors.toSet());
-            movedStores = MovedStores.of(description, functionStores, repartitionSteps, keyChangeSteps, sourceTopics);
+            movedStores = MovedStores.of(description, functionStores, repartitionSteps, changeSteps, sourceTopics);
         }
 
         return topology;

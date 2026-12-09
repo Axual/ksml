@@ -27,7 +27,7 @@ import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContextConfig;
-import io.axual.ksml.store.StoreUpgrade;
+import io.axual.ksml.store.StoreUpgrade.MovedStore;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import io.axual.ksml.testutil.TestStreamsBuilder;
 import org.apache.kafka.common.serialization.Serdes;
@@ -47,7 +47,9 @@ import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Named;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.processor.api.ContextualFixedKeyProcessor;
+import org.apache.kafka.streams.processor.api.ContextualProcessor;
 import org.apache.kafka.streams.processor.api.FixedKeyRecord;
+import org.apache.kafka.streams.processor.api.Record;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
@@ -283,7 +285,7 @@ class KeyChangeOptimizationTest {
     @Test
     void ksmlFindsTheStoresThatOptimizationMoves() throws Exception {
         assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE))
-                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition"));
+                .containsExactly(moved("test_remember", MovedStore.Move.BEHIND));
         assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.NO_OPTIMIZATION)).isEmpty();
         // a step after a repartition step runs behind its topic on purpose
         assertThat(movedStoresOf("pipelines/test-select-key-repartition-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
@@ -301,9 +303,57 @@ class KeyChangeOptimizationTest {
         assertThat(movedStoresOf("pipelines/test-table-to-stream-mapper-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
         // the nearest key change before the repartition topic decides: here convertKey
         assertThat(movedStoresOf("pipelines/test-select-key-convert-key-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
-        // here selectKey, which KSML 1.x built with process(), so the repartition topic moved before the step
+        // a groupBy changes the key itself, in KSML 1.x too, so the step before it stays before the repartition topic
+        assertThat(movedStoresOf("pipelines/test-convert-key-store-group-by-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+        // KSML 1.x built convertValue with mapValues, so Kafka Streams kept the repartition topic before the groupByKey
+        assertThat(movedStoresOf("pipelines/test-convert-key-convert-value-key-step-with-store-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+    }
+
+    @Test
+    void ksmlFindsTheStoresAfterAKeyChangeThatKsml1ShowedToKafkaStreams() throws Exception {
+        // here selectKey, which KSML 1.x built with process(), so the step now runs behind a topic after another key change
         assertThat(movedStoresOf("pipelines/test-convert-key-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE))
-                .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition"));
+                .containsExactly(moved("test_remember", MovedStore.Move.LATER_KEY));
+        // the marker of the key operation puts the repartition topic after it, in 1.x it was after convertKey
+        assertThat(movedStoresOf("pipelines/test-convert-key-key-step-with-store-count.yaml", StreamsConfig.OPTIMIZE))
+                .containsExactly(moved("test_by_user", MovedStore.Move.BEFORE));
+        // selectKey without stores puts the repartition topic after it, in 1.x it was after convertKey
+        assertThat(movedStoresOf("pipelines/test-convert-key-store-select-key-count.yaml", StreamsConfig.OPTIMIZE))
+                .containsExactly(moved("test_remember", MovedStore.Move.BEFORE));
+        // a transformValue or flatMapValues without stores now keeps all steps before the repartition topic. KSML 1.x
+        // built it with processValues(), so Kafka Streams moved the steps behind the topic after convertKey
+        assertThat(movedStoresOf("pipelines/test-convert-key-value-step-store-count.yaml", StreamsConfig.OPTIMIZE))
+                .containsExactly(moved("test_remember", MovedStore.Move.BEFORE));
+        assertThat(movedStoresOf("pipelines/test-convert-key-flat-map-values-store-count.yaml", StreamsConfig.OPTIMIZE))
+                .containsExactly(moved("test_remember", MovedStore.Move.BEFORE));
+    }
+
+    @Test
+    void ksmlIsNotSureOfAStoreAfterAMerge() throws Exception {
+        // Kafka Streams follows one input of the merge to find the key change, and the check can not tell which
+        assertThat(movedStoresOf("pipelines/test-select-key-merge-last-order-count.yaml", StreamsConfig.OPTIMIZE))
+                .isNotEmpty()
+                .noneMatch(MovedStore::sure);
+    }
+
+    @Test
+    void kafkaStreamsPutsTheRepartitionTopicAfterTheNearestKeyChangeUnlessAValueChangeIsNearer() {
+        // The rule that the check applies to the steps as KSML 1.x built them: convertKey as selectKey, key
+        // operations with process(), value operations with processValues(), and convertValue with mapValues()
+        final var keyStep = build(rekeyed -> rekeyed.process(KeyOfOrder::new, Named.as("by_user")));
+        assertThat(subTopologyOf(keyStep, "by_user")).isNotEqualTo(subTopologyOf(keyStep, "rekey"));
+        final var valueSteps = build(rekeyed -> rekeyed
+                .processValues(UserOfOrder::new, Named.as("amount"))
+                .processValues(UserOfOrder::new, Named.as("remember")));
+        assertThat(subTopologyOf(valueSteps, "remember")).isNotEqualTo(subTopologyOf(valueSteps, "rekey"));
+        final var convertedValue = build(rekeyed -> rekeyed
+                .mapValues(value -> value, Named.as("to_json"))
+                .process(KeyOfOrder::new, Named.as("by_user")));
+        assertThat(subTopologyOf(convertedValue, "by_user")).isEqualTo(subTopologyOf(convertedValue, "rekey"));
+    }
+
+    private static MovedStore moved(String step, MovedStore.Move move) {
+        return new MovedStore("last_order", step, "test_group-repartition", move, true);
     }
 
     @Test
@@ -314,7 +364,7 @@ class KeyChangeOptimizationTest {
         assertThat(movedStoresOf("pipelines/test-user-repartition-topic-written-last-order.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
     }
 
-    private static List<StoreUpgrade.MovedStore> movedStoresOf(String resource, String optimization) throws Exception {
+    private static List<MovedStore> movedStoresOf(String resource, String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("app", optimization, PythonContextConfig.builder().build())) {
             final var uri = ClassLoader.getSystemResource(resource).toURI();
             final var yaml = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
@@ -447,6 +497,14 @@ class KeyChangeOptimizationTest {
         @Override
         public void process(FixedKeyRecord<String, String> rec) {
             context().forward(rec.withValue(user(rec.value())));
+        }
+    }
+
+    /** Keeps the key, as a KSML 1.x key operation that Kafka Streams did not see change it. */
+    private static class KeyOfOrder extends ContextualProcessor<String, String, String, String> {
+        @Override
+        public void process(Record<String, String> rec) {
+            context().forward(rec);
         }
     }
 
