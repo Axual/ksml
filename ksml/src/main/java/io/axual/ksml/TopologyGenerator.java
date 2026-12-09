@@ -268,7 +268,8 @@ public class TopologyGenerator implements AutoCloseable {
             final var repartitionSteps = buildContexts.stream().flatMap(context -> context.repartitionStepNames().stream()).collect(Collectors.toSet());
             final var keyChangeSteps = new HashMap<String, Boolean>();
             buildContexts.forEach(context -> keyChangeSteps.putAll(context.keyChangeSteps()));
-            movedStores = MovedStores.of(description, functionStores, repartitionSteps, keyChangeSteps);
+            final var sourceTopics = buildContexts.stream().flatMap(context -> context.sourceTopics().stream()).collect(Collectors.toSet());
+            movedStores = MovedStores.of(description, functionStores, repartitionSteps, keyChangeSteps, sourceTopics);
         }
 
         return topology;

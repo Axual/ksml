@@ -304,6 +304,14 @@ class KeyChangeOptimizationTest {
                 .containsExactly(new StoreUpgrade.MovedStore("last_order", "test_remember", "test_group-repartition"));
     }
 
+    @Test
+    void ksmlLeavesOutTheUserTopicsWhoseNameEndsWithRepartition() throws Exception {
+        // the step reads a user topic named like a repartition topic, so nothing moved behind it
+        assertThat(movedStoresOf("pipelines/test-user-repartition-topic-last-order.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+        // also when the definition writes the topic, so that the topology has a sink for it
+        assertThat(movedStoresOf("pipelines/test-user-repartition-topic-written-last-order.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+    }
+
     private static List<StoreUpgrade.MovedStore> movedStoresOf(String resource, String optimization) throws Exception {
         try (final var generator = new TopologyGenerator("app", optimization, PythonContextConfig.builder().build())) {
             final var uri = ClassLoader.getSystemResource(resource).toURI();

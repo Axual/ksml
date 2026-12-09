@@ -1,0 +1,38 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  orders:
+    topic: orders-repartition
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: json
+
+stores:
+  last_order:
+    type: keyValue
+    keyType: string
+    valueType: json
+
+pipelines:
+  write_orders:
+    from: input
+    to: orders
+  remember_orders:
+    from: orders
+    via:
+      - type: transformValue
+        name: remember
+        mapper:
+          resultType: json
+          code: |
+            previous = last_order.get(key)
+            last_order.put(key, value)
+          expression: '{"amount": value["amount"], "previous": previous["amount"] if previous is not None else None}'
+          stores:
+            - last_order
+    to: output

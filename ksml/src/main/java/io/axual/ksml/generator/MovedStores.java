@@ -43,7 +43,8 @@ import java.util.TreeMap;
  * In an optimized topology, such a step is between the source of a repartition topic and the aggregation or join that
  * reads it. The aggregation or join is the first step with a store that no Python function uses. The topics of
  * repartition steps are left out: steps after them run there on purpose. So are the topics after a key change that
- * Kafka Streams saw in KSML 1.x too, such as {@code convertKey}: KSML 1.x already ran the steps behind them.
+ * Kafka Streams saw in KSML 1.x too, such as {@code convertKey}: KSML 1.x already ran the steps behind them. The topics
+ * that the definitions read are left out too: their names can end with -repartition, but nothing moved behind them.
  */
 public final class MovedStores {
     private static final String REPARTITION_SUFFIX = "-repartition";
@@ -57,10 +58,11 @@ public final class MovedStores {
      * @param repartitionStepNames the names of the repartition steps, which name their topics
      * @param keyChangeSteps       the steps that change the key, with whether Kafka Streams saw the key change in
      *                             KSML 1.x too
+     * @param sourceTopics         the topics that the definitions read
      * @return the moved stores, sorted by store name
      */
     public static List<MovedStore> of(TopologyDescription description, Collection<String> functionStores, Collection<String> repartitionStepNames,
-                                      Map<String, Boolean> keyChangeSteps) {
+                                      Map<String, Boolean> keyChangeSteps, Collection<String> sourceTopics) {
         final var stepTopics = new HashSet<String>();
         repartitionStepNames.forEach(name -> stepTopics.add(name + REPARTITION_SUFFIX));
         final var sinks = new HashMap<String, List<TopologyDescription.Node>>();
@@ -74,7 +76,7 @@ public final class MovedStores {
             for (final var node : subtopology.nodes()) {
                 if (!(node instanceof TopologyDescription.Source source)) continue;
                 for (final var topic : source.topicSet()) {
-                    if (topic.endsWith(REPARTITION_SUFFIX) && !stepTopics.contains(topic)
+                    if (topic.endsWith(REPARTITION_SUFFIX) && !stepTopics.contains(topic) && !sourceTopics.contains(topic)
                             && !keyChangeSeenInKsml1(sinks.getOrDefault(topic, List.of()), keyChangeSteps)) {
                         collectMoved(source, topic, functionStores, result);
                     }
