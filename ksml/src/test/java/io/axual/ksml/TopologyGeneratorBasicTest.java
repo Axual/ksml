@@ -231,6 +231,16 @@ class TopologyGeneratorBasicTest {
 
     @Test
     @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
+    @DisplayName("a step named like a name that KSML derives from another step fails the topology build with a hint")
+    void stepNamedLikeADerivedNameIsRejected() {
+        assertThatThrownBy(() -> createTopologyWithOptimization(StreamsConfig.OPTIMIZE, "pipelines/test-select-key-with-store-name-clash.yaml"))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("test_rekey-key")
+                .hasMessageContaining("Rename the step");
+    }
+
+    @Test
+    @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
     @DisplayName("with optimization, a grouped stream from groupBy in a cogroup and also in count shares one repartition")
     void repartitionedStreamInCogroupAndCountWorksWithOptimization() throws Exception {
         final var topology = createTopologyWithOptimization(StreamsConfig.OPTIMIZE, "pipelines/test-cogroup-group-by-shared.yaml");
