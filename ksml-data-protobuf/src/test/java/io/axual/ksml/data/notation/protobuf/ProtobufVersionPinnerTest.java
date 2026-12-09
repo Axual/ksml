@@ -31,6 +31,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +59,10 @@ class ProtobufVersionPinnerTest {
 
         FakePinner() {
             super("my_protobuf");
+        }
+
+        FakePinner(LongSupplier clock) {
+            super("my_protobuf", clock);
         }
 
         FakePinner version(String version, long id, String proto) {
@@ -139,6 +145,24 @@ class ProtobufVersionPinnerTest {
 
         assertThat(second).isSameAs(first);
         assertThat(pinner.calls).containsExactly("lookup sensors-value", "versions sensors-value", "message 1", "serializer 11");
+    }
+
+    @Test
+    void asksTheRegistryAgainSomeTimeAfterNoVersionMatched() {
+        final var now = new AtomicLong(1_000);
+        final var pinner = new FakePinner(now::get).version("1", 11, V1.replace("string id", "bytes id"));
+
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL)).isInstanceOf(ProtobufVersionPinner.NoMatchingVersionException.class);
+        pinner.version("2", 12, V1);
+        now.addAndGet(ProtobufVersionPinner.NO_MATCH_RETRY_MILLIS - 1);
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL)).isInstanceOf(ProtobufVersionPinner.NoMatchingVersionException.class);
+        assertThat(pinner.calls).containsExactly("lookup sensors-value", "versions sensors-value", "message 1");
+
+        now.incrementAndGet();
+        assertThat(pinner.pin("sensors", false, LOCAL).version().id()).isEqualTo(12);
+        assertThat(pinner.pin("sensors", false, LOCAL).version().id()).isEqualTo(12);
+        assertThat(pinner.calls).containsExactly("lookup sensors-value", "versions sensors-value", "message 1",
+                "lookup sensors-value", "versions sensors-value", "message 2", "serializer 12");
     }
 
     @Test

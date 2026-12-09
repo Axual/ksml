@@ -31,20 +31,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /**
  * Picks the registered schema version that KSML writes to a topic whose schema KSML does not own, because the
  * notation does not register schemas.
  *
  * <p>KSML writes the newest version that has the same shape as the local schema ({@link ProtobufShapeMatch}).
- * Versions that can not be parsed are skipped. The result is kept for the life of the app, also when no version
- * matches, so the registry is called once per topic. A registry that can not be reached is not kept: that error
- * stops KSML.</p>
+ * Versions that can not be parsed are skipped. A match is kept for the life of the app, so the registry is called once
+ * per topic. When no version matches, the registry is asked again after {@link #NO_MATCH_RETRY_MILLIS}, so a version
+ * that the owner registers later is used without a restart. A registry that can not be reached is not kept: that
+ * error stops KSML.</p>
  *
  * @param <S> the type of the subject, the name under which the registry keeps the versions
  */
 @Slf4j
 public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning {
+    /**
+     * How long a topic without a matching version fails before the registry is asked again.
+     */
+    public static final long NO_MATCH_RETRY_MILLIS = 30_000;
+
     /**
      * A version of a subject in the registry.
      *
@@ -64,16 +71,27 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
     public record Pin(String subject, RegisteredVersion version, Serializer<Object> serializer) {
     }
 
+    /**
+     * No registered version has the shape of the local schema.
+     */
+    @SuppressWarnings("java:S110") // a RecordSchemaException, so the error handler decides
+    public static final class NoMatchingVersionException extends RecordSchemaException {
+        NoMatchingVersionException(String message) {
+            super(message);
+        }
+    }
+
     private record PinKey(String topic, boolean isKey, Descriptor message) {
     }
 
     private record SerializerKey(Object subject, long id, boolean isKey) {
     }
 
-    private record NoMatch(String message) {
+    private record NoMatch(String message, long retryAt) {
     }
 
     private final String entryName;
+    private final LongSupplier clock;
     private final Map<PinKey, Object> pins = new ConcurrentHashMap<>();
     private final Map<SerializerKey, Serializer<Object>> serializers = new ConcurrentHashMap<>();
 
@@ -81,19 +99,23 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
      * @param entryName the name of the notation entry, for messages
      */
     protected ProtobufVersionPinner(String entryName) {
+        this(entryName, System::currentTimeMillis);
+    }
+
+    ProtobufVersionPinner(String entryName, LongSupplier clock) {
         this.entryName = entryName;
+        this.clock = clock;
     }
 
     @Override
     public Pin pin(String topic, boolean isKey, Descriptor local) {
         final var key = new PinKey(topic, isKey, local);
         var result = pins.get(key);
-        if (result == null) {
-            result = find(topic, isKey, local);
-            final var existing = pins.putIfAbsent(key, result);
-            if (existing != null) result = existing;
+        if (result == null || result instanceof NoMatch noMatch && clock.getAsLong() >= noMatch.retryAt()) {
+            final var found = find(topic, isKey, local);
+            result = pins.compute(key, (_, old) -> old instanceof Pin ? old : found);
         }
-        if (result instanceof NoMatch(var message)) throw new RecordSchemaException(message);
+        if (result instanceof NoMatch(var message, _)) throw new NoMatchingVersionException(message);
         return (Pin) result;
     }
 
@@ -116,7 +138,7 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
     private Object newestMatch(String prefix, S subject, Descriptor local) throws Exception {
         final var versions = versions(subject);
         if (versions.isEmpty()) {
-            return new NoMatch(prefix + describe(subject) + " has no schema versions in the registry. Register the schema of message "
+            return noMatch(prefix + describe(subject) + " has no schema versions in the registry. Register the schema of message "
                     + local.getFullName() + ", or let the notation register schemas");
         }
         String firstDifference = null;
@@ -135,9 +157,13 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
             if (difference == null) return version;
             if (firstDifference == null) firstDifference = "in version " + version.version() + ", " + difference;
         }
-        return new NoMatch(prefix + "no version of " + describe(subject) + " has the shape of message " + local.getFullName()
+        return noMatch(prefix + "no version of " + describe(subject) + " has the shape of message " + local.getFullName()
                 + (firstDifference != null ? ". The newest difference: " + firstDifference : ", because no version can be parsed")
                 + ". Register the local schema as a new version, or change the local schema to match a registered version");
+    }
+
+    private NoMatch noMatch(String message) {
+        return new NoMatch(message, clock.getAsLong() + NO_MATCH_RETRY_MILLIS);
     }
 
     private Object registryCall(String prefix, Callable<Object> call) {

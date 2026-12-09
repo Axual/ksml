@@ -381,14 +381,14 @@ class ProtobufSerdeTest {
     }
 
     @Test
-    void countsAMissingMatchingVersionAsRegistryError() {
-        final var noMatch = new RecordSchemaException("no version of subject 'sensors-value' has the shape of message pp.serde.Sensor");
+    void countsAMissingMatchingVersionAsSchemaError() {
+        final var noMatch = new ProtobufVersionPinner.NoMatchingVersionException("no version of subject 'sensors-value' has the shape of message pp.serde.Sensor");
         final var serializer = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics,
                 new FixedPinner(null, noMatch), false).serializer();
         final var struct = sensorStruct("s1", 7);
 
         assertThatThrownBy(() -> serializer.serialize("sensors", struct)).isSameAs(noMatch);
-        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "registry"));
+        assertThat(counted).containsExactly(Map.of("topic", "sensors", "direction", "write", "reason", "schema"));
     }
 
     @Test

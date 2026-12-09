@@ -209,7 +209,7 @@ Breaking change. KSML now also writes these keys and values itself, with the mes
 * A message nested deeper than 100 levels fails.
 * A number for an enum field must be a value of the enum, unless the enum is open (proto3). A proto3 enum also takes a number that the enum does not list.
 
-The error names the notation entry, the message and the field path, for example `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`. KSML counts the record in `ksml_protobuf_errors_total` with `direction` `write` and `reason` `value`, `extra-field` for a field that the message does not have, or `registry` when the schema registry call of the serializer fails (for example when it can not register the schema). What happens next follows `errorHandling.produce`.
+The error names the notation entry, the message and the field path, for example `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`. KSML counts the record in `ksml_protobuf_errors_total` with `direction` `write` and `reason` `value`, `extra-field` for a field that the message does not have, `registry` when the schema registry call of the serializer fails (for example when it can not register the schema), or `schema` when no registered version has the shape of the local message. What happens next follows `errorHandling.produce`.
 
 A field can now also be filled with its JSON name, for example `byU32` for the field `by_u32`. Map entries are written sorted by key, so the bytes of a record no longer depend on the order of the dict.
 
@@ -292,7 +292,7 @@ Java code that uses the Confluent Protobuf module gets `http.read.timeout.ms` an
 
 Breaking change. When a Protobuf notation may not register schemas (`apicurio.registry.auto-register: false` or `auto.register.schemas: false`), KSML now reads the registered versions of the subject of each output topic at startup. It writes the id of the newest version that has the shape of its local message. Before, the serializer looked the schema up by its text, and failed when the owner had registered another text, or wrote the id of the newest version with `find-latest`.
 
-KSML now stops at startup when no registered version has the shape of the local message, with an error that names the subject and the first difference. Before the upgrade, check that each output topic has a registered version with the same fields as the `.proto` file of KSML. With `confluent_protobuf`, register schemas with `normalize.schemas: true`. See [Protobuf topics that KSML does not own](reference/configuration-reference.md#protobuf-topics-that-ksml-does-not-own).
+KSML now stops at startup when no registered version has the shape of the local message, with an error that names the subject and the first difference. Before the upgrade, check that each output topic has a registered version with the same fields as the `.proto` file of KSML. Java code that uses the Confluent Protobuf module: register schemas with `normalize.schemas: true`. See [Protobuf topics that KSML does not own](reference/configuration-reference.md#protobuf-topics-that-ksml-does-not-own).
 
 ### Protobuf parts that are not in this version yet
 

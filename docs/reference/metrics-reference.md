@@ -118,7 +118,7 @@ metric name can be reused with different tag combinations to produce distinct se
 |----------|-------|
 | Metric   | `ksml_protobuf_errors_total` |
 | Type     | Counter |
-| Labels   | `topic`, `direction` (`read`, `write`), `reason` (`header`, `parse`, `value`, `extra-field`, `registry`; `registry` only on write) |
+| Labels   | `topic`, `direction` (`read`, `write`), `reason` (`header`, `parse`, `value`, `extra-field`, `registry`, `schema`; `registry` and `schema` only on write, `schema` when no registered version has the shape of the local message) |
 
 ## Pipeline Labels of Processor Nodes
 

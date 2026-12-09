@@ -430,7 +430,7 @@ Built-in serializers (no configuration needed):
 When a Protobuf notation may not register schemas, another app owns the subjects of the topics that KSML writes. KSML then writes the schema id of a version that the owner registered:
 
 * `apicurio_protobuf` with `apicurio.registry.auto-register: false` (the default), without `apicurio.registry.find-latest: true` and without `apicurio.registry.artifact.version`.
-* `confluent_protobuf` with `auto.register.schemas: false`, without `use.latest.version`, `use.schema.id`, `use.schema.guid` and `use.latest.with.metadata`.
+* `confluent_protobuf`, in Java code that uses the Confluent Protobuf module (the runner has no `confluent_protobuf` type yet), with `auto.register.schemas: false`, without `use.latest.version`, `use.schema.id`, `use.schema.guid` and `use.latest.with.metadata`.
 
 At startup, KSML reads the versions of the subject of each output topic. For a topic that a topic name extractor gives, it does this at the first record of that topic. KSML takes the newest version that has the same shape as the message of its local `.proto` file, and writes the id of that version in every record. The same shape means the same field numbers, field types, labels, `optional` fields, `oneof` members, enum numbers, map types, names and syntax. Comments, layout, the order of nested types and most options do not count. KSML skips versions that it can not read, and versions that are disabled.
 
@@ -444,7 +444,9 @@ Notation protobuf can not write the value of a record to topic sensors: no versi
 
 Register the local schema as a new version, or change the local `.proto` file to match a registered version.
 
-With `confluent_protobuf`, KSML first asks the registry for the normalized form of its schema. Register your schemas with `normalize.schemas: true` too, as Confluent advises. When the registry does not know the normalized form, KSML compares the shapes as above.
+For a topic that a topic name extractor gives, the match runs at the first record, so a record without a matching version follows `errorHandling.produce`. KSML then asks the registry again after 30 seconds, so a version that the owner registers later is used without a restart.
+
+With the Confluent Protobuf module, KSML first asks the registry for the normalized form of its schema. Register your schemas with `normalize.schemas: true` too, as Confluent advises. When the registry does not know the normalized form, KSML compares the shapes as above.
 
 KSML does not advise `apicurio.registry.find-latest: true` or `use.latest.version: true` for Protobuf. With these settings, the serializer writes the id of the newest version, also when it has another shape than the data. Readers that decode with the schema of the id can then read wrong values, without an error.
 

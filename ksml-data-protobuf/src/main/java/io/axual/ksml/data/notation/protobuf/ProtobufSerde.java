@@ -63,6 +63,7 @@ public class ProtobufSerde implements Serde<Object> {
     public static final String REASON_HEADER = "header";
     public static final String REASON_PARSE = "parse";
     public static final String REASON_REGISTRY = "registry";
+    public static final String REASON_SCHEMA = "schema";
     /**
      * The {@code topic} tag when no topic is known, for example for the result of a Python function.
      */
@@ -190,8 +191,10 @@ public class ProtobufSerde implements Serde<Object> {
                         : registrySerializer;
                 return headers != null ? target.serialize(topic, headers, message) : target.serialize(topic, message);
             } catch (RuntimeException e) {
-                // The message is valid here, so a failure comes from the registry (register or look up the schema)
-                if (message instanceof Message) count(topic, DIRECTION_WRITE, REASON_REGISTRY);
+                // The message is valid here, so a failure comes from the registry or from a registry without a matching version
+                if (message instanceof Message) {
+                    count(topic, DIRECTION_WRITE, e instanceof ProtobufVersionPinner.NoMatchingVersionException ? REASON_SCHEMA : REASON_REGISTRY);
+                }
                 final var unreachable = RegistryCallGuard.findCause(e, SchemaRegistryUnreachableException.class);
                 throw unreachable != null ? unreachable.forTopic(topic) : e;
             }

@@ -17,4 +17,4 @@ When a Protobuf notation may not register schemas, KSML SHALL write the schema i
 
 #### Scenario: Topic from a topic name extractor
 - **WHEN** a `toTopicNameExtractor` step writes to a topic that KSML does not own
-- **THEN** KSML finds the matching version at the first record of that topic, and follows `errorHandling.produce` when no version matches
+- **THEN** KSML finds the matching version at the first record of that topic, and follows `errorHandling.produce` when no version matches, and asks the registry again 30 seconds later

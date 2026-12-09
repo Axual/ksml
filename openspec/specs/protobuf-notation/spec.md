@@ -124,7 +124,7 @@ A failed Protobuf write SHALL give an error that names the notation, whether the
 - **THEN** the error is `Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64`
 
 ### Requirement: Protobuf errors are counted and follow error handling
-KSML SHALL count each Protobuf record that it can not read or write in the counter `ksml_protobuf_errors_total`, with the labels `topic`, `direction` (`read` or `write`) and `reason` (`header`, `parse`, `value`, `extra-field` or `registry`). The `topic` label SHALL be `none` when the result of a Python function fails its check. After a read error KSML SHALL follow `errorHandling.consume`, and after a write error `errorHandling.produce`, except when the schema registry can not be reached: then KSML stops.
+KSML SHALL count each Protobuf record that it can not read or write in the counter `ksml_protobuf_errors_total`, with the labels `topic`, `direction` (`read` or `write`) and `reason` (`header`, `parse`, `value`, `extra-field`, `registry` or `schema`, the last when no registered version has the shape of the local message). The `topic` label SHALL be `none` when the result of a Python function fails its check. After a read error KSML SHALL follow `errorHandling.consume`, and after a write error `errorHandling.produce`, except when the schema registry can not be reached: then KSML stops.
 
 #### Scenario: Record without a header
 - **WHEN** a stream gets a record without the magic byte
@@ -174,7 +174,7 @@ When a Protobuf notation may not register schemas, KSML SHALL write the schema i
 
 #### Scenario: Topic from a topic name extractor
 - **WHEN** a `toTopicNameExtractor` step writes to a topic that KSML does not own
-- **THEN** KSML finds the matching version at the first record of that topic, and follows `errorHandling.produce` when no version matches
+- **THEN** KSML finds the matching version at the first record of that topic, and follows `errorHandling.produce` when no version matches, and asks the registry again 30 seconds later
 
 ### Requirement: Definitions that mix Protobuf messages stop at startup
 KSML SHALL stop at startup when a pipeline writes a stream of one Protobuf message to a topic of another Protobuf message, when a `union` holds two Protobuf message types, and when a topic with `apicurio_protobuf` has a nested message as its key or value type.
