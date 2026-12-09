@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf.apicurio;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.axual.ksml.data.notation.apicurio.ApicurioConfigChecks;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.NotationMetrics;
@@ -39,6 +40,7 @@ import io.axual.ksml.data.type.StructType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -233,5 +235,21 @@ class ApicurioProtobufNotationProviderTest {
         assertThatThrownBy(() -> notation.checkValue(order, number))
                 .isInstanceOf(DataException.class)
                 .hasMessage("KSML data error: Notation protobuf_ap can not write the value: Protobuf message shop.Order, field 'id': can not write integer to a field of type string");
+    }
+
+    @Test
+    @DisplayName("The registry client of the notation stops with a clear error when the registry can not be reached")
+    void createSrClient_guardsTheCalls() {
+        final var provider = new ApicurioProtobufNotationProvider();
+        assertThat(provider.createSrClient("protobuf_ap", Map.of())).isNull();
+
+        final var client = provider.createSrClient("protobuf_ap", Map.of(SchemaResolverConfig.REGISTRY_URL, "http://user:secret@localhost:1/apis/registry/v3"));
+        assertThat(Proxy.isProxyClass(client.getClass())).isTrue();
+        assertThatThrownBy(() -> client.getSchemaByGlobalId(42, false))
+                .isInstanceOf(SchemaRegistryUnreachableException.class)
+                .hasMessageStartingWith("KSML schema registry error: Schema registry http://localhost:1/apis/registry/v3 could not be reached")
+                .hasMessageContaining("when KSML fetched schema id 42")
+                .hasMessageContaining("Check the URL of notation 'protobuf_ap'")
+                .hasMessageNotContaining("secret");
     }
 }

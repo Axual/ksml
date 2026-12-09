@@ -1,0 +1,23 @@
+{
+  "realm": "registry",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "registry-api",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "registry-api-secret",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "ksml",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "ksml-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ]
+}

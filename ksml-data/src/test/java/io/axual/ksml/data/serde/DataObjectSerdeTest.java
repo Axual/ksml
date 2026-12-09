@@ -21,6 +21,7 @@ package io.axual.ksml.data.serde;
  */
 
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.mapper.DataObjectMapper;
 import io.axual.ksml.data.mapper.NativeDataObjectMapper;
 import io.axual.ksml.data.mapper.StringDataObjectMapper;
@@ -150,5 +151,26 @@ class DataObjectSerdeTest {
                 .isInstanceOf(DataException.class)
                 .hasMessageEndingWith("TESTNAME message could not be deserialized from topic " + TOPIC)
                 .hasCauseInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    @DisplayName("a registry that can not be reached is not wrapped, so the first line names the registry")
+    void registryUnreachableIsNotWrapped() {
+        var unreachable = new SchemaRegistryUnreachableException("Schema registry https://sr did not answer", "Check the registry.", null);
+        var throwingSerializer = new Serializer<>() {
+            @Override
+            public byte[] serialize(String topic, Object data) { throw unreachable; }
+        };
+        var throwingDeserializer = new Deserializer<>() {
+            @Override
+            public Object deserialize(String topic, byte[] data) { throw unreachable; }
+        };
+        var nativeMapper = (DataObjectMapper<Object>) (DataObjectMapper<?>) new NativeDataObjectMapper();
+        var serdeMapper = (DataObjectMapper<Object>) (DataObjectMapper<?>) new StringDataObjectMapper();
+        var serde = new DataObjectSerde("testName", throwingSerializer, throwingDeserializer, DataString.DATATYPE, serdeMapper, nativeMapper);
+
+        assertThatThrownBy(() -> serde.serialize(TOPIC, "x")).isSameAs(unreachable);
+        var bytes = new StringSerializer().serialize(TOPIC, "x");
+        assertThatThrownBy(() -> serde.deserialize(TOPIC, bytes)).isSameAs(unreachable);
     }
 }

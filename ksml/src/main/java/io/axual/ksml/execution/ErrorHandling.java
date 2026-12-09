@@ -20,6 +20,8 @@ package io.axual.ksml.execution;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.exception.RecordSchemaException;
+import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -51,6 +53,7 @@ public class ErrorHandling {
     private static final String FIELD_NULL = "<null>";
     private static final String STRING_PREFIX = "(string)";
     private static final int MAX_CAUSE_DEPTH = 50;
+    private static final String REGISTRY_UNREACHABLE_STOP = "The schema registry can not be reached, which is not a problem of the record, so KSML stops instead of skipping it";
     // Errors of the Confluent and the Apicurio (Kiota) schema registry clients
     private static final Set<String> REGISTRY_CLIENT_ERRORS = Set.of(
             "io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException",
@@ -121,6 +124,10 @@ public class ErrorHandling {
             String value = consumeHandler.logPayload() ? bytesToString(rec.value()) : DATA_MASK;
             logError(consumeExceptionLogger, "Deserialization", context, key, value, exception);
         }
+        if (isRegistryUnreachable(exception)) {
+            if (consumeHandler.log()) consumeExceptionLogger.error(REGISTRY_UNREACHABLE_STOP);
+            return DeserializationExceptionHandler.Response.fail();
+        }
         return switch (consumeHandler.handlerType()) {
             case CONTINUE_ON_FAIL -> DeserializationExceptionHandler.Response.resume();
             case STOP_ON_FAIL -> DeserializationExceptionHandler.Response.fail();
@@ -150,6 +157,11 @@ public class ErrorHandling {
                     }
                     yield ProcessingExceptionHandler.Response.fail();
                 }
+                if (isRegistryUnreachable(exception)) {
+                    if (processHandler.log()) processExceptionLogger.error(REGISTRY_UNREACHABLE_STOP);
+                    yield ProcessingExceptionHandler.Response.fail();
+                }
+                if (isRecordSchemaError(exception)) yield ProcessingExceptionHandler.Response.resume();
                 // The record may be fine, so skipping it could lose a good record
                 if (isRegistryOrNetworkError(exception)) {
                     if (processHandler.log()) {
@@ -228,10 +240,14 @@ public class ErrorHandling {
                     produceHandler.logPayload() ? objectToString(value) : DATA_MASK,
                     exception);
         }
+        if (isRegistryUnreachable(exception)) {
+            if (produceHandler.log()) produceExceptionLogger.error(REGISTRY_UNREACHABLE_STOP);
+            return false;
+        }
         return switch (produceHandler.handlerType()) {
             case CONTINUE_ON_FAIL -> {
                 // The record may be fine, so skipping it could lose a good record
-                final var skip = !isRegistryOrNetworkError(exception);
+                final var skip = isRecordSchemaError(exception) || !isRegistryOrNetworkError(exception);
                 if (!skip && produceHandler.log()) {
                     produceExceptionLogger.error("The error comes from the schema registry or the network, not from the record, so KSML stops instead of skipping it");
                 }
@@ -254,6 +270,22 @@ public class ErrorHandling {
      */
     static boolean isRegistryOrNetworkError(Throwable throwable) {
         return anyCause(throwable, cause -> cause instanceof IOException || cause instanceof TimeoutException || isRegistryClientError(cause));
+    }
+
+    /**
+     * Returns true when KSML's own registry client found that the schema registry can not be reached. KSML always
+     * stops then, whatever the error handler says.
+     */
+    static boolean isRegistryUnreachable(Throwable throwable) {
+        return hasCause(throwable, SchemaRegistryUnreachableException.class);
+    }
+
+    /**
+     * Returns true when the schema of the record is wrong, for example a bad header or a schema id that the
+     * registry does not know. The error handler decides, also when a registry error is a cause.
+     */
+    static boolean isRecordSchemaError(Throwable throwable) {
+        return hasCause(throwable, RecordSchemaException.class);
     }
 
     private static boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
@@ -280,7 +312,8 @@ public class ErrorHandling {
 
     private static String rootCauseMessage(Throwable throwable) {
         var cause = throwable;
-        while (cause.getCause() != null) {
+        // The registry error has the clear message, its causes only have the client's
+        while (cause.getCause() != null && !(cause instanceof SchemaRegistryUnreachableException)) {
             cause = cause.getCause();
         }
         return cause.getClass().getSimpleName() + (cause.getMessage() != null ? ": " + cause.getMessage() : "");

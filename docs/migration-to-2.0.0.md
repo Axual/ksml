@@ -281,6 +281,12 @@ Breaking change. The Protobuf key bytes that KSML writes never equal the bytes t
 
 The error names the join or the function, the table and the way out.
 
+### Protobuf registry calls end after 10 seconds
+
+A Protobuf write calls the schema registry with the registry settings of the notation, and each call now ends after 10 seconds. Before, a write to a registry that did not answer could wait without an end. If your registry can take longer than 10 seconds to answer, KSML now stops with "did not answer within 10 seconds". With the Confluent Protobuf notation, set `http.read.timeout.ms` in the notation config to a larger value: the time limit is then that value.
+
+Java code that uses the Confluent Protobuf module gets `http.read.timeout.ms` and `http.connect.timeout.ms` of 10000 when it does not set them, and the time limit also covers the retries of the client. With `use.schema.id`, a schema id that the registry does not know follows the error handler. See [Schema registry errors of Protobuf notations](reference/configuration-reference.md#schema-registry-errors-of-protobuf-notations).
+
 ### Protobuf parts that are not in this version yet
 
 * A `uint64` value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.
