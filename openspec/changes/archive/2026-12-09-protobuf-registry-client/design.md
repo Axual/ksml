@@ -19,7 +19,7 @@ The Apicurio and Confluent Protobuf serdes create their own registry clients fro
 ## Decisions
 
 - **A guard around the registry client.** `RegistryCallGuard` runs each call of the registry client with a limit of 10 seconds and turns the error into `SchemaRegistryUnreachableException` or `RecordSchemaException`. The serde keeps its own client, so all its settings (auth, TLS, proxy, naming strategy) stay as they are. Alternative: build a new client in KSML. Rejected, because it would have to copy every setting of the serde.
-- **Where the limit sits.** For Apicurio the guard limits the whole call, retries included. The Confluent client has its own HTTP timeouts, so KSML sets its read and connect timeouts to 10 seconds when the configuration has none, and the guard only turns its errors into KSML exceptions.
+- **Where the limit sits.** The guard limits the whole call, retries included, for both clients. The Confluent client also gets HTTP read and connect timeouts of 10 seconds when the configuration has none, so its requests end too. After the time limit the HTTP request of the client may go on in the background. KSML stops on the error, so this does not matter in the runner.
 - **The exception is not wrapped again.** `DataObjectSerde` rethrows `SchemaRegistryUnreachableException` as it is, so its message is the first line of the error.
 - **`ErrorHandling` checks first.** The consume, process and produce paths check for an unreachable registry before they ask the handler, and stop. A `RecordSchemaException` goes to the handler.
 

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A schema registry that can not be reached stops KSML
-A Protobuf notation SHALL call its schema registry with the settings of its serde: the URL, the authentication, TLS and mTLS, the proxy and the subject naming strategy. Each call SHALL end after 10 seconds, and the retries of the registry client SHALL stay. A timeout, HTTP 401, HTTP 403, HTTP 5xx, a TLS error or a network error SHALL mean that the registry can not be reached: KSML SHALL stop, also on read and also when the error handler is set to `continueOnFail`. HTTP 404 for a schema id, and a record header that KSML can not use, SHALL be an error of the record, and KSML SHALL follow the error handler. The first line of the error SHALL name the registry, the subject or the schema id, and the cause. Avro and JSON Schema notations SHALL keep their behavior.
+A Protobuf notation SHALL call its schema registry with the settings of its serde: the URL, the authentication, TLS and mTLS, the proxy and the subject naming strategy. Each call SHALL end after 10 seconds, retries of the registry client included. A read SHALL NOT call the registry. A timeout, HTTP 401, HTTP 403, HTTP 5xx, a TLS error or a network error SHALL mean that the registry can not be reached: KSML SHALL stop, also when the error handler is set to `continueOnFail`. HTTP 404 for the schema id that a write uses (Confluent `use.schema.id`), and a record header that KSML can not read, SHALL be an error of the record, and KSML SHALL follow the error handler. The first line of the error SHALL name the registry, the subject or the schema id, and the cause. Avro and JSON Schema notations SHALL keep their behavior.
 
 #### Scenario: Wrong password
 - **WHEN** a Protobuf notation writes a record and the registry answers HTTP 401
@@ -16,8 +16,12 @@ A Protobuf notation SHALL call its schema registry with the settings of its serd
 - **THEN** KSML stops, and the first line of the error says that the registry did not answer within 10 seconds
 
 #### Scenario: Unknown schema id
-- **WHEN** the registry answers HTTP 404 when KSML fetches the schema id of a record
-- **THEN** KSML follows `errorHandling.consume`, because the record names a schema that is not in the registry
+- **WHEN** a write with the Confluent Protobuf serde and `use.schema.id` names a schema id that the registry does not know (HTTP 404)
+- **THEN** KSML follows `errorHandling.produce`, because the schema of the record is not in the registry
+
+#### Scenario: Read with the registry down
+- **WHEN** KSML reads a Protobuf record while the registry can not be reached
+- **THEN** KSML reads the record with the local schema, because a read does not call the registry
 
 ## MODIFIED Requirements
 

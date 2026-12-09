@@ -312,7 +312,8 @@ public class ErrorHandling {
 
     private static String rootCauseMessage(Throwable throwable) {
         var cause = throwable;
-        while (cause.getCause() != null) {
+        // The registry error has the clear message, its causes only have the client's
+        while (cause.getCause() != null && !(cause instanceof SchemaRegistryUnreachableException)) {
             cause = cause.getCause();
         }
         return cause.getClass().getSimpleName() + (cause.getMessage() != null ? ": " + cause.getMessage() : "");

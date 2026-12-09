@@ -130,6 +130,7 @@ public final class RegistryCallGuard {
         try {
             return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
+            // The HTTP request of the client may go on in the background; KSML stops on this error
             future.cancel(true);
             throw unreachable("did not answer within " + inWords(timeout), description,
                     "Check that the registry runs and that KSML can reach it", e);
@@ -163,7 +164,7 @@ public final class RegistryCallGuard {
         }
         if (status == 404 && fetchesById) {
             return new RecordSchemaException("Schema registry " + registry + " does not know the schema (HTTP 404) when KSML "
-                    + description + ". The record names a schema that is not in the registry", error);
+                    + description + ". Check that the schema id is in the registry", error);
         }
         if (status > 0) return error;
         final var tls = findCause(error, SSLException.class);
@@ -198,7 +199,7 @@ public final class RegistryCallGuard {
         return 0;
     }
 
-    private static <E extends Throwable> E findCause(Throwable error, Class<E> type) {
+    static <E extends Throwable> E findCause(Throwable error, Class<E> type) {
         var cause = error;
         for (var depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++) {
             if (type.isInstance(cause)) return type.cast(cause);

@@ -20,7 +20,6 @@ Before you upgrade, check each item below:
 * If Python code reads or writes a Protobuf `oneof` by its name, use the names of its members instead. See [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
 * If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 * If a pipeline joins streams or tables with Protobuf keys, check that it still starts. Some joins of keys from a source topic with keys that KSML wrote now stop at startup. See [Joins of Protobuf keys of two writers stop at startup](#joins-of-protobuf-keys-of-two-writers-stop-at-startup).
-* If a Protobuf pipeline uses `continueOnFail` to skip records while the schema registry is down, expect KSML to stop instead. See [Protobuf registry calls end after 10 seconds](#protobuf-registry-calls-end-after-10-seconds).
 * With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
@@ -284,9 +283,9 @@ The error names the join or the function, the table and the way out.
 
 ### Protobuf registry calls end after 10 seconds
 
-The Protobuf notations call the schema registry with the registry settings of the notation, and each call now ends after 10 seconds. Before, a write waited as long as the Apicurio or Confluent client did. Java code that uses the Confluent Protobuf module gets `http.read.timeout.ms` and `http.connect.timeout.ms` of 10000 when it does not set them.
+A Protobuf write calls the schema registry with the registry settings of the notation, and each call now ends after 10 seconds. Before, a write to a registry that did not answer could wait without an end. If your registry can take longer than 10 seconds to answer, KSML now stops with "did not answer within 10 seconds".
 
-When the registry can not be reached (no answer within 10 seconds, HTTP 401, 403 or 5xx, or a TLS error), KSML stops, also with `continueOnFail`, and the first line of the error names the registry, the subject or schema id, and the cause. A record that names a schema that the registry does not know, or that has a bad Protobuf header, follows the error handler. See [Schema registry errors of Protobuf notations](reference/configuration-reference.md#schema-registry-errors-of-protobuf-notations).
+Java code that uses the Confluent Protobuf module gets `http.read.timeout.ms` and `http.connect.timeout.ms` of 10000 when it does not set them, and the 10 seconds also cover the retries of the client. With `use.schema.id`, a schema id that the registry does not know follows the error handler. See [Schema registry errors of Protobuf notations](reference/configuration-reference.md#schema-registry-errors-of-protobuf-notations).
 
 ### Protobuf parts that are not in this version yet
 

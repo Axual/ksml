@@ -21,6 +21,7 @@ package io.axual.ksml.integration;
  */
 
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
+import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
@@ -44,6 +45,7 @@ import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.utility.MountableFile;
 
 import java.io.IOException;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -227,6 +229,17 @@ class ProtobufRegistryInteropIT {
                 .hasMessageStartingWith("KSML schema registry error: Schema registry " + configs.get(SchemaResolverConfig.REGISTRY_URL));
     }
 
+    @Test
+    void apicurioThatDoesNotAnswerStopsAfterTenSeconds() throws IOException {
+        // The socket accepts the connection, but nothing reads or answers it
+        try (var silent = new ServerSocket(0)) {
+            final var configs = new HashMap<String, String>();
+            configs.put(SchemaResolverConfig.REGISTRY_URL, "http://localhost:" + silent.getLocalPort() + "/apis/registry/v3");
+            configs.put(SchemaResolverConfig.AUTO_REGISTER_ARTIFACT, "true");
+            assertStopsWithinTheTimeLimit(apicurio(configs));
+        }
+    }
+
     // --- Confluent -------------------------------------------------------------------------------
 
     @Test
@@ -256,7 +269,42 @@ class ProtobufRegistryInteropIT {
                 .hasMessageContaining("refused the TLS connection");
     }
 
+    @Test
+    void confluentThatDoesNotAnswerStopsAfterTenSeconds() throws IOException {
+        try (var silent = new ServerSocket(0)) {
+            // The default retries of the client stay, the time limit covers them
+            final var notation = confluent(Map.of("schema.registry.url", "http://localhost:" + silent.getLocalPort()));
+            assertStopsWithinTheTimeLimit(notation);
+        }
+    }
+
+    @Test
+    void confluentWithAnUnknownSchemaIdIsAnErrorOfTheRecord() {
+        final var configs = confluentConfigs("ksml-secret");
+        configs.put("auto.register.schemas", "false");
+        configs.put("use.schema.id", "99999");
+        final var notation = confluent(configs);
+        assertThatThrownBy(() -> write(notation))
+                .isNotInstanceOf(SchemaRegistryUnreachableException.class)
+                .satisfies(error -> assertThat(causes(error)).hasAtLeastOneElementOfType(RecordSchemaException.class));
+    }
+
     // --- helpers ---------------------------------------------------------------------------------
+
+    private static void assertStopsWithinTheTimeLimit(Notation notation) {
+        final var start = System.nanoTime();
+        assertThatThrownBy(() -> write(notation))
+                .isInstanceOf(SchemaRegistryUnreachableException.class)
+                .hasMessageContaining("did not answer within 10 seconds");
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(15));
+    }
+
+    private static List<Throwable> causes(Throwable error) {
+        final var result = new ArrayList<Throwable>();
+        for (var cause = error; cause != null && result.size() < 32; cause = cause.getCause()) result.add(cause);
+        return result;
+    }
+
 
     private static GenericContainer<?> apicurio(boolean tls, Map<String, String> env) {
         final var port = tls ? APICURIO_HTTPS : APICURIO_HTTP;

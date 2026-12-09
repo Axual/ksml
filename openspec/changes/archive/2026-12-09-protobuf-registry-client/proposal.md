@@ -5,9 +5,9 @@ A Protobuf notation calls its schema registry when it writes a record. Before th
 ## What Changes
 
 - The registry client of a Protobuf notation uses the settings of its serde: authentication, TLS and mTLS, the proxy and the subject naming strategy.
-- Each registry call ends after 10 seconds. The retries of the registry client stay.
-- A timeout, HTTP 401, HTTP 403, HTTP 5xx, a TLS error or a network error means that the registry can not be reached. KSML stops, also on read and with `continueOnFail`.
-- HTTP 404 for a schema id, and a record header that KSML can not use, are errors of the record. KSML follows the error handler.
+- Each registry call ends after 10 seconds, retries of the registry client included.
+- A timeout, HTTP 401, HTTP 403, HTTP 5xx, a TLS error or a network error means that the registry can not be reached. KSML stops, also with `continueOnFail`. A read does not call the registry.
+- HTTP 404 for the schema id that a write uses (Confluent `use.schema.id`), and a record header that KSML can not read, are errors of the record. KSML follows the error handler.
 - The first line of the error names the registry, the subject or the schema id, and the cause.
 - Avro and JSON Schema notations do not change.
 
@@ -26,4 +26,4 @@ None.
 - Code: `ksml-data` (`SchemaRegistryUnreachableException`, `RecordSchemaException`, `DataObjectSerde`), `ksml-data-protobuf` (`RegistryCallGuard`, `ProtobufSerde`), `ksml-data-protobuf-apicurio`, `ksml-data-protobuf-confluent`, and `ErrorHandling` in `ksml`.
 - Tests: unit tests for each part, and `ProtobufRegistryInteropIT` with real registries (Apicurio with basic auth, OAuth, TLS and mTLS, Confluent with basic auth and TLS).
 - Docs: `docs/reference/configuration-reference.md`, `docs/migration-to-2.0.0.md`, `docs/release-notes.md`.
-- Users: a pipeline that skipped records while the registry was down now stops. Java code that uses the Confluent Protobuf module gets a read and connect timeout of 10 seconds when it sets none.
+- Users: a write to a registry that does not answer now stops KSML after 10 seconds. Before, it could wait without an end. Java code that uses the Confluent Protobuf module gets a read and connect timeout of 10 seconds when it sets none.

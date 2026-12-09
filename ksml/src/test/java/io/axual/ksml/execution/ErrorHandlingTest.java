@@ -340,7 +340,8 @@ class ErrorHandlingTest {
         errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
         final var log = captureStdErr(() -> assertThat(errorHandling.handleSerializationError(context, unserializedRecord(), registryUnreachable(), SerializationExceptionOrigin.VALUE).result())
                 .isEqualTo(ProductionExceptionHandler.Result.FAIL));
-        assertThat(log).contains("The schema registry can not be reached");
+        assertThat(log).contains("The schema registry can not be reached")
+                .contains("for topic target-topic: SchemaRegistryUnreachableException: KSML schema registry error: Schema registry https://sr did not answer");
     }
 
     @Test

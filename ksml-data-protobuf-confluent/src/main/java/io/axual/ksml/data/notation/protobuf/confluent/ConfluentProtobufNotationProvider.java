@@ -77,9 +77,9 @@ public class ConfluentProtobufNotationProvider extends VendorNotationProvider {
                 List.of(new ProtobufSchemaProvider()),
                 config.originalsWithPrefix(""),
                 config.requestHeaders());
-        // The client has its own time limit per HTTP request, so the guard needs none
+        // The HTTP timeouts end each request, the guard ends the whole call with the retries of the client
         final var guard = new RegistryCallGuard(String.join(",", config.getSchemaRegistryUrls()),
-                entryName != null ? entryName : name(), null, new ConfluentRegistryCalls());
+                entryName != null ? entryName : name(), RegistryCallGuard.CALL_TIMEOUT, new ConfluentRegistryCalls());
         return guard.wrap(SchemaRegistryClient.class, client);
     }
 }

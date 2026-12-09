@@ -42,7 +42,7 @@ final class ConfluentRegistryCalls implements RegistryCallGuard.Client {
     @Override
     public boolean fetchesById(Method method) {
         return switch (method.getName()) {
-            case "getSchemaById", "getSchemaBySubjectAndId", "getBySubjectAndId", "getById" -> true;
+            case "getSchemaById", "getSchemaBySubjectAndId", "getSchemaEntityBySubjectAndId", "getBySubjectAndId", "getById" -> true;
             default -> false;
         };
     }
@@ -54,7 +54,7 @@ final class ConfluentRegistryCalls implements RegistryCallGuard.Client {
         final var subject = args != null && args.length > 0 && args[0] instanceof String s ? " of subject '" + s + "'" : "";
         return switch (name) {
             case "getSchemaById", "getById" -> "fetched schema id " + args[0];
-            case "getSchemaBySubjectAndId", "getBySubjectAndId" -> "fetched schema id " + args[1] + subject;
+            case "getSchemaBySubjectAndId", "getSchemaEntityBySubjectAndId", "getBySubjectAndId" -> "fetched schema id " + args[1] + subject;
             case "register" -> "registered a schema" + subject;
             case "getId", "getVersion" -> "looked up the schema id" + subject;
             case "getLatestSchemaMetadata", "getLatestWithMetadata" -> "fetched the latest schema" + subject;

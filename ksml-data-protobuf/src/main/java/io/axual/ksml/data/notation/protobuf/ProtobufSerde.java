@@ -167,7 +167,7 @@ public class ProtobufSerde implements Serde<Object> {
             } catch (RuntimeException e) {
                 // The message is valid here, so a failure comes from the registry (register or look up the schema)
                 if (message instanceof Message) count(topic, DIRECTION_WRITE, REASON_REGISTRY);
-                final var unreachable = registryUnreachable(e);
+                final var unreachable = RegistryCallGuard.findCause(e, SchemaRegistryUnreachableException.class);
                 throw unreachable != null ? unreachable.forTopic(topic) : e;
             }
         }
@@ -187,13 +187,6 @@ public class ProtobufSerde implements Serde<Object> {
                 count(topic, DIRECTION_WRITE, e.reason());
                 throw new DataException("Notation " + entryName + " can not write the " + role + " of a record to topic " + topic + ": " + BaseException.reasonOf(e), e);
             }
-        }
-
-        private static SchemaRegistryUnreachableException registryUnreachable(Throwable error) {
-            for (var cause = error; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
-                if (cause instanceof SchemaRegistryUnreachableException unreachable) return unreachable;
-            }
-            return null;
         }
 
         @Override

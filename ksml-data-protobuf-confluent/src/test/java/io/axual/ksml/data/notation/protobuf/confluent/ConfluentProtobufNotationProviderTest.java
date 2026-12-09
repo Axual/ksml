@@ -21,16 +21,23 @@ package io.axual.ksml.data.notation.protobuf.confluent;
  */
 
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
+import io.axual.ksml.data.notation.protobuf.RegistryCallGuard;
 import io.axual.ksml.data.object.DataString;
+import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,5 +79,31 @@ class ConfluentProtobufNotationProviderTest {
                 .hasMessageStartingWith("KSML schema registry error: Schema registry http://localhost:1 could not be reached")
                 .hasMessageContaining("when KSML fetched schema id 42")
                 .hasMessageContaining("Check the URL of notation 'protobuf_cf'");
+    }
+
+    @Test
+    @DisplayName("An unknown schema id of use.schema.id is an error of the record, not of the registry")
+    void schemaEntityFetch_isAFetchById() {
+        final var fetch = Arrays.stream(SchemaRegistryClient.class.getMethods())
+                .filter(m -> m.getName().equals("getSchemaEntityBySubjectAndId"))
+                .findFirst().orElseThrow();
+        final var client = new RegistryCallGuard("https://sr", "protobuf_cf", null, new ConfluentRegistryCalls())
+                .wrap(SchemaRegistryClient.class, (SchemaRegistryClient) Proxy.newProxyInstance(getClass().getClassLoader(),
+                        new Class<?>[]{SchemaRegistryClient.class}, (proxy, method, args) -> {
+                            throw new RestClientException("Schema not found", 404, 40403);
+                        }));
+        assertThat(new ConfluentRegistryCalls().describe(fetch, new Object[]{"orders-value", 99}))
+                .isEqualTo("fetched schema id 99 of subject 'orders-value'");
+        assertThatThrownBy(() -> invoke(fetch, client, "orders-value", 99))
+                .isInstanceOf(RecordSchemaException.class)
+                .hasMessageContaining("fetched schema id 99");
+    }
+
+    private static void invoke(Method method, Object target, Object... args) throws Throwable {
+        try {
+            method.invoke(target, args);
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        }
     }
 }
