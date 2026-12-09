@@ -1056,7 +1056,7 @@ Determines which partition a record should be sent to when writing to a Kafka to
 | topic         | String  | The name of the topic the record is being sent to                     |
 | key           | Any     | The key of the record being partitioned. Can be `None` as `otherPartitioner` of a foreign-key `leftJoin` |
 | value         | Any     | The value of the record being partitioned. `None` in a foreign-key join |
-| headers       | List    | The record headers, as a list of `{"key": ..., "value": ...}` like in `metadataTransformer`. In a `to` step, without the [schema id headers of the input](../migration-to-2.0.0.md#schema-id-headers-of-the-input-are-not-written) |
+| headers       | List    | The record headers, as a list of `{"key": ..., "value": ...}` like in `metadataTransformer`. In a `to`, `toTopicNameExtractor` or `repartition` step, without the [schema id headers of the input](../migration-to-2.0.0.md#schema-id-headers-of-the-input-are-not-written) |
 | numPartitions | Integer | The total number of partitions available in the target topic          |
 
 #### Return Value
