@@ -1,0 +1,44 @@
+tables:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+streams:
+  output:
+    topic: out
+    keyType: string
+    valueType: long
+
+stores:
+  last_order:
+    type: keyValue
+    keyType: string
+    valueType: json
+
+pipelines:
+  count_users:
+    from: input
+    via:
+      - type: toStream
+        name: rekey
+        mapper:
+          resultType: string
+          expression: value["user"]
+      - type: transformValue
+        name: remember
+        mapper:
+          resultType: json
+          code: last_order.put(key, value)
+          expression: value
+          stores:
+            - last_order
+      - type: groupByKey
+        name: group
+      - type: count
+        name: count
+        store:
+          name: count_store
+          type: keyValue
+      - type: toStream
+        name: to_stream
+    to: output

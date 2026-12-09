@@ -36,14 +36,16 @@ import static io.axual.ksml.operation.OperationTestSupport.operationConfig;
 import static io.axual.ksml.operation.OperationTestSupport.value;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ToStreamOperationTest extends OperationTestBase {
 
     @Test
-    @DisplayName("toStream with a key-value mapper converts a table to a KStream using the mapper")
+    @DisplayName("toStream with a key-value mapper converts a table to a KStream using the mapper, and registers the key change that KSML 1.x had too")
     @SuppressWarnings("unchecked")
     void applyWithMapperReturnsStream() {
         final KTable<Object, Object> table = mock(KTable.class);
@@ -52,12 +54,14 @@ class ToStreamOperationTest extends OperationTestBase {
         final var input = new KTableWrapper(table, key(), value());
         final var operation = new ToStreamOperation(operationConfig("toStream"), keyValueMapper());
 
-        assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
+        final var context = mockContext();
+        assertThat(operation.apply(input, context)).isInstanceOf(KStreamWrapper.class);
         verify(table).toStream(any(KeyValueMapper.class), any(Named.class));
+        verify(context).registerKeyChange("toStream", true);
     }
 
     @Test
-    @DisplayName("toStream without a mapper converts a table to a KStream keeping the original keys")
+    @DisplayName("toStream without a mapper converts a table to a KStream keeping the original keys, and registers no key change")
     @SuppressWarnings("unchecked")
     void applyWithoutMapperReturnsStream() {
         final KTable<Object, Object> table = mock(KTable.class);
@@ -66,7 +70,9 @@ class ToStreamOperationTest extends OperationTestBase {
         final var input = new KTableWrapper(table, key(), value());
         final var operation = new ToStreamOperation(operationConfig("toStream"), null);
 
-        assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
+        final var context = mockContext();
+        assertThat(operation.apply(input, context)).isInstanceOf(KStreamWrapper.class);
         verify(table).toStream(any(Named.class));
+        verify(context, never()).registerKeyChange(any(), anyBoolean());
     }
 }

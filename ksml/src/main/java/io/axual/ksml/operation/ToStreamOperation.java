@@ -51,6 +51,9 @@ public class ToStreamOperation extends BaseOperation {
             output = named != null
                     ? input.table.toStream(userMap, named)
                     : input.table.toStream(userMap);
+            // Kafka Streams adds a selectKey after this step, also in KSML 1.x, so the steps after it ran behind the
+            // repartition topic already
+            context.registerKeyChange(name, true);
         } else {
             output = named != null
                     ? input.table.toStream(named)

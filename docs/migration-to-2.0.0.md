@@ -911,7 +911,7 @@ For a step with a store, this also changes which records its store sees. In 1.x 
 
 The state that 1.x wrote is still in the old partitions. KSML can not move it, because a store holds results, not the records that made them. On the first start in a state directory, KSML stops when that directory still has files of such a store, in any task. The message names the store, the step and the repartition topic. `allowUnusedKsml1State` does not skip this check.
 
-After `convertKey` and `convertKeyValue` nothing changes: 1.x built them so that Kafka Streams saw the key change, so the steps after them already ran after the repartition topic. KSML does not check their stores. When a pipeline has more than one key change before the `groupByKey` or join, the last one decides.
+After `convertKey`, `convertKeyValue` and `toStream` with a `mapper` nothing changes: 1.x built them so that Kafka Streams saw the key change, so the steps after them already ran after the repartition topic. KSML does not check their stores. When a pipeline has more than one key change before the `groupByKey` or join, the last one decides.
 
 KSML can not see 1.x state that is only in the changelog topic, because 2.0 writes the changelog of the store under the same name. So KSML does not stop when you start 2.0 with an empty state directory, for example on a new instance or when the state directory does not survive a restart. Kafka Streams then restores the 1.x state into the moved store, in the wrong partitions, without an error. Before such an upgrade, look for steps with a store between a key change and a `groupByKey` or join, and handle their stores as in the table below.
 

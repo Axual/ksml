@@ -297,6 +297,8 @@ class KeyChangeOptimizationTest {
     void ksmlLeavesOutTheStoresAfterAKeyChangeThatKsml1ShowedToKafkaStreams() throws Exception {
         // KSML 1.x built convertKey with selectKey too, so the step with the store ran behind the repartition topic already
         assertThat(movedStoresOf("pipelines/test-convert-key-transform-value-with-store-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
+        // so did toStream with a mapper, where Kafka Streams adds a selectKey with a generated name
+        assertThat(movedStoresOf("pipelines/test-table-to-stream-mapper-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
         // the nearest key change before the repartition topic decides: here convertKey
         assertThat(movedStoresOf("pipelines/test-select-key-convert-key-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
         // here selectKey, which KSML 1.x built with process(), so the repartition topic moved before the step
