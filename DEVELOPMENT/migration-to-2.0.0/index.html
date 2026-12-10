@@ -1988,6 +1988,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf topics that KSML does not own get the id of the matching version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#protobuf-parts-that-are-not-in-this-version-yet" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2618,6 +2629,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf topics that KSML does not own get the id of the matching version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#protobuf-parts-that-are-not-in-this-version-yet" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3025,6 +3047,7 @@
 <li>If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns <code>"5"</code> into a number), that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See <a href="#protobuf-records-are-written-with-stricter-checks">Protobuf records are written with stricter checks</a>.</li>
 <li>If Python code reads or writes a Protobuf <code>oneof</code> by its name, use the names of its members instead. See <a href="#a-oneof-shows-under-the-names-of-its-members">A oneof shows under the names of its members</a>.</li>
 <li>If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</a>.</li>
+<li>If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no <code>find-latest: true</code> and no <code>artifact.version</code>), check that the subject of each output topic has a version with the same fields as the <code>.proto</code> file of KSML. See <a href="#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version">Protobuf topics that KSML does not own get the id of the matching version</a>.</li>
 <li>If a pipeline joins streams or tables with Protobuf keys, check that it still starts. Some joins of keys from a source topic with keys that KSML wrote now stop at startup. See <a href="#joins-of-protobuf-keys-of-two-writers-stop-at-startup">Joins of Protobuf keys of two writers stop at startup</a>.</li>
 <li>With the KSML Helm chart, remove your own volume on <code>/tmp</code>. The chart now mounts one. See <a href="#the-helm-chart-mounts-an-in-memory-tmp">The Helm chart mounts an in-memory <code>/tmp</code></a>.</li>
 <li>Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.</li>
@@ -3115,7 +3138,7 @@
 <p>KSML still sets the Apicurio serde options explicitly (now using the Apicurio v3 config keys) so the format is pinned by KSML rather than left to Apicurio's defaults: the schema id is a 4-byte content id in the message payload, headers are off. We verified this on KSML 2.0.0 for all three notations: the message value starts with a <code>0x00</code> magic byte, then a 4-byte schema id, then the payload, and no schema id is written into Kafka headers. So existing topics keep working and you do not need to reprocess them.</p>
 <p>If you deliberately want the header-based id format instead, set <code>apicurio.registry.headers.enabled: true</code> in the notation config; KSML only applies the payload-id defaults when headers are off, and your own settings always win. This does not work for <code>apicurio_protobuf</code> streams with a local <code>.proto</code> schema: KSML reads those records itself and needs the id in the record. See <a href="#protobuf-records-are-read-with-the-local-schema">Protobuf records are read with the local schema</a>.</p>
 <h3 id="resolving-pre-registered-schemas-issue-290">Resolving pre-registered schemas (issue #290)</h3>
-<p>KSML keeps defaulting <code>apicurio.registry.find-latest</code> to <code>true</code>, so that with auto-register disabled and a pre-registered schema, the serializer resolves the artifact by its coordinates instead of by its content. This is the same default that was introduced in KSML 1.3.0, and it keeps working on Apicurio v3. You do not need to change anything for this. If you had set <code>find-latest</code> yourself, KSML still respects your value.</p>
+<p>KSML keeps defaulting <code>apicurio.registry.find-latest</code> to <code>true</code> for <code>apicurio_avro</code> (Avro only), so that with auto-register disabled and a pre-registered schema, the serializer resolves the artifact by its coordinates instead of by its content. This is the same default that was introduced in KSML 1.3.0, and it keeps working on Apicurio v3. You do not need to change anything for this. If you had set <code>find-latest</code> yourself, KSML still respects your value.</p>
 <h3 id="tls-and-mutual-tls-settings">TLS and mutual TLS settings</h3>
 <p>Apicurio v3 has its own TLS settings. KSML stops at startup when it finds an Apicurio v2 <code>apicurio.registry.request.ssl.*</code> key, so move the trust store to the v3 keys:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">apicurio.registry.tls.truststore.location</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/truststore.jks</span>
@@ -3167,7 +3190,7 @@
 <li>A message nested deeper than 100 levels fails.</li>
 <li>A number for an enum field must be a value of the enum, unless the enum is open (proto3). A proto3 enum also takes a number that the enum does not list.</li>
 </ul>
-<p>The error names the notation entry, the message and the field path, for example <code>Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64</code>. KSML counts the record in <code>ksml_protobuf_errors_total</code> with <code>direction</code> <code>write</code> and <code>reason</code> <code>value</code>, <code>extra-field</code> for a field that the message does not have, or <code>registry</code> when the schema registry call of the serializer fails (for example when it can not register the schema). What happens next follows <code>errorHandling.produce</code>.</p>
+<p>The error names the notation entry, the message and the field path, for example <code>Notation protobuf can not write the value of a record to topic sensors: Protobuf message sensor.Sensor, field 'value': can not write string to a field of type int64</code>. KSML counts the record in <code>ksml_protobuf_errors_total</code> with <code>direction</code> <code>write</code> and <code>reason</code> <code>value</code>, <code>extra-field</code> for a field that the message does not have, <code>registry</code> when the schema registry call of the serializer fails (for example when it can not register the schema), or <code>schema</code> when no registered version has the shape of the local message. What happens next follows <code>errorHandling.produce</code>.</p>
 <p>A field can now also be filled with its JSON name, for example <code>byU32</code> for the field <code>by_u32</code>. Map entries are written sorted by key, so the bytes of a record no longer depend on the order of the dict.</p>
 <p>Breaking change. The result of a Python function with a Protobuf <code>resultType</code> is now checked against the message when the function returns. The error names the function, so it is easier to find than an error at the topic. KSML counts it in <code>ksml_protobuf_errors_total</code> too, with the <code>topic</code> label <code>none</code>, because the topic is not known yet.</p>
 <p>Breaking change. These definitions now stop KSML at startup:</p>
@@ -3240,6 +3263,14 @@
 <h3 id="protobuf-registry-calls-end-after-10-seconds">Protobuf registry calls end after 10 seconds</h3>
 <p>A Protobuf write calls the schema registry with the registry settings of the notation, and each call now ends after 10 seconds. Before, a write to a registry that did not answer could wait without an end. If your registry can take longer than 10 seconds to answer, KSML now stops with "did not answer within 10 seconds". With the Confluent Protobuf notation, set <code>http.read.timeout.ms</code> in the notation config to a larger value: the time limit is then that value.</p>
 <p>Java code that uses the Confluent Protobuf module gets <code>http.read.timeout.ms</code> and <code>http.connect.timeout.ms</code> of 10000 when it does not set them, and the time limit also covers the retries of the client. With <code>use.schema.id</code>, a schema id that the registry does not know follows the error handler. See <a href="../reference/configuration-reference/#schema-registry-errors-of-protobuf-notations">Schema registry errors of Protobuf notations</a>.</p>
+<h3 id="protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version">Protobuf topics that KSML does not own get the id of the matching version</h3>
+<p>Breaking change. This applies when a Protobuf notation may not register schemas and does not pick the version in another way:</p>
+<ul>
+<li><code>apicurio_protobuf</code> with <code>apicurio.registry.auto-register: false</code> (the default), without <code>apicurio.registry.find-latest: true</code> and without <code>apicurio.registry.artifact.version</code>.</li>
+<li><code>confluent_protobuf</code>, in Java code that uses the Confluent Protobuf module, with <code>auto.register.schemas: false</code>, without <code>use.latest.version</code>, <code>use.schema.id</code>, <code>use.schema.guid</code> and <code>use.latest.with.metadata</code>.</li>
+</ul>
+<p>KSML now reads the registered versions of the subject of each output topic at startup. It writes the id of the newest version that has the shape of its local message. Before, the serializer looked the schema up by its text, and failed when the owner had registered another text. With <code>find-latest: true</code> nothing changes: KSML still writes the id of the newest version.</p>
+<p>KSML now stops at startup when no registered version has the shape of the local message, with an error that names the subject and the first difference. Before the upgrade, check that each output topic has a registered version with the same fields as the <code>.proto</code> file of KSML. Java code that uses the Confluent Protobuf module: register schemas with <code>normalize.schemas: true</code>. See <a href="../reference/configuration-reference/#protobuf-topics-that-ksml-does-not-own">Protobuf topics that KSML does not own</a>.</p>
 <h3 id="protobuf-parts-that-are-not-in-this-version-yet">Protobuf parts that are not in this version yet</h3>
 <ul>
 <li>A <code>uint64</code> value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.</li>

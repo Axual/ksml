@@ -2326,7 +2326,7 @@ metric name can be reused with different tag combinations to produce distinct se
 </tr>
 <tr>
 <td>Labels</td>
-<td><code>topic</code>, <code>direction</code> (<code>read</code>, <code>write</code>), <code>reason</code> (<code>header</code>, <code>parse</code>, <code>value</code>, <code>extra-field</code>, <code>registry</code>; <code>registry</code> only on write)</td>
+<td><code>topic</code>, <code>direction</code> (<code>read</code>, <code>write</code>), <code>reason</code> (<code>header</code>, <code>parse</code>, <code>value</code>, <code>extra-field</code>, <code>registry</code>, <code>schema</code>; <code>registry</code> and <code>schema</code> only on write, <code>schema</code> when no registered version has the shape of the local message)</td>
 </tr>
 </tbody>
 </table>
