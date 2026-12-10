@@ -1955,6 +1955,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-protobuf-type-names-a-message-not-a-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Protobuf type names a message, not a file
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2596,6 +2607,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-protobuf-type-names-a-message-not-a-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Protobuf type names a message, not a file
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3048,6 +3070,7 @@
 <li>If Python code reads or writes a Protobuf <code>oneof</code> by its name, use the names of its members instead. See <a href="#a-oneof-shows-under-the-names-of-its-members">A oneof shows under the names of its members</a>.</li>
 <li>If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</a>.</li>
 <li>If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no <code>find-latest: true</code> and no <code>artifact.version</code>), check that the subject of each output topic has a version with the same fields as the <code>.proto</code> file of KSML. See <a href="#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version">Protobuf topics that KSML does not own get the id of the matching version</a>.</li>
+<li>If a stream has a Protobuf type, check that the name after <code>protobuf:</code> is the name of a message, best its full name such as <code>protobuf:shop.Order</code>, and not the name of a file. See <a href="#a-protobuf-type-names-a-message-not-a-file">A Protobuf type names a message, not a file</a>.</li>
 <li>If a pipeline joins streams or tables with Protobuf keys, check that it still starts. Some joins of keys from a source topic with keys that KSML wrote now stop at startup. See <a href="#joins-of-protobuf-keys-of-two-writers-stop-at-startup">Joins of Protobuf keys of two writers stop at startup</a>.</li>
 <li>With the KSML Helm chart, remove your own volume on <code>/tmp</code>. The chart now mounts one. See <a href="#the-helm-chart-mounts-an-in-memory-tmp">The Helm chart mounts an in-memory <code>/tmp</code></a>.</li>
 <li>Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.</li>
@@ -3197,7 +3220,7 @@
 <ul>
 <li>A stream of one Protobuf message written to a topic of another Protobuf message, also when both have the same fields, because field numbers and types can differ. Change the value with <code>convertValue</code> or a Python function first.</li>
 <li>A <code>union</code> of two Protobuf message types, because the bytes of a record do not say which message they hold. Use one message with a <code>oneof</code>.</li>
-<li>A nested message, such as <code>Order.Item</code>, as the key or value type of a topic with <code>apicurio_protobuf</code>, because the Apicurio format holds only the simple message name. Use a message that is not nested.</li>
+<li>A nested message, such as <code>Order.Item</code>, written to a topic with <code>apicurio_protobuf</code>, because the Apicurio format holds only the simple message name. Use a message that is not nested.</li>
 </ul>
 <h3 id="a-oneof-shows-under-the-names-of-its-members">A oneof shows under the names of its members</h3>
 <p>Breaking change for Python code that reads or writes a <code>oneof</code>. In 1.x a <code>oneof</code> was one field with the name of the <code>oneof</code>. Now each member is its own field, and a member that is not set is not in the record: read it with <code>value.get("text")</code>, which gives <code>None</code> then. For this message:</p>
@@ -3233,6 +3256,16 @@
 <h3 id="the-old-protobuf-classes-are-removed">The old Protobuf classes are removed</h3>
 <p>Breaking change for Java code that extends KSML. KSML now reads each <code>.proto</code> file once per notation entry and keeps one descriptor per message, so these classes are removed: <code>ProtobufSchema</code>, <code>ProtobufSchemaParser</code>, <code>ProtobufSchemaMapper</code>, <code>ProtobufDataObjectMapper</code>, <code>ProtobufFileElementSchemaMapper</code>, <code>ProtobufFileElementDescriptorMapper</code>, <code>DescriptorToFileElementConverter</code>, <code>ProtobufConstants</code>, and the Apicurio and Confluent versions of <code>ProtobufSchemaParser</code> and <code>ProtobufFileElementDescriptorMapper</code>. The <code>ProtobufNotation</code> constructor no longer takes a schema parser. Use <code>ProtoFileParser</code> to parse a <code>.proto</code> file and <code>ProtobufDescriptorSchemaMapper</code> to get the KSML schema of a message.</p>
 <p>A Protobuf key or value type must name a message from a <code>.proto</code> file in the schema directory, such as <code>protobuf:SensorData</code>. A type without a message now fails with an error that says so.</p>
+<h3 id="a-protobuf-type-names-a-message-not-a-file">A Protobuf type names a message, not a file</h3>
+<p>Breaking change. The name after <code>protobuf:</code> is now the name of a message. Before, KSML looked for a <code>.proto</code> file with that name. At startup KSML now reads all <code>.proto</code> files of the schema directory and its sub-folders, and finds the message by its full name (for example <code>shop.Order</code>), or by the end of exactly one full name (for example <code>Order</code>). So the message no longer needs the name of its file, and a nested message such as <code>Order.Item</code> can be read. These cases now stop KSML at startup:</p>
+<ul>
+<li>A name that is only a file name, such as <code>protobuf:order_v2</code> when no message has that name.</li>
+<li>A short name that fits more than one message. The error lists the messages and proposes a longer name.</li>
+<li>Two files that declare the same full name, also when no stream uses it.</li>
+<li>A short name while a file of the schema directory does not parse. Full names keep working, and KSML logs a warning for the file.</li>
+<li>A proto2 group or an <code>edition</code> line in a <code>.proto</code> file, also when no stream uses the file. Use a descriptor set (<code>.desc</code>) made with <code>protoc --include_imports --descriptor_set_out</code> instead.</li>
+</ul>
+<p>A file added later can make a name ambiguous, also a full name such as <code>shop.Order</code> (when the new file declares <code>com.shop.Order</code>). Use a full name with a leading dot, such as <code>protobuf:.shop.Order</code>, which can never become ambiguous. See <a href="../reference/data-and-formats-reference/#protobuf">Protobuf</a>.</p>
 <h3 id="protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</h3>
 <p>Breaking change. KSML now writes Protobuf keys and values in its internal topics (repartition, changelog and the subscription topics of foreign key joins) and in its state stores with its own header, and it does not call the schema registry for them. No subject is registered for an internal topic, so a stateful pipeline also works when auto-registration is off. A value holds the byte <code>02</code>, an 8-byte id of the message descriptor and the message. A key holds the byte <code>02</code> and the message.</p>
 <p>KSML 1.x wrote these records in the registry format, and 2.0.0 can not read them. Before the first start on 2.0.0, reset the application with the Kafka Streams reset tool (<code>kafka-streams-application-reset.sh</code>) or give it a new application id, and delete its local state directory.</p>
