@@ -6,7 +6,7 @@ Defines how KSML converts structs to Python dicts and back, in particular which 
 ## Requirements
 
 ### Requirement: Python dicts hold only struct fields
-When KSML passes a struct to a Python function as a dict, the dict SHALL contain only the fields of the struct. KSML SHALL NOT add the keys `@type` or `@schema`, at any nesting level. This applies to record keys and values, to metadata, and to keys and values that Python reads from state stores.
+When KSML passes a struct to a Python function as a dict, the dict SHALL contain only the fields of the struct. KSML SHALL NOT add the keys `@type` or `@schema`, at any nesting level. A dict of a Protobuf message SHALL also have the key `@descriptor`, and `@unknown` when the message has unknown fields (see the `protobuf-notation` specification). This applies to record keys and values, to metadata, and to keys and values that Python reads from state stores.
 
 #### Scenario: Value with a schema
 - **WHEN** a Python function receives an Avro record value with the fields `name` and `value`

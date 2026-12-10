@@ -369,7 +369,7 @@ class ProtobufSerdeTest {
     void writesWithTheSerializerOfThePinnedVersion() {
         final var pinned = new CapturingSerializer();
         final var pinner = new FixedPinner(pinned, null);
-        final var serde = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, pinner, true);
+        final var serde = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, pinner, null, true);
 
         serde.serializer().serialize("sensors", sensorStruct("s1", 7));
         serde.serializer().serialize("sensors", new RecordHeaders(), sensorStruct("s2", 8));
@@ -384,7 +384,7 @@ class ProtobufSerdeTest {
     void countsAMissingMatchingVersionAsSchemaError() {
         final var noMatch = new ProtobufVersionPinner.NoMatchingVersionException("no version of subject 'sensors-value' has the shape of message pp.serde.Sensor");
         final var serializer = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics,
-                new FixedPinner(null, noMatch), false).serializer();
+                new FixedPinner(null, noMatch), null, false).serializer();
         final var struct = sensorStruct("s1", 7);
 
         assertThatThrownBy(() -> serializer.serialize("sensors", struct)).isSameAs(noMatch);
@@ -396,7 +396,7 @@ class ProtobufSerdeTest {
         internalTopics.set(Set.of("app-step-repartition"));
         final var pinner = new FixedPinner(null, new IllegalStateException("not used"));
         final var serializer = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics,
-                pinner, false).serializer();
+                pinner, null, false).serializer();
 
         assertThat(serializer.serialize("app-step-repartition", sensorStruct("s1", 7))).isNotEmpty();
         serializer.serialize("sensors", new DataStruct(SCHEMA, true));

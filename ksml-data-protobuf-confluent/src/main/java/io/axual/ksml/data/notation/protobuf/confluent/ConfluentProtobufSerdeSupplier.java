@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf.confluent;
 import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
 import io.axual.ksml.data.notation.protobuf.ProtobufSerdeSupplier;
 import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinning;
+import io.axual.ksml.data.notation.protobuf.ProtobufWriterSchemas;
 import io.axual.ksml.data.type.DataType;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
@@ -54,5 +55,10 @@ public class ConfluentProtobufSerdeSupplier implements ProtobufSerdeSupplier {
     @Override
     public ProtobufHeaderReader headerReader(boolean isKey) {
         return new ConfluentProtobufHeaderReader(isKey);
+    }
+
+    @Override
+    public ProtobufWriterSchemas writerSchemas(Map<String, ?> serdeConfigs) {
+        return registryClient != null ? new ConfluentWriterSchemas(registryClient) : null;
     }
 }

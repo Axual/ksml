@@ -31,6 +31,7 @@ import io.apicurio.registry.serde.strategy.TopicIdStrategy;
 import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
 import io.axual.ksml.data.notation.protobuf.ProtobufSerdeSupplier;
 import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinning;
+import io.axual.ksml.data.notation.protobuf.ProtobufWriterSchemas;
 import io.axual.ksml.data.serde.ConfigInjectionSerde;
 import io.axual.ksml.data.type.DataType;
 import org.apache.kafka.common.serialization.Serde;
@@ -68,6 +69,11 @@ public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
     @Override
     public ProtobufVersionPinning versionPinner(String entryName, Map<String, ?> serdeConfigs) {
         return ApicurioProtobufVersionPinner.create(entryName, registryClient, versionLister, serdeConfigs);
+    }
+
+    @Override
+    public ProtobufWriterSchemas writerSchemas(Map<String, ?> serdeConfigs) {
+        return registryClient != null ? new ApicurioWriterSchemas(registryClient, serdeConfigs) : null;
     }
 
     @Override

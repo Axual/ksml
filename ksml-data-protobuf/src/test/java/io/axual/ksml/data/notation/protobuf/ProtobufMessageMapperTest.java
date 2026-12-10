@@ -24,6 +24,7 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.UnknownFieldSet;
 import io.axual.ksml.data.object.DataBoolean;
 import io.axual.ksml.data.object.DataBytes;
 import io.axual.ksml.data.object.DataDouble;
@@ -37,6 +38,7 @@ import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.util.HiddenKeys;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -164,6 +166,47 @@ class ProtobufMessageMapperTest {
         assertThat(struct.get("data")).isEqualTo(new DataBytes(new byte[]{1, 2}));
 
         assertThat(mapper.toMessage(struct, MSG)).isEqualTo(message);
+    }
+
+    @Test
+    void keepsUnknownFieldsOfTheSameMessage() {
+        final var unknown = UnknownFieldSet.newBuilder()
+                .mergeField(40, UnknownFieldSet.Field.newBuilder().addVarint(7).build())
+                .build();
+        final var message = DynamicMessage.newBuilder(MSG).setField(MSG.findFieldByName("name"), "n").setUnknownFields(unknown).build();
+        final var struct = mapper.toDataObject(message, schemaMapper.toDataSchema(MSG));
+
+        assertThat(struct.get(HiddenKeys.DESCRIPTOR)).isEqualTo(new DataLong(ProtobufDescriptorIds.keep(MSG)));
+        assertThat(struct.get(HiddenKeys.UNKNOWN)).isEqualTo(new DataBytes(unknown.toByteArray()));
+        assertThat(mapper.toMessage(struct, MSG).getUnknownFields()).isEqualTo(unknown);
+
+        final var plain = new DataStruct();
+        plain.put("name", new DataString("n"));
+        plain.put(HiddenKeys.UNKNOWN, struct.get(HiddenKeys.UNKNOWN));
+        assertThat(mapper.toMessage(plain, MSG).getUnknownFields().asMap()).isEmpty();
+    }
+
+    @Test
+    void readsAnUnknownNumberAsTheFieldThatTheMessageNowHas() {
+        final var unknown = UnknownFieldSet.newBuilder()
+                .mergeField(1, UnknownFieldSet.Field.newBuilder().addLengthDelimited(ByteString.copyFromUtf8("old")).build())
+                .build();
+        final var struct = new DataStruct();
+        struct.put(HiddenKeys.DESCRIPTOR, new DataLong(ProtobufDescriptorIds.keep(MSG)));
+        struct.put(HiddenKeys.UNKNOWN, new DataBytes(unknown.toByteArray()));
+
+        assertThat(mapper.toMessage(struct, MSG).getField(MSG.findFieldByName("name"))).isEqualTo("old");
+        struct.put("name", new DataString("new"));
+        assertThat(mapper.toMessage(struct, MSG).getField(MSG.findFieldByName("name"))).isEqualTo("new");
+    }
+
+    @Test
+    void failsOnUnknownFieldsThatAreNotBytes() {
+        final var struct = new DataStruct();
+        struct.put(HiddenKeys.DESCRIPTOR, new DataLong(ProtobufDescriptorIds.keep(MSG)));
+        struct.put(HiddenKeys.UNKNOWN, new DataString("x"));
+
+        assertThatThrownBy(() -> mapper.toMessage(struct, MSG)).hasMessageContaining("@unknown must hold bytes");
     }
 
     @Test

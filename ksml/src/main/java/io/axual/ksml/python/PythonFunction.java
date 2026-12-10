@@ -25,6 +25,7 @@ import io.axual.ksml.data.mapper.DataObjectConverter;
 import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataTuple;
 import io.axual.ksml.definition.FunctionDefinition;
 import io.axual.ksml.definition.InjectedParameter;
 import io.axual.ksml.definition.ParameterDefinition;
@@ -33,6 +34,8 @@ import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.proxy.store.StoreIteratorProxy;
+import io.axual.ksml.type.UserTupleType;
+import io.axual.ksml.type.UserType;
 import io.axual.ksml.user.UserFunction;
 import lombok.extern.slf4j.Slf4j;
 import org.graalvm.polyglot.Context;
@@ -291,6 +294,7 @@ public class PythonFunction extends UserFunction {
                 checkType(definition.resultType().dataType(), result);
                 final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists(definition.resultType().notation());
                 if (notation != null) notation.checkValue(definition.resultType().dataType(), result);
+                checkLostData(definition.resultType(), result, parameters);
                 return result;
             } else {
                 logCall(parameters, null);
@@ -306,6 +310,16 @@ public class PythonFunction extends UserFunction {
             final int closed = StoreIteratorProxy.endCall(iteratorMark);
             if (closed > 0) log.debug("Closed {} store iterator(s) left open by {}.{}", closed, definition.namespace(), definition.name());
         }
+    }
+
+    private void checkLostData(UserType type, DataObject result, DataObject[] parameters) {
+        if (type.dataType() instanceof UserTupleType tupleType && result instanceof DataTuple tuple) {
+            for (int index = 0; index < tuple.elements().size() && index < tupleType.subTypeCount(); index++)
+                checkLostData(tupleType.getUserType(index), tuple.elements().get(index), parameters);
+            return;
+        }
+        final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists(type.notation());
+        if (notation != null) notation.checkFunctionResult(definition.name(), type.dataType(), result, parameters);
     }
 
     private Object[] convertParameters(Map<String, Object> injections, DataObject... parameters) {

@@ -77,6 +77,7 @@ public class ProtobufSerde implements Serde<Object> {
     private final NotationMetrics metrics;
     private final InternalTopicNames internalTopics;
     private final ProtobufVersionPinning versionPinner;
+    private final ProtobufWriterSchemaCheck writerSchemaCheck;
     private final boolean isKey;
     private final ProtobufHeaderReader internalHeaderReader;
     private final long descriptorId;
@@ -111,7 +112,7 @@ public class ProtobufSerde implements Serde<Object> {
     public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
                          ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics,
                          InternalTopicNames internalTopics, boolean isKey) {
-        this(entryName, registrySerializer, headerReader, mapper, schema, metrics, internalTopics, null, isKey);
+        this(entryName, registrySerializer, headerReader, mapper, schema, metrics, internalTopics, null, null, isKey);
     }
 
     /**
@@ -124,13 +125,16 @@ public class ProtobufSerde implements Serde<Object> {
      * @param internalTopics     the internal topics of the app, which get KSML's own header
      * @param versionPinner      the picker of the registered version to write, or null when the registry serializer
      *                           registers or picks the schema itself
+     * @param writerSchemaCheck  the check of the producer's schema of each schema id, or null for no check
      * @param isKey              whether this serde is for record keys
      */
     @SuppressWarnings("java:S107") // the parts of the serde, each given by the notation
     public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
                          ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics,
-                         InternalTopicNames internalTopics, ProtobufVersionPinning versionPinner, boolean isKey) {
+                         InternalTopicNames internalTopics, ProtobufVersionPinning versionPinner,
+                         ProtobufWriterSchemaCheck writerSchemaCheck, boolean isKey) {
         this.entryName = entryName;
+        this.writerSchemaCheck = writerSchemaCheck;
         this.versionPinner = versionPinner;
         this.registrySerializer = registrySerializer;
         this.headerReader = headerReader;
@@ -237,17 +241,26 @@ public class ProtobufSerde implements Serde<Object> {
         private DataStruct read(String topic, Headers headers, byte[] data) {
             if (data == null) return null;
             final var descriptor = schema.descriptor();
+            final var internal = internalTopics.contains(topic);
             final ProtobufRecordHeader header;
             try {
-                header = internalTopics.contains(topic) ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
+                header = internal ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
             } catch (ProtobufHeaderException e) {
                 count(topic, REASON_HEADER);
                 throw new RecordSchemaException(prefix(topic) + e.detail(), e);
             }
-            if (header.messageName() != null && !header.messageName().equals(descriptor.getName())) {
+            if (header.messageName() != null && !header.messageName().equals(descriptor.getName())
+                    && (internal || writerSchemaCheck == null || !writerSchemaCheck.readsOtherName(topic, header.messageName(), descriptor))) {
                 count(topic, REASON_HEADER);
                 throw new RecordSchemaException(prefix(topic) + "the record has message " + header.messageName()
                         + ", but the stream reads message " + descriptor.getName() + " (" + descriptor.getFullName() + ")");
+            }
+            if (!internal && writerSchemaCheck != null) {
+                final var failure = writerSchemaCheck.check(topic, header, descriptor);
+                if (failure != null) {
+                    count(topic, failure.reason());
+                    throw new RecordSchemaException(prefix(topic) + failure.detail());
+                }
             }
             final DynamicMessage message;
             try {

@@ -46,6 +46,7 @@ import io.axual.ksml.data.type.MapType;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.data.type.TupleType;
 import io.axual.ksml.data.util.ConvertUtil;
+import io.axual.ksml.data.util.HiddenKeys;
 import io.axual.ksml.data.util.MapUtil;
 import io.axual.ksml.data.util.NumericRangeChecker;
 import io.axual.ksml.data.value.Struct;
@@ -435,11 +436,20 @@ public class NativeDataObjectMapper implements DataObjectMapper<Object> {
      */
     protected DataObject convertMapToDataStruct(Map<String, Object> map, StructType type) {
         final var result = new DataStruct(type.schema());
+        final var own = HiddenKeys.ownId(map.get(HiddenKeys.DESCRIPTOR)) != null;
         if (type.schema() != null && !type.schema().convertsFieldValues()) {
-            map.forEach((key, value) -> result.put(key, toDataObject(null, value)));
+            map.forEach((key, value) -> {
+                final var typed = HiddenKeys.typed(key, value, own);
+                result.put(key, typed != null ? typed : toDataObject(null, value));
+            });
             return result;
         }
         map.forEach((key, value) -> {
+            final var typed = HiddenKeys.typed(key, value, own);
+            if (typed != null) {
+                result.put(key, typed);
+                return;
+            }
             final var field = type.schema() != null ? type.schema().field(key) : null;
             final var fieldSchema = field != null ? field.schema() : null;
             final var fieldType = DATA_TYPE_DATA_SCHEMA_MAPPER.fromDataSchema(fieldSchema);
@@ -533,6 +543,11 @@ public class NativeDataObjectMapper implements DataObjectMapper<Object> {
                 final var value = struct.get(key) != null ? fromDataObject(struct.get(key)) : null;
                 if (field.required() || struct.containsKey(key))
                     result.put(key, value);
+            }
+            if (HiddenKeys.messageName(struct) != null) {
+                for (final var key : List.of(HiddenKeys.DESCRIPTOR, HiddenKeys.UNKNOWN)) {
+                    if (struct.containsKey(key)) result.put(key, fromDataObject(struct.get(key)));
+                }
             }
         } else {
             struct.forEach((key, value) -> result.put(key, fromDataObject(value)));

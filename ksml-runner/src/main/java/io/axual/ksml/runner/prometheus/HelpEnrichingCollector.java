@@ -51,16 +51,19 @@ import java.util.regex.Pattern;
 public final class HelpEnrichingCollector implements MultiCollector {
     // HELP text per KSML metric name prefix; a timer/meter expands into several metrics
     // (_count, _max, percentiles, rates) that share the prefix and therefore the description.
-    private static final Map<String, String> HELP_BY_NAME_PREFIX = Map.of(
-            "ksml_app", "Build and version information for the running KSML application; the value is always 1 and the details are exposed as labels",
-            "ksml_protobuf_errors", "Protobuf records that KSML could not read or write, per topic, direction and reason",
-            "ksml_execution_time", "Execution time statistics of a KSML user function per invocation; durations are in milliseconds and rates are per second",
-            "ksml_record_e2e_latency_avg_ms", "Average end-to-end latency of records from the source topic to this KSML processor node, in milliseconds",
-            "ksml_record_e2e_latency_min_ms", "Minimum end-to-end latency of records from the source topic to this KSML processor node, in milliseconds",
-            "ksml_record_e2e_latency_max_ms", "Maximum end-to-end latency of records from the source topic to this KSML processor node, in milliseconds",
-            "ksml_user_defined_counter", "User-defined counter metric registered from KSML user code",
-            "ksml_user_defined_meter", "User-defined meter metric registered from KSML user code; rates are in events per second",
-            "ksml_user_defined_timer", "User-defined timer metric registered from KSML user code; durations are in milliseconds and rates are per second");
+    private static final Map<String, String> HELP_BY_NAME_PREFIX = Map.ofEntries(
+            Map.entry("ksml_app", "Build and version information for the running KSML application; the value is always 1 and the details are exposed as labels"),
+            Map.entry("ksml_protobuf_errors", "Protobuf records that KSML could not read or write, per topic, direction and reason"),
+            Map.entry("ksml_protobuf_dropped_fields", "Protobuf records that lost fields, per target message, notation and reason"),
+            Map.entry("ksml_protobuf_writer_schema_differences", "Schema ids of Protobuf producers that the local schema can not read exactly, per topic"),
+            Map.entry("ksml_protobuf_newer_schemas", "Schema ids of Protobuf producers with fields that the local schema does not have, per topic"),
+            Map.entry("ksml_execution_time", "Execution time statistics of a KSML user function per invocation; durations are in milliseconds and rates are per second"),
+            Map.entry("ksml_record_e2e_latency_avg_ms", "Average end-to-end latency of records from the source topic to this KSML processor node, in milliseconds"),
+            Map.entry("ksml_record_e2e_latency_min_ms", "Minimum end-to-end latency of records from the source topic to this KSML processor node, in milliseconds"),
+            Map.entry("ksml_record_e2e_latency_max_ms", "Maximum end-to-end latency of records from the source topic to this KSML processor node, in milliseconds"),
+            Map.entry("ksml_user_defined_counter", "User-defined counter metric registered from KSML user code"),
+            Map.entry("ksml_user_defined_meter", "User-defined meter metric registered from KSML user code; rates are in events per second"),
+            Map.entry("ksml_user_defined_timer", "User-defined timer metric registered from KSML user code; durations are in milliseconds and rates are per second"));
 
     // Metric name prefixes of the Kafka Streams and Kafka client metrics in the default configuration.
     static final List<String> KAFKA_NAME_PREFIXES = List.of(

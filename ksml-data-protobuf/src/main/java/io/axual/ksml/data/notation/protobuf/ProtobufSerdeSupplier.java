@@ -58,4 +58,14 @@ public interface ProtobufSerdeSupplier extends SerdeSupplier {
     default ProtobufVersionPinning versionPinner(String entryName, Map<String, ?> serdeConfigs) {
         return null;
     }
+
+    /**
+     * Returns the fetcher of the schemas that producers wrote records with, for the check of each schema id.
+     *
+     * @param serdeConfigs the serde settings of the notation
+     * @return the fetcher, or null when the notation has no registry to ask
+     */
+    default ProtobufWriterSchemas writerSchemas(Map<String, ?> serdeConfigs) {
+        return null;
+    }
 }

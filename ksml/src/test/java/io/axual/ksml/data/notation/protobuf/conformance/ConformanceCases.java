@@ -40,7 +40,6 @@ import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceFlavou
 final class ConformanceCases {
     static final String UINT64 = "AXPD-12714";
     static final String PYTHON_VIEW = "AXPD-12715";
-    static final String SCHEMA_CHANGES = "AXPD-12716";
     static final String SCHEMA_FROM_SUBJECT = "AXPD-12725";
     static final String REGISTERED_OPTIONS = "AXPD-13015";
 
@@ -161,8 +160,7 @@ final class ConformanceCases {
                                 .setField(descriptor.findFieldByName("id"), "e")
                                 .setField(descriptor.getFile().findExtensionByName("priority"), 5)
                                 .build())
-                        .expect(Expect.works("{'@unknown': '<unknown>', 'id': 'e'}"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'id': 'e'}").withOutput(Output.READER_WITHOUT_UNKNOWN)),
+                        .expect(Expect.works("{'@unknown': '<unknown>', 'id': 'e'}")),
                 of("groups", "groups", "Grouped", """
                         {"id":"g","result":{"url":"u"}}""")
                         .expect(Expect.startup("'group' is not supported")),
@@ -172,8 +170,7 @@ final class ConformanceCases {
                 of("hidden keys", "nested", "Nested", """
                         {"inner":{"name":"n"}}""")
                         .python("str([sorted(k for k in d if k.startswith('@')) for d in (value, value['inner'])])")
-                        .expect(Expect.works("[['@descriptor'], ['@descriptor']]"))
-                        .gap(SCHEMA_CHANGES, Expect.works("[[], []]")),
+                        .expect(Expect.works("[['@descriptor'], ['@descriptor']]")),
                 of("oneof member written by its name", "oneofs", "Oneofs", """
                         {"id":"o"}""")
                         .output("{**value, 'phone': '555'}")
@@ -218,8 +215,7 @@ final class ConformanceCases {
                 // The rows of the table "What a producer's schema change does"
                 evolution("added-field", """
                         {"id":"1","name":"n","channel":"web"}""")
-                        .expect(Expect.works("{'@unknown': '<unknown>', 'id': '1', 'name': 'n'}"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'id': '1', 'name': 'n'}").withOutput(Output.READER_WITHOUT_UNKNOWN)),
+                        .expect(Expect.works("{'@unknown': '<unknown>', 'id': '1', 'name': 'n'}")),
                 evolution("enum-added-proto3", """
                         {"id":"1","color":"BLUE"}""")
                         .expect(Expect.works("{'color': 2, 'id': '1'}")),
@@ -229,10 +225,7 @@ final class ConformanceCases {
                         {"id":"1","shade":"BLUE","shades":["LIGHT","BLUE","DARK"],"byName":{"a":"WARM","b":"COLD"}}""")
                         .expect(Expect.works("{'@unknown': '<unknown>', 'by_name': {'b': 'COLD'}, 'id': '1', 'shades': ['LIGHT', 'DARK']}")
                                 .withOutput(Output.writer("""
-                                        {"id":"1","shade":"BLUE","shades":["LIGHT","DARK","BLUE"],"byName":{"a":"WARM","b":"COLD"}}""")))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'by_name': {'a': 'TONE_NONE', 'b': 'COLD'}, 'id': '1', 'shades': ['LIGHT', 'DARK']}")
-                                .withOutput(Output.reader("""
-                                        {"id":"1","shades":["LIGHT","DARK"],"byName":{"a":"TONE_NONE","b":"COLD"}}"""))),
+                                        {"id":"1","shade":"BLUE","shades":["LIGHT","DARK","BLUE"],"byName":{"a":"WARM","b":"COLD"}}"""))),
                 evolution("enum-added-proto2-required", """
                         {"id":"1","shade":"BLUE"}""")
                         .expect(Expect.fails("shade")),
@@ -244,24 +237,17 @@ final class ConformanceCases {
                         .expect(Expect.works("{'id': '1', 'name': ''}")),
                 evolution("number-changed", """
                         {"id":"1","qty":7}""")
-                        .expect(Expect.fails("qty"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'id': '1', 'qty': 0}").withOutput(Output.reader("""
-                                {"id":"1"}"""))),
+                        .expect(Expect.fails("qty")),
                 evolution("number-changed with writerSchemaCheck warn", "number-changed", """
                         {"id":"1","qty":7}""")
                         .settings(Map.of(NotationSettings.WRITER_SCHEMA_CHECK, "warn"))
-                        .expect(Expect.works("{'@unknown': '<unknown>', 'id': '1', 'qty': 0}"))
-                        .gap(SCHEMA_CHANGES, Expect.startup("'writerSchemaCheck' is not supported yet")),
+                        .expect(Expect.works("{'@unknown': '<unknown>', 'id': '1', 'qty': 0}")),
                 evolution("numbers-swapped", """
                         {"id":"1","a":1,"b":2}""")
-                        .expect(Expect.fails("conformance.Event"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'a': 2, 'b': 1, 'id': '1'}").withOutput(Output.reader("""
-                                {"id":"1","a":2,"b":1}"""))),
+                        .expect(Expect.fails("conformance.Event")),
                 evolution("int32-to-int64-local-int32", """
                         {"id":"1","count":"5"}""")
-                        .expect(Expect.fails("conformance.Event"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'count': 5, 'id': '1'}").withOutput(Output.reader("""
-                                {"id":"1","count":5}"""))),
+                        .expect(Expect.fails("conformance.Event")),
                 evolution("int32-to-int64-local-int64-old", """
                         {"id":"1","count":-5}""")
                         .expect(Expect.works("{'count': -5, 'id': '1'}")),
@@ -295,17 +281,13 @@ final class ConformanceCases {
                         .expect(Expect.works("{'count': -5}")),
                 evolution("s08-int64-to-int32", """
                         {"count":"5"}""")
-                        .expect(Expect.fails("conformance.Event"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'count': 5}").withOutput(Output.reader("""
-                                {"count":5}"""))),
+                        .expect(Expect.fails("conformance.Event")),
                 evolution("s09-string-to-int32", """
                         {"count":"5"}""")
-                        .expect(Expect.fails("conformance.Event"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'count': 0}").withOutput(Output.reader("{}"))),
+                        .expect(Expect.fails("conformance.Event")),
                 evolution("s10-int32-to-string", """
                         {"count":5}""")
-                        .expect(Expect.fails("conformance.Event"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'count': ''}").withOutput(Output.reader("{}"))),
+                        .expect(Expect.fails("conformance.Event")),
                 evolution("s11-changed-default", """
                         {"name":"n"}""")
                         .expect(Expect.works("{'name': 'n'}")),
@@ -317,29 +299,22 @@ final class ConformanceCases {
                         .expect(Expect.works("{'name': 'n', 'status': 2}")),
                 evolution("s14-reorder-enum-values", """
                         {"name":"n","status":"INACTIVE"}""")
-                        .expect(Expect.fails("conformance.Event"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'name': 'n', 'status': 'ACTIVE'}").withOutput(Output.reader("""
-                                {"name":"n","status":"ACTIVE"}"""))),
+                        .expect(Expect.fails("conformance.Event")),
                 evolution("s15-nested-add-field", """
                         {"id":"1","location":{"city":"c"}}""")
                         .expect(Expect.works("{'id': '1', 'location': {'city': 'c', 'country': ''}}")),
                 evolution("s16-nested-type-change", """
                         {"id":"1","location":{"city":"c"}}""")
-                        .expect(Expect.fails("city"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'id': '1', 'location': {'city': 0}}").withOutput(Output.reader("""
-                                {"id":"1","location":{}}"""))),
+                        .expect(Expect.fails("city")),
                 evolution("s17-reorder-fields", """
                         {"name":"n","timestamp":"100","value":"v"}""")
-                        .expect(Expect.fails("conformance.Event"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'name': 'v', 'timestamp': 0, 'value': ''}").withOutput(Output.reader("""
-                                {"name":"v"}"""))),
+                        .expect(Expect.fails("conformance.Event")),
                 evolution("s18-add-oneof-member", """
                         {"name":"n","count":3}""")
                         .expect(Expect.works("{'count': 3, 'name': 'n'}")),
                 evolution("s19-remove-oneof-member", """
                         {"name":"n","ratio":0.5}""")
                         .expect(Expect.works("{'@unknown': '<unknown>', 'name': 'n'}"))
-                        .gap(SCHEMA_CHANGES, Expect.works("{'name': 'n'}").withOutput(Output.READER_WITHOUT_UNKNOWN))
         );
     }
 }

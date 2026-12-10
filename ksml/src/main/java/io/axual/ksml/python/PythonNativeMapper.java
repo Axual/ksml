@@ -31,6 +31,7 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.ListType;
 import io.axual.ksml.data.type.TupleType;
+import io.axual.ksml.data.util.HiddenKeys;
 import io.axual.ksml.data.util.MapUtil;
 import io.axual.ksml.data.util.NumericRangeChecker;
 import io.axual.ksml.data.value.Tuple;
@@ -268,7 +269,10 @@ public class PythonNativeMapper {
             case Map<?, ?> value -> {
                 final var pyDict = types.dict().execute();
                 // KSML map keys are always strings; force it
-                value.forEach((k, v) -> pyDict.putHashEntry(String.valueOf(k), toRealPythonValue(context, v)));
+                value.forEach((k, v) -> pyDict.putHashEntry(String.valueOf(k),
+                        HiddenKeys.UNKNOWN.equals(k) && v instanceof byte[] bytes
+                                ? types.bytes().execute(toRealPythonValue(context, bytes))
+                                : toRealPythonValue(context, v)));
                 yield pyDict;
             }
             default ->
@@ -276,11 +280,12 @@ public class PythonNativeMapper {
         };
     }
 
-    private record PythonTypes(Value dict, Value list, Value none) {
+    private record PythonTypes(Value dict, Value list, Value bytes, Value none) {
         static PythonTypes of(Context context) {
             return new PythonTypes(
                     context.eval(PythonContext.PYTHON, "dict"),
                     context.eval(PythonContext.PYTHON, "list"),
+                    context.eval(PythonContext.PYTHON, "bytes"),
                     context.eval(PythonContext.PYTHON, "type(None)").execute());
         }
     }

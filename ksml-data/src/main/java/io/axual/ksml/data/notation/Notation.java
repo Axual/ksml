@@ -197,6 +197,18 @@ public interface Notation {
     }
 
     /**
+     * Reports what a user function lost of the values it got, for example the unknown fields of a Protobuf message.
+     * The default reports nothing.
+     *
+     * @param function the name of the function
+     * @param type     the data type of the result
+     * @param result   the result of the function
+     * @param inputs   the values that the function got
+     */
+    default void checkFunctionResult(String function, DataType type, DataObject result, DataObject... inputs) {
+    }
+
+    /**
      * Returns the header names that the settings of this notation give to schema id headers, for example with
      * {@code apicurio.registry.headers.value.globalId.name}. KSML removes these headers before it writes a record to
      * an output topic, together with the default names of {@link SchemaIdHeaders}.
