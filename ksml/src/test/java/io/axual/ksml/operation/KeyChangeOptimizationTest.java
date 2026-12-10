@@ -286,7 +286,8 @@ class KeyChangeOptimizationTest {
     void ksmlFindsTheStoresThatOptimizationMoves() throws Exception {
         assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE))
                 .containsExactly(moved("test_remember", MovedStore.Move.BEHIND));
-        assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.NO_OPTIMIZATION)).isEmpty();
+        // without the merge KSML does not check, also not the step after convertKey that then runs before the topic
+        assertThat(movedStoresOf("pipelines/test-convert-key-transform-value-with-store-count.yaml", StreamsConfig.NO_OPTIMIZATION)).isEmpty();
         // a step after a repartition step runs behind its topic on purpose
         assertThat(movedStoresOf("pipelines/test-select-key-repartition-last-order-count.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
         // a key operation with a store stays before the repartition topic, because of the marker after it
@@ -299,6 +300,8 @@ class KeyChangeOptimizationTest {
     void ksmlKeepsTheKsml1PlacementWithTheOptimizationThatTheMigrationGuideOffers() throws Exception {
         // only the merge of repartition topics moves steps, so the guide offers the other optimizations
         final var withoutMerge = StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS + "," + StreamsConfig.SINGLE_STORE_SELF_JOIN;
+        // the guide says that KSML does not check the step after convertKey, which moves before the topic
+        assertThat(movedStoresOf("pipelines/test-convert-key-transform-value-with-store-count.yaml", withoutMerge)).isEmpty();
         withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", withoutMerge, topology -> {
             assertThat(subTopologyOf(topology, "test_remember")).isEqualTo(subTopologyOf(topology, "test_rekey"));
             assertThat(sourceTopicsOf(topology, "test_remember")).containsExactly("in");
