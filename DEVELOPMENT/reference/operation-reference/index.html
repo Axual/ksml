@@ -6266,8 +6266,20 @@ in Kafka Streams.</p>
 <tr>
 <td><code>aggregator</code></td>
 <td>Object</td>
-<td>Yes, except after <code>cogroup</code></td>
+<td>Yes, except after <code>cogroup</code> or <code>groupBy</code> on a table</td>
 <td>Specifies how to combine the current record with the aggregate. Not used after <code>cogroup</code>, because each <code>cogroup</code> has its own aggregator</td>
+</tr>
+<tr>
+<td><code>adder</code></td>
+<td>Object</td>
+<td>Only after <code>groupBy</code> on a table</td>
+<td>Specifies how to add the new value of a record to the aggregate</td>
+</tr>
+<tr>
+<td><code>subtractor</code></td>
+<td>Object</td>
+<td>Only after <code>groupBy</code> on a table</td>
+<td>Specifies how to remove the old value of a record from the aggregate</td>
 </tr>
 <tr>
 <td><code>store</code></td>
@@ -6283,14 +6295,20 @@ in Kafka Streams.</p>
 </tr>
 </tbody>
 </table>
-<p>The <code>initializer</code>, <code>aggregator</code> and <code>merger</code> can be defined using:</p>
+<p>The <code>initializer</code>, <code>aggregator</code>, <code>adder</code>, <code>subtractor</code> and <code>merger</code> can be defined using:</p>
 <ul>
 <li><code>expression</code>: A simple expression</li>
 <li><code>code</code>: A Python code block</li>
 </ul>
-<p>A record with a <code>null</code> key or a <code>null</code> value (a tombstone) is skipped, like in Kafka Streams: the <code>aggregator</code> is not
-called for it. An <code>aggregator</code> that returns <code>None</code> deletes the key from the store. See
+<p>After <code>groupBy</code> on a stream, a record with a <code>null</code> key or a <code>null</code> value (a tombstone) is skipped, like in Kafka
+Streams: the <code>aggregator</code> is not called for it. An <code>aggregator</code> that returns <code>None</code> deletes the key from the store. See
 <a href="../function-reference/#tombstones-and-none">Tombstones and <code>None</code></a>.</p>
+<p>After <code>groupBy</code> on a table, a record can change or be deleted, so the aggregate needs an <code>adder</code> and a <code>subtractor</code>
+instead of an <code>aggregator</code>. When a record changes, the <code>subtractor</code> removes its old value from the old group, and the
+<code>adder</code> adds its new value to the new group. When a record is deleted, only the <code>subtractor</code> is called. Both get the
+key, the value (with the value type that the <code>groupBy</code> mapper returns) and the aggregate. A <code>subtractor</code> that returns
+<code>None</code> deletes the key from the store and sends a tombstone. The next <code>adder</code> for that key starts again from the
+<code>initializer</code>. See <a href="../../tutorials/intermediate/aggregations/#aggregating-a-table">Aggregating a table</a>.</p>
 <h4 id="example_14">Example</h4>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">aggregate</span>
 <a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">        </span><span class="nt">store</span><span class="p">:</span>
@@ -6399,18 +6417,32 @@ called for it. An <code>aggregator</code> that returns <code>None</code> deletes
 <tr>
 <td><code>reducer</code></td>
 <td>Object</td>
-<td>Yes</td>
+<td>Yes, except after <code>groupBy</code> on a table</td>
 <td>Specifies how to combine two values</td>
+</tr>
+<tr>
+<td><code>adder</code></td>
+<td>Object</td>
+<td>Only after <code>groupBy</code> on a table</td>
+<td>Specifies how to add the new value of a record to the result</td>
+</tr>
+<tr>
+<td><code>subtractor</code></td>
+<td>Object</td>
+<td>Only after <code>groupBy</code> on a table</td>
+<td>Specifies how to remove the old value of a record from the result</td>
 </tr>
 </tbody>
 </table>
-<p>The <code>reducer</code> can be defined using:</p>
+<p>The <code>reducer</code>, <code>adder</code> and <code>subtractor</code> can be defined using:</p>
 <ul>
 <li><code>expression</code>: A simple expression</li>
 <li><code>code</code>: A Python code block</li>
 </ul>
-<p>A record with a <code>null</code> key or a <code>null</code> value (a tombstone) is skipped, like in Kafka Streams: the <code>reducer</code> is not
-called for it. A <code>reducer</code> that returns <code>None</code> deletes the key from the store. See
+<p>After <code>groupBy</code> on a table, <code>reduce</code> uses an <code>adder</code> and a <code>subtractor</code> instead of a <code>reducer</code>, in the same way as
+<a href="#aggregate"><code>aggregate</code></a>. Both get the current result as <code>value1</code>. The <code>adder</code> gets the new value as <code>value2</code>, and the <code>subtractor</code> gets the old value.</p>
+<p>After <code>groupBy</code> on a stream, a record with a <code>null</code> key or a <code>null</code> value (a tombstone) is skipped, like in Kafka
+Streams: the <code>reducer</code> is not called for it. A <code>reducer</code> that returns <code>None</code> deletes the key from the store. See
 <a href="../function-reference/#tombstones-and-none">Tombstones and <code>None</code></a>.</p>
 <h4 id="example_17">Example</h4>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">reduce</span>

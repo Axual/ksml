@@ -5192,12 +5192,12 @@ as an empty key. A function that returns it, like a <code>groupBy</code> mapper,
 <tbody>
 <tr>
 <td><code>reducer</code></td>
-<td><code>reduce</code> after <code>groupBy</code> or <code>groupByKey</code></td>
+<td><code>reduce</code> after <code>groupBy</code> on a stream or <code>groupByKey</code></td>
 <td>The record is skipped</td>
 </tr>
 <tr>
 <td><code>aggregator</code></td>
-<td><code>aggregate</code> after <code>groupBy</code> or <code>groupByKey</code></td>
+<td><code>aggregate</code> after <code>groupBy</code> on a stream or <code>groupByKey</code></td>
 <td>The record is skipped</td>
 </tr>
 <tr>
@@ -5212,6 +5212,7 @@ as an empty key. A function that returns it, like a <code>groupBy</code> mapper,
 </tr>
 </tbody>
 </table>
+<p>After <code>groupBy</code> on a table, a tombstone calls the <code>subtractor</code> of <code>aggregate</code> or <code>reduce</code> with the old value.</p>
 <p><code>count</code> also skips tombstones. On a table, <code>filter</code> and <code>filterNot</code> do not call the <code>predicate</code> for a tombstone: the
 delete is passed on. A <code>foreignKeyExtractor</code> is called for a tombstone on the input table, but with the old value of
 the deleted row, so that the joined row can be deleted. Other functions, like a <code>predicate</code> or a <code>valueTransformer</code> on a stream, still get <code>None</code> for a
