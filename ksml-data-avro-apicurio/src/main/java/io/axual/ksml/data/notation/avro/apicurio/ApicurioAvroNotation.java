@@ -21,9 +21,14 @@ package io.axual.ksml.data.notation.avro.apicurio;
  */
 
 import io.apicurio.registry.resolver.client.RegistryClientFacade;
+import io.apicurio.registry.rest.client.RegistryClient;
+import io.apicurio.registry.rest.client.models.HandleReferencesType;
 import io.axual.ksml.client.resolving.Resolver;
 import io.axual.ksml.data.notation.avro.RemoteSchemaAvroNotation;
 import io.axual.ksml.data.notation.vendor.VendorNotationContext;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Apicurio-backed AvroNotation that supports fetching schemas from a schema registry.
@@ -62,9 +67,19 @@ public class ApicurioAvroNotation extends RemoteSchemaAvroNotation {
     }
 
     @Override
-    protected String fetchSchemaString(String subject) {
+    protected String fetchSchemaString(String subject) throws IOException {
         // The v3 client puts group and version in the URL path and rejects null for either, so both
         // must be given here. The v2 client accepted nulls and looked up the latest in the default group.
-        return registryClient.getSchemaByGAV(artifactGroupId, subject, LATEST_VERSION);
+        final var references = registryClient.getReferencesByGAV(artifactGroupId, subject, LATEST_VERSION);
+        if (references == null || references.isEmpty() || !(registryClient.getClient() instanceof RegistryClient client)) {
+            return registryClient.getSchemaByGAV(artifactGroupId, subject, LATEST_VERSION);
+        }
+        // The v3 serializer stores named types (such as an enum) as separate artifacts, which the parser
+        // can not look up, so ask the registry for the schema with those types filled in
+        try (var content = client.groups().byGroupId(artifactGroupId).artifacts().byArtifactId(subject)
+                .versions().byVersionExpression(LATEST_VERSION).content()
+                .get(request -> request.queryParameters.references = HandleReferencesType.DEREFERENCE)) {
+            return new String(content.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 }
