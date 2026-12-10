@@ -21,16 +21,21 @@ package io.axual.ksml.data.notation.protobuf.confluent;
  */
 
 import com.google.protobuf.Descriptors.Descriptor;
+import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinner;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchema;
+import io.confluent.kafka.schemaregistry.utils.QualifiedSubject;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializerConfig;
+import org.apache.kafka.common.errors.SerializationException;
+import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Serializer;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -75,7 +80,11 @@ final class ConfluentProtobufVersionPinner extends ProtobufVersionPinner<String>
     @Override
     protected String subject(String topic, boolean isKey, Descriptor local) {
         final var strategy = isKey ? config.keySubjectNameStrategy() : config.valueSubjectNameStrategy();
-        return strategy.subjectName(topic, isKey, new ProtobufSchema(local));
+        final var subject = strategy.subjectName(topic, isKey, new ProtobufSchema(local));
+        // Same as the Confluent serializer: the context of the context name strategy goes in front of the subject
+        final var context = QualifiedSubject.normalizeContext(config.contextNameStrategy().contextName(topic));
+        if (context == null) return subject;
+        return subject != null ? context + subject : context;
     }
 
     @Override
@@ -133,9 +142,37 @@ final class ConfluentProtobufVersionPinner extends ProtobufVersionPinner<String>
         configs.put(AbstractKafkaSchemaSerDeConfig.AUTO_REGISTER_SCHEMAS, false);
         configs.put(AbstractKafkaSchemaSerDeConfig.USE_SCHEMA_ID, (int) version.id());
         configs.put(AbstractKafkaSchemaSerDeConfig.NORMALIZE_SCHEMAS, false);
-        final var serializer = new KafkaProtobufSerializer<>(client);
+        final var serializer = new PinnedSerializer(client, subject, (int) version.id());
         serializer.configure(configs, isKey);
         @SuppressWarnings("unchecked") final var result = (Serializer<Object>) (Serializer<?>) serializer;
         return result;
+    }
+
+    /**
+     * Writes with the registered schema of the picked version, under the subject of the picker. The registered
+     * schema carries its references, so the imports of the local schema are not looked up again by their text.
+     */
+    private static final class PinnedSerializer extends KafkaProtobufSerializer<Message> {
+        private final SchemaRegistryClient client;
+        private final String subject;
+        private final int id;
+
+        private PinnedSerializer(SchemaRegistryClient client, String subject, int id) {
+            super(client);
+            this.client = client;
+            this.subject = subject;
+            this.id = id;
+        }
+
+        @Override
+        public byte[] serialize(String topic, Headers headers, Message message) {
+            final ProtobufSchema registered;
+            try {
+                registered = (ProtobufSchema) client.getSchemaBySubjectAndId(subject, id);
+            } catch (IOException | RestClientException e) {
+                throw new SerializationException("Error serializing Protobuf message", e);
+            }
+            return serializeImpl(subject, topic, isKey, headers, message, registered);
+        }
     }
 }

@@ -38,6 +38,8 @@ import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.integration.testutil.KSMLRunnerTestUtil;
 import io.axual.ksml.integration.testutil.SharedKsmlInfra;
+import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
+import io.confluent.kafka.serializers.context.strategy.ContextNameStrategy;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.Deserializer;
@@ -55,6 +57,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -89,6 +92,20 @@ class ProtobufWriteMatchingVersionIT {
             """;
     private static final String OWNER_V2 = OWNER_V1.replace("int64 value = 2;", "int64 value = 2;\n  string unit = 3;");
     private static final String OTHER_TYPE = V1.replace("int64 value = 2;", "string value = 2;");
+    private static final String COMMON = """
+            syntax = "proto3";
+            package it.pinned;
+            message Unit { string name = 1; }
+            """;
+    private static final String OWNER_COMMON = "// The owner's shared types\n" + COMMON.replace("{ string name = 1; }", "{\n  string name = 1; // for example \"C\"\n}");
+    private static final String READING = """
+            syntax = "proto3";
+            package it.pinned;
+            import "common.proto";
+            message Reading { string id = 1; Unit unit = 2; }
+            """;
+    private static final StructType READING_TYPE = new StructType((StructSchema) new ProtobufDescriptorSchemaMapper().toDataSchema(
+            ProtoFileParser.parse(Map.of("reading.proto", READING, "common.proto", COMMON), "reading.proto").findMessageTypeByName("Reading")));
     private static final StructType SENSOR = new StructType((StructSchema) new ProtobufDescriptorSchemaMapper().toDataSchema(
             ProtoFileParser.parse(Map.of("sensor.proto", V1), "sensor.proto").findMessageTypeByName("Sensor")));
 
@@ -175,6 +192,71 @@ class ProtobufWriteMatchingVersionIT {
                 .hasMessageContaining("in version 1, field 2 (value) of message it.pinned.Sensor");
     }
 
+    // --- Confluent schema contexts ---------------------------------------------------------------
+
+    /**
+     * Puts every subject in the context {@code .pinned}, as a Confluent context name strategy does.
+     */
+    public static class PinnedContext implements ContextNameStrategy {
+        @Override
+        public String contextName(String topic) {
+            return "pinned";
+        }
+    }
+
+    @Test
+    void confluentWritesTheMatchingVersionOfASubjectInTheContextOfTheContextNameStrategy() throws Exception {
+        final var topic = topic();
+        final var v1 = confluentRegister(":.pinned:" + topic + "-value", OWNER_V1);
+        confluentRegister(":.pinned:" + topic + "-value", OWNER_V2);
+
+        final var config = Map.<String, String>of(AbstractKafkaSchemaSerDeConfig.CONTEXT_NAME_STRATEGY, PinnedContext.class.getName());
+        final var bytes = writeAfterStartup(confluent(config), topic);
+        assertThat(idOf(bytes)).isEqualTo(v1);
+        assertReadableByConfluent(topic, bytes, config);
+    }
+
+    @Test
+    void confluentWritesTheMatchingVersionWhenTheRegistryUrlNamesAContext() throws Exception {
+        final var topic = topic();
+        final var context = "/contexts/.url";
+        final var v1 = confluentRegister(context, topic + "-value", OWNER_V1);
+        confluentRegister(context, topic + "-value", OWNER_V2);
+
+        final var config = Map.<String, String>of("schema.registry.url", confluentUrl() + context);
+        final var bytes = writeAfterStartup(confluent(config), topic);
+        assertThat(idOf(bytes)).isEqualTo(v1);
+        assertReadableByConfluent(topic, bytes, config);
+    }
+
+    // --- Confluent schemas with imports ----------------------------------------------------------
+
+    @Test
+    void confluentWritesTheMatchingVersionOfASchemaWithAnImportThatTheOwnerRegisteredWithOtherText() throws Exception {
+        final var topic = topic();
+        final var commonSubject = "common-" + topic;
+        confluentRegister(commonSubject, OWNER_COMMON);
+        final var v1 = confluentRegister("", topic + "-value", READING, "common.proto", commonSubject);
+
+        final var bytes = writeReading(confluent(Map.of()), topic);
+        assertThat(idOf(bytes)).isEqualTo(v1);
+        try (Deserializer<DynamicMessage> owner = new KafkaProtobufDeserializer<>()) {
+            owner.configure(Map.of("schema.registry.url", confluentUrl()), false);
+            final var message = owner.deserialize(topic, new RecordHeaders(), bytes);
+            assertThat(message.getField(message.getDescriptorForType().findFieldByName("id"))).isEqualTo("r1");
+        }
+    }
+
+    @Test
+    void confluentWritesTheMatchingVersionOfASchemaWithAnImportRegisteredUnderTheImportPath() throws Exception {
+        final var topic = topic();
+        confluentRegister("common.proto", COMMON);
+        final var v1 = confluentRegister("", topic + "-value", READING, "common.proto", "common.proto");
+
+        final var bytes = writeReading(confluent(Map.of()), topic);
+        assertThat(idOf(bytes)).isEqualTo(v1);
+    }
+
     // --- helpers ---------------------------------------------------------------------------------
 
     private static String topic() {
@@ -187,8 +269,23 @@ class ProtobufWriteMatchingVersionIT {
     }
 
     private static Notation confluent() {
-        return new ConfluentProtobufNotationProvider().createNotation(new NotationContext(ENTRY, Map.of(), null, null, null,
-                Map.of("schema.registry.url", confluentUrl(), "auto.register.schemas", "false")));
+        return confluent(Map.of());
+    }
+
+    private static Notation confluent(Map<String, String> extra) {
+        final var configs = new HashMap<>(Map.of("schema.registry.url", confluentUrl(), "auto.register.schemas", "false"));
+        configs.putAll(extra);
+        return new ConfluentProtobufNotationProvider().createNotation(new NotationContext(ENTRY, Map.of(), null, null, null, configs));
+    }
+
+    private static byte[] writeReading(Notation notation, String topic) {
+        notation.checkWrite(READING_TYPE, false, topic);
+        final var unit = new DataStruct((StructSchema) READING_TYPE.schema().field("unit").schema());
+        unit.put("name", new DataString("C"));
+        final var reading = new DataStruct(READING_TYPE.schema());
+        reading.put("id", new DataString("r1"));
+        reading.put("unit", unit);
+        return notation.serde(READING_TYPE, false).serializer().serialize(topic, new RecordHeaders(), reading);
     }
 
     // Checks the write as KSML does at startup, then writes one record
@@ -218,11 +315,17 @@ class ProtobufWriteMatchingVersionIT {
     }
 
     private static void assertReadableByConfluent(String topic, byte[] bytes) {
+        assertReadableByConfluent(topic, bytes, Map.of());
+    }
+
+    private static void assertReadableByConfluent(String topic, byte[] bytes, Map<String, String> extra) {
         try (Deserializer<DynamicMessage> owner = new KafkaProtobufDeserializer<>()) {
-            owner.configure(Map.of("schema.registry.url", confluentUrl()), false);
+            final var configs = new HashMap<String, Object>(Map.of("schema.registry.url", confluentUrl()));
+            configs.putAll(extra);
+            owner.configure(configs, false);
             assertSensor(owner.deserialize(topic, new RecordHeaders(), bytes));
         }
-        assertReadByKsml(confluent(), topic, bytes);
+        assertReadByKsml(confluent(extra), topic, bytes);
     }
 
     private static void assertSensor(DynamicMessage message) {
@@ -249,10 +352,22 @@ class ProtobufWriteMatchingVersionIT {
     }
 
     private static long confluentRegister(String subject, String schema) throws Exception {
+        return confluentRegister("", subject, schema, null, null);
+    }
+
+    private static long confluentRegister(String context, String subject, String schema) throws Exception {
+        return confluentRegister(context, subject, schema, null, null);
+    }
+
+    // Registers a schema, with one reference when importName is set
+    private static long confluentRegister(String context, String subject, String schema, String importName, String importSubject) throws Exception {
         final var body = JSON.createObjectNode();
         body.put("schemaType", "PROTOBUF");
         body.put("schema", schema);
-        final var url = confluentUrl() + "/subjects/" + URLEncoder.encode(subject, StandardCharsets.UTF_8) + "/versions";
+        if (importName != null) {
+            body.putArray("references").addObject().put("name", importName).put("subject", importSubject).put("version", 1);
+        }
+        final var url = confluentUrl() + context + "/subjects/" + URLEncoder.encode(subject, StandardCharsets.UTF_8) + "/versions";
         return post(url, "application/vnd.schemaregistry.v1+json", JSON.writeValueAsString(body)).path("id").asLong();
     }
 

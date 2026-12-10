@@ -448,6 +448,8 @@ For a topic that a topic name extractor gives, the match runs at the first recor
 
 With the Confluent Protobuf module, KSML first asks the registry for the normalized form of its schema. Register your schemas with `normalize.schemas: true` too, as Confluent advises. When the registry does not know the normalized form, KSML compares the shapes as above.
 
+With the Confluent Protobuf module, KSML uses the same subject as the Confluent serializer: the subject of the subject name strategy, in the context that `context.name.strategy` gives. A context in `schema.registry.url` (for example `http://registry:8081/contexts/.sensors`) works too. When the local `.proto` file imports other files, the owner registers the imported files as references, under any subject and with any comments or layout. KSML writes with the references of the matching version, so it does not look up the imported files in the registry.
+
 KSML does not advise `apicurio.registry.find-latest: true` or `use.latest.version: true` for Protobuf. With these settings, the serializer writes the id of the newest version, also when it has another shape than the data. Readers that decode with the schema of the id can then read wrong values, without an error.
 
 ### KSML Definition Loading

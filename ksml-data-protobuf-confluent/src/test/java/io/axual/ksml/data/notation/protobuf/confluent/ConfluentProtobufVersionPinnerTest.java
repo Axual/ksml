@@ -25,8 +25,10 @@ import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
 import io.confluent.kafka.schemaregistry.client.MockSchemaRegistryClient;
+import io.confluent.kafka.schemaregistry.client.rest.entities.SchemaReference;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchema;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchemaProvider;
+import io.confluent.kafka.serializers.context.strategy.ContextNameStrategy;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
 import org.junit.jupiter.api.Test;
 
@@ -123,6 +125,88 @@ class ConfluentProtobufVersionPinnerTest {
                 .isInstanceOf(RecordSchemaException.class)
                 .hasMessageContaining("no version of subject 'sensors-value' has the shape of message pp.confluent.Sensor")
                 .hasMessageContaining("in version 1, the registered schema has field 3 (unit)");
+    }
+
+    /**
+     * Puts every subject in the context {@code .pinned}.
+     */
+    public static class PinnedContext implements ContextNameStrategy {
+        @Override
+        public String contextName(String topic) {
+            return "pinned";
+        }
+    }
+
+    @Test
+    void writesTheMatchingVersionInTheContextOfTheContextNameStrategy() throws Exception {
+        client.register("sensors-value", new ProtobufSchema(V2));
+        final var id = client.register(":.pinned:sensors-value", new ProtobufSchema(V1_WITH_OPTION));
+
+        final var pinner = ConfluentProtobufVersionPinner.create("my_protobuf", client, configs("context.name.strategy", PinnedContext.class.getName()));
+        final var pin = pinner.pin("sensors", false, LOCAL);
+        final var bytes = pin.serializer().serialize("sensors", sensor());
+
+        assertThat(pin.subject()).isEqualTo("subject ':.pinned:sensors-value'");
+        assertThat(ByteBuffer.wrap(bytes, 1, 4).getInt()).isEqualTo(id);
+    }
+
+    @Test
+    void writesASchemaWhoseImportIsRegisteredUnderAnotherSubjectWithOtherText() throws Exception {
+        final var common = """
+                syntax = "proto3";
+                package pp.confluent;
+                message Unit { string name = 1; }
+                """;
+        final var reading = """
+                syntax = "proto3";
+                package pp.confluent;
+                import "common.proto";
+                message Reading { string id = 1; Unit unit = 2; }
+                """;
+        client.register("shared-common", new ProtobufSchema("// Shared types\n" + common));
+        final var id = client.register("readings-value", new ProtobufSchema(reading,
+                List.of(new SchemaReference("common.proto", "shared-common", 1)), Map.of("common.proto", "// Shared types\n" + common), null, null));
+        final var local = ProtoFileParser.parse(Map.of("reading.proto", reading, "common.proto", common), "reading.proto").findMessageTypeByName("Reading");
+        final var unitType = local.findFieldByName("unit").getMessageType();
+        final var message = DynamicMessage.newBuilder(local)
+                .setField(local.findFieldByName("id"), "r1")
+                .setField(local.findFieldByName("unit"), DynamicMessage.newBuilder(unitType).setField(unitType.findFieldByName("name"), "C").build())
+                .build();
+
+        final var pin = pinner().pin("readings", false, local);
+        final var bytes = pin.serializer().serialize("readings", message);
+
+        assertThat(ByteBuffer.wrap(bytes, 1, 4).getInt()).isEqualTo(id);
+        try (final var deserializer = new KafkaProtobufDeserializer<>(client, Map.of("schema.registry.url", "mock://pinner"))) {
+            final var read = (DynamicMessage) deserializer.deserialize("readings", bytes);
+            assertThat(read.getField(read.getDescriptorForType().findFieldByName("id"))).isEqualTo("r1");
+        }
+    }
+
+    @Test
+    void writesASchemaThatImportsAWellKnownType() throws Exception {
+        final var event = """
+                syntax = "proto3";
+                package pp.confluent;
+                import "google/protobuf/timestamp.proto";
+                message Event { string id = 1; google.protobuf.Timestamp at = 2; }
+                """;
+        final var id = client.register("events-value", new ProtobufSchema("// Owner text\n" + event));
+        final var local = ProtoFileParser.parse(Map.of("event.proto", event), "event.proto").findMessageTypeByName("Event");
+        final var atType = local.findFieldByName("at").getMessageType();
+        final var message = DynamicMessage.newBuilder(local)
+                .setField(local.findFieldByName("id"), "e1")
+                .setField(local.findFieldByName("at"), DynamicMessage.newBuilder(atType).setField(atType.findFieldByName("seconds"), 1700000000L).build())
+                .build();
+
+        final var pin = pinner().pin("events", false, local);
+        final var bytes = pin.serializer().serialize("events", message);
+
+        assertThat(ByteBuffer.wrap(bytes, 1, 4).getInt()).isEqualTo(id);
+        try (final var deserializer = new KafkaProtobufDeserializer<>(client, Map.of("schema.registry.url", "mock://pinner"))) {
+            final var read = (DynamicMessage) deserializer.deserialize("events", bytes);
+            assertThat(read.getField(read.getDescriptorForType().findFieldByName("id"))).isEqualTo("e1");
+        }
     }
 
     @Test
