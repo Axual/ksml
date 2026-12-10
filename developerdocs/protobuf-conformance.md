@@ -40,9 +40,7 @@ constants in `ConformanceCases`:
 | `UINT64` | AXPD-12714 | `uint64` and `fixed64` values above 2^63 - 1 are positive numbers in Python |
 | `PYTHON_VIEW` | AXPD-12715 | What Python sees, and fields that the target does not have |
 | `SCHEMA_CHANGES` | AXPD-12716 | Schema changes by a producer do not stop KSML |
-| `MESSAGE_BY_NAME` | AXPD-12720 | A message is found by its name in all schema files |
 | `SCHEMA_FROM_SUBJECT` | AXPD-12725 | The schema is loaded from the registry when no schema name is given |
-| `CONFLUENT_WIRE_FORMAT` | AXPD-12726 | The Confluent wire format, and `wireFormat` on `apicurio_protobuf` |
 | `REGISTERED_OPTIONS` | AXPD-13015 | The registered schema keeps custom options and `extend` blocks |
 
 A gap case checks two things: the design check must fail, and the check of today's behaviour must

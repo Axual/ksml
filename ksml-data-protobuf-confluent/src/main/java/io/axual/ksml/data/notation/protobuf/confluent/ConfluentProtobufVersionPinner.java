@@ -130,7 +130,10 @@ final class ConfluentProtobufVersionPinner extends ProtobufVersionPinner<String>
             throw new DataException("Schema id " + version.id() + " is a " + schema.schemaType() + " schema, not a Protobuf schema");
         }
         try {
-            return protobufSchema.toDescriptor(fullName);
+            final var message = protobufSchema.toDescriptor(fullName);
+            // The serializer writes only messages of the main schema, not of the schemas it imports
+            if (message == null || !message.getFile().getName().equals(protobufSchema.toDescriptor().getFile().getName())) return null;
+            return message;
         } catch (RuntimeException e) {
             throw new DataException("Schema id " + version.id() + " can not be parsed: " + e.getMessage(), e);
         }

@@ -41,9 +41,7 @@ final class ConformanceCases {
     static final String UINT64 = "AXPD-12714";
     static final String PYTHON_VIEW = "AXPD-12715";
     static final String SCHEMA_CHANGES = "AXPD-12716";
-    static final String MESSAGE_BY_NAME = "AXPD-12720";
     static final String SCHEMA_FROM_SUBJECT = "AXPD-12725";
-    static final String CONFLUENT_WIRE_FORMAT = "AXPD-12726";
     static final String REGISTERED_OPTIONS = "AXPD-13015";
 
     // The Apicurio deserializer builds its descriptor from the schema text without the presence of proto3 optional
@@ -96,8 +94,7 @@ final class ConformanceCases {
                 of("nested message as record type", "nested", "Nested.Inner", """
                         {"name":"n","level":"HIGH"}""")
                         .expect(APICURIO, Expect.startup("nested message"))
-                        .expect(CONFLUENT, Expect.works("{'level': 'HIGH', 'name': 'n'}"))
-                        .gap(CONFLUENT, MESSAGE_BY_NAME + ", " + CONFLUENT_WIRE_FORMAT, Expect.startup("is a nested message")),
+                        .expect(CONFLUENT, Expect.works("{'level': 'HIGH', 'name': 'n'}")),
                 of("oneofs", "oneofs", "Oneofs", """
                         {"id":"o","phone":"123","number":"5"}""")
                         .expect(Expect.works("{'id': 'o', 'number': 5, 'phone': '123'}")),
@@ -142,12 +139,10 @@ final class ConformanceCases {
                         .expect(Expect.works("{'first': {'id': 'f'}, 'id': 's', 'third': {'number': 3}}")),
                 of("first message of a file as record type", "several", "First", """
                         {"id":"f"}""")
-                        .expect(Expect.works("{'id': 'f'}"))
-                        .gap(MESSAGE_BY_NAME, Expect.startup("Can not load schema")),
+                        .expect(Expect.works("{'id': 'f'}")),
                 of("last message of a file as record type", "several", "Third", """
                         {"number":3}""")
-                        .expect(Expect.works("{'number': 3}"))
-                        .gap(MESSAGE_BY_NAME, Expect.startup("Can not load schema")),
+                        .expect(Expect.works("{'number': 3}")),
                 of("services", "services", "Serviced", """
                         {"id":"x"}""")
                         .expect(Expect.works("{'id': 'x'}")),

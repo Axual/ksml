@@ -592,7 +592,7 @@ namely when you say `keyType: xml` you refer to a schemaless XML type. See the t
 | csv        | No         | Always      | n/a                                  | Loads Schema.csv from disk   |
 | json       | No         | Never       | Schemaless JSON                      | n/a                          |
 | jsonschema | No         | Always      | Loads latest JSON Schema from SR     | Loads Schema.json from disk  |
-| protobuf   | No         | Always      | n/a (stops at startup)               | Loads Schema.proto from disk |
+| protobuf   | No         | Always      | n/a (stops at startup)               | Loads message Schema from disk |
 | xml        | No         | Optional    | Schemaless XML                       | Loads Schema.xsd from disk   |
 
 ### Format Selection Guide
@@ -887,18 +887,55 @@ mapped to logical types yet.
 ### Protobuf
 
 Protobuf is a popular encoding format developed by Google. KSML reads and writes Protobuf records itself, with a
-message from a `.proto` file in the schema directory. In `ksml-runner.yaml`, use a notation entry of type
+message from the `.proto` files in the schema directory. In `ksml-runner.yaml`, use a notation entry of type
 `apicurio_protobuf`, see [Notation Configuration](configuration-reference.md#notation-configuration).
 
 **Syntax:**
 
 ```yaml
-# Loads <name>.proto from the schema directory, with the top-level message of the same name
-valueType: protobuf:<name>
+# The name of a message, best its full name with a leading dot, such as .shop.Order
+valueType: protobuf:<message name>
 ```
 
-The file and the message must have the same name: `protobuf:UserProfile` reads the message `UserProfile` from
-`UserProfile.proto`. A Protobuf type without a message name, such as `valueType: protobuf`, stops KSML at startup.
+The name after `protobuf:` is the name of a message, not the name of a file. At startup KSML reads all `.proto` files
+of the schema directory and its sub-folders, once. An `import` path starts at the schema directory. KSML finds the
+message in two steps:
+
+1. The name is the full name of a message, for example `shop.Order` for the message `Order` in `package shop;`, and
+   not also the end of another full name. A name that starts with a dot, such as `.shop.Order`, is only looked up as
+   a full name.
+2. Otherwise the name is the end of exactly one full name, cut at a dot. `Order`, `v2.Order` and `Order.Item` (a
+   nested message) are such ends. `der` never matches `Order`.
+
+For example, with `anything.proto` that declares `shop.Order` and `order_v2.proto` that declares `shop.v2.Order`,
+`protobuf:shop.Order` and `protobuf:v2.Order` each find one message. `protobuf:Order` stops KSML, because it fits both:
+
+```text
+Protobuf schema 'Order' is ambiguous: shop.Order (anything.proto), shop.v2.Order (order_v2.proto).
+Use a longer name, for example 'shop.Order' or 'v2.Order'.
+```
+
+A name can become ambiguous when someone adds a file to the schema directory later. This is also true for a full
+name: `protobuf:shop.Order` stops KSML when a file with `com.shop.Order` is added. Only a name with a leading dot, such
+as `protobuf:.shop.Order`, can never become ambiguous, so use that form. `protobuf:order_v2` (a file name) stops KSML
+too. Some more rules:
+
+- Two files that declare the same full name stop KSML, also when no stream uses the name.
+- A `.proto` file that does not parse is left out with a warning. A short name then stops KSML, because KSML can not know
+  whether the left-out file has a message with that name. Full names keep working. A `.desc` file that is not a
+  descriptor set stops KSML, and so does a sub-folder that KSML can not read.
+- The Google well-known types, such as `google.protobuf.Timestamp`, can be imported, but are never found by a name
+  after `protobuf:`.
+- KSML follows symbolic links, such as the links of a Kubernetes ConfigMap, and skips files and folders whose name
+  starts with a dot.
+- A proto2 group or an `edition` line in a `.proto` file stops KSML, also when no stream uses the file. Put a descriptor set in the schema directory
+  instead: a `.desc` file made with `protoc --include_imports --descriptor_set_out=Name.desc`. When a `.proto` file
+  has the same path as a file in a descriptor set, KSML uses the descriptor set. A descriptor set with an Edition
+  stops KSML.
+- With the Apicurio wire format, KSML can not write a nested message to a topic. When a stream writes a message that
+  an imported file declares, the subject in the registry must hold that imported file.
+
+A Protobuf type without a message name, such as `valueType: protobuf`, stops KSML at startup.
 
 **Example:**
 
@@ -907,11 +944,11 @@ streams:
   user_profiles:
     topic: user-profiles
     keyType: string
-    valueType: protobuf:UserProfile
+    valueType: protobuf:shop.UserProfile
   orders:
     topic: orders
     keyType: string
-    valueType: protobuf:Order
+    valueType: protobuf:shop.Order
 ```
 
 A `bytes` field takes Python `bytes`, or a text with base64. KSML reads every text for a `bytes` field as base64, so a
