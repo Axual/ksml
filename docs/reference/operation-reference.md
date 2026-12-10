@@ -1092,6 +1092,7 @@ Kafka Streams does not know which keys a punctuator forwards. When it forwards r
 `groupByKey` or join follows, add a [`repartition`](#repartition) step after `punctuate`.
 With `topology.optimization: all`, `punctuate` after a key change runs behind the repartition topic, unless a later
 step up to the `groupByKey` or join has a `name`.
+Adding or removing such a `name` later moves `punctuate` and its stores, so reset the application then.
 
 #### Forwarding records
 
