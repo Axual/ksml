@@ -148,7 +148,8 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
             final var registered = read.message();
             final var difference = registered != null
                     ? ProtobufShapeMatch.firstDifference(local, registered)
-                    : "it has no message " + local.getFullName();
+                    : "it has no message " + local.getFullName() + " in its main schema, and the subject must hold the file that declares the message ("
+                    + local.getFile().getName() + ")";
             if (difference == null) return version;
             if (firstDifference == null) firstDifference = "in version " + version.version() + ", " + difference;
         }

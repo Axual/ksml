@@ -188,6 +188,30 @@ class ConfluentProtobufVersionPinnerTest {
     }
 
     @Test
+    void failsForAMessageOfAnImportedFile() throws Exception {
+        final var common = """
+                syntax = "proto3";
+                package pp.confluent;
+                message Unit { string name = 1; }
+                """;
+        final var reading = """
+                syntax = "proto3";
+                package pp.confluent;
+                import "common.proto";
+                message Reading { string id = 1; Unit unit = 2; }
+                """;
+        client.register("shared-common", new ProtobufSchema(common));
+        client.register("units-value", new ProtobufSchema(reading,
+                List.of(new SchemaReference("common.proto", "shared-common", 1)), Map.of("common.proto", common), null, null));
+        final var unit = ProtoFileParser.parse(Map.of("common.proto", common), "common.proto").findMessageTypeByName("Unit");
+        final var pinner = pinner();
+
+        assertThatThrownBy(() -> pinner.pin("units", false, unit))
+                .isInstanceOf(RecordSchemaException.class)
+                .hasMessageContaining("it has no message pp.confluent.Unit in its main schema, and the subject must hold the file that declares the message (common.proto)");
+    }
+
+    @Test
     void writesASchemaThatImportsAWellKnownType() throws Exception {
         final var event = """
                 syntax = "proto3";

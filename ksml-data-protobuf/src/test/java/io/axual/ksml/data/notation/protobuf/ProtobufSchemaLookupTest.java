@@ -39,7 +39,7 @@ class ProtobufSchemaLookupTest {
     private final ProtobufSchemaLookup lookup = new ProtobufSchemaLookup();
 
     @Test
-    void findsTheMessageWithTheNameOfTheFile() {
+    void findsTheMessageByItsName() {
         final var schema = (ProtobufStructSchema) lookup.resolve(DIR, "sensor_data");
 
         assertThat(schema.fullName()).isEqualTo("io.example.sensor_data");
@@ -49,67 +49,54 @@ class ProtobufSchemaLookupTest {
     }
 
     @Test
-    void dropsLeadingPartsOfADottedNameToFindTheFile() {
-        final var schema = (ProtobufStructSchema) lookup.resolve(DIR, "io.example.sensor_data");
-        assertThat(schema.fullName()).isEqualTo("io.example.sensor_data");
+    void findsAMessageThatIsNotNamedAfterItsFile() {
+        assertThat(((ProtobufStructSchema) lookup.resolve(DIR, "Second")).fullName()).isEqualTo("io.example.Second");
+        assertThat(((ProtobufStructSchema) lookup.resolve(DIR, "io.example.other")).fullName()).isEqualTo("io.example.other");
+    }
+
+    @Test
+    void findsANestedMessage() {
+        assertThat(((ProtobufStructSchema) lookup.resolve(DIR, "sensor_data.Reading")).fullName()).isEqualTo("io.example.sensor_data.Reading");
+        assertThat(((ProtobufStructSchema) lookup.resolve(DIR, "Reading")).fullName()).isEqualTo("io.example.sensor_data.Reading");
     }
 
     @Test
     void givesTheSameSchemaForAMessageNamedInTwoWays() {
         final var first = (ProtobufStructSchema) lookup.resolve(DIR, "sensor_data");
-        final var second = (ProtobufStructSchema) lookup.resolve(DIR, "io.example.sensor_data");
+        final var second = (ProtobufStructSchema) lookup.resolve(DIR, ".io.example.sensor_data");
 
         assertThat(second).isSameAs(first);
         assertThat(second.descriptor()).isSameAs(first.descriptor());
     }
 
     @Test
-    void parsesEachFileOnce(@TempDir Path dir) throws IOException {
+    void readsTheSchemaDirectoryOnce(@TempDir Path dir) throws IOException {
         final var file = dir.resolve("Sensor.proto");
         Files.writeString(file, "syntax = \"proto3\"; message Sensor { string id = 1; }");
         final var sensor = lookup.resolve(dir.toString(), "Sensor");
 
-        // A second parse of the file would fail now
+        // A second read of the directory would fail now
         Files.writeString(file, "not a proto file");
+        Files.writeString(dir.resolve("Other.proto"), "syntax = \"proto3\"; message Other { string id = 1; }");
         assertThat(lookup.resolve(dir.toString(), "Sensor")).isSameAs(sensor);
+        assertThat(lookup.resolve(dir.toString(), "Other")).isNull();
     }
 
     @Test
-    void returnsNullWhenNoFileIsFound() {
-        assertThat(lookup.resolve(DIR, "io.example.missing")).isNull();
-    }
-
-    @Test
-    void failsWithTheListOfMessagesWhenTheMessageIsNotInTheFile() {
+    void failsForTheNameOfAFileThatHasNoSuchMessage() {
         assertThatThrownBy(() -> lookup.resolve(DIR, "two_messages"))
                 .isInstanceOf(SchemaException.class)
-                .hasMessageContaining("'two_messages' not found in two_messages.proto")
-                .hasMessageContaining("io.example.First, io.example.Second");
+                .hasMessageContaining("Protobuf schema 'two_messages' is the name of a file");
     }
 
     @Test
-    void failsForANestedMessage() {
-        assertThatThrownBy(() -> lookup.resolve(DIR, "sensor_data.Reading"))
-                .isInstanceOf(SchemaException.class)
-                .hasMessageContaining("'sensor_data.Reading' (io.example.sensor_data.Reading in sensor_data.proto) is a nested message")
-                .hasMessageContaining("comes in a later version");
-    }
-
-    @Test
-    void failsForANestedMessageWithThePackageInTheName() {
-        assertThatThrownBy(() -> lookup.resolve(DIR, "io.example.sensor_data.Reading"))
-                .isInstanceOf(SchemaException.class)
-                .hasMessageContaining("io.example.sensor_data.Reading in sensor_data.proto");
-    }
-
-    @Test
-    void returnsNullWhenTheOuterMessageHasNoSuchNestedMessage() {
+    void returnsNullWhenNoMessageHasTheName() {
+        assertThat(lookup.resolve(DIR, "io.example.missing")).isNull();
         assertThat(lookup.resolve(DIR, "sensor_data.Missing")).isNull();
     }
 
     @Test
-    void treatsAnEmptyOrMissingDirectoryAsTheWorkingDirectory() {
-        // The working directory of the test has no Protobuf files
+    void findsNothingWithoutASchemaDirectory() {
         assertThat(lookup.resolve("", "sensor_data")).isNull();
         assertThat(lookup.resolve(null, "sensor_data")).isNull();
     }

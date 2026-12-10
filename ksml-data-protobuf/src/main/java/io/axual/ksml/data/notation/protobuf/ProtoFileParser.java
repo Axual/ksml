@@ -60,6 +60,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -84,7 +85,22 @@ public final class ProtoFileParser {
             "google/protobuf/timestamp.proto", TimestampProto.getDescriptor(),
             "google/protobuf/wrappers.proto", WrappersProto.getDescriptor());
 
+    private static final String EDITIONS = "editions";
+
+    /**
+     * A {@code .proto} file uses a feature that KSML does not read from {@code .proto} text: a group or an Edition.
+     */
+    @SuppressWarnings("java:S110") // a SchemaException, so code that catches SchemaException still gets it
+    public static final class UnsupportedFeatureException extends SchemaException {
+        UnsupportedFeatureException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
     private final Path schemaDirectory;
+    // Built files by path, shared by all parses, so a file that two files import is one descriptor
+    private final Map<String, FileDescriptor> built = new HashMap<>();
+    private final Map<String, FileDescriptorProto> fromDescriptorSets = new HashMap<>();
 
     /**
      * @param schemaDirectory the folder that holds the {@code .proto} files and their imports
@@ -100,11 +116,12 @@ public final class ProtoFileParser {
      * @return the descriptor of the file, with its imports built
      * @throws SchemaException when the file or one of its imports can not be read or is not valid
      */
-    public FileDescriptor parse(String fileName) {
+    public synchronized FileDescriptor parse(String fileName) {
         final var file = schemaDirectory.resolve(fileName).normalize();
         if (!file.startsWith(schemaDirectory)) {
             throw new SchemaException("Protobuf file '" + fileName + "' is outside the schema directory " + schemaDirectory);
         }
+        if (built.containsKey(fileName)) return built.get(fileName);
         final Schema schema;
         try {
             final var loader = new SchemaLoader(new InsideDirectory(FileSystem.SYSTEM, schemaDirectory));
@@ -118,10 +135,14 @@ public final class ProtoFileParser {
             throw e;
         } catch (Exception e) {
             // Wire is Kotlin code, so it can throw an IOException that it does not declare
-            throw new SchemaException("Could not parse Protobuf file '" + fileName + "': " + e.getMessage(), e);
+            final var message = "Could not parse Protobuf file '" + fileName + "': " + e.getMessage();
+            if (isUnsupportedFeature(e)) {
+                throw new UnsupportedFeatureException(message + ". Use a descriptor set made by protoc instead", e);
+            }
+            throw new SchemaException(message, e);
         }
         try {
-            return build(schema, new SchemaEncoder(schema), fileName, new HashMap<>());
+            return build(schema, new SchemaEncoder(schema), fileName, built);
         } catch (SchemaException e) {
             throw e;
         } catch (InvalidProtocolBufferException | DescriptorValidationException | RuntimeException e) {
@@ -156,6 +177,69 @@ public final class ProtoFileParser {
         } finally {
             if (dir != null) deleteQuietly(dir);
         }
+    }
+
+    /**
+     * Reads a descriptor set, made by {@code protoc --descriptor_set_out=Name.desc --include_imports}. Its files need
+     * no compiling. A later {@link #parse(String)} of a path that the set holds returns the file of the set.
+     *
+     * @param name  the name of the descriptor set, for errors
+     * @param bytes the content of the descriptor set
+     * @return the files of the set, in the order of the set
+     * @throws SchemaException when the set can not be read, uses an Edition, misses an import, or holds a file
+     *                         that an earlier set holds with other content
+     */
+    public synchronized List<FileDescriptor> parseDescriptorSet(String name, byte[] bytes) {
+        final DescriptorProtos.FileDescriptorSet set;
+        try {
+            set = DescriptorProtos.FileDescriptorSet.parseFrom(bytes);
+        } catch (InvalidProtocolBufferException e) {
+            throw new SchemaException("Could not read Protobuf descriptor set '" + name + "': " + e.getMessage(), e);
+        }
+        final Map<String, FileDescriptorProto> files = new LinkedHashMap<>();
+        for (final var file : set.getFileList()) {
+            if (EDITIONS.equals(file.getSyntax())) {
+                throw new UnsupportedFeatureException("Protobuf descriptor set '" + name + "': file '" + file.getName()
+                        + "' uses an Edition, which KSML does not support. Use syntax proto2 or proto3", null);
+            }
+            final var earlier = fromDescriptorSets.get(file.getName());
+            if (earlier != null && !earlier.equals(file)) {
+                throw new SchemaException("Protobuf descriptor set '" + name + "' holds the file '" + file.getName()
+                        + "' with other content than an earlier descriptor set");
+            }
+            files.put(file.getName(), file);
+        }
+        final List<FileDescriptor> result = new ArrayList<>();
+        for (final var path : files.keySet()) {
+            try {
+                result.add(buildFromSet(name, path, files));
+            } catch (DescriptorValidationException e) {
+                throw new SchemaException("Could not build Protobuf file '" + path + "' of descriptor set '" + name + "': " + e.getMessage(), e);
+            }
+        }
+        return result;
+    }
+
+    private FileDescriptor buildFromSet(String name, String path, Map<String, FileDescriptorProto> files) throws DescriptorValidationException {
+        if (BUILT_IN.containsKey(path)) return BUILT_IN.get(path);
+        if (fromDescriptorSets.containsKey(path)) return built.get(path);
+        final var proto = files.get(path);
+        if (proto == null) {
+            throw new SchemaException("Protobuf descriptor set '" + name + "' misses the import '" + path
+                    + "'. Make it with protoc --include_imports");
+        }
+        final List<FileDescriptor> dependencies = new ArrayList<>();
+        for (final var dependency : proto.getDependencyList()) dependencies.add(buildFromSet(name, dependency, files));
+        final var result = FileDescriptor.buildFrom(proto, dependencies.toArray(new FileDescriptor[0]));
+        built.put(path, result);
+        fromDescriptorSets.put(path, proto);
+        return result;
+    }
+
+    // Wire reads groups and Editions, and then refuses them
+    private static boolean isUnsupportedFeature(Exception e) {
+        final var message = e.getMessage() != null ? e.getMessage() : "";
+        return message.contains("'group' is not supported") || message.contains("edition is not currently supported");
     }
 
     private static FileDescriptor build(Schema schema, SchemaEncoder encoder, String path, Map<String, FileDescriptor> built)

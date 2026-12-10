@@ -20,6 +20,7 @@ Before you upgrade, check each item below:
 * If Python code reads or writes a Protobuf `oneof` by its name, use the names of its members instead. See [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
 * If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 * If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no `find-latest: true` and no `artifact.version`), check that the subject of each output topic has a version with the same fields as the `.proto` file of KSML. See [Protobuf topics that KSML does not own get the id of the matching version](#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version).
+* If a stream has a Protobuf type, check that the name after `protobuf:` is the name of a message, best its full name such as `protobuf:shop.Order`, and not the name of a file. See [A Protobuf type names a message, not a file](#a-protobuf-type-names-a-message-not-a-file).
 * If a pipeline joins streams or tables with Protobuf keys, check that it still starts. Some joins of keys from a source topic with keys that KSML wrote now stop at startup. See [Joins of Protobuf keys of two writers stop at startup](#joins-of-protobuf-keys-of-two-writers-stop-at-startup).
 * With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
@@ -246,6 +247,18 @@ Code that still reads `value["payload"]` fails with a Python `KeyError`. Code th
 Breaking change for Java code that extends KSML. KSML now reads each `.proto` file once per notation entry and keeps one descriptor per message, so these classes are removed: `ProtobufSchema`, `ProtobufSchemaParser`, `ProtobufSchemaMapper`, `ProtobufDataObjectMapper`, `ProtobufFileElementSchemaMapper`, `ProtobufFileElementDescriptorMapper`, `DescriptorToFileElementConverter`, `ProtobufConstants`, and the Apicurio and Confluent versions of `ProtobufSchemaParser` and `ProtobufFileElementDescriptorMapper`. The `ProtobufNotation` constructor no longer takes a schema parser. Use `ProtoFileParser` to parse a `.proto` file and `ProtobufDescriptorSchemaMapper` to get the KSML schema of a message.
 
 A Protobuf key or value type must name a message from a `.proto` file in the schema directory, such as `protobuf:SensorData`. A type without a message now fails with an error that says so.
+
+### A Protobuf type names a message, not a file
+
+Breaking change. The name after `protobuf:` is now the name of a message. Before, KSML looked for a `.proto` file with that name. At startup KSML now reads all `.proto` files of the schema directory and its sub-folders, and finds the message by its full name (for example `shop.Order`), or by the end of exactly one full name (for example `Order`). So the message no longer needs the name of its file, and a nested message such as `Order.Item` can be read. These cases now stop KSML at startup:
+
+* A name that is only a file name, such as `protobuf:order_v2` when no message has that name.
+* A short name that fits more than one message. The error lists the messages and proposes a longer name.
+* Two files that declare the same full name, also when no stream uses it.
+* A short name while a file of the schema directory does not parse. Full names keep working, and KSML logs a warning for the file.
+* A proto2 group or an `edition` line in a `.proto` file. Use a descriptor set (`.desc`) made with `protoc --include_imports --descriptor_set_out` instead.
+
+Use full names, so that a file added later can not make a name ambiguous. See [Protobuf](reference/data-and-formats-reference.md#protobuf).
 
 ### Protobuf internal topics and stores do not use the registry
 

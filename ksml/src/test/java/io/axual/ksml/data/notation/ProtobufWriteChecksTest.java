@@ -111,7 +111,7 @@ class ProtobufWriteChecksTest {
                   orders:
                     topic: orders
                     keyType: string
-                    valueType: protobuf_shop:Order
+                    valueType: protobuf_shop:Basket.Item
                   items:
                     topic: items
                     keyType: string
@@ -123,7 +123,7 @@ class ProtobufWriteChecksTest {
                 """;
 
         assertThatThrownBy(() -> description(yaml))
-                .hasStackTraceContaining("The Protobuf message 'Basket.Item' (shop.Basket.Item in Basket.proto) is a nested message");
+                .hasStackTraceContaining("can not write the nested message shop.Basket.Item");
     }
 
     @Test
