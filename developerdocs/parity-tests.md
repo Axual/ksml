@@ -17,7 +17,7 @@ Issues, pull requests and the reports name cases and findings by short codes:
 | Code | Meaning | List |
 |---|---|---|
 | `C01` to `C59` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
-| `F01` to `F27` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
+| `F01` to `F29` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
 | `u01` to `u13` | A usability probe: a definition with a typical mistake, to see what KSML reports | `UsabilityProbeParityTest.java` |
 | Marker | `.knownDifference("Fxx", ...)` on a case: the case is known to differ because of finding `Fxx` | [Known differences](#known-differences) |
 
@@ -186,6 +186,7 @@ the cases or tests in the last column.
 | F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |
 | F27 | The runner did not close Kafka Streams on SIGTERM, so a static member could not join again | Fixed (#750) | C53 (Docker), `RunnerShutdownIT` |
 | F28 | With `optimization: all`, a `transformValue` after `convertKey` crashed on the repartition topic when it changed the value type. KSML built it with `processValues()`, which Kafka Streams does not mark as value-changing ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)), so the optimizer moved it behind the repartition topic | Partly fixed: stateless value steps use `mapValues` and `flatMapValues`. A step with stores that changes the value type still fails, as in Kafka Streams, now also after `selectKey`, `map` and `flatMap` (F12); the upgrade guide says to add a `repartition` step | C54, `KeyChangeOptimizationTest` |
+| F29 | With `optimization: all`, where `punctuate` after a key change runs depends on a `name:` in the definition of a later step up to the `groupByKey` or join. Without one it runs behind the repartition topic, with one before it. So adding or removing such a `name:` moves `punctuate` and its stores to other partitions, and the one-time check of moved stores does not see it | Open: documented in the operation reference | `KeyChangeOptimizationTest` |
 
 ## Add a case
 

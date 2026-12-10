@@ -392,9 +392,8 @@ Grouping and partitioning operations organize data by keys and control how recor
 A `groupByKey` or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. With `topology.optimization: all`, the default of the KSML runner, Kafka Streams handles this as follows:
 
 - All `groupByKey` and join steps after one key change share a single repartition topic, so each record is written once.
-- The repartition topic comes directly after the key change. Steps between the key change and the `groupByKey` or join, such as `filter`, `peek` or a step with a store, run after the repartition topic, on records partitioned by the new key.
-- A `transformValue` or `flatMapValues` without stores stays before the repartition topic.
-- When a `transformValue`, `flatMapValues` or `convertValue` without stores is between the key change and the `groupByKey` or join, Kafka Streams does not move the repartition topic: it stays directly before the `groupByKey` or join, the steps before it stay before it, and it is not shared.
+- The repartition topic comes directly after the key change. Steps between the key change and the `groupByKey` or join, such as `filter`, `peek` or a step with a store, run after the repartition topic, on records partitioned by the new key. The next point is an exception.
+- When a `convertValue`, or a `transformValue` or `flatMapValues` without stores, is between the key change and the `groupByKey` or join, Kafka Streams does not move the repartition topic: it stays directly before the `groupByKey` or join, all steps before it stay before it, and it is not shared.
 - A `transformValue` or `flatMapValues` with stores runs after the repartition topic. When it changes the value type, the application stops with a `ClassCastException` on the topic, as in Kafka Streams. Add a [`repartition`](#repartition) step before it.
 
 Turning on `topology.optimization: all` for an existing application changes its topology in this way. Kafka Streams requires a stop and an application reset for that change ([Optimizing Kafka Streams topologies](https://docs.confluent.io/platform/current/streams/developer-guide/optimizing-streams.html)), because records can be left in the repartition topics that are no longer read, and the state of moved steps is in other partitions.
@@ -1091,8 +1090,10 @@ each of the 3 tasks, each with that task's stores.
 Kafka Streams does not know which keys a punctuator forwards. When it forwards records with another key and a
 `groupByKey` or join follows, add a [`repartition`](#repartition) step after `punctuate`.
 With `topology.optimization: all`, `punctuate` after a key change runs behind the repartition topic, unless a later
-step up to the `groupByKey` or join has a `name`.
-Adding or removing such a `name` later moves `punctuate` and its stores, so reset the application then.
+step up to the `groupByKey` or join sets `name:` in the definition. KSML gives every step a generated name, but only a
+`name:` in the definition counts here.
+Adding or removing such a `name:` later moves `punctuate` and its stores, so reset the application then. KSML does not
+check this change.
 
 #### Forwarding records
 

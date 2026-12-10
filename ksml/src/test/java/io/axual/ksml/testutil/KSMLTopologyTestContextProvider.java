@@ -95,6 +95,7 @@ public class KSMLTopologyTestContextProvider implements TestTemplateInvocationCo
         final var ksmlTopologyTest = testMethod.getAnnotation(KSMLTopologyTest.class);
         final var schemaDirectory = ksmlTopologyTest.schemaDirectory();
         final var modulesDirectory = ksmlTopologyTest.modulesDirectory();
+        final var optimization = ksmlTopologyTest.optimization();
 
         // one-time preparation for the test runs: register notations
         log.debug("Registering notations in notationLibrary");
@@ -107,7 +108,7 @@ public class KSMLTopologyTestContextProvider implements TestTemplateInvocationCo
         ExecutionContext.INSTANCE.notationLibrary().register(CsvNotation.NOTATION_NAME, csvNotation);
 
         return Arrays.stream(ksmlTopologyTest.topologies())
-                .map(topologyName -> new KSMLTopologyTestInvocationContext(topologyName, schemaDirectory, modulesDirectory, inputTopics, outputTopics, testDriverRef.get())
+                .map(topologyName -> new KSMLTopologyTestInvocationContext(topologyName, schemaDirectory, modulesDirectory, optimization, inputTopics, outputTopics, testDriverRef.get())
                 );
     }
 }

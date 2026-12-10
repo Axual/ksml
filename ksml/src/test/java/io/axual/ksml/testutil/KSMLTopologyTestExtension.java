@@ -104,13 +104,16 @@ public class KSMLTopologyTestExtension implements ExecutionCondition, BeforeEach
 
     private final String modulesDirectory;
 
-    public KSMLTopologyTestExtension(final String schemaDirectory, final String modulesDirectory, final String topologyName, final Map<String, KSMLTopic> inputTopics, final Map<String, KSMLTopic> outputTopics, final String testDriverRef) {
+    private final String optimization;
+
+    public KSMLTopologyTestExtension(final String schemaDirectory, final String modulesDirectory, final String optimization, final String topologyName, final Map<String, KSMLTopic> inputTopics, final Map<String, KSMLTopic> outputTopics, final String testDriverRef) {
         this.inputTopics = inputTopics;
         this.outputTopics = outputTopics;
         this.schemaDirectory = schemaDirectory;
         this.topologyName = topologyName;
         this.testDriverRef = testDriverRef;
         this.modulesDirectory = modulesDirectory;
+        this.optimization = optimization;
     }
 
     /**
@@ -192,7 +195,7 @@ public class KSMLTopologyTestExtension implements ExecutionCondition, BeforeEach
         PythonContextConfig pythonContextConfig = PythonContextConfig.builder()
                 .modulePath(modulesDirectoryAbsolute)
                 .build();
-        topologyGenerator = new TopologyGenerator(methodName + ".app", null,
+        topologyGenerator = new TopologyGenerator(methodName + ".app", optimization,
                 pythonContextConfig);
         final var topology = topologyGenerator.create(streamsBuilder, definitions);
         final var description = topology.describe();

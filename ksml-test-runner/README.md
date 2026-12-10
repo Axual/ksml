@@ -13,7 +13,8 @@ You write a YAML file that describes:
 3. What to assert on output topics and/or state stores
 
 The runner parses the pipeline, builds the Kafka Streams topology, pipes in test data,
-and executes your Python assertions.
+and executes your Python assertions. It builds the topology with `topology.optimization: all`, the default of the
+KSML runner, so the test runs the same topology as an application that uses the default.
 
 ## Test definition format
 

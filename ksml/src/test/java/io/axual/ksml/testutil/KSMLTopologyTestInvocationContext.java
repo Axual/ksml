@@ -29,6 +29,7 @@ import java.util.Map;
 public record KSMLTopologyTestInvocationContext(String topologyName,
                                                 String schemaDirectory,
                                                 String modulesDirectory,
+                                                String optimization,
                                                 Map<String, KSMLTopic> inputTopics,
                                                 Map<String, KSMLTopic> outputTopics,
                                                 String testDriverRef) implements TestTemplateInvocationContext {
@@ -43,6 +44,6 @@ public record KSMLTopologyTestInvocationContext(String topologyName,
 
     @Override
     public List<Extension> getAdditionalExtensions() {
-        return List.of(new KSMLTopologyTestExtension(schemaDirectory, modulesDirectory, topologyName, inputTopics, outputTopics, testDriverRef));
+        return List.of(new KSMLTopologyTestExtension(schemaDirectory, modulesDirectory, optimization, topologyName, inputTopics, outputTopics, testDriverRef));
     }
 }

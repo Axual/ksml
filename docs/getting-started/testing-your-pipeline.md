@@ -6,7 +6,7 @@ KSML includes a test runner that lets you verify your pipeline logic without a r
 
 The test runner:
 
-1. Parses your KSML pipeline definition and builds a Kafka Streams topology
+1. Parses your KSML pipeline definition and builds a Kafka Streams topology, with `topology.optimization: all`, the default of the KSML runner
 2. Sends test messages into the topology's input topics
 3. Runs Python assertions against output topics and/or state stores
 4. Reports pass/fail results

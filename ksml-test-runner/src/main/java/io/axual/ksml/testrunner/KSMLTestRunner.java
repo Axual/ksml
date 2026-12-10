@@ -29,6 +29,7 @@ import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContextConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.streams.StreamsBuilder;
+import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.graalvm.home.Version;
 import picocli.CommandLine;
@@ -169,7 +170,8 @@ public class KSMLTestRunner {
             // every test
             try (var topologyGenerator = new TopologyGenerator(
                     topologyName + ".test",
-                    null,
+                    // The default of the KSML runner, so a test builds the topology that runs in production
+                    StreamsConfig.OPTIMIZE,
                     PythonContextConfig.builder()
                             .modulePath(modulesDirectory)
                             .build()

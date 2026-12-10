@@ -1050,6 +1050,7 @@ class StoreUpgradeTest {
                 .hasMessageContaining("its step 'myapp_remember' now runs behind the repartition topic 'myapp_group-repartition'")
                 .hasMessageContaining("To start the store empty, delete " + keyValue + " and the topic 'app-last_order-changelog'.")
                 .hasMessageContaining("reprocess the input with the Kafka Streams application reset tool")
+                .hasMessageContaining("If you are sure that the step did not move, delete the task directories " + applicationDirectory().resolve("0_1") + " but not the topic")
                 .hasMessageNotContaining("topology.optimization");
         assertThat(keyValue).exists();
         assertThat(marker()).doesNotExist();

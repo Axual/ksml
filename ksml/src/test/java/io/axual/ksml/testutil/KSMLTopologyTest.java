@@ -20,6 +20,7 @@ package io.axual.ksml.testutil;
  * =========================LICENSE_END==================================
  */
 
+import org.apache.kafka.streams.StreamsConfig;
 import org.junit.jupiter.api.TestTemplate;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -54,5 +55,8 @@ public @interface KSMLTopologyTest {
 
     /** Optional classpath relative reference to a directory with KSML modules. */
     String modulesDirectory() default NO_MODULES;
+
+    /** The topology.optimization to build with; default all, as the KSML runner does. */
+    String optimization() default StreamsConfig.OPTIMIZE;
 
 }

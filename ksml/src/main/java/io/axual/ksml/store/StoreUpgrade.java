@@ -665,7 +665,14 @@ public final class StoreUpgrade {
                 + " With topology optimization, its step '" + moved.step() + "' " + where + ", but KSML 1.x wrote this state, and its changelog topic '" + changelog + "',"
                 + " on records partitioned by another key, so the step would read it from the wrong partitions."
                 + " To start the store empty, delete " + storePaths(moved.store(), storeTasks) + " and the topic '" + changelog + "'."
-                + " To rebuild it, reprocess the input with the Kafka Streams application reset tool.";
+                + " To rebuild it, reprocess the input with the Kafka Streams application reset tool."
+                // Only the store directory is not enough: Kafka Streams reads the offset from .checkpoint and skips the restore
+                + " If you are sure that the step did not move, delete the task directories " + taskPaths(storeTasks)
+                + " but not the topic, so that Kafka Streams restores the stores of these tasks; stores with 'logging: false' lose their state.";
+    }
+
+    private static String taskPaths(List<Path> tasks) {
+        return tasks.stream().map(Path::toString).collect(Collectors.joining(", "));
     }
 
     private static String hasLocalStateIn(List<Path> tasks) {
