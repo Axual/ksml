@@ -123,6 +123,7 @@ Major dependency upgrades. This release moves KSML to Jackson 3, Apicurio Regist
 * The per-node metrics of Kafka Streams (`kafka_streams_stream_processor_node_metrics_*`) on the Prometheus endpoint have new `namespace`, `pipeline` and `branch` labels, so you can group and filter them by pipeline. See [Metrics Reference](reference/metrics-reference.md#pipeline-labels-of-processor-nodes).
 * Breaking change: the `ksml_record_e2e_latency_*` metrics get their `namespace` and `pipeline` labels in the same way as the per-node metrics of Kafka Streams. A step in a `branch` now has the pipeline of the branch in the `pipeline` label, and the branch in a new `branch` label, for example `pipeline="returns", branch="branch1"` instead of `pipeline="returns_branch_branch1"`. Update dashboards and alerts that use the old value. See [Upgrading to 2.0.0](migration-to-2.0.0.md#other-effects-of-the-new-names).
 * The `ksml_record_e2e_latency_*` metrics are now also exported for topic sources and for steps with `name:`. Kafka Streams reports them only for source nodes and the last node of a pipeline. See [Metrics Reference](reference/metrics-reference.md#record-end-to-end-latency).
+* Fixed `aggregate` after `groupBy` on a table when the aggregate type differs from the value type, for example a `long` sum of `json` values. The `subtractor` failed on its first call, because KSML expected its `value` parameter to have the aggregate type. See [Aggregating a table](tutorials/intermediate/aggregations.md#aggregating-a-table).
 
 ## 1.3.0 (2026-06-23)
 
