@@ -51,6 +51,12 @@ class ProtobufVersionPinnerTest {
         return ProtoFileParser.parse(Map.of("pin.proto", proto), "pin.proto").findMessageTypeByName("Sensor");
     }
 
+    private static final class NotFound extends RuntimeException {
+        NotFound() {
+            super("HTTP 404");
+        }
+    }
+
     // Keeps the versions of one subject, oldest first, as schema texts
     private static final class FakePinner extends ProtobufVersionPinner<String> {
         private final Map<RegisteredVersion, String> versions = new LinkedHashMap<>();
@@ -98,8 +104,19 @@ class ProtobufVersionPinnerTest {
         protected Descriptor message(String subject, RegisteredVersion version, String fullName) {
             calls.add("message " + version.version());
             final var proto = versions.get(version);
-            if (proto.equals("broken")) throw new DataException("can not parse");
+            switch (proto) {
+                case "broken" -> throw new DataException("can not parse");
+                case "missing" -> throw new NotFound();
+                case "down" -> throw new SchemaRegistryUnreachableException("down", "try later", null);
+                case "bad answer" -> throw new IllegalStateException("bad answer");
+                default -> { /* a schema text */ }
+            }
             return ProtoFileParser.parse(Map.of("pin.proto", proto), "pin.proto").findMessageTypeByName("Sensor");
+        }
+
+        @Override
+        protected boolean notFound(Exception error) {
+            return error instanceof NotFound;
         }
 
         @Override
@@ -174,6 +191,29 @@ class ProtobufVersionPinnerTest {
     }
 
     @Test
+    void skipsAVersionThatTheRegistryDoesNotHave() {
+        final var pinner = new FakePinner().version("1", 11, V1).version("2", 12, "missing");
+
+        assertThat(pinner.pin("sensors", false, LOCAL).version().id()).isEqualTo(11);
+    }
+
+    @Test
+    void stopsWhenTheRegistryCanNotBeReachedWhileReadingAVersion() {
+        final var pinner = new FakePinner().version("1", 11, V1).version("2", 12, "down");
+
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL)).isInstanceOf(SchemaRegistryUnreachableException.class);
+    }
+
+    @Test
+    void doesNotSkipAVersionOnOtherRegistryErrors() {
+        final var pinner = new FakePinner().version("1", 11, V1).version("2", 12, "bad answer");
+
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("the schema registry call failed: bad answer");
+    }
+
+    @Test
     void failsWithTheNewestDifferenceWhenNoVersionMatches() {
         final var pinner = new FakePinner().version("1", 11, V1.replace("string id", "bytes id")).version("2", 12, V2);
 
@@ -201,7 +241,7 @@ class ProtobufVersionPinnerTest {
         final var pinner = new FakePinner().version("1", 11, "broken");
         assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
                 .isInstanceOf(RecordSchemaException.class)
-                .hasMessageContaining("because no version can be parsed");
+                .hasMessageContaining("because no version can be read");
     }
 
     @Test

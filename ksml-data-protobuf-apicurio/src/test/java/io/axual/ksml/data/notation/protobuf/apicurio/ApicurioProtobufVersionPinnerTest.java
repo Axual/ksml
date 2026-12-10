@@ -235,15 +235,30 @@ class ApicurioProtobufVersionPinnerTest {
     void namesTheHttpStatusAndTheProblemWhenAVersionCanNotBeFetched() {
         register(V1);
         final var problem = new ProblemDetails();
-        problem.setTitle("Not found");
-        problem.setDetail("No version '1' found for artifact with ID 'sensors-value' in group 'default'.");
-        doThrow(new ApiExceptionBuilder(() -> problem).withResponseStatusCode(404).build())
+        problem.setTitle("Conflict");
+        problem.setDetail("Version '1' of artifact 'sensors-value' is being changed.");
+        doThrow(new ApiExceptionBuilder(() -> problem).withResponseStatusCode(409).build())
                 .when(client).getSchemaByGAV("default", "sensors-value", "1");
         final var pinner = pinner();
 
         assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
                 .isInstanceOf(DataException.class)
-                .hasMessageEndingWith("the schema registry call failed: HTTP 404 (No version '1' found for artifact with ID 'sensors-value' in group 'default'.)");
+                .hasMessageEndingWith("the schema registry call failed: HTTP 409 (Version '1' of artifact 'sensors-value' is being changed.)");
+    }
+
+    @Test
+    void skipsAVersionWhoseImportTheRegistryDoesNotHave() {
+        register(V1);
+        final var clientReference = new ArtifactReference();
+        clientReference.setName("unit.proto");
+        clientReference.setGroupId("default");
+        clientReference.setArtifactId("unit");
+        clientReference.setVersion("1");
+        register("default", "sensors-value", V2, List.of(RegistryArtifactReference.fromClientArtifactReference(clientReference)));
+        doThrow(new ApiExceptionBuilder().withResponseStatusCode(404).build())
+                .when(client).getSchemaByGAV("default", "unit", "1");
+
+        assertThat(pinner().pin("sensors", false, LOCAL).version().version()).isEqualTo("1");
     }
 
     @Test

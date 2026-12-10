@@ -24,18 +24,22 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
+import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.client.MockSchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.entities.SchemaReference;
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchema;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchemaProvider;
 import io.confluent.kafka.serializers.context.strategy.ContextNameStrategy;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -207,6 +211,24 @@ class ConfluentProtobufVersionPinnerTest {
             final var read = (DynamicMessage) deserializer.deserialize("events", bytes);
             assertThat(read.getField(read.getDescriptorForType().findFieldByName("id"))).isEqualTo("e1");
         }
+    }
+
+    @Test
+    void skipsAVersionThatTheRegistryDoesNotHave() throws Exception {
+        final var missing = new AtomicInteger(-1);
+        final var registry = new MockSchemaRegistryClient(List.of(new ProtobufSchemaProvider())) {
+            @Override
+            public ParsedSchema getSchemaBySubjectAndId(String subject, int id) throws IOException, RestClientException {
+                if (id == missing.get()) throw new RestClientException("Schema not found", 404, 40403);
+                return super.getSchemaBySubjectAndId(subject, id);
+            }
+        };
+        final var v1 = registry.register("sensors-value", new ProtobufSchema(V1_WITH_OPTION));
+        missing.set(registry.register("sensors-value", new ProtobufSchema(V2)));
+
+        final var pin = ConfluentProtobufVersionPinner.create("my_protobuf", registry, configs()).pin("sensors", false, LOCAL);
+
+        assertThat(pin.version().id()).isEqualTo(v1);
     }
 
     @Test

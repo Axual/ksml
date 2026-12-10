@@ -115,6 +115,12 @@ class ProtobufWriteMatchingVersionIT {
             import "common.proto";
             message Reading { string id = 1; Unit unit = 2; }
             """;
+    private static final String SENSOR_WITH_UNIT = """
+            syntax = "proto3";
+            package it.pinned;
+            import "common.proto";
+            message Sensor { string id = 1; int64 value = 2; Unit unit = 3; }
+            """;
     private static final StructType READING_TYPE = new StructType((StructSchema) new ProtobufDescriptorSchemaMapper().toDataSchema(
             ProtoFileParser.parse(Map.of("reading.proto", READING, "common.proto", COMMON), "reading.proto").findMessageTypeByName("Reading")));
     private static final StructType SENSOR = new StructType((StructSchema) new ProtobufDescriptorSchemaMapper().toDataSchema(
@@ -182,6 +188,19 @@ class ProtobufWriteMatchingVersionIT {
                 .hasMessageContaining("Notation " + ENTRY + " can not write the value of a record to topic " + topic)
                 .hasMessageContaining("artifact '" + topic + "-value'")
                 .hasMessageContaining("in version 1, field 2 (value) of message it.pinned.Sensor");
+    }
+
+    @Test
+    void apicurioSkipsANewerVersionWhoseImportIsDisabled() throws Exception {
+        final var topic = topic();
+        final var v1 = apicurioRegister(topic + "-value", OWNER_V1);
+        apicurioRegister(topic + "-common", COMMON);
+        apicurioRegister(topic + "-value", SENSOR_WITH_UNIT, "common.proto", topic + "-common");
+        disableApicurioVersion(topic + "-common", "1");
+
+        final var written = writeAfterStartup(apicurio(), topic);
+        assertThat(idOf(written)).isEqualTo(v1.path("contentId").asLong());
+        assertReadable(topic, written);
     }
 
     // --- Confluent -------------------------------------------------------------------------------
@@ -430,10 +449,19 @@ class ProtobufWriteMatchingVersionIT {
     }
 
     private static JsonNode apicurioRegister(String artifactId, String schema) throws Exception {
+        return apicurioRegister(artifactId, schema, null, null);
+    }
+
+    // Registers a schema, with one reference to version 1 of an artifact when importName is set
+    private static JsonNode apicurioRegister(String artifactId, String schema, String importName, String importArtifactId) throws Exception {
         final var body = JSON.createObjectNode();
         body.put("artifactId", artifactId);
         body.put("artifactType", "PROTOBUF");
-        body.putObject("firstVersion").putObject("content").put("content", schema).put("contentType", "application/x-protobuf");
+        final var content = body.putObject("firstVersion").putObject("content").put("content", schema).put("contentType", "application/x-protobuf");
+        if (importName != null) {
+            content.putArray("references").addObject()
+                    .put("groupId", "default").put("artifactId", importArtifactId).put("version", "1").put("name", importName);
+        }
         final var response = post(apicurioUrl("/apis/registry/v3/groups/default/artifacts?ifExists=CREATE_VERSION"), "application/json", JSON.writeValueAsString(body));
         return response.path("version");
     }

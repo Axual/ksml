@@ -137,6 +137,11 @@ final class ConfluentProtobufVersionPinner extends ProtobufVersionPinner<String>
     }
 
     @Override
+    protected boolean notFound(Exception error) {
+        return error instanceof RestClientException restError && restError.getStatus() == 404;
+    }
+
+    @Override
     protected Serializer<Object> createSerializer(String subject, RegisteredVersion version, boolean isKey) {
         final var configs = new HashMap<>(serdeConfigs);
         configs.put(AbstractKafkaSchemaSerDeConfig.AUTO_REGISTER_SCHEMAS, false);

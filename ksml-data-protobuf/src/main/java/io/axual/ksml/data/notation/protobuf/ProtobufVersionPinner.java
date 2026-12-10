@@ -143,14 +143,9 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
         }
         String firstDifference = null;
         for (final var version : versions) {
-            final Descriptor registered;
-            try {
-                registered = message(subject, version, local.getFullName());
-            } catch (BaseException e) {
-                if (!(e instanceof DataException)) throw e;
-                log.warn("Notation {} skips version {} of {}, because it can not be parsed: {}", entryName, version.version(), describe(subject), e.getMessage());
-                continue;
-            }
+            final var read = read(subject, version, local.getFullName());
+            if (read == null) continue;
+            final var registered = read.message();
             final var difference = registered != null
                     ? ProtobufShapeMatch.firstDifference(local, registered)
                     : "it has no message " + local.getFullName();
@@ -158,8 +153,28 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
             if (firstDifference == null) firstDifference = "in version " + version.version() + ", " + difference;
         }
         return noMatch(prefix + "no version of " + describe(subject) + " has the shape of message " + local.getFullName()
-                + (firstDifference != null ? ". The newest difference: " + firstDifference : ", because no version can be parsed")
+                + (firstDifference != null ? ". The newest difference: " + firstDifference : ", because no version can be read")
                 + ". Register the local schema as a new version, or change the local schema to match a registered version");
+    }
+
+    private record ReadVersion(Descriptor message) {
+    }
+
+    // Returns null when KSML skips the version
+    private ReadVersion read(S subject, RegisteredVersion version, String fullName) throws Exception {
+        try {
+            return new ReadVersion(message(subject, version, fullName));
+        } catch (DataException e) {
+            log.warn("Notation {} skips version {} of {}, because it can not be parsed: {}", entryName, version.version(), describe(subject), e.getMessage());
+            return null;
+        } catch (BaseException e) {
+            throw e;
+        } catch (Exception e) {
+            if (!notFound(e)) throw e;
+            log.warn("Notation {} skips version {} of {}, because the registry does not have it or a schema it imports: {}",
+                    entryName, version.version(), describe(subject), failureText(e));
+            return null;
+        }
     }
 
     private NoMatch noMatch(String message) {
@@ -187,6 +202,14 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
             cause = cause.getCause();
         }
         return error.getClass().getSimpleName();
+    }
+
+    /**
+     * @param error the error of a registry call that read one version
+     * @return whether the registry answered HTTP 404, so that KSML skips the version
+     */
+    protected boolean notFound(Exception error) {
+        return false;
     }
 
     /**

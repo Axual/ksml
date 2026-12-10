@@ -168,6 +168,11 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
         return super.failureText(error);
     }
 
+    @Override
+    protected boolean notFound(Exception error) {
+        return error instanceof ApiException apiException && apiException.getResponseStatusCode() == 404;
+    }
+
     private static String problemText(Exception error) {
         if (!(error instanceof ProblemDetails problem)) return null;
         return problem.getDetail() != null ? problem.getDetail() : problem.getTitle();
