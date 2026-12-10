@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf.apicurio;
 import io.apicurio.registry.resolver.client.RegistryClientFacade;
 import io.apicurio.registry.resolver.client.RegistryClientFacadeFactory;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
+import io.apicurio.registry.rest.client.RegistryClient;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.NotationSettings;
@@ -60,8 +61,10 @@ public class ApicurioProtobufNotationProvider extends VendorNotationProvider {
     public Notation createNotation(NotationContext context) {
         if (context == null) context = new NotationContext();
         ApicurioConfigChecks.rejectV2Configs(context.serdeConfigs());
-        final var srClient = registryClient != null ? registryClient : createSrClient(context.entryName(), MapUtil.stringKeys(context.serdeConfigs()));
-        return new ProtobufNotation(new VendorNotationContext(vendorName(), context, new ApicurioProtobufSerdeSupplier(srClient), null));
+        final var serdeConfigs = MapUtil.stringKeys(context.serdeConfigs());
+        final var srClient = registryClient != null ? registryClient : createSrClient(context.entryName(), serdeConfigs);
+        final var versionLister = registryClient != null ? null : createVersionLister(context.entryName(), serdeConfigs, srClient);
+        return new ProtobufNotation(new VendorNotationContext(vendorName(), context, new ApicurioProtobufSerdeSupplier(srClient, versionLister), null));
     }
 
     // Created here rather than by the serde, so it uses the notation's serde configs and wrong settings fail at startup
@@ -69,8 +72,17 @@ public class ApicurioProtobufNotationProvider extends VendorNotationProvider {
         if (!serdeConfigs.containsKey(SchemaResolverConfig.REGISTRY_URL))
             return null;
         final var client = RegistryClientFacadeFactory.create(new SchemaResolverConfig(serdeConfigs));
-        final var guard = new RegistryCallGuard(String.valueOf(serdeConfigs.get(SchemaResolverConfig.REGISTRY_URL)),
+        return guard(entryName, serdeConfigs).wrap(RegistryClientFacade.class, client);
+    }
+
+    // Lists versions with the API client of the facade, guarded like the facade
+    ApicurioVersionLister createVersionLister(String entryName, Map<String, Object> serdeConfigs, RegistryClientFacade client) {
+        if (client == null || !(client.getClient() instanceof RegistryClient restClient)) return null;
+        return guard(entryName, serdeConfigs).wrap(ApicurioVersionLister.class, new ApicurioRestVersionLister(restClient));
+    }
+
+    private RegistryCallGuard guard(String entryName, Map<String, Object> serdeConfigs) {
+        return new RegistryCallGuard(String.valueOf(serdeConfigs.get(SchemaResolverConfig.REGISTRY_URL)),
                 entryName != null ? entryName : name(), RegistryCallGuard.CALL_TIMEOUT, new ApicurioRegistryCalls());
-        return guard.wrap(RegistryClientFacade.class, client);
     }
 }

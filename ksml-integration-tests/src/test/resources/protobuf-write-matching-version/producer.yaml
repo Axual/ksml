@@ -1,0 +1,15 @@
+functions:
+  generate_sensor:
+    type: generator
+    expression: |
+      ("s1", {"id": "s1", "value": 7})
+    resultType: (string, ap_protobuf:Sensor)
+
+producers:
+  sensors:
+    generator: generate_sensor
+    interval: 1s
+    to:
+      topic: pinned_runner_produced
+      keyType: string
+      valueType: ap_protobuf:Sensor

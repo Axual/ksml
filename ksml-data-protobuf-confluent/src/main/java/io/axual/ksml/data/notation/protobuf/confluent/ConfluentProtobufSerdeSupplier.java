@@ -22,12 +22,15 @@ package io.axual.ksml.data.notation.protobuf.confluent;
 
 import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
 import io.axual.ksml.data.notation.protobuf.ProtobufSerdeSupplier;
+import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinning;
 import io.axual.ksml.data.type.DataType;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
+
+import java.util.Map;
 
 public class ConfluentProtobufSerdeSupplier implements ProtobufSerdeSupplier {
     private final SchemaRegistryClient registryClient;
@@ -41,6 +44,11 @@ public class ConfluentProtobufSerdeSupplier implements ProtobufSerdeSupplier {
         return (Serde) Serdes.serdeFrom(
                 registryClient != null ? new KafkaProtobufSerializer<>(registryClient) : new KafkaProtobufSerializer<>(),
                 registryClient != null ? new KafkaProtobufDeserializer<>(registryClient) : new KafkaProtobufDeserializer<>());
+    }
+
+    @Override
+    public ProtobufVersionPinning versionPinner(String entryName, Map<String, ?> serdeConfigs) {
+        return ConfluentProtobufVersionPinner.create(entryName, registryClient, serdeConfigs);
     }
 
     @Override

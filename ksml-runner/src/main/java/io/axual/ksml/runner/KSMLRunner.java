@@ -31,6 +31,7 @@ import com.github.victools.jsonschema.module.jackson.JacksonOption;
 import com.github.victools.jsonschema.module.jackson.JacksonSchemaModule;
 import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationModule;
 import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationOption;
+import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.client.serde.ResolvingDeserializer;
 import io.axual.ksml.client.serde.ResolvingSerializer;
 import io.axual.ksml.data.exception.BaseException;
@@ -260,6 +261,8 @@ public class KSMLRunner {
 
             setupErrorHandling(ksmlConfig.errorHandlingConfig());
             ExecutionContext.INSTANCE.serdeWrapper(serde -> wrapSerde(serde, kafkaConfig));
+            final var topicResolver = new ResolvingClientConfig(kafkaConfig).topicResolver();
+            ExecutionContext.INSTANCE.topicNameResolver(topicResolver::resolve);
 
             final var parsedDefinitions = parseDefinitions(definitions);
             final var definitionSplit = splitDefinitions(parsedDefinitions, ksmlConfig.enableProducers(), ksmlConfig.enablePipelines());

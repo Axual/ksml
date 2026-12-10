@@ -26,6 +26,8 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.serialization.Serde;
 
+import java.util.function.UnaryOperator;
+
 @Slf4j
 @Getter
 public class ExecutionContext {
@@ -44,5 +46,14 @@ public class ExecutionContext {
 
     public Serde<Object> wrapSerde(Serde<Object> serde) {
         return serdeWrapper != null ? serdeWrapper.wrap(serde) : serde;
+    }
+
+    // Turns the topic name of a definition into the name on the cluster, as the serializers see it
+    @Getter
+    @Setter
+    private UnaryOperator<String> topicNameResolver;
+
+    public String resolveTopicName(String topic) {
+        return topicNameResolver != null && topic != null ? topicNameResolver.apply(topic) : topic;
     }
 }

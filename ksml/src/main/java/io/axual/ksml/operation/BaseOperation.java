@@ -439,8 +439,20 @@ public abstract class BaseOperation implements StreamOperation {
     }
 
     protected Produced<Object, Object> producedOf(StreamDataType k, StreamDataType v, StreamPartitioner<Object, Object> partitioner) {
-        checkWrite(k);
-        checkWrite(v);
+        return producedOf(k, v, partitioner, null);
+    }
+
+    /**
+     * @param k           the key type that is written
+     * @param v           the value type that is written
+     * @param partitioner the partitioner, or null
+     * @param topic       the name of the topic as in the definition, or null when a topic name extractor picks it
+     * @return the produced of the write
+     */
+    protected Produced<Object, Object> producedOf(StreamDataType k, StreamDataType v, StreamPartitioner<Object, Object> partitioner, String topic) {
+        final var resolvedTopic = topic != null ? ExecutionContext.INSTANCE.resolveTopicName(topic) : null;
+        checkWrite(k, resolvedTopic);
+        checkWrite(v, resolvedTopic);
         var produced = Produced.with(k.serde(), v.serde());
         if (partitioner != null) produced = produced.withStreamPartitioner(partitioner);
         if (name != null) produced = produced.withName(name);
@@ -498,11 +510,11 @@ public abstract class BaseOperation implements StreamOperation {
         return type != null && type.userType().dataType() == DataBytes.DATATYPE;
     }
 
-    private void checkWrite(StreamDataType type) {
+    private void checkWrite(StreamDataType type, String topic) {
         final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists(type.userType().notation());
         if (notation == null) return;
         try {
-            notation.checkWrite(type.userType().dataType(), type.isKey());
+            notation.checkWrite(type.userType().dataType(), type.isKey(), topic);
         } catch (DataException e) {
             throw topologyError(BaseException.reasonOf(e));
         }

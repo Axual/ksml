@@ -1,0 +1,10 @@
+pipelines:
+  copy_sensors:
+    from:
+      topic: pinned_runner_produced
+      keyType: string
+      valueType: ap_protobuf:Sensor
+    to:
+      topic: pinned_runner_output
+      keyType: string
+      valueType: ap_protobuf:Sensor

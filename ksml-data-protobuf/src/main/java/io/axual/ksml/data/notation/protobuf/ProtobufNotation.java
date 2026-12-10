@@ -59,6 +59,8 @@ public class ProtobufNotation extends BaseNotation {
     @Getter
     private final SerdeSupplier serdeSupplier;
     private final String namePrefix;
+    private ProtobufVersionPinning versionPinner;
+    private boolean versionPinnerMade;
 
     public ProtobufNotation(VendorNotationContext context) {
         super(context);
@@ -101,7 +103,7 @@ public class ProtobufNotation extends BaseNotation {
         // Create the serdes only when asked, so a missing registry URL gives no error when Protobuf is not used
         try (final var serde = serdeSupplier.get(type, isKey)) {
             final var protobufSerde = new ProtobufSerde(entryName(), serde.serializer(), protobufSupplier.headerReader(isKey),
-                    messageMapper, schema, context().metrics(), context().internalTopicNames(), isKey);
+                    messageMapper, schema, context().metrics(), context().internalTopicNames(), versionPinner(), isKey);
             final var result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, SERDE_MAPPER, context().nativeDataObjectMapper());
             result.configure(context().serdeConfigs(), isKey);
             return result;
@@ -118,6 +120,24 @@ public class ProtobufNotation extends BaseNotation {
                     + " as the " + (isKey ? "key" : "value") + " of a record, because the Apicurio wire format holds only the simple message name."
                     + " Use a message that is not nested");
         }
+    }
+
+    @Override
+    public void checkWrite(DataType type, boolean isKey, String topic) {
+        checkWrite(type, isKey);
+        if (topic == null || !(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) return;
+        final var pinner = schema.descriptor() != null ? versionPinner() : null;
+        // Picks the version at startup, so a topic without a matching version stops KSML before the first record
+        if (pinner != null) pinner.pin(topic, isKey, schema.descriptor());
+    }
+
+    // Made when first needed, so a missing registry URL gives no error when Protobuf is not used
+    private synchronized ProtobufVersionPinning versionPinner() {
+        if (!versionPinnerMade && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier) {
+            versionPinner = protobufSupplier.versionPinner(entryName(), context().serdeConfigs());
+        }
+        versionPinnerMade = true;
+        return versionPinner;
     }
 
     @Override
