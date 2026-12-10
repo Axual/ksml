@@ -47,14 +47,11 @@ ksml:
         apicurio.registry.url: http://schema_registry:8081/apis/registry/v3
         apicurio.registry.headers.enabled: false
         apicurio.registry.dereference-schema: true
-        apicurio.registry.serializer.dereference-schema: true
-        apicurio.registry.deserializer.dereference-schema: true
         apicurio.registry.auto-register: true
         apicurio.registry.auto-register.if-exists: FIND_OR_CREATE_VERSION
         # apicurio.registry.tls.keystore.location: /path/to/keystore.jks
         # apicurio.registry.tls.keystore.type: JKS
         # apicurio.registry.tls.keystore.password: password
-        # apicurio.registry.tls.key.password: password
         # apicurio.registry.tls.truststore.location: /path/to/truststore.jks
         # apicurio.registry.tls.truststore.type: JKS
         # apicurio.registry.tls.truststore.password: password

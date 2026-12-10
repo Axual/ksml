@@ -24,16 +24,20 @@ import io.apicurio.registry.resolver.client.RegistryArtifactReference;
 import io.apicurio.registry.resolver.client.RegistryClientFacade;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.apicurio.registry.rest.client.RegistryClient;
+import io.apicurio.registry.rest.client.groups.item.artifacts.item.versions.item.content.ContentRequestBuilder;
+import io.apicurio.registry.rest.client.models.HandleReferencesType;
 import io.axual.ksml.data.exception.SchemaException;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.schema.StructSchema;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -93,8 +97,9 @@ class ApicurioAvroNotationTest {
         final var reference = RegistryArtifactReference.builder().name("io.example.SensorType").artifactId("io.example.SensorType").version("1").build();
         when(registryClient.getReferencesByGAV("default", "my-topic-value", "branch=latest")).thenReturn(List.of(reference));
         when(registryClient.getClient()).thenReturn(client);
-        when(client.groups().byGroupId("default").artifacts().byArtifactId("my-topic-value")
-                .versions().byVersionExpression("branch=latest").content().get(any()))
+        final var content = client.groups().byGroupId("default").artifacts().byArtifactId("my-topic-value")
+                .versions().byVersionExpression("branch=latest").content();
+        when(content.get(any()))
                 .thenReturn(new ByteArrayInputStream(SENSOR_DATA_WITH_ENUM_SCHEMA.getBytes(StandardCharsets.UTF_8)));
         final var notation = (ApicurioAvroNotation) new ApicurioAvroNotationProvider(registryClient).createNotation(new NotationContext());
 
@@ -102,6 +107,12 @@ class ApicurioAvroNotationTest {
 
         assertThat(((StructSchema) schema).field("type")).isNotNull();
         verify(registryClient, never()).getSchemaByGAV(any(), any(), any());
+        @SuppressWarnings("unchecked")
+        final ArgumentCaptor<Consumer<ContentRequestBuilder.GetRequestConfiguration>> requestCaptor = ArgumentCaptor.forClass(Consumer.class);
+        verify(content).get(requestCaptor.capture());
+        final var request = content.new GetRequestConfiguration();
+        requestCaptor.getValue().accept(request);
+        assertThat(request.queryParameters.references).isEqualTo(HandleReferencesType.DEREFERENCE);
     }
 
     @Test

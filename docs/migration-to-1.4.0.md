@@ -6,7 +6,8 @@ If you do not use an Apicurio notation, you have nothing to do.
 
 ## What to change
 
-* Update every Apicurio registry URL to the `/apis/registry/v3` endpoint.
+* Use an Apicurio 3.x registry, and point every Apicurio registry URL at its `/apis/registry/v3` endpoint.
+* If KSML 1.3.x apps read the Avro topics that your KSML 1.4.0 apps write, set `apicurio.registry.dereference-schema: true` on the writers, or upgrade the readers first. See [Avro schemas with named types](#avro-schemas-with-named-types-are-stored-differently).
 * Rename the Apicurio basic-auth keys from `apicurio.auth.*` to `apicurio.registry.auth.*`.
 * Replace any `apicurio.registry.auto-register.if-exists: RETURN` with a valid v3 value such as `FIND_OR_CREATE_VERSION`.
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
@@ -16,9 +17,9 @@ If you do not use an Apicurio notation, you have nothing to do.
 
 KSML 1.4.0 upgrades to the Apicurio Registry 3 client. Point `apicurio.registry.url` at the `/apis/registry/v3` endpoint of an Apicurio 3.x server. The client can still fall back to the v2 API when the URL contains `/apis/registry/v2`, or when you set `apicurio.registry.url.version` to `2`, but KSML 1.4.0 is only tested against Apicurio 3.x and we do not support that path. If you cannot upgrade your registry yet, stay on KSML 1.3.x.
 
-### Registry URL must use the v3 endpoint
+### Use the v3 endpoint in the registry URL
 
-Use the v3 endpoint. The v2 endpoint is not tested or supported by KSML 1.4.0.
+Use the v3 endpoint. A URL without a path still works, because the Apicurio 3 client then uses the v3 API. A URL with `/apis/registry/v2` makes the client use the v2 API, which KSML 1.4.0 does not test or support.
 
 Update the `apicurio.registry.url` in your schema registry config:
 
@@ -79,11 +80,21 @@ apicurio.registry.id-handler: io.apicurio.registry.serde.Default4ByteIdHandler
 
 ### The Apicurio on-wire format is unchanged
 
-Good news: nothing to do here. The Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) keep the same on-wire format as KSML 1.3.x.
+The Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) keep the same on-wire format as KSML 1.3.x.
 
 KSML still sets the Apicurio serde options explicitly (now using the Apicurio v3 config keys) so the format is pinned by KSML rather than left to Apicurio's defaults: the schema id is a 4-byte content id in the message payload, headers are off. We verified this on KSML 1.4.0 for all three notations: the message value starts with a `0x00` magic byte, then a 4-byte schema id, then the payload, and no schema id is written into Kafka headers. So existing topics keep working and you do not need to reprocess them.
 
 If you deliberately want the header-based id format instead, set `apicurio.registry.headers.enabled: true` in the notation config; KSML only applies the payload-id defaults when headers are off, and your own settings always win.
+
+### Avro schemas with named types are stored differently
+
+The bytes on the topic do not change, but the content in the registry can. By default, KSML 1.4.0 registers the named types inside an Avro schema (records and enums) as separate artifacts, and the main schema refers to them. This also happens when KSML 1.4.0 adds a new version to an artifact that KSML 1.3.x registered. KSML 1.3.x and other Apicurio 2 clients can not read such a schema when they fetch it from the registry (`valueType: apicurio_avro` without a schema name), and stop with "Undefined schema".
+
+To avoid this, do one of these:
+
+* Set `apicurio.registry.dereference-schema: true` in the registry config of the apps that write. KSML 1.4.0 then registers the full Avro schema as one artifact, as KSML 1.3.x did.
+* Upgrade the apps that read a topic before the apps that write it.
+* Give the readers a schema name, for example `apicurio_avro:SensorData`.
 
 ### Resolving pre-registered schemas (issue #290)
 
@@ -110,4 +121,4 @@ apicurio.registry.tls.keystore.type: JKS             # JKS (default), PKCS12 or 
 # apicurio.registry.tls.client-key: /path/to/client.key           # file path or PEM content
 ```
 
-KSML creates the registry client when it starts, so incomplete TLS settings stop KSML at startup.
+KSML checks the TLS settings when it creates the registry client, so some mistakes stop KSML at startup. A wrong file or password shows only at the first registry call.

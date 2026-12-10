@@ -37,11 +37,14 @@
 
 This release moves the Apicurio notations to Apicurio Registry 3. Some changes below are breaking, so please read the [Upgrading to 1.4.0](migration-to-1.4.0.md) guide before you upgrade.
 
-* Upgraded to the Apicurio Registry 3 client (3.3.5). Breaking change: Apicurio registry URLs must now use the v3 endpoint (`/apis/registry/v3`).
+* Upgraded to the Apicurio Registry 3 client (3.3.5). Breaking change: KSML now needs an Apicurio 3.x registry. Point Apicurio registry URLs at the v3 endpoint (`/apis/registry/v3`).
 * Breaking change: the Apicurio basic-auth keys were renamed. Use `apicurio.registry.auth.username` and `apicurio.registry.auth.password` instead of `apicurio.auth.username` and `apicurio.auth.password`. KSML stops at startup with a clear error if the old keys are still present.
 * Breaking change: `apicurio.registry.auto-register.if-exists` no longer accepts `RETURN`. Use one of `FAIL`, `CREATE_VERSION` or `FIND_OR_CREATE_VERSION`.
 * Breaking change: the Apicurio TLS keys moved from `apicurio.registry.request.ssl.*` to `apicurio.registry.tls.*`. KSML stops at startup if it finds an old key.
 * The Apicurio notations keep the same on-wire format as 1.3.x: a 4-byte content id in the payload and no Kafka headers. No topic reprocessing is needed.
+* Breaking change: `apicurio.registry.as-confluent` and `Legacy4ByteIdHandler` no longer exist in Apicurio 3. KSML stops at startup if it finds them.
+* By default, KSML now registers the named types inside an Avro schema (records and enums) as separate artifacts. KSML 1.3.x apps that read such a topic without a schema name stop with "Undefined schema". Set `apicurio.registry.dereference-schema: true` on the writers, or upgrade the readers first.
+* Fixed: `apicurio_avro` without a schema name can now read a schema that refers to other artifacts.
 * Upgraded Protobuf to 4.x and Wire to 6.x, which the Apicurio 3 Protobuf serde needs.
 
 ## 1.3.3 (unreleased)

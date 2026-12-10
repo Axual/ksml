@@ -41,7 +41,7 @@ import static io.axual.ksml.data.notation.protobuf.ProtobufConstants.NO_DOCUMENT
  * Converts a compiled protobuf {@link Descriptors.Descriptor} back into a Wire {@link ProtoFileElement}.
  *
  * <p>This direction depends only on the protobuf runtime and the Wire element model, not on any
- * schema-registry vendor, so it is shared by the Apicurio and Confluent protobuf mappers.</p>
+ * schema registry, so it is shared by the Apicurio and Confluent protobuf mappers.</p>
  */
 public class DescriptorToFileElementConverter {
     public ProtoFileElement convert(Descriptors.Descriptor descriptor) {
