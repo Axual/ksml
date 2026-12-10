@@ -970,6 +970,14 @@ message. A Python dict of a Protobuf message has two keys for this:
 - `@descriptor` is a number that tells KSML which message the dict came from. Every dict of a Protobuf message has it.
 - `@unknown` holds the unknown fields as `bytes`. It is only there when the record has unknown fields.
 
+These keys show in `value.keys()`, `len(value)`, `str(value)`, `json.dumps(value)` and in log lines, and a compare
+with a plain dict, such as `value == {"id": "o1"}`, is `False`. Python code must not change them. Code that loops over
+all keys, or compares whole dicts, should skip the keys that start with `@`:
+
+```python
+fields = {k: v for k, v in value.items() if not k.startswith("@")}
+```
+
 KSML removes both keys when the dict goes to another message or another format, such as JSON. To keep the unknown
 fields, change the dict that the function got, or copy it with `{**value}`. A new dict, such as
 `{"id": value["id"]}`, does not have them. When a function returns a dict of the same message without the unknown
@@ -989,14 +997,16 @@ first record with that id. It compares the message of that schema with the messa
 removed or renamed field and a new enum value are fine. A type that KSML can not read exactly, such as an `int64` read
 as an `int32`, a field name with another number, or another message name, is a difference.
 
-With `writerSchemaCheck: fail` (the default), the records of a schema id with a difference fail, and follow the error
-handler. With `warn`, KSML logs the difference once and reads the records with the `.proto` of the stream. A schema id
+With `writerSchemaCheck: fail` (the default), KSML logs one error line for a schema id with a difference, and its
+records fail and follow the error handler, which logs each record without a stack trace. With `warn`, KSML logs the difference once and reads the records with the `.proto` of the stream. A schema id
 with new fields is logged once at INFO level and counted in `ksml_protobuf_newer_schemas_total`: restart KSML with the
 new `.proto` to read the new fields.
 
 The check does not run for the internal topics of KSML. A schema id that the registry does not know fails its records,
 and KSML asks again after 5 minutes. When the registry can not be reached, KSML stops with `fail`, and reads on without
-the check with `warn`, and tries again after 5 minutes.
+the check with `warn`, and tries again after 5 minutes. Records with a Confluent schema GUID instead of a schema id are
+read without the check. A producer's schema that KSML can not parse is logged once with a warning, and its records are
+read with the `.proto` of the stream.
 
 ### XML
 

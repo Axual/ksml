@@ -327,6 +327,15 @@ class ErrorHandlingTest {
     }
 
     @Test
+    @DisplayName("a record with a wrong schema is logged with its reason and without a stack trace")
+    void recordSchemaErrorIsLoggedWithoutStackTrace() {
+        errorHandling.setConsumeHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var log = captureStdErr(() -> errorHandling.handle(context, consumerRecord(), recordSchemaError()));
+        assertThat(log).contains("Schema registry https://sr does not know the schema (HTTP 404)")
+                .doesNotContain("\tat ");
+    }
+
+    @Test
     @DisplayName("a continue-on-fail process handler skips a record with a wrong schema, also when a registry error is the cause")
     void processingContinueOnFailSkipsRecordSchemaError() {
         errorHandling.setProcessHandler(handler(false, false, CONTINUE_ON_FAIL));

@@ -270,8 +270,9 @@ public class PythonNativeMapper {
                 final var pyDict = types.dict().execute();
                 // KSML map keys are always strings; force it
                 value.forEach((k, v) -> pyDict.putHashEntry(String.valueOf(k),
-                        HiddenKeys.UNKNOWN.equals(k) && v instanceof byte[] bytes
-                                ? types.bytes().execute(toRealPythonValue(context, bytes))
+                        // Nested values can already be Python lists here, so convert any non-null value
+                        HiddenKeys.UNKNOWN.equals(k) && v != null
+                                ? types.bytes().execute(toRealPythonValue(context, v))
                                 : toRealPythonValue(context, v)));
                 yield pyDict;
             }

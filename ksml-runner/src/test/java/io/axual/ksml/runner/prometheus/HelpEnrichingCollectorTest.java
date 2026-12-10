@@ -158,6 +158,31 @@ class HelpEnrichingCollectorTest {
         }
 
         @Test
+        @DisplayName("The Protobuf unknown field and writer schema metrics are exported as counters with their tags as labels")
+        void exportsProtobufSchemaMetricsAsCounters() throws Exception {
+            final var metrics = new MetricsRegistryNotationMetrics(registry);
+            metrics.increment("protobuf_dropped_fields", Map.of("target", "shop.Order", "notation", "protobuf", "reason", "unknown-fields"));
+            metrics.increment("protobuf_writer_schema_differences", Map.of("topic", "orders"));
+            metrics.increment("protobuf_newer_schemas", Map.of("topic", "orders"));
+            final var prometheusConfig = new PrometheusConfig();
+            prometheusConfig.enabled(true);
+            final var collector = new HelpEnrichingCollector(new JmxCollector(prometheusConfig.getConfigFile()).register(new PrometheusRegistry()));
+            final var snapshots = collector.collect();
+
+            assertCounter(snapshots, "ksml_protobuf_dropped_fields", Labels.of("notation", "protobuf", "reason", "unknown-fields", "target", "shop.Order"));
+            assertCounter(snapshots, "ksml_protobuf_writer_schema_differences", Labels.of("topic", "orders"));
+            assertCounter(snapshots, "ksml_protobuf_newer_schemas", Labels.of("topic", "orders"));
+        }
+
+        private static void assertCounter(MetricSnapshots snapshots, String name, Labels labels) {
+            final var snapshot = snapshots.stream().filter(s -> s.getMetadata().getName().equals(name)).toList();
+            assertEquals(1, snapshot.size(), "Exported: " + snapshots.stream().map(s -> s.getMetadata().getName()).toList());
+            final var counter = assertInstanceOf(CounterSnapshot.class, snapshot.get(0));
+            assertEquals(labels, counter.getDataPoints().get(0).getLabels());
+            assertEquals(1.0, counter.getDataPoints().get(0).getValue());
+        }
+
+        @Test
         @DisplayName("PrometheusExport wiring keeps the JMX exporter's operational metrics and enriches KSML help")
         void wiringPreservesOperationalMetricsAndEnrichesHelp() throws Exception {
             final var prometheusConfig = new PrometheusConfig();

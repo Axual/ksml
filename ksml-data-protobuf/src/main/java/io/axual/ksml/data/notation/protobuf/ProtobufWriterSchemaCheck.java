@@ -211,7 +211,10 @@ public final class ProtobufWriterSchemaCheck {
     private Outcome difference(String topic, long id, String difference) {
         increment(DIFFERENCES_METRIC, topic);
         final var detail = "schema id " + id + " of the producer can not be read exactly with the local schema: " + difference;
-        if (failOnDifference) return forever(new Failure(REASON_WRITER_SCHEMA, detail));
+        if (failOnDifference) {
+            log.error("Notation {}: on topic {}, {}. The records of this schema id fail, because writerSchemaCheck is fail", entryName, topic, detail);
+            return forever(new Failure(REASON_WRITER_SCHEMA, detail));
+        }
         log.warn("Notation {}: on topic {}, {}. KSML reads on, because writerSchemaCheck is warn", entryName, topic, detail);
         return forever(null);
     }
@@ -224,7 +227,7 @@ public final class ProtobufWriterSchemaCheck {
         final var unreachable = RegistryCallGuard.findCause(error, SchemaRegistryUnreachableException.class);
         if (unreachable != null) {
             if (failOnDifference) throw unreachable.forTopic(topic);
-            log.warn("Notation {}: KSML could not check schema id {} on topic {}, because the schema registry can not be reached: {}."
+            log.warn("Notation {}: KSML could not check schema id {} on topic {}, because the schema registry can not be reached: {}"
                     + " KSML reads on without the check and tries again in 5 minutes", entryName, id, topic, unreachable.getMessage());
             return new Outcome(null, later());
         }

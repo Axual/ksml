@@ -96,7 +96,7 @@ For a Protobuf stream, put the `.proto` file of the message in `schemaDirectory`
 
 The runner itself knows only `apicurio_protobuf` and `confluent_protobuf` by default. A definition that uses `protobuf` or `protobuf_cf` needs an entry with that name in the `notations` section of `ksml-runner.yaml`.
 
-The values in `messages` and in `records` are dicts with the field names of the message. Internal topics, such as the changelog of a store, are written without a registry, as in the real runner.
+The values in `messages` and in `records` are dicts with the field names of the message. A dict in `records` also has the key `@descriptor` (see [Fields that the .proto does not have](../reference/data-and-formats-reference.md#fields-that-the-proto-does-not-have)), so compare single fields, or skip the keys that start with `@` before you compare a whole dict. Internal topics, such as the changelog of a store, are written without a registry, as in the real runner.
 
 ```yaml
 schemaDirectory: schemas                   # holds SensorReading.proto and the files it imports

@@ -424,6 +424,17 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
+    @DisplayName("fromDataObject - unknown Protobuf fields become Python bytes")
+    void fromDataObjectUnknownFieldsAreBytes() {
+        final var struct = new DataStruct();
+        struct.put("id", new DataString("o1"));
+        struct.put("@unknown", new DataBytes(new byte[]{26, 3, 119, 101, 98}));
+        final var result = mapper.fromDataObject(struct);
+        final var typeName = context.eval("python", "lambda v: type(v['@unknown']).__name__").execute(result);
+        assertThat(typeName.asString()).isEqualTo("bytes");
+    }
+
+    @Test
     @DisplayName("fromDataObject - DataList")
     void fromDataObjectList() {
         DataList list = new DataList(DataInteger.DATATYPE);
