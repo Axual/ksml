@@ -241,4 +241,28 @@ class AggregateOperationTest extends OperationTestBase {
         assertThat(operation(store).apply(timeWindowed(), context)).isInstanceOf(KTableWrapper.class);
         verify(context).materialize(store, store);
     }
+
+    @Test
+    @DisplayName("aggregate on a grouped table with an aggregator instead of an adder and subtractor is rejected with a clear message")
+    void applyToGroupedTableWithAggregatorIsRejected() {
+        final var operation = new AggregateOperation(storeConfig("aggregate"), initializer(), aggregator(), null, null, null);
+        final var input = groupedTable();
+        final var context = mockContext();
+
+        assertThatThrownBy(() -> operation.apply(input, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("After groupBy on a table, aggregate needs an adder and a subtractor instead of an aggregator");
+    }
+
+    @Test
+    @DisplayName("aggregate on a grouped table without a subtractor is rejected with a clear message")
+    void applyToGroupedTableWithoutSubtractorIsRejected() {
+        final var operation = new AggregateOperation(storeConfig("aggregate"), initializer(), null, null, aggregator(), null);
+        final var input = groupedTable();
+        final var context = mockContext();
+
+        assertThatThrownBy(() -> operation.apply(input, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("After groupBy on a table, aggregate needs an adder and a subtractor instead of an aggregator");
+    }
 }

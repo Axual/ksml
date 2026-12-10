@@ -542,8 +542,9 @@ Streams: the `aggregator` is not called for it. An `aggregator` that returns `No
 After `groupBy` on a table, a record can change or be deleted, so the aggregate needs an `adder` and a `subtractor`
 instead of an `aggregator`. When a record changes, the `subtractor` removes its old value from the old group, and the
 `adder` adds its new value to the new group. When a record is deleted, only the `subtractor` is called. Both get the
-key, the value (with the value type of the table) and the aggregate. See
-[Aggregating a table](../tutorials/intermediate/aggregations.md#aggregating-a-table).
+key, the value (with the value type that the `groupBy` mapper returns) and the aggregate. A `subtractor` that returns
+`None` deletes the key from the store and sends a tombstone. The next `adder` for that key starts again from the
+`initializer`. See [Aggregating a table](../tutorials/intermediate/aggregations.md#aggregating-a-table).
 
 #### Example
 

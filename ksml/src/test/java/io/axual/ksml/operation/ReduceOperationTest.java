@@ -190,7 +190,7 @@ class ReduceOperationTest extends OperationTestBase {
 
         assertThatThrownBy(() -> operation.apply(input, context))
                 .isInstanceOf(TopologyException.class)
-                .hasMessageContaining("adder not defined");
+                .hasMessageContaining("After groupBy on a table, reduce needs an adder and a subtractor instead of a reducer");
     }
 
     @Test
@@ -202,7 +202,7 @@ class ReduceOperationTest extends OperationTestBase {
 
         assertThatThrownBy(() -> operation.apply(input, context))
                 .isInstanceOf(TopologyException.class)
-                .hasMessageContaining("subtractor not defined");
+                .hasMessageContaining("After groupBy on a table, reduce needs an adder and a subtractor instead of a reducer");
     }
 
     @Test

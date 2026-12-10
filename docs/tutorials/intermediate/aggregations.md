@@ -627,7 +627,7 @@ This example keeps the monthly revenue per subscription plan. The `user_subscrip
     {% include "../../../ksml/src/test/resources/docs-examples/intermediate-tutorial/aggregations/processor-table-aggregate.yaml" %}
     ```
 
-The `value` of the `adder` and the `subtractor` has the value type of the table (`json`), while the aggregate is a `long`. A `reduce` after `groupBy` on a table also takes an `adder` and a `subtractor`, but keeps the value type.
+The `value` of the `adder` and the `subtractor` has the type that the `groupBy` mapper returns (here `json`), while the aggregate is a `long`. A `reduce` after `groupBy` on a table also takes an `adder` and a `subtractor`, but keeps the value type.
 
 ## Windowed Aggregations
 

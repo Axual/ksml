@@ -106,8 +106,8 @@ public class AggregateOperation extends StoreOperation {
          */
 
         checkNotNull(initializer, INITIALIZER_NAME.toLowerCase());
-        checkNotNull(adder, ADDER_NAME.toLowerCase());
-        checkNotNull(subtractor, SUBTRACTOR_NAME.toLowerCase());
+        if (adder == null || subtractor == null)
+            throw topologyError("After groupBy on a table, aggregate needs an adder and a subtractor instead of an aggregator");
         final var k = input.keyType();
         final var v = input.valueType();
         final var vr = streamDataTypeOf(firstSpecificType(initializer, adder, subtractor), false);

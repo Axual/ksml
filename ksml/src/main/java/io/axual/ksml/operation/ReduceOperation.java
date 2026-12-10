@@ -82,8 +82,8 @@ public class ReduceOperation extends StoreOperation {
          *          final Materialized<K, V, KeyValueStore<Bytes, byte[]>> materialized)
          */
 
-        checkNotNull(adder, ADDER_NAME.toLowerCase());
-        checkNotNull(subtractor, SUBTRACTOR_NAME.toLowerCase());
+        if (adder == null || subtractor == null)
+            throw topologyError("After groupBy on a table, reduce needs an adder and a subtractor instead of a reducer");
         final var k = input.keyType();
         final var v = input.valueType();
         final var add = userFunctionOf(context, ADDER_NAME, adder, v, equalTo(v), equalTo(v));
