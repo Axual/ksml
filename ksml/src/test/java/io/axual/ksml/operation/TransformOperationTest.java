@@ -28,6 +28,7 @@ import org.apache.kafka.streams.kstream.ValueMapperWithKey;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessorSupplier;
 import org.apache.kafka.streams.processor.api.ProcessorSupplier;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -87,6 +88,19 @@ class TransformOperationTest extends OperationTestBase {
         verify(stream, never()).selectKey(any(KeyValueMapper.class), any(Named.class));
     }
 
+    @Test
+    @DisplayName("transformKeyValueToValueList without stores registers its value change")
+    @SuppressWarnings("unchecked")
+    void valueListOperationWithoutStoresRegistersValueChange() {
+        final KStream<Object, Object> stream = mock(KStream.class, RETURNS_SELF);
+        final var context = mockContext();
+        final var operation = new TransformKeyValueToValueListOperation(operationConfig("flatMapValues"), keyValueToValueListTransformer());
+
+        operation.apply(new KStreamWrapper(stream, key(), value()), context);
+
+        verify(context).registerValueChange("flatMapValues", false);
+    }
+
     static Stream<Arguments> keyOperationsWithStores() {
         return Stream.of(
                 Arguments.of("transformKey", new TransformKeyOperation(operationConfig("mapKey"), keyTransformerWithStore("store"))),
@@ -106,9 +120,12 @@ class TransformOperationTest extends OperationTestBase {
                             verify(s).process(any(ProcessorSupplier.class), any(Named.class), any(String[].class));
                             verify(s).selectKey(any(KeyValueMapper.class), any(Named.class));
                         }),
-                Arguments.of("transformKeyValue without stores uses map",
+                Arguments.of("transformKeyValue without stores uses map, without a key change marker",
                         new TransformKeyValueOperation(operationConfig("map"), keyValueTransformer()),
-                        (Consumer<KStream<Object, Object>>) s -> verify(s).map(any(KeyValueMapper.class), any(Named.class))),
+                        (Consumer<KStream<Object, Object>>) s -> {
+                            verify(s).map(any(KeyValueMapper.class), any(Named.class));
+                            verify(s, never()).selectKey(any(KeyValueMapper.class), any(Named.class));
+                        }),
                 Arguments.of("transformKeyValue with stores processes records via a processor supplier and marks the key change",
                         new TransformKeyValueOperation(operationConfig("map"), keyValueTransformerWithStore("store")),
                         (Consumer<KStream<Object, Object>>) s -> {
@@ -118,9 +135,12 @@ class TransformOperationTest extends OperationTestBase {
                 Arguments.of("transformMetadata processes values via a fixed-key processor supplier",
                         new TransformMetadataOperation(operationConfig("transformMetadata"), metadataTransformer()),
                         (Consumer<KStream<Object, Object>>) s -> verify(s).processValues(any(FixedKeyProcessorSupplier.class), any(Named.class), any(String[].class))),
-                Arguments.of("transformKeyValueToKeyValueList without stores uses flatMap",
+                Arguments.of("transformKeyValueToKeyValueList without stores uses flatMap, without a key change marker",
                         new TransformKeyValueToKeyValueListOperation(operationConfig("flatMap"), keyValueToKeyValueListTransformer()),
-                        (Consumer<KStream<Object, Object>>) s -> verify(s).flatMap(any(KeyValueMapper.class), any(Named.class))),
+                        (Consumer<KStream<Object, Object>>) s -> {
+                            verify(s).flatMap(any(KeyValueMapper.class), any(Named.class));
+                            verify(s, never()).selectKey(any(KeyValueMapper.class), any(Named.class));
+                        }),
                 Arguments.of("transformKeyValueToKeyValueList with stores processes records via a processor supplier and marks the key change",
                         new TransformKeyValueToKeyValueListOperation(operationConfig("flatMap"), keyValueToKeyValueListTransformerWithStore("store")),
                         (Consumer<KStream<Object, Object>>) s -> {

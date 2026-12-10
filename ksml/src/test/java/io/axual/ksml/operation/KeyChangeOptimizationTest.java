@@ -56,6 +56,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -369,10 +370,6 @@ class KeyChangeOptimizationTest {
         assertThat(subTopologyOf(convertedValue, "by_user")).isEqualTo(subTopologyOf(convertedValue, "rekey"));
     }
 
-    private static MovedStore moved(String step, MovedStore.Move move) {
-        return new MovedStore("last_order", step, "test_group-repartition", move, true);
-    }
-
     @Test
     void ksmlLeavesOutTheUserTopicsWhoseNameEndsWithRepartition() throws Exception {
         // the step reads a user topic named like a repartition topic, so nothing moved behind it
@@ -381,20 +378,22 @@ class KeyChangeOptimizationTest {
         assertThat(movedStoresOf("pipelines/test-user-repartition-topic-written-last-order.yaml", StreamsConfig.OPTIMIZE)).isEmpty();
     }
 
+    private static MovedStore moved(String step, MovedStore.Move move) {
+        return new MovedStore("last_order", step, "test_group-repartition", move, true);
+    }
+
     private static List<MovedStore> movedStoresOf(String resource, String optimization) throws Exception {
-        try (final var generator = new TopologyGenerator("app", optimization, PythonContextConfig.builder().build())) {
-            final var uri = ClassLoader.getSystemResource(resource).toURI();
-            final var yaml = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
-            final var definition = new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(yaml, "test"));
-            final var props = new Properties();
-            props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, optimization);
-            generator.create(TestStreamsBuilder.create(props), Map.of("definition", definition));
-            return generator.movedStores();
-        }
+        final var result = new ArrayList<MovedStore>();
+        withKsmlTopology(resource, optimization, (generator, topology) -> result.addAll(generator.movedStores()));
+        return result;
     }
 
     private interface TopologyCheck {
         void check(Topology topology);
+    }
+
+    private interface GeneratorCheck {
+        void check(TopologyGenerator generator, Topology topology);
     }
 
     private static void withKsmlTopology(String resource, TopologyCheck check) throws Exception {
@@ -402,6 +401,10 @@ class KeyChangeOptimizationTest {
     }
 
     private static void withKsmlTopology(String resource, String optimization, TopologyCheck check) throws Exception {
+        withKsmlTopology(resource, optimization, (generator, topology) -> check.check(topology));
+    }
+
+    private static void withKsmlTopology(String resource, String optimization, GeneratorCheck check) throws Exception {
         try (final var generator = new TopologyGenerator("app", optimization, PythonContextConfig.builder().build())) {
             final var uri = ClassLoader.getSystemResource(resource).toURI();
             final var yaml = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
@@ -411,7 +414,7 @@ class KeyChangeOptimizationTest {
             final var topology = generator.create(TestStreamsBuilder.create(props), Map.of("definition", definition));
             ExecutionContext.INSTANCE.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), "app"));
             try {
-                check.check(topology);
+                check.check(generator, topology);
             } finally {
                 ExecutionContext.INSTANCE.internalTopicNames().set(null);
             }

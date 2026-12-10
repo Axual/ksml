@@ -347,7 +347,7 @@ class KafkaStreamsRunnerStoreUpgradeTest {
         assertThatThrownBy(() -> start(SELECT_KEY_LAST_ORDER_COUNT, topologies))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("Store 'last_order' has local state in task 0_0, from before its step moved.")
-                .hasMessageContaining("its step 'test_remember' now runs behind the repartition topic 'test_group-repartition'");
+                .hasMessageContaining("Its step 'test_remember' now runs behind the repartition topic 'test_group-repartition'");
         assertThat(topologies).as("Kafka Streams is not created").isEmpty();
         assertThat(store).exists();
         assertThat(marker()).doesNotExist();

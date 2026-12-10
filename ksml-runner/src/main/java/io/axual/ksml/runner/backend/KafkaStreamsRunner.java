@@ -25,7 +25,6 @@ import io.axual.ksml.TopologyGenerator;
 import io.axual.ksml.TopologyGenerator.GeneratedTableStore;
 import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.client.resolving.TopicResolver;
-import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.execution.ExecutionContext;
@@ -39,7 +38,6 @@ import io.axual.ksml.runner.config.ApplicationServerConfig;
 import io.axual.ksml.runner.exception.RunnerException;
 import io.axual.ksml.runner.streams.KSMLClientSupplier;
 import io.axual.ksml.store.StoreUpgrade;
-import io.axual.ksml.store.StoreUpgrade.SharedJoinStore;
 import io.axual.utils.headers.cleaning.AxualHeaderCleaningInterceptor;
 import lombok.Builder;
 import lombok.Getter;
@@ -186,7 +184,9 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
             checkGeneratedTableStores(topologyGenerator.generatedTableStores());
             checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
-            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.movedStores(), topologyGenerator.upgradeTopologyNames(),
+            final var stores = new StoreUpgrade.TopologyStores(topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(),
+                    topologyGenerator.sharedJoinStores(), topologyGenerator.movedStores());
+            checkKsml1StoreState(streamsConfig, applicationId, stores, topologyGenerator.upgradeTopologyNames(),
                     config.allowUnusedKsml1State(), () -> listTopics(streamsConfig, adminFactory));
         } catch (RuntimeException e) {
             topologyGenerator.close();
@@ -274,26 +274,18 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      *
      * @param streamsConfig         the validated Kafka Streams configuration, with the state directory
      * @param applicationId         the application id, which names the state directory of the application
-     * @param stores                the stores to check, see {@link TopologyGenerator#upgradeCheckedStores()}
-     * @param pythonStores          the stores built for Python functions
-     * @param sharedJoinStores      the shared stores of stream-stream left and outer joins
-     * @param movedStores           the stores that optimization moved across a repartition topic, see
-     *                              {@link TopologyGenerator#movedStores()}
+     * @param stores                the stores to check, from the {@link TopologyGenerator}
      * @param topology              the names of the topology, see {@link TopologyGenerator#upgradeTopologyNames()}
      * @param allowUnusedKsml1State whether to start without the KSML 1.x state that no store of the topology uses
      * @param topics                lists the topics of the cluster, when the topology has stores or internal topics
      */
-    @SuppressWarnings("java:S107") // The lists of the topology generator, and the settings of the check
     static void checkKsml1StoreState(StreamsConfig streamsConfig, String applicationId,
-                                     Collection<? extends StateStoreDefinition> stores,
-                                     Collection<? extends StateStoreDefinition> pythonStores,
-                                     Collection<SharedJoinStore> sharedJoinStores,
-                                     Collection<StoreUpgrade.MovedStore> movedStores,
+                                     StoreUpgrade.TopologyStores stores,
                                      StoreUpgrade.TopologyNames topology,
                                      boolean allowUnusedKsml1State,
                                      Supplier<Collection<String>> topics) {
         final var settings = new StoreUpgrade.Settings(wipesTasks(streamsConfig), dslStoresInMemory(streamsConfig), allowUnusedKsml1State, topics);
-        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, movedStores, topology, settings);
+        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, topology, settings);
     }
 
     /**

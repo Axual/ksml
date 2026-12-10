@@ -142,6 +142,8 @@ public final class MovedStores {
         return result;
     }
 
+    // Lists every path, so each branch and merge pair after the key change doubles the paths. Pipelines have few of
+    // them, and the verdict needs the whole path. A topology has no cycles, so the contains check is only a guard
     private void back(Node node, List<Node> path, boolean unsure, List<Path> result) {
         for (final var next : node.successors()) {
             if (!(next instanceof Processor processor) || path.contains(next)) continue;
@@ -268,7 +270,7 @@ public final class MovedStores {
             final var first = moved.getFirst();
             final var sure = stepVerdicts.stream().allMatch(verdict -> verdict.move() == first.move() && verdict.sure());
             for (final var store : step.stores()) {
-                result.merge(store, new MovedStore(store, name, first.topic(), first.move(), sure), (found, other) -> found.sure() || !other.sure() ? found : other);
+                result.merge(store, new MovedStore(store, name, first.topic(), first.move(), sure), (found, other) -> (found.sure() || !other.sure()) ? found : other);
             }
         });
         return List.copyOf(result.values());

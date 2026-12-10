@@ -435,10 +435,10 @@ public abstract class BaseOperation implements StreamOperation {
      */
     protected KStream<Object, Object> markKeyChange(KStream<Object, Object> stream, TopologyBuildContext context) {
         if (!context.markKeyChanges()) return stream;
-        if (name != null) context.registerKeyChange(name + "-key", false);
-        return name != null
-                ? stream.selectKey((key, value) -> key, Named.as(name + "-key"))
-                : stream.selectKey((key, value) -> key);
+        // The parser names every operation, and MovedStores needs the marker's name to see the key change
+        final var markerName = name + "-key";
+        context.registerKeyChange(markerName, false);
+        return stream.selectKey((key, value) -> key, Named.as(markerName));
     }
 
     protected Grouped<Object, Object> groupedOf(StreamDataType k, StreamDataType v, KeyValueStateStoreDefinition store) {

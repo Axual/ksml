@@ -58,7 +58,9 @@ public final class StoreUpgrade {
     private static final String POSITION_FILE_SUFFIX = ".position";
     private static final String SST_FILE_SUFFIX = ".sst";
     private static final String BLOB_FILE_SUFFIX = ".blob";
-    private static final String STORE_PROBLEM = "- Store '";
+    // Each problem is an item of a list in the error message
+    private static final String PROBLEM_PREFIX = "- ";
+    private static final String STORE_PROBLEM = PROBLEM_PREFIX + "Store '";
     private static final String TO_START_EMPTY = " to start it empty.";
     private static final String CHANGELOG_SUFFIX = "-changelog";
     private static final List<String> INTERNAL_TOPIC_SUFFIXES = List.of(CHANGELOG_SUFFIX, "-repartition", "-subscription-registration-topic", "-subscription-response-topic");
@@ -119,6 +121,22 @@ public final class StoreUpgrade {
     }
 
     /**
+     * The stores of the topology that the check looks at.
+     *
+     * @param stores           the stores to check, see {@code TopologyGenerator.upgradeCheckedStores()}
+     * @param pythonStores     the stores among them that are built for Python functions
+     * @param sharedJoinStores the shared stores of stream-stream left and outer joins
+     * @param movedStores      the stores that optimization moved across a repartition topic, see
+     *                         {@code TopologyGenerator.movedStores()}. Their local 1.x state stops the start, also
+     *                         with {@code allowUnusedKsml1State}
+     */
+    public record TopologyStores(Collection<? extends StateStoreDefinition> stores,
+                                 Collection<? extends StateStoreDefinition> pythonStores,
+                                 Collection<SharedJoinStore> sharedJoinStores,
+                                 Collection<MovedStore> movedStores) {
+    }
+
+    /**
      * A store of a Python function whose step topology optimization put on another side of a repartition topic than in
      * KSML 1.x, so its 1.x state is partitioned by another key than the records that reach it now.
      *
@@ -172,32 +190,18 @@ public final class StoreUpgrade {
      * topic of a pipeline that was renamed.
      *
      * @param applicationDirectory the state directory of the application: {@code <state.dir>/<application.id>}
-     * @param stores               the stores to check, see {@code TopologyGenerator.upgradeCheckedStores()}
-     * @param pythonStores         the stores among them that are built for Python functions
-     * @param sharedJoinStores     the shared stores of stream-stream left and outer joins
-     * @param movedStores          the stores that optimization moved across a repartition topic, see
-     *                             {@code TopologyGenerator.movedStores()}. Their local 1.x state, in any task, stops the
-     *                             start, also with {@code allowUnusedKsml1State}, because it is in other partitions than
-     *                             their records. A store that KSML is not sure of only gets a warning. Their changelog
-     *                             topic is no evidence: 2.0 writes it under the same name
+     * @param stores               the stores of the topology to check
      * @param topology             the names of the topology, see {@code TopologyGenerator.upgradeTopologyNames()}
      * @param settings             how the runner starts
      */
-    @SuppressWarnings("java:S107") // The lists of the topology generator, and the settings of the check
-    public static void prepare(Path applicationDirectory,
-                               Collection<? extends StateStoreDefinition> stores,
-                               Collection<? extends StateStoreDefinition> pythonStores,
-                               Collection<SharedJoinStore> sharedJoinStores,
-                               Collection<MovedStore> movedStores,
-                               TopologyNames topology,
-                               Settings settings) {
+    public static void prepare(Path applicationDirectory, TopologyStores stores, TopologyNames topology, Settings settings) {
         final var applicationId = applicationDirectory.getFileName().toString();
         final var firstStart = !Files.exists(applicationDirectory.resolve(MARKER_FILE));
         // A topology without stores loses no state. With an empty or a new state directory the changelog topics are
         // the only place that still has the 1.x state, so the first start stops when it can't list them
         final var checksChangelogs = firstStart && !settings.allowUnusedKsml1State() && !topology.stores().isEmpty();
         final var topics = checksChangelogs ? listTopics(settings) : listTopicsOrWarn(topology, settings);
-        if (firstStart) check(applicationDirectory, stores, pythonStores, sharedJoinStores, movedStores, topology, settings, checksChangelogs ? topics : List.of());
+        if (firstStart) check(applicationDirectory, stores, topology, settings, checksChangelogs ? topics : List.of());
         warnUnusedTopics(applicationId, topology, topics);
     }
 
@@ -243,14 +247,10 @@ public final class StoreUpgrade {
                 unused, prefix);
     }
 
-    private static void check(Path applicationDirectory,
-                              Collection<? extends StateStoreDefinition> stores,
-                              Collection<? extends StateStoreDefinition> pythonStores,
-                              Collection<SharedJoinStore> sharedJoinStores,
-                              Collection<MovedStore> movedStores,
-                              TopologyNames topology,
-                              Settings settings,
-                              Collection<String> topics) {
+    private static void check(Path applicationDirectory, TopologyStores checkedStores, TopologyNames topology, Settings settings, Collection<String> topics) {
+        final var stores = checkedStores.stores();
+        final var pythonStores = checkedStores.pythonStores();
+        final var sharedJoinStores = checkedStores.sharedJoinStores();
         final var marker = applicationDirectory.resolve(MARKER_FILE);
         final var allowUnused = settings.allowUnusedKsml1State();
         final var topologyStores = topology.stores();
@@ -268,7 +268,7 @@ public final class StoreUpgrade {
             throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
         }
         final var unusedChangelogs = unusedKsml1Changelogs(applicationDirectory.getFileName().toString(), topics, topologyStores, ksml1Names, renamedStores, tasks);
-        final var movedProblems = movedProblems(movedStores, applicationDirectory.getFileName().toString(), tasks);
+        final var movedProblems = movedProblems(checkedStores.movedStores(), applicationDirectory.getFileName().toString(), tasks);
         // No 1.x state can exist. Mark the directory, so that the check doesn't later take 2.0 state for 1.x state.
         // The checked stores leave out the stores that Kafka Streams chooses the type of, such as generated stores.
         // Unless dsl.store.suppliers.class makes them in-memory, they are persistent and can get state after a first
@@ -647,7 +647,7 @@ public final class StoreUpgrade {
             if (moved.sure()) {
                 result.add(problem);
             } else {
-                log.warn("KSML may have moved a store. Check the pipeline, and handle the state as the message says when the step moved: {}", problem.substring(2));
+                log.warn("KSML may have moved a store. Check the pipeline, and handle the state as the message says when the step moved: {}", problem.substring(PROBLEM_PREFIX.length()));
             }
         }
         return result;
@@ -662,13 +662,12 @@ public final class StoreUpgrade {
         };
         // No topology.optimization as a way out: without the merge, the steps after convertKey and the like move the other way
         return STORE_PROBLEM + moved.store() + "' has local state in task " + taskNames(storeTasks) + ", from before its step moved."
-                + " With topology optimization, its step '" + moved.step() + "' " + where + ", but KSML 1.x wrote this state, and its changelog topic '" + changelog + "',"
-                + " on records partitioned by another key, so the step would read it from the wrong partitions."
+                + " Its step '" + moved.step() + "' " + where + ", but KSML 1.x wrote this state on records partitioned by another key."
                 + " To start the store empty, delete " + storePaths(moved.store(), storeTasks) + " and the topic '" + changelog + "'."
-                + " To rebuild it, reprocess the input with the Kafka Streams application reset tool."
                 // Only the store directory is not enough: Kafka Streams reads the offset from .checkpoint and skips the restore
                 + " If you are sure that the step did not move, delete the task directories " + taskPaths(storeTasks)
-                + " but not the topic, so that Kafka Streams restores the stores of these tasks; stores with 'logging: false' lose their state.";
+                + " but not the topic; stores with 'logging: false' lose their state."
+                + " For other ways, see 'Steps with a store after a key change move behind the repartition topic' in the upgrade guide.";
     }
 
     private static String taskPaths(List<Path> tasks) {

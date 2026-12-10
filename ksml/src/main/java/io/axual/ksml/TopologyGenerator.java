@@ -307,9 +307,10 @@ public class TopologyGenerator implements AutoCloseable {
             if (e.getMessage() != null && e.getMessage().contains("-repartition-filter is already added")) {
                 throw new TopologyException("A grouped stream that needs a repartition, for example after groupBy, can not be used in a cogroup and also in another operation when topology.optimization is not all. Use a separate groupBy for each. " + e.getMessage());
             }
-            // KSML checks the step names, but not the names that it or Kafka Streams derives from them
-            if (e.getMessage() != null && e.getMessage().contains("is already added")) {
-                throw new TopologyException("Two processors got the same name. KSML and Kafka Streams name some processors after a step, with a suffix such as \"-key\", \"-next\" or \"-repartition\", so a step name with such a suffix can clash with them. Rename the step. " + e.getMessage());
+            // KSML checks the step names, but not the names that it or Kafka Streams derives from them. Kafka Streams
+            // also says "Source store ... is already added", which a step name does not cause
+            if (e.getMessage() != null && e.getMessage().contains("Processor ") && e.getMessage().contains("is already added")) {
+                throw new TopologyException("Two steps got the same name. KSML and Kafka Streams name some steps after another step, with a suffix such as \"-key\", \"-next\" or \"-repartition\". Rename the step. " + e.getMessage());
             }
             throw e;
         }
@@ -512,16 +513,19 @@ public class TopologyGenerator implements AutoCloseable {
         });
     }
 
-    // Parsed as Kafka Streams does when it builds the topology
     // Only this optimization moves steps behind a repartition topic
     private boolean mergesRepartitionTopics() {
-        final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
-        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.MERGE_REPARTITION_TOPICS);
+        return hasOptimization(StreamsConfig.MERGE_REPARTITION_TOPICS);
     }
 
     private boolean reusesTableSourceTopics() {
+        return hasOptimization(StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS);
+    }
+
+    // Parsed as Kafka Streams does when it builds the topology
+    private boolean hasOptimization(String name) {
         final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
-        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS);
+        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(name);
     }
 
     private static void addDualStoreNames(DualStoreOperation operation, Set<String> names) {

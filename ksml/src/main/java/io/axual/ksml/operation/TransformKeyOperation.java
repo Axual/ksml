@@ -59,8 +59,7 @@ public class TransformKeyOperation extends BaseOperation {
         final var userMap = new UserKeyTransformer(map, tags);
         final var named = namedOf();
 
-        // Without stores, use selectKey: the optimizer knows that it changes the key, so with optimization 'all' it
-        // gives the steps after it one repartition topic. It does not see a key change in a process step.
+        // Without stores, use selectKey, so the optimizer sees the key change (see BaseOperation.markKeyChange)
         if (mapper.storeNames().isEmpty()) {
             final KStream<Object, Object> output = named != null
                     ? input.stream.selectKey(userMap, named)

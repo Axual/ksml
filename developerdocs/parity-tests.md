@@ -169,7 +169,7 @@ the cases or tests in the last column.
 | F09 | `toStream` with a `mapper` fails on a windowed table | Open | C24b |
 | F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | Open | C22b |
 | F11 | `cogroup` took only one grouped stream | Fixed (#733) | C17 |
-| F12 | `optimization: all` did not merge repartition topics after a KSML `selectKey`, `map` or `flatMap`, because KSML built them with `process()`, which Kafka Streams does not mark as key-changing | Fixed: key operations without stores use `selectKey`, `map` and `flatMap`; with stores KSML adds a `selectKey` that keeps the key after the `process()` step | C41, C55, C56, C57, C58, C59, `KeyChangeOptimizationTest` |
+| F12 | `optimization: all` did not merge repartition topics after a KSML `selectKey`, `map` or `flatMap`, because KSML built them with `process()`, which Kafka Streams does not mark as key-changing | Fixed | C41, C55, C56, C57, C58, C59, `KeyChangeOptimizationTest` |
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
 | F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result. Since #794 a declared window or session store without `retention` gets the retention of its windows (C27c) | Open | C27, C27c |
 | F15 | Error messages hide the real reason of a mistake | Partly fixed (#803): parse errors; errors found while building the topology are still open (u05, u06, u08, u10, u13) | u01, u02 |
@@ -185,8 +185,8 @@ the cases or tests in the last column.
 | F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
 | F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |
 | F27 | The runner did not close Kafka Streams on SIGTERM, so a static member could not join again | Fixed (#750) | C53 (Docker), `RunnerShutdownIT` |
-| F28 | With `optimization: all`, a `transformValue` after `convertKey` crashed on the repartition topic when it changed the value type. KSML built it with `processValues()`, which Kafka Streams does not mark as value-changing ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)), so the optimizer moved it behind the repartition topic | Partly fixed: stateless value steps use `mapValues` and `flatMapValues`. A step with stores that changes the value type still fails, as in Kafka Streams, now also after `selectKey`, `map` and `flatMap` (F12); the upgrade guide says to add a `repartition` step | C54, `KeyChangeOptimizationTest` |
-| F29 | With `optimization: all`, where `punctuate` after a key change runs depends on a `name:` in the definition of a later step up to the `groupByKey` or join. Without one it runs behind the repartition topic, with one before it. So adding or removing such a `name:` moves `punctuate` and its stores to other partitions, and the one-time check of moved stores does not see it | Open: documented in the operation reference | `KeyChangeOptimizationTest` |
+| F28 | With `optimization: all`, a `transformValue` after `convertKey` crashed on the repartition topic when it changed the value type. KSML built it with `processValues()`, which Kafka Streams does not mark as value-changing ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)), so the optimizer moved it behind the repartition topic | Partly fixed: steps with stores still fail, as in Kafka Streams | C54, `KeyChangeOptimizationTest` |
+| F29 | With `optimization: all`, a `name:` on a later step decides if `punctuate` after a key change runs before or behind the repartition topic, so adding or removing it moves the stores of `punctuate` to other partitions | Open | `KeyChangeOptimizationTest` |
 
 ## Add a case
 

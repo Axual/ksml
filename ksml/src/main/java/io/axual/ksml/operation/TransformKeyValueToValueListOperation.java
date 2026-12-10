@@ -67,8 +67,8 @@ public class TransformKeyValueToValueListOperation extends BaseOperation {
         final var userMap = new UserKeyValueToValueListTransformer(map, tags);
         final var named = namedOf();
 
-        // Without stores, use flatMapValues: the optimizer knows that it changes the value, so with optimization 'all'
-        // it keeps this step before a repartition topic. It moves a processValues step behind it (KAFKA-19668).
+        // Without stores, use flatMapValues, so the optimizer sees the value change and keeps this step before a
+        // repartition topic. It moves a processValues step behind it (KAFKA-19668)
         if (mapper.storeNames().isEmpty()) {
             final KStream<Object, Object> output = named != null
                     ? input.stream.flatMapValues(userMap, named)
