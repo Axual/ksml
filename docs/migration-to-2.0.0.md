@@ -19,7 +19,7 @@ Before you upgrade, check each item below:
 * If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns `"5"` into a number), that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
 * If Python code reads or writes a Protobuf `oneof` by its name, use the names of its members instead. See [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
 * If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
-* If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off), check that the subject of each output topic has a version with the same fields as the `.proto` file of KSML. See [Protobuf topics that KSML does not own get the id of the matching version](#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version).
+* If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no `find-latest: true` and no `artifact.version`), check that the subject of each output topic has a version with the same fields as the `.proto` file of KSML. See [Protobuf topics that KSML does not own get the id of the matching version](#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version).
 * If a pipeline joins streams or tables with Protobuf keys, check that it still starts. Some joins of keys from a source topic with keys that KSML wrote now stop at startup. See [Joins of Protobuf keys of two writers stop at startup](#joins-of-protobuf-keys-of-two-writers-stop-at-startup).
 * With the KSML Helm chart, remove your own volume on `/tmp`. The chart now mounts one. See [The Helm chart mounts an in-memory `/tmp`](#the-helm-chart-mounts-an-in-memory-tmp).
 * Fix any typo'd keys in your runner config, because unknown keys now fail at startup again.
@@ -138,7 +138,7 @@ If you deliberately want the header-based id format instead, set `apicurio.regis
 
 ### Resolving pre-registered schemas (issue #290)
 
-KSML keeps defaulting `apicurio.registry.find-latest` to `true`, so that with auto-register disabled and a pre-registered schema, the serializer resolves the artifact by its coordinates instead of by its content. This is the same default that was introduced in KSML 1.3.0, and it keeps working on Apicurio v3. You do not need to change anything for this. If you had set `find-latest` yourself, KSML still respects your value.
+KSML keeps defaulting `apicurio.registry.find-latest` to `true` for `apicurio_avro` (Avro only), so that with auto-register disabled and a pre-registered schema, the serializer resolves the artifact by its coordinates instead of by its content. This is the same default that was introduced in KSML 1.3.0, and it keeps working on Apicurio v3. You do not need to change anything for this. If you had set `find-latest` yourself, KSML still respects your value.
 
 ### TLS and mutual TLS settings
 
@@ -290,7 +290,12 @@ Java code that uses the Confluent Protobuf module gets `http.read.timeout.ms` an
 
 ### Protobuf topics that KSML does not own get the id of the matching version
 
-Breaking change. When a Protobuf notation may not register schemas (`apicurio.registry.auto-register: false` or `auto.register.schemas: false`), KSML now reads the registered versions of the subject of each output topic at startup. It writes the id of the newest version that has the shape of its local message. Before, the serializer looked the schema up by its text, and failed when the owner had registered another text, or wrote the id of the newest version with `find-latest`.
+Breaking change. This applies when a Protobuf notation may not register schemas and does not pick the version in another way:
+
+* `apicurio_protobuf` with `apicurio.registry.auto-register: false` (the default), without `apicurio.registry.find-latest: true` and without `apicurio.registry.artifact.version`.
+* `confluent_protobuf`, in Java code that uses the Confluent Protobuf module, with `auto.register.schemas: false`, without `use.latest.version`, `use.schema.id`, `use.schema.guid` and `use.latest.with.metadata`.
+
+KSML now reads the registered versions of the subject of each output topic at startup. It writes the id of the newest version that has the shape of its local message. Before, the serializer looked the schema up by its text, and failed when the owner had registered another text. With `find-latest: true` nothing changes: KSML still writes the id of the newest version.
 
 KSML now stops at startup when no registered version has the shape of the local message, with an error that names the subject and the first difference. Before the upgrade, check that each output topic has a registered version with the same fields as the `.proto` file of KSML. Java code that uses the Confluent Protobuf module: register schemas with `normalize.schemas: true`. See [Protobuf topics that KSML does not own](reference/configuration-reference.md#protobuf-topics-that-ksml-does-not-own).
 

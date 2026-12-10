@@ -1,0 +1,22 @@
+ksml:
+  definitions:
+    producer: producer.yaml
+    processor: processor.yaml
+  schemaRegistries:
+    apicurio:
+      config:
+        apicurio.registry.url: http://schema-registry:8081/apis/registry/v3
+        apicurio.registry.auto-register: false
+  notations:
+    ap_protobuf:
+      type: apicurio_protobuf
+      schemaRegistry: apicurio
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.protobuf.write.matching.version.test
+  security.protocol: PLAINTEXT
+  acks: all
+  auto.offset.reset: earliest

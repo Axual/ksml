@@ -37,15 +37,21 @@ import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.integration.testutil.KSMLRunnerTestUtil;
+import io.axual.ksml.integration.testutil.KSMLRunnerTestUtil.KSMLRunnerWrapper;
 import io.axual.ksml.integration.testutil.SharedKsmlInfra;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.context.strategy.ContextNameStrategy;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.header.internals.RecordHeaders;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
@@ -56,18 +62,23 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static io.axual.ksml.integration.testutil.KafkaTestUtil.createTopics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /**
  * KSML writes to a topic that it does not own: it picks the newest registered version that has the shape of its
  * local schema and writes the id of that version, in Apicurio Registry and in Confluent Schema Registry. The owner's
- * readers and KSML itself read the records.
+ * readers and KSML itself read the records. The last tests run the KSML runner with a producer and a pipeline.
  */
 class ProtobufWriteMatchingVersionIT {
     private static final String ENTRY = "protobuf_pinned";
@@ -130,6 +141,16 @@ class ProtobufWriteMatchingVersionIT {
     @AfterAll
     static void stopRegistries() {
         if (confluent != null) confluent.stop();
+    }
+
+    @TempDir
+    Path workDirectory;
+
+    private KSMLRunnerWrapper runner;
+
+    @AfterEach
+    void stopRunner() {
+        if (runner != null) runner.stop();
     }
 
     // --- Apicurio --------------------------------------------------------------------------------
@@ -257,6 +278,72 @@ class ProtobufWriteMatchingVersionIT {
         assertThat(idOf(bytes)).isEqualTo(v1);
     }
 
+    // --- The KSML runner -------------------------------------------------------------------------
+
+    @Test
+    void runnerWritesTheIdOfTheMatchingVersionFromAProducerAndAPipeline() throws Exception {
+        final var produced = topic();
+        final var output = topic();
+        final var producedV1 = apicurioRegister(produced + "-value", OWNER_V1).path("contentId").asLong();
+        apicurioRegister(produced + "-value", OWNER_V2);
+        final var outputV1 = apicurioRegister(output + "-value", OWNER_V1).path("contentId").asLong();
+        apicurioRegister(output + "-value", OWNER_V2);
+
+        runner = startRunner(produced, output);
+
+        final var fromPipeline = firstValue(output);
+        assertThat(idOf(fromPipeline)).isEqualTo(outputV1);
+        assertReadable(output, fromPipeline);
+        assertThat(idOf(firstValue(produced))).isEqualTo(producedV1);
+    }
+
+    @Test
+    void runnerStopsWhenTheOnlyMatchingVersionOfAnOutputTopicIsDisabled() throws Exception {
+        final var produced = topic();
+        final var output = topic();
+        apicurioRegister(produced + "-value", OWNER_V1);
+        apicurioRegister(output + "-value", OWNER_V1);
+        apicurioRegister(output + "-value", OWNER_V2);
+        disableApicurioVersion(output + "-value", "1");
+
+        runner = startRunner(produced, output);
+
+        assertThat(runner.waitForExit(Duration.ofSeconds(90))).as("KSML stops at startup").isPresent();
+        assertThat(Files.readString(workDirectory.resolve("ksml.log")))
+                .contains("can not write the value of a record to topic " + output)
+                .contains("artifact '" + output + "-value'");
+    }
+
+    private KSMLRunnerWrapper startRunner(String produced, String output) throws Exception {
+        final var bootstrapServers = SharedKsmlInfra.kafka().getBootstrapServers();
+        createTopics(bootstrapServers, List.of(produced, output));
+        final var configPath = KSMLRunnerTestUtil.prepareTestEnvironment(workDirectory, "/protobuf-write-matching-version",
+                new String[]{"producer.yaml", "processor.yaml", "Sensor.proto"}, bootstrapServers, null,
+                new KSMLRunnerTestUtil.SchemaRegistryConfig("http://schema-registry:8081", apicurioUrl("")));
+        for (final var definition : List.of("producer.yaml", "processor.yaml")) {
+            final var path = workDirectory.resolve(definition);
+            Files.writeString(path, Files.readString(path)
+                    .replace("pinned_runner_produced", produced)
+                    .replace("pinned_runner_output", output));
+        }
+        final var result = new KSMLRunnerWrapper(configPath, Map.of(), workDirectory.resolve("ksml.log"));
+        result.start();
+        return result;
+    }
+
+    private static byte[] firstValue(String topic) {
+        final Map<String, Object> config = Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, SharedKsmlInfra.kafka().getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "reader-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        try (var consumer = new KafkaConsumer<>(config, new ByteArrayDeserializer(), new ByteArrayDeserializer())) {
+            consumer.subscribe(List.of(topic));
+            final var records = await().atMost(Duration.ofSeconds(90))
+                    .until(() -> consumer.poll(Duration.ofSeconds(1)), polled -> !polled.isEmpty());
+            return records.iterator().next().value();
+        }
+    }
+
     // --- helpers ---------------------------------------------------------------------------------
 
     private static String topic() {
@@ -349,6 +436,16 @@ class ProtobufWriteMatchingVersionIT {
         body.putObject("firstVersion").putObject("content").put("content", schema).put("contentType", "application/x-protobuf");
         final var response = post(apicurioUrl("/apis/registry/v3/groups/default/artifacts?ifExists=CREATE_VERSION"), "application/json", JSON.writeValueAsString(body));
         return response.path("version");
+    }
+
+    private static void disableApicurioVersion(String artifactId, String version) throws Exception {
+        final var url = apicurioUrl("/apis/registry/v3/groups/default/artifacts/" + artifactId + "/versions/" + version + "/state");
+        final var request = HttpRequest.newBuilder(URI.create(url))
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"state\":\"DISABLED\"}"))
+                .build();
+        final var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("PUT %s: %s", url, response.body()).isBetween(200, 299);
     }
 
     private static long confluentRegister(String subject, String schema) throws Exception {
