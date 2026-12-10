@@ -24,6 +24,8 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorSet;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import io.axual.ksml.data.exception.SchemaException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -31,8 +33,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -237,6 +241,21 @@ class ProtobufMessageIndexTest {
         Files.createSymbolicLink(dir.resolve("order.proto"), Path.of("real/order.proto"));
 
         assertThat(ProtobufMessageIndex.build(dir).find("Order").getFullName()).isEqualTo("shop.Order");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void namesTheReasonWhenASubFolderCanNotBeRead() throws IOException {
+        write("shop/order.proto", "syntax = \"proto3\"; package shop; message Order { string id = 1; }");
+        final var locked = Files.createDirectory(dir.resolve("locked"));
+        Files.setPosixFilePermissions(locked, Set.of());
+        try {
+            assertThatThrownBy(() -> ProtobufMessageIndex.build(dir))
+                    .isInstanceOf(SchemaException.class)
+                    .hasMessageContaining("no permission to read " + locked);
+        } finally {
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 
     @Test

@@ -26,6 +26,7 @@ import io.axual.ksml.data.exception.SchemaException;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
@@ -254,7 +255,8 @@ public final class ProtobufMessageIndex {
                 }
             });
         } catch (IOException e) {
-            throw new SchemaException("Could not read the schema directory " + root + ": " + e.getMessage(), e);
+            final var reason = e instanceof AccessDeniedException ? "no permission to read " + e.getMessage() : e.toString();
+            throw new SchemaException("Could not read the schema directory " + root + ": " + reason, e);
         }
         final List<String> protoFiles = new ArrayList<>();
         final List<String> descriptorSets = new ArrayList<>();

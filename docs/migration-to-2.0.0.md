@@ -256,9 +256,9 @@ Breaking change. The name after `protobuf:` is now the name of a message. Before
 * A short name that fits more than one message. The error lists the messages and proposes a longer name.
 * Two files that declare the same full name, also when no stream uses it.
 * A short name while a file of the schema directory does not parse. Full names keep working, and KSML logs a warning for the file.
-* A proto2 group or an `edition` line in a `.proto` file. Use a descriptor set (`.desc`) made with `protoc --include_imports --descriptor_set_out` instead.
+* A proto2 group or an `edition` line in a `.proto` file, also when no stream uses the file. Use a descriptor set (`.desc`) made with `protoc --include_imports --descriptor_set_out` instead.
 
-Use full names, so that a file added later can not make a name ambiguous. See [Protobuf](reference/data-and-formats-reference.md#protobuf).
+A file added later can make a name ambiguous, also a full name such as `shop.Order` (when the new file declares `com.shop.Order`). Use a full name with a leading dot, such as `protobuf:.shop.Order`, which can never become ambiguous. See [Protobuf](reference/data-and-formats-reference.md#protobuf).
 
 ### Protobuf internal topics and stores do not use the registry
 
