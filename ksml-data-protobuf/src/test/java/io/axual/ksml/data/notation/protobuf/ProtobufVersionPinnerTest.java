@@ -27,6 +27,7 @@ import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import org.apache.kafka.common.serialization.Serializer;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -221,5 +222,23 @@ class ProtobufVersionPinnerTest {
         assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
                 .isInstanceOf(DataException.class)
                 .hasMessage("KSML data error: Notation my_protobuf can not write the value of a record to topic sensors: the schema registry call failed: bad answer");
+    }
+
+    @Test
+    void usesTheMessageOfTheCauseWhenARegistryErrorHasNone() {
+        final var pinner = new FakePinner();
+        pinner.failure = new IllegalStateException(null, new IOException("connection reset"));
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("the schema registry call failed: connection reset");
+    }
+
+    @Test
+    void usesTheClassNameWhenNoCauseOfARegistryErrorHasAMessage() {
+        final var pinner = new FakePinner();
+        pinner.failure = new IllegalStateException();
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("the schema registry call failed: IllegalStateException");
     }
 }

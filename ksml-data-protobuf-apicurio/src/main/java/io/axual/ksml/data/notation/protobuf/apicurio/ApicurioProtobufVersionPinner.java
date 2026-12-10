@@ -28,6 +28,7 @@ import io.apicurio.registry.resolver.client.RegistryClientFacade;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.apicurio.registry.resolver.strategy.ArtifactReferenceResolverStrategy;
 import io.apicurio.registry.resolver.utils.Utils;
+import io.apicurio.registry.rest.client.models.ProblemDetails;
 import io.apicurio.registry.serde.config.IdOption;
 import io.apicurio.registry.serde.config.SerdeConfig;
 import io.apicurio.registry.serde.data.SerdeRecord;
@@ -154,6 +155,22 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
         } catch (RuntimeException e) {
             throw new DataException("Version " + version.version() + " of " + describe(subject) + " can not be parsed: " + e.getMessage(), e);
         }
+    }
+
+    @Override
+    protected String failureText(Exception error) {
+        // The Apicurio client leaves the message empty and puts the answer of the registry in the problem details
+        if (error instanceof ApiException apiException && apiException.getResponseStatusCode() > 0
+                && (error.getMessage() == null || error.getMessage().isBlank())) {
+            final var text = problemText(error);
+            return "HTTP " + apiException.getResponseStatusCode() + (text != null ? " (" + text + ")" : "");
+        }
+        return super.failureText(error);
+    }
+
+    private static String problemText(Exception error) {
+        if (!(error instanceof ProblemDetails problem)) return null;
+        return problem.getDetail() != null ? problem.getDetail() : problem.getTitle();
     }
 
     private void addReferences(Map<String, String> files, List<RegistryArtifactReference> references) {

@@ -27,7 +27,9 @@ import io.apicurio.registry.resolver.client.RegistryArtifactReference;
 import io.apicurio.registry.resolver.client.RegistryClientFacade;
 import io.apicurio.registry.resolver.client.RegistryVersionCoordinates;
 import io.apicurio.registry.rest.client.models.ArtifactReference;
+import io.apicurio.registry.rest.client.models.ProblemDetails;
 import io.apicurio.registry.serde.protobuf.ProtobufKafkaDeserializer;
+import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -226,5 +229,32 @@ class ApicurioProtobufVersionPinnerTest {
         assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
                 .isInstanceOf(RecordSchemaException.class)
                 .hasMessageContaining("artifact 'sensors-value' in group 'default' has no schema versions in the registry");
+    }
+
+    @Test
+    void namesTheHttpStatusAndTheProblemWhenAVersionCanNotBeFetched() {
+        register(V1);
+        final var problem = new ProblemDetails();
+        problem.setTitle("Not found");
+        problem.setDetail("No version '1' found for artifact with ID 'sensors-value' in group 'default'.");
+        doThrow(new ApiExceptionBuilder(() -> problem).withResponseStatusCode(404).build())
+                .when(client).getSchemaByGAV("default", "sensors-value", "1");
+        final var pinner = pinner();
+
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("the schema registry call failed: HTTP 404 (No version '1' found for artifact with ID 'sensors-value' in group 'default'.)");
+    }
+
+    @Test
+    void namesTheHttpStatusWhenAnApicurioErrorHasNoMessage() {
+        register(V1);
+        doThrow(new ApiExceptionBuilder().withResponseStatusCode(409).build())
+                .when(client).getSchemaByGAV("default", "sensors-value", "1");
+        final var pinner = pinner();
+
+        assertThatThrownBy(() -> pinner.pin("sensors", false, LOCAL))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("the schema registry call failed: HTTP 409");
     }
 }

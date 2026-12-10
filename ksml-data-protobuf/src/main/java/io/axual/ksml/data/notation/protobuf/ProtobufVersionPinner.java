@@ -172,8 +172,21 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
         } catch (BaseException e) {
             throw e;
         } catch (Exception e) {
-            throw new DataException(prefix + "the schema registry call failed: " + e.getMessage(), e);
+            throw new DataException(prefix + "the schema registry call failed: " + failureText(e), e);
         }
+    }
+
+    /**
+     * @param error the error of a failed registry call
+     * @return the error in words: the first message in its cause chain, or the class name when no cause has one
+     */
+    protected String failureText(Exception error) {
+        Throwable cause = error;
+        for (var depth = 0; cause != null && depth < 32; depth++) {
+            if (cause.getMessage() != null && !cause.getMessage().isBlank()) return cause.getMessage();
+            cause = cause.getCause();
+        }
+        return error.getClass().getSimpleName();
     }
 
     /**
