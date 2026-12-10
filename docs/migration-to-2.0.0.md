@@ -220,7 +220,7 @@ Breaking change. These definitions now stop KSML at startup:
 
 * A stream of one Protobuf message written to a topic of another Protobuf message, also when both have the same fields, because field numbers and types can differ. Change the value with `convertValue` or a Python function first.
 * A `union` of two Protobuf message types, because the bytes of a record do not say which message they hold. Use one message with a `oneof`.
-* A nested message, such as `Order.Item`, as the key or value type of a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested.
+* A nested message, such as `Order.Item`, written to a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested.
 
 ### A oneof shows under the names of its members
 

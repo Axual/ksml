@@ -100,7 +100,7 @@ class ProtobufWriteChecksTest {
     }
 
     @Test
-    void aNestedMessageAsRecordTypeFailsAtStartup() throws IOException {
+    void writingANestedMessageFailsAtStartup() throws IOException {
         Files.writeString(schemaDirectory.resolve("Basket.proto"), """
                 syntax = "proto3";
                 package shop;

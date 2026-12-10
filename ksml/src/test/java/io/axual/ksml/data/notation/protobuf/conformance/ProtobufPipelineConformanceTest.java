@@ -24,6 +24,8 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.BaseException;
 import org.graalvm.home.Version;
+import org.apache.kafka.common.header.internals.RecordHeaders;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,6 +33,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -278,6 +282,43 @@ class ProtobufPipelineConformanceTest {
                             {"d":"NaN","f":"-Infinity","i32":5,"u64":"5","by":"/w==","s":"t"}"""),
                     ConformanceSchemas.fromJson("scalars3", SCALARS, """
                             {"d":"Infinity","by":"AQL/"}"""));
+        }
+    }
+
+    @Test
+    void apicurioReadsANestedMessage() throws IOException {
+        final var nested = ConformanceSchemas.message("nested", "conformance.Nested");
+        final var inner = ConformanceSchemas.message("nested", "conformance.Nested.Inner");
+        try (var run = start(ConformanceFlavour.APICURIO, "nested", """
+                streams:
+                  input:
+                    topic: input
+                    keyType: string
+                    valueType: protobuf:Nested.Inner
+                  output:
+                    topic: output
+                    keyType: string
+                    valueType: json
+                pipelines:
+                  convert:
+                    from: input
+                    via:
+                      - type: convertValue
+                        into: json
+                    to: output
+                """)) {
+            // The Apicurio serializer can not write a nested message, so register the file with a top-level message
+            // and build the record by hand: magic byte, content id, the simple message name, the message.
+            final var registered = run.registry().producer(false).serialize("input", new RecordHeaders(), DynamicMessage.getDefaultInstance(nested));
+            final long contentId = run.registry().headerReader(false).read(registered, new RecordHeaders()).schemaId();
+            final var value = ConformanceSchemas.fromJson("nested", inner, """
+                    {"name":"n","level":"HIGH"}""");
+            final var ref = new byte[]{0x0a, 5, 'I', 'n', 'n', 'e', 'r'};
+            final var bytes = ByteBuffer.allocate(1 + 4 + 1 + ref.length + value.getSerializedSize())
+                    .put((byte) 0).putInt((int) contentId).put((byte) ref.length).put(ref).put(value.toByteArray()).array();
+            run.produceBytes("input", "k".getBytes(StandardCharsets.UTF_8), bytes);
+
+            assertThat(run.strings("output")).containsExactly("{\"level\":\"HIGH\",\"name\":\"n\"}");
         }
     }
 
