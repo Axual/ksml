@@ -24,7 +24,6 @@ import io.axual.ksml.definition.StateStoreDefinition;
 import io.axual.ksml.definition.WindowStateStoreDefinition;
 import io.axual.ksml.exception.ExecutionException;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.streams.StreamsConfig;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -55,8 +54,6 @@ public final class StoreUpgrade {
     public static final String MARKER_FILE = ".ksml-store-format";
     /** The runner setting that starts without the KSML 1.x state that no store uses. */
     public static final String ALLOW_UNUSED_KSML1_STATE = "allowUnusedKsml1State";
-    /** The topology optimization without the merge of repartition topics, the only optimization that moves steps. */
-    public static final String OPTIMIZATION_WITHOUT_MERGE = StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS + "," + StreamsConfig.SINGLE_STORE_SELF_JOIN;
     private static final String CHECKPOINT_FILE = ".checkpoint";
     private static final String POSITION_FILE_SUFFIX = ".position";
     private static final String SST_FILE_SUFFIX = ".sst";
@@ -663,16 +660,12 @@ public final class StoreUpgrade {
             case BEFORE -> "now runs before the repartition topic '" + moved.repartitionTopic() + "', on records partitioned by an older key";
             case LATER_KEY -> "now runs behind the repartition topic '" + moved.repartitionTopic() + "' after a later key change, on records partitioned by that key";
         };
-        // Without the merge the topic is directly before the groupByKey or join, where only a step that ran before it in 1.x stays
-        final var withoutOptimization = moved.move() == MovedStore.Move.BEHIND
-                ? " To keep the KSML 1.x placement of the step, set 'topology.optimization: " + OPTIMIZATION_WITHOUT_MERGE + "' in the 'kafka' section of the runner configuration."
-                : "";
+        // No topology.optimization as a way out: without the merge, the steps after convertKey and the like move the other way
         return STORE_PROBLEM + moved.store() + "' has local state in task " + taskNames(storeTasks) + ", from before its step moved."
                 + " With topology optimization, its step '" + moved.step() + "' " + where + ", but KSML 1.x wrote this state, and its changelog topic '" + changelog + "',"
                 + " on records partitioned by another key, so the step would read it from the wrong partitions."
                 + " To start the store empty, delete " + storePaths(moved.store(), storeTasks) + " and the topic '" + changelog + "'."
-                + " To rebuild it, reprocess the input with the Kafka Streams application reset tool."
-                + withoutOptimization;
+                + " To rebuild it, reprocess the input with the Kafka Streams application reset tool.";
     }
 
     private static String hasLocalStateIn(List<Path> tasks) {

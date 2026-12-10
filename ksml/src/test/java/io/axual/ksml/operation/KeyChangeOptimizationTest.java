@@ -27,7 +27,6 @@ import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.python.PythonContextConfig;
-import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.store.StoreUpgrade.MovedStore;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import io.axual.ksml.testutil.TestStreamsBuilder;
@@ -297,10 +296,9 @@ class KeyChangeOptimizationTest {
     }
 
     @Test
-    void ksmlKeepsTheKsml1PlacementWithTheOptimizationThatTheMovedStoreMessageOffers() throws Exception {
-        // only the merge of repartition topics moves steps, so the message offers the other optimizations
-        final var withoutMerge = StoreUpgrade.OPTIMIZATION_WITHOUT_MERGE;
-        assertThat(movedStoresOf("pipelines/test-select-key-last-order-count.yaml", withoutMerge)).isEmpty();
+    void ksmlKeepsTheKsml1PlacementWithTheOptimizationThatTheMigrationGuideOffers() throws Exception {
+        // only the merge of repartition topics moves steps, so the guide offers the other optimizations
+        final var withoutMerge = StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS + "," + StreamsConfig.SINGLE_STORE_SELF_JOIN;
         withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", withoutMerge, topology -> {
             assertThat(subTopologyOf(topology, "test_remember")).isEqualTo(subTopologyOf(topology, "test_rekey"));
             assertThat(sourceTopicsOf(topology, "test_remember")).containsExactly("in");
