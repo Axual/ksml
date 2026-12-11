@@ -610,7 +610,6 @@ public class KSMLRunner {
         }
     }
 
-    @SuppressWarnings("java:S106")
     /**
      * Resolves the schema {@code default} for a field from its {@link JsonProperty#defaultValue()}.
      * <p>
@@ -634,6 +633,7 @@ public class KSMLRunner {
         return defaultValue;
     }
 
+    @SuppressWarnings("java:S106")
     private static void printKsmlDefinitionSchema(String filename) {
         // Check if the runner was started with "--schema". If so, then we output the JSON schema to validate the
         // KSML definitions with on stdout and exit

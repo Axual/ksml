@@ -22,8 +22,6 @@ package io.axual.ksml.python;
 
 import lombok.extern.slf4j.Slf4j;
 import org.graalvm.polyglot.PolyglotException;
-import org.graalvm.polyglot.Value;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -459,17 +457,10 @@ class PythonContextTest {
                     """;
             final var fn = pythonContext.registerFunction(pyCode, "try_escape_via_sys_prefix");
 
-            // If the call returns at all, the sandbox has been escaped - fail loudly with
-            // the diagnostic from the guest. If a PolyglotException is thrown, the sandbox
-            // contains the guest and the test passes.
-            Value fnResult;
-            try {
-                fnResult = fn.execute();
-            } catch (PolyglotException expected) {
-                log.debug("Sandbox correctly blocked sys.prefix traversal: {}", expected.getMessage());
-                return;
-            }
-            Assertions.fail("Sandbox escape via sys.prefix succeeded - Python returned: " + fnResult.asString());
+            // If the call returns at all, the sandbox has been escaped.
+            assertThatThrownBy(fn::execute)
+                    .as("Sandbox escape via sys.prefix")
+                    .isInstanceOf(PolyglotException.class);
         }
     }
 

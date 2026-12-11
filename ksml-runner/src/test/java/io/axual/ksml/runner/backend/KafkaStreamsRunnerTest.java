@@ -43,7 +43,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
@@ -71,6 +70,7 @@ import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -769,7 +769,7 @@ class KafkaStreamsRunnerTest {
 
             Awaitility.await("Wait for start() to be called")
                     .atMost(Duration.ofSeconds(30))
-                    .untilAsserted(() -> verify(mockStreams, Mockito.times(1)).start());
+                    .untilAsserted(() -> verify(mockStreams, times(1)).start());
             assertThat(future)
                     .as("Future should not have finished yet")
                     .isNotDone();

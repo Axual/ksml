@@ -33,6 +33,7 @@ import io.axual.ksml.store.StoreType;
 import java.util.ArrayList;
 import java.util.List;
 
+@SuppressWarnings("java:S110") // Same parser hierarchy as every other operation parser
 public class ReduceOperationParser extends OperationParser<ReduceOperation> {
     private static final String DOC = "Operation to reduce a series of records into a single aggregate result";
     private final StructsParser<ReduceOperation> reducerParser;
