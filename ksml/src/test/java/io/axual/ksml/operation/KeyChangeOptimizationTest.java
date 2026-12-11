@@ -56,7 +56,9 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -169,9 +171,126 @@ class KeyChangeOptimizationTest {
     void ksmlTransformValueWithStoreAndOtherValueTypeFailsOnTheRepartitionTopic() throws Exception {
         // Canary for KAFKA-19668, documented in the upgrade guide: a transformValue with stores needs processValues, so
         // the optimizer moves it behind the repartition topic, which gets the json values with the string serde. KSML
-        // 1.x did the same after convertKey. When this fails, update F29 and the upgrade guide.
+        // 1.x ran it before the topic after a selectKey. When this fails, update F29 and the upgrade guide.
+        withKsmlTopology("pipelines/test-select-key-stateful-to-string-count.yaml", topology ->
+                assertThatThrownBy(() -> runOrdersWithAmount(topology, "o1", "o2", "o3")).hasStackTraceContaining("ClassCastException"));
+        // the same after convertKey (F29)
         withKsmlTopology("pipelines/test-convert-key-stateful-to-string-count.yaml", topology ->
                 assertThatThrownBy(() -> runOrdersWithAmount(topology, "{\"id\":1}", "{\"id\":2}", "{\"id\":3}")).hasStackTraceContaining("ClassCastException"));
+    }
+
+    @Test
+    void ksmlRepartitionStepBeforeTransformValueWithOtherValueTypeAvoidsTheFailure() throws Exception {
+        // the fix that the upgrade guide gives: the step runs behind a repartition topic with the serde of its input
+        withKsmlTopology("pipelines/test-select-key-repartition-stateful-to-string-count.yaml", topology -> {
+            assertThat(sourceTopicsOf(topology, "test_remember")).containsExactly("test_by_user-repartition");
+            assertThat(runOrdersWithAmount(topology, "o1", "o2", "o3")).containsExactly(
+                    KeyValue.pair("alice", 1L),
+                    KeyValue.pair("bob", 1L),
+                    KeyValue.pair("alice", 2L));
+        });
+    }
+
+    @Test
+    void ksmlSelectKeyGivesTwoAggregationsOneRepartitionTopic() throws Exception {
+        // F12: KSML's selectKey uses the Kafka Streams selectKey, so the optimizer merges the repartition topics
+        withKsmlTopology("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
+                topology -> assertThat(repartitionTopicsOf(topology)).hasSize(1));
+        withKsmlTopology("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.NO_OPTIMIZATION,
+                topology -> assertThat(repartitionTopicsOf(topology)).hasSize(2));
+    }
+
+    @Test
+    void ksmlSelectKeyWithStoreGivesTwoAggregationsOneRepartitionTopic() throws Exception {
+        // a key mapper with stores needs process(), which the optimizer does not see as a key change, so KSML marks
+        // the key change after it. The step and its store stay before the repartition topic.
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(repartitionTopicsOf(topology)).hasSize(1);
+            assertThat(sourceTopicsOf(topology, "test_rekey")).containsExactly("in");
+        });
+    }
+
+    @Test
+    void ksmlMarksTheKeyChangeOnlyWhenTheOptimizationMergesRepartitionTopics() throws Exception {
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
+                topology -> assertThat(nodeNamesOf(topology)).contains("test_rekey", "test_rekey-key"));
+        // without that optimization each aggregation has its own repartition topic after the step, as in KSML 1.x
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", StreamsConfig.NO_OPTIMIZATION, topology -> {
+            assertThat(nodeNamesOf(topology)).contains("test_rekey").doesNotContain("test_rekey-key");
+            assertThat(repartitionTopicsOf(topology)).hasSize(2);
+            assertThat(sourceTopicsOf(topology, "test_rekey")).containsExactly("in");
+        });
+    }
+
+    @Test
+    void ksmlKeyOperationWithStoreAfterSelectKeyRunsBeforeTheRepartitionTopic() throws Exception {
+        // Without the marker, Kafka Streams fails to build this topology ("Found a null keyChangingChild node"), and
+        // with one aggregation it moves the second key change behind the repartition topic, which is then
+        // partitioned by the first key
+        withKsmlTopology("pipelines/test-select-key-then-store-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(repartitionTopicsOf(topology)).hasSize(1);
+            assertThat(sourceTopicsOf(topology, "test_by_country")).containsExactly("in");
+            assertThat(subTopologyOf(topology, "test_by_country-key")).isEqualTo(subTopologyOf(topology, "test_by_user"));
+        });
+    }
+
+    @Test
+    void ksmlStatefulStepAfterSelectKeyRunsBehindTheRepartitionTopic() throws Exception {
+        // without optimization the step with a store runs before the repartition topic, on records that are still
+        // partitioned by the old key, so the state of one new key can be spread over several partitions
+        withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.NO_OPTIMIZATION, topology -> {
+            assertThat(subTopologyOf(topology, "test_remember")).isEqualTo(subTopologyOf(topology, "test_rekey"));
+            assertThat(subTopologyOf(topology, "test_large")).isEqualTo(subTopologyOf(topology, "test_rekey"));
+        });
+        // with optimization 'all' the optimizer moves it, and the filter, behind the repartition topic, so the step
+        // reads records partitioned by the new key, like in plain Kafka Streams
+        withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(subTopologyOf(topology, "test_remember")).isNotEqualTo(subTopologyOf(topology, "test_rekey"));
+            assertThat(subTopologyOf(topology, "test_large")).isEqualTo(subTopologyOf(topology, "test_remember"));
+            assertThat(sourceTopicsOf(topology, "test_remember")).allMatch(topic -> topic.endsWith("-repartition"));
+            try (final var driver = new TopologyTestDriver(topology, optimizeAll())) {
+                final var in = driver.createInputTopic("in", new StringSerializer(), new StringSerializer());
+                final var out = driver.createOutputTopic("out", new StringDeserializer(), new LongDeserializer());
+                in.pipeInput("o1", "{\"user\":\"alice\",\"amount\":1}");
+                in.pipeInput("o2", "{\"user\":\"bob\",\"amount\":2}");
+                in.pipeInput("o3", "{\"user\":\"alice\",\"amount\":3}");
+                assertThat(out.readKeyValuesToList()).containsExactly(KeyValue.pair("bob", 1L), KeyValue.pair("alice", 1L));
+            }
+        });
+    }
+
+    @Test
+    void ksmlPunctuateAfterSelectKeyIsMovedBehindTheRepartitionTopic() throws Exception {
+        // punctuate uses process() and gets no marker, as in Kafka Streams: the optimizer moves it and its store behind
+        // the repartition topic. Records that it forwards with another key then need a repartition step of their own.
+        withKsmlTopology("pipelines/test-select-key-punctuate-unnamed-count.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(subTopologyOf(topology, "test_emit")).isNotEqualTo(subTopologyOf(topology, "test_by_user"));
+            assertThat(sourceTopicsOf(topology, "test_emit")).allMatch(topic -> topic.endsWith("-repartition"));
+        });
+    }
+
+    @Test
+    void ksmlPunctuateBeforeNamedStepsStaysBeforeTheRepartitionTopic() throws Exception {
+        // With named steps after it, punctuate gets pass-through nodes and a merge, so that it can forward to them by
+        // name. The optimizer does not move steps across the merge, so punctuate stays before the repartition topic.
+        withKsmlTopology("pipelines/test-select-key-punctuate-count.yaml", StreamsConfig.OPTIMIZE, topology -> {
+            assertThat(subTopologyOf(topology, "test_emit")).isEqualTo(subTopologyOf(topology, "test_by_user"));
+            assertThat(sourceTopicsOf(topology, "test_emit")).containsExactly("in");
+        });
+    }
+
+    @Test
+    void ksmlKeepsTheKsml1PlacementWithTheOtherOptimizations() throws Exception {
+        // only the merge of repartition topics moves steps
+        final var withoutMerge = StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS + "," + StreamsConfig.SINGLE_STORE_SELF_JOIN;
+        withKsmlTopology("pipelines/test-select-key-last-order-count.yaml", withoutMerge, topology -> {
+            assertThat(subTopologyOf(topology, "test_remember")).isEqualTo(subTopologyOf(topology, "test_rekey"));
+            assertThat(sourceTopicsOf(topology, "test_remember")).containsExactly("in");
+        });
+        withKsmlTopology("pipelines/test-select-key-with-store-two-aggregations.yaml", withoutMerge, topology -> {
+            assertThat(nodeNamesOf(topology)).contains("test_rekey").doesNotContain("test_rekey-key");
+            assertThat(repartitionTopicsOf(topology)).hasSize(2);
+        });
     }
 
     private interface TopologyCheck {
@@ -253,8 +372,31 @@ class KeyChangeOptimizationTest {
         return props;
     }
 
+    private static Set<String> repartitionTopicsOf(Topology topology) {
+        return topology.describe().subtopologies().stream()
+                .flatMap(subTopology -> subTopology.nodes().stream())
+                .filter(TopologyDescription.Source.class::isInstance)
+                .flatMap(source -> ((TopologyDescription.Source) source).topicSet().stream())
+                .filter(topic -> topic.endsWith("-repartition"))
+                .collect(Collectors.toSet());
+    }
 
+    private static Set<String> sourceTopicsOf(Topology topology, String nodeName) {
+        final var id = subTopologyOf(topology, nodeName);
+        return topology.describe().subtopologies().stream()
+                .filter(subTopology -> subTopology.id() == id)
+                .flatMap(subTopology -> subTopology.nodes().stream())
+                .filter(TopologyDescription.Source.class::isInstance)
+                .flatMap(source -> ((TopologyDescription.Source) source).topicSet().stream())
+                .collect(Collectors.toSet());
+    }
 
+    private static Set<String> nodeNamesOf(Topology topology) {
+        return topology.describe().subtopologies().stream()
+                .flatMap(subTopology -> subTopology.nodes().stream())
+                .map(TopologyDescription.Node::name)
+                .collect(Collectors.toSet());
+    }
 
     private static int subTopologyOf(Topology topology, String nodeName) {
         for (final TopologyDescription.Subtopology subTopology : topology.describe().subtopologies()) {

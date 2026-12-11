@@ -52,7 +52,10 @@ Before you upgrade, check each item below:
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
 * Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; or a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * If you set `topology.optimization: none`, add a `store` to each table that a join or `groupBy` uses. Without one, KSML does not start. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
+* If a pipeline changes the key (`selectKey`, `transformKey`, `mapKey`, `map`, `flatMap` and their long names) and has steps between the key change and a `groupByKey` or join, or reads the stream in two or more `groupByKey` or join steps, wait until the application has no consumer lag before you stop it. Records left in a repartition topic would run through the moved steps again, or be lost. See [Repartition topics after a key change are shared](#repartition-topics-after-a-key-change-are-shared).
+* If a pipeline has a step with a store between a key change and a `groupByKey` or join, choose how to handle that store's 1.x state before you upgrade. KSML does not check this. See [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic).
 * If a pipeline has a `transformValue` or `flatMapValues` without stores after `convertKey` and before a `groupByKey` or another step that repartitions, wait until the application has no consumer lag before you stop it. See [Value steps after `convertKey` stay before the repartition topic](#value-steps-after-convertkey-stay-before-the-repartition-topic).
+* If a pipeline has a `transformValue` or `flatMapValues` whose function uses stores and changes the value type, after a key change and before a `groupByKey` or join, add a `repartition` step before it. Otherwise the application stops on the first record with a `ClassCastException`. See [Value steps with a store that change the value type need a `repartition` step](#value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
 * If you build your own code on top of the KSML libraries, update the Jackson package names.
@@ -60,7 +63,7 @@ Before you upgrade, check each item below:
 * If you extend `OperationProcessor` or `FixedKeyOperationProcessor`, implement `processRecord` instead of `process`.
 * If you create a `TimestampedKeyValueStoreProxy` or `TimestampedWindowStoreProxy` yourself, pass a `LongSupplier` that gives the timestamp of the record that is being processed.
 * If you use `NativeDataObjectMapperWithSchema` or `new PythonDataObjectMapper(true)`, use `PythonDataObjectMapper` with the constructor without a `boolean`.
-* If you create a `TopologyBuildContext` yourself, or call `StoreUtil.getStoreBuilder`, `StoreUtil.materialize` or `StoreUtil.validatedWindowStore`, pass `headersStoreFormat`: `true` when `dsl.store.format` is `HEADERS`, and the same value for the whole topology. If you call `BaseOperation.streamJoinedOf` in a subclass, pass the `TopologyBuildContext` first, and last whether the join has a shared store: `true` for a `leftJoin` or `outerJoin`, `false` for a `join`.
+* If you create a `TopologyBuildContext` yourself, or call `StoreUtil.getStoreBuilder`, `StoreUtil.materialize` or `StoreUtil.validatedWindowStore`, pass `headersStoreFormat`: `true` when `dsl.store.format` is `HEADERS`, and the same value for the whole topology. A `TopologyBuildContext` also needs `markKeyChanges`: `true` when `topology.optimization` includes `merge.repartition.topics`, as `all` does. If you call `BaseOperation.streamJoinedOf` in a subclass, pass the `TopologyBuildContext` first, and last whether the join has a shared store: `true` for a `leftJoin` or `outerJoin`, `false` for a `join`.
 * If you call `StateStoreDefinition.caching()`, handle `null`: it means the definition does not set `caching`.
 * If you call `TimestampedWindowStoreProxy.put(key, ValueAndTimestamp, windowStart)`, call `put(key, value, windowStart, timestamp)` instead. A `ValueAndTimestamp` still compiles as the value, but is then stored inside another `ValueAndTimestamp`.
 
@@ -906,9 +909,77 @@ because both can lose digits.
 
 With `topology.optimization: all`, the default of the runner, Kafka Streams moves a repartition topic directly behind a step that changes the key. In 1.x, it also moved a `transformValue` or `flatMapValues` between `convertKey` and the step that repartitions, such as `groupByKey`, behind the repartition topic, because Kafka Streams does not see that these steps change the value ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)). When the step changed the value type, KSML failed with a `ClassCastException` on the repartition topic.
 
-KSML 2.0.0 builds these steps with the Kafka Streams `mapValues` and `flatMapValues` when the function uses no state stores, so they run before the repartition topic again. A step whose function uses stores still runs behind it, and still fails when it changes the value type. But when a `transformValue` or `flatMapValues` without stores is between `convertKey` and the `groupByKey` or join, all steps there run before the repartition topic, also the steps with a store. Their 1.x state is then in the wrong partitions, so delete the state of these stores, or reset the application.
+KSML 2.0.0 builds these steps with the Kafka Streams `mapValues` and `flatMapValues` when the function uses no state stores, so they run before the repartition topic again. A step whose function uses stores still runs behind it, and still fails when it changes the value type. But when a `transformValue` or `flatMapValues` without stores is between `convertKey` and the `groupByKey` or join, all steps there run before the repartition topic, also the steps with a store. Their 1.x state is then in the wrong partitions, see [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic). For the value type, see [Value steps with a store that change the value type need a `repartition` step](#value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step).
 
 What you need to do: if such a pipeline ran on 1.x, because its step kept the value type, wait until the application has no consumer lag before you stop it. Records that are still in the repartition topic were written before the step, and 2.0.0 no longer runs the step after the topic.
+
+## Value steps with a store that change the value type need a `repartition` step
+
+With `topology.optimization: all`, Kafka Streams moves a `transformValue` or `flatMapValues` whose function uses stores behind the repartition topic of a later `groupByKey` or join, because it does not see that the step changes the value ([KAFKA-19668](https://issues.apache.org/jira/browse/KAFKA-19668)). When the step changes the value type, the repartition topic gets the values from before the step, written with the serde of the new type. The application stops on the first such record, and again after every restart, with an error like this:
+
+```text
+StreamsException: ClassCastException while producing data to topic <application.id>-<step>-repartition.
+The value serializer ... is not compatible to the actual value type: ...
+```
+
+Plain Kafka Streams fails in the same way. After `convertKey` and `convertKeyValue` this also happened in 1.x. After `selectKey`, `transformKey`, `mapKey`, `map`, `flatMap` and their long names it is new in 2.0.0: 1.x built these so that Kafka Streams did not see the key change, and the step ran before the repartition topic. A step that keeps the value type is moved too, but works.
+
+What you need to do: add a `repartition` step directly before the step. The step then runs behind that topic, on records partitioned by the new key, and the topic gets the values with their own serde:
+
+```yaml
+- type: selectKey
+  mapper:
+    resultType: string
+    expression: value["user"]
+- type: repartition            # added
+  name: by_user
+- type: transformValue         # uses a store, json -> string
+  mapper:
+    resultType: string
+    code: last_order.put(key, value)
+    expression: str(value["amount"])
+    stores:
+      - last_order
+- type: groupByKey
+```
+
+The store moves behind the new topic, so after `selectKey` and the other key operations above its 1.x state is in the old partitions. Handle that state as in the table of [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic). To keep the 1.x placement of the step instead, set `topology.optimization: reuse.ktable.source.topics,single.store.self.join`, but first check in that table when this setting can not be used.
+
+## Repartition topics after a key change are shared
+
+A `groupByKey` or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. With `topology.optimization: all`, the default of the runner, Kafka Streams gives all steps after one key change a single repartition topic. It only does that for steps that it knows change the key.
+
+KSML 1.x built its key operations so that Kafka Streams did not see the key change. Two aggregations after one `selectKey` got two repartition topics, and each record was written twice. KSML 2.0.0 builds them so that Kafka Streams sees the key change, so these aggregations share one repartition topic, as in Kafka Streams. With `topology.optimization: all`, a key operation whose function uses stores gets a pass-through step named `<step>-key` after it, which shows Kafka Streams the key change.
+
+What changes for a running application:
+
+* Kafka Streams keeps the repartition topic of the first step and stops reading the others. Records that are still unread in those topics are lost, so wait until the application has no consumer lag before you stop it, for example by stopping the producers first.
+* The sub-topologies and tasks get other numbers, so Kafka Streams rebuilds local state from the changelog topics after the upgrade. This takes time for large stores. The changelog topics keep their names.
+* KSML warns on every start about the repartition topics that no step reads anymore. You can delete them, see [Delete the old topics](#delete-the-old-topics).
+* With `topology.optimization: none`, nothing changes.
+
+## Steps with a store after a key change move behind the repartition topic
+
+With `topology.optimization: all`, Kafka Streams puts the repartition topic directly after the step that changes the key. The steps between the key change and the `groupByKey` or join then run after the repartition topic, as in Kafka Streams. This includes `filter`, `peek` and steps whose function uses a store. The results are the same, but a `filter` now runs after the topic, so the records it drops are still written to it. Records that are still in the repartition topic at the upgrade already went through these steps in 1.x, and 2.0.0 runs them through these steps again. So wait until the application has no consumer lag before you stop it.
+
+For a step with a store, this also changes which records its store sees. In 1.x the step ran before the repartition topic, on records that were still partitioned by the old key. The state of one new key could then be spread over several partitions. For example, a running total per user was split into parts. In 2.0.0 the step runs after the repartition topic, where all records of a key are in one partition, so its state is correct from now on.
+
+The state that 1.x wrote is still in the old partitions. KSML can not move it, because a store holds results, not the records that made them. KSML does not check for this state either: Kafka Streams restores it from the changelog topic into the moved store, in the wrong partitions, without an error. The changelog topic keeps its name, so this also happens with an empty state directory, for example on a new instance, or with the KSML Helm chart when `store.spec` is not set (the default).
+
+After `convertKey`, `convertKeyValue` and `toStream` with a `mapper`, 1.x built the key change so that Kafka Streams saw it, so the steps after them already ran after the repartition topic, and nothing changes for them. In two cases a step with a store after such a key change moves anyway:
+
+* Another key operation follows before the `groupByKey` or join, such as `selectKey`, `mapKey` or `map`. The repartition topic now comes after that key operation. A step with a store between the two key changes, also the key operation itself, now runs before the topic. A step with a store after them runs behind it, on records partitioned by the later key.
+* A `transformValue` or `flatMapValues` without stores is between the key change and the `groupByKey` or join. Kafka Streams now sees that it changes the value, so it keeps the repartition topic directly before the `groupByKey` or join, and the steps with a store run before it. See [Value steps after `convertKey` stay before the repartition topic](#value-steps-after-convertkey-stay-before-the-repartition-topic).
+
+A `convertValue` was a value change in 1.x too, so after it nothing changes.
+
+What you need to do: before the upgrade, look for steps with a store between a key change and a `groupByKey` or join, and choose one of these for each of their stores.
+
+| Situation | What to do | Result |
+|---|---|---|
+| History does not matter, or the store fills itself again (a cache, the last value of a key) | Delete the state of the store: its changelog topic `<application.id>-<store>-changelog`, and its local directory in each task | The store starts empty, in the right partitions |
+| The state must be complete, such as a total since the start | Reset the application with the Kafka Streams application reset tool (`kafka-streams-application-reset`), with the input topics from the earliest offset, and start 2.0.0 | The input is processed again, and the state is correct for the first time. The input topics must still have all records, and the output topics get the results again |
+| You can not change the state now, or the input topic has one partition, so the 1.x state is already in the right place | Set `topology.optimization: reuse.ktable.source.topics,single.store.self.join` in the `kafka` section of the runner configuration. This turns off only `merge.repartition.topics`, the optimization that moves steps. Do not use `none`: it also turns off the other optimizations, and then tables need a `store`. Do not use this setting when the application also has a step with a store after `convertKey`, `convertKeyValue` or `toStream` with a `mapper`, before a `groupByKey` or join: KSML 1.x ran that step behind the repartition topic, and this setting moves it before the topic. KSML does not check this, so the store would read its 1.x state from the wrong partitions | The steps keep their 1.x place, with one repartition topic per step, and the store keeps its 1.x behavior. If you switch back to `topology.optimization: all` later, stop the application and reset it first, as Kafka Streams requires when you turn on optimization for an existing application ([Optimizing Kafka Streams topologies](https://docs.confluent.io/platform/current/streams/developer-guide/optimizing-streams.html)). KSML does not check this switch |
 
 ## Kafka Streams error handlers
 

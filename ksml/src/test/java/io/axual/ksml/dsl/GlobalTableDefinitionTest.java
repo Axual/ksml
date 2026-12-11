@@ -62,7 +62,7 @@ class GlobalTableDefinitionTest {
         final var tableDefinition = new GlobalTableDefinition("topic", stringType, stringType, null, null, null, new KeyValueStateStoreDefinition("storename", stringType, stringType));
         final var resources = new TopologyResources("test");
 
-        try (final var context = new TopologyBuildContext(builder, resources, PythonContextConfig.builder().build(), false)) {
+        try (final var context = new TopologyBuildContext(builder, resources, PythonContextConfig.builder().build(), false, false)) {
             // when it adds itself to Builder
             final var streamWrapper = context.getStreamWrapper(tableDefinition);
 

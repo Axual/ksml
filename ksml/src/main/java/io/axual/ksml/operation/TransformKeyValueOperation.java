@@ -45,10 +45,14 @@ public class TransformKeyValueOperation extends BaseOperation {
 
     @Override
     public BaseStreamWrapper apply(KStreamWrapper input, TopologyBuildContext context) {
-        /*    Kafka Streams method signature:
+        /*    Kafka Streams method signatures:
          *    <KR, VR> KStream<KR, VR> map(
          *          final KeyValueMapper<? super K, ? super V, ? extends KeyValue<? extends KR, ? extends VR>> mapper,
          *          final Named named)
+         *    <KOut, VOut> KStream<KOut, VOut> process(
+         *          final ProcessorSupplier<? super K, ? super V, KOut, VOut> processorSupplier,
+         *          final Named named,
+         *          final String... stateStoreNames)
          */
 
         checkNotNull(mapper, MAPPER_NAME.toLowerCase());
@@ -62,6 +66,16 @@ public class TransformKeyValueOperation extends BaseOperation {
             final var kr = streamDataTypeOf(userTupleType.getUserType(0), true);
             final var vr = streamDataTypeOf(userTupleType.getUserType(1), false);
             final var userMap = new UserKeyValueTransformer(map, tags);
+            final var named = namedOf();
+
+            // Without stores, use map, so the optimizer sees the key change (see BaseOperation.markKeyChange)
+            if (mapper.storeNames().isEmpty()) {
+                final KStream<Object, Object> output = named != null
+                        ? input.stream.map(userMap, named)
+                        : input.stream.map(userMap);
+                return new KStreamWrapper(output, kr, vr);
+            }
+
             final var storeNames = mapper.storeNames().toArray(String[]::new);
             final var supplier = new OperationProcessorSupplier<>(
                     name,
@@ -69,10 +83,9 @@ public class TransformKeyValueOperation extends BaseOperation {
                     (stores, rec) -> userMap.apply(stores, rec.key(), rec.value()),
                     storeNames,
                     storeDefinitions(context, storeNames));
-            final var named = namedOf();
-            final KStream<Object, Object> output = named != null
+            final KStream<Object, Object> output = markKeyChange(named != null
                     ? input.stream.process(supplier, named, storeNames)
-                    : input.stream.process(supplier, storeNames);
+                    : input.stream.process(supplier, storeNames), context);
             return new KStreamWrapper(output, kr, vr);
         }
         throw new ExecutionException("ResultType of keyValueTransformer not defined as a tuple of key and value");

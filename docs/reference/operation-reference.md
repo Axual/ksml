@@ -387,6 +387,19 @@ Converts the value to a different data format.
 
 Grouping and partitioning operations organize data by keys and control how records are distributed across partitions, preparing data for aggregation or improving processing parallelism.
 
+### Repartition topics after a key change
+
+A `groupByKey` or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. With `topology.optimization: all`, the default of the KSML runner, Kafka Streams handles this as follows:
+
+- All `groupByKey` and join steps after one key change share a single repartition topic, so each record is written once.
+- The repartition topic comes directly after the key change. Steps between the key change and the `groupByKey` or join, such as `filter`, `peek` or a step with a store, run after the repartition topic, on records partitioned by the new key. The next point is an exception.
+- When a `convertValue`, or a `transformValue` or `flatMapValues` without stores, is between the key change and the `groupByKey` or join, Kafka Streams does not move the repartition topic: it stays directly before the `groupByKey` or join, all steps before it stay before it, and it is not shared.
+- A `transformValue` or `flatMapValues` with stores runs after the repartition topic. When it changes the value type, the application stops with a `ClassCastException` on the topic, as in Kafka Streams. Add a [`repartition`](#repartition) step before it.
+
+Turning on `topology.optimization: all` for an existing application changes its topology in this way. Kafka Streams requires a stop and an application reset for that change ([Optimizing Kafka Streams topologies](https://docs.confluent.io/platform/current/streams/developer-guide/optimizing-streams.html)), because records can be left in the repartition topics that are no longer read, and the state of moved steps is in other partitions.
+
+The key operations are `selectKey`, `transformKey`, `mapKey`, `map`, `flatMap` and their long names. With `topology.optimization: all`, a key operation whose function uses stores gets a pass-through step named `<step>-key` after it, so that Kafka Streams sees the key change. A `punctuate` step is not a key operation, see [`punctuate`](#punctuate).
+
 ### `groupBy`
 
 Groups records by a new key derived from the record. On a stream, KSML first removes the schema id headers that the record got from the input record, see [Upgrading to 2.0.0](../migration-to-2.0.0.md#schema-id-headers-of-the-input-are-not-written).
@@ -1088,6 +1101,9 @@ stream.
 Kafka Streams schedules the punctuator once for each stream task. With an input topic of 3 partitions, it runs in
 each of the 3 tasks, each with that task's stores.
 
+Kafka Streams does not know which keys a punctuator forwards. When it forwards records with another key and a
+`groupByKey` or join follows, add a [`repartition`](#repartition) step after `punctuate`.
+
 #### Forwarding records
 
 `context.forward(key, value)` sends a record to the next operation, or, when `punctuate` is the last operation, to
@@ -1238,20 +1254,22 @@ The Kafka Streams method depends on whether the function of the step uses state 
 |---|---|---|---|
 | filter | `KStream.processValues()` / `KTable.filter()` | `KStream.processValues()` / `KTable.filter()` | Filter records based on conditions |
 | filterNot | `KStream.processValues()` / `KTable.filterNot()` | `KStream.processValues()` / `KTable.filterNot()` | Filter out matching records |
-| flatMap | `KStream.process()` | `KStream.process()` | Transform one record to multiple records |
+| flatMap | `KStream.flatMap()` | `KStream.process()` | Transform one record to multiple records |
 | flatMapValues | `KStream.flatMapValues()` | `KStream.processValues()` | Transform one value to multiple values |
-| map | `KStream.process()` | `KStream.process()` | Transform both key and value |
-| mapKey | `KStream.process()` | `KStream.process()` | Transform only the key |
+| map | `KStream.map()` | `KStream.process()` | Transform both key and value |
+| mapKey | `KStream.selectKey()` | `KStream.process()` | Transform only the key |
 | mapValues | `KStream.mapValues()` / `KTable.transformValues()` | `KStream.processValues()` / `KTable.transformValues()` | Transform only the value |
-| selectKey | `KStream.process()` | `KStream.process()` | Select new key from record content |
-| transformKey | `KStream.process()` | `KStream.process()` | Transform key using custom function |
+| selectKey | `KStream.selectKey()` | `KStream.process()` | Select new key from record content |
+| transformKey | `KStream.selectKey()` | `KStream.process()` | Transform key using custom function |
 | transformValue | `KStream.mapValues()` / `KTable.transformValues()` | `KStream.processValues()` / `KTable.transformValues()` | Transform value using custom function |
+
+With `topology.optimization: all`, a key operation with stores also gets a pass-through `KStream.selectKey()` step named `<step>-key`, so that Kafka Streams sees the key change. See [Repartition topics after a key change](#repartition-topics-after-a-key-change).
 
 #### Format Conversion Operations
 | KSML Operation | Kafka Streams Method | Purpose |
 |---|---|---|
-| convertKey | `KStream.processValues()` | Convert key data format |
-| convertValue | `KStream.processValues()` | Convert value data format |
+| convertKey | `KStream.selectKey()` | Convert key data format |
+| convertValue | `KStream.mapValues()` | Convert value data format |
 
 #### Grouping & Partitioning Operations
 | KSML Operation | Kafka Streams Method | Purpose |

@@ -221,7 +221,7 @@ public class TopologyGenerator implements AutoCloseable {
                     definition.version() != null ? definition.version() : UNDEFINED,
                     definition.namespace() != null ? definition.namespace() : UNDEFINED);
 
-            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, headersStoreFormat);
+            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, headersStoreFormat, mergesRepartitionTopics());
             buildContexts.add(context);
             generate(definition, context);
             protobufTopics.addAll(context.protobufInternalTopics());
@@ -517,10 +517,19 @@ public class TopologyGenerator implements AutoCloseable {
         });
     }
 
-    // Parsed as Kafka Streams does when it builds the topology
+    // Only this optimization moves steps behind a repartition topic
+    private boolean mergesRepartitionTopics() {
+        return hasOptimization(StreamsConfig.MERGE_REPARTITION_TOPICS);
+    }
+
     private boolean reusesTableSourceTopics() {
+        return hasOptimization(StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS);
+    }
+
+    // Parsed as Kafka Streams does when it builds the topology
+    private boolean hasOptimization(String name) {
         final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
-        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS);
+        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(name);
     }
 
     private static void addDualStoreNames(DualStoreOperation operation, Set<String> names) {

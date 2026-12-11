@@ -509,7 +509,7 @@ class ProtobufInternalTopicsTest {
     void listsTheRepartitionTopicsOfTheOtherOperations(String optimization) {
         run(MORE_OPERATIONS, optimization, true, (generator, driver) -> {
             // A table groupBy writes old and new values together, and the join stores keep the JSON input values
-            assertThat(generator.protobufInternalTopics()).containsExactly(
+            final var expected = new ArrayList<>(List.of(
                     topic("customers_by_key_store-changelog", true, false),
                     topic("join_other-changelog", true, false),
                     topic("join_this-changelog", true, false),
@@ -525,7 +525,10 @@ class ProtobufInternalTopicsTest {
                     topic("test_stream_outer_join_outerJoin-left-repartition", true, false),
                     topic("test_stream_outer_join_outerJoin-right-repartition", true, false),
                     topic("test_stream_table_join_join-repartition", true, false),
-                    topic("test_table_group_by_groupBy-repartition", true, false));
+                    topic("test_table_group_by_groupBy-repartition", true, false)));
+            // With optimization, both joins read keyed_orders through the repartition topic of the first join
+            if (optimization != null) expected.remove(topic("test_stream_outer_join_outerJoin-right-repartition", true, false));
+            assertThat(generator.protobufInternalTopics()).containsExactlyElementsOf(expected);
             assertListedSidesStartWithTheMarker(generator, driver);
         });
     }

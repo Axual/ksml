@@ -256,6 +256,10 @@ final class OperationTestSupport {
         return new KeyTransformerDefinition(genericFunction());
     }
 
+    static KeyTransformerDefinition keyTransformerWithStore(String storeName) {
+        return new KeyTransformerDefinition(genericFunction(UNKNOWN_TYPE, List.of(storeName)));
+    }
+
     static ValueTransformerDefinition valueTransformer() {
         return new ValueTransformerDefinition(genericFunction());
     }
@@ -268,9 +272,18 @@ final class OperationTestSupport {
         return new KeyValueTransformerDefinition(genericFunction(new UserType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE))));
     }
 
+    static KeyValueTransformerDefinition keyValueTransformerWithStore(String storeName) {
+        return new KeyValueTransformerDefinition(genericFunction(new UserType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE)), List.of(storeName)));
+    }
+
     static KeyValueToKeyValueListTransformerDefinition keyValueToKeyValueListTransformer() {
         return new KeyValueToKeyValueListTransformerDefinition(
                 genericFunction(new UserType(new ListType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE)))));
+    }
+
+    static KeyValueToKeyValueListTransformerDefinition keyValueToKeyValueListTransformerWithStore(String storeName) {
+        return new KeyValueToKeyValueListTransformerDefinition(
+                genericFunction(new UserType(new ListType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE))), List.of(storeName)));
     }
 
     static KeyValueToValueListTransformerDefinition keyValueToValueListTransformer() {

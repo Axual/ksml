@@ -60,7 +60,7 @@ class StreamDefinitionTest {
         final var streamDefinition = new StreamDefinition("topic", stringType, stringType, null, null, null);
         final var resources = new TopologyResources("test");
 
-        try (final var context = new TopologyBuildContext(builder, resources, PythonContextConfig.builder().build(), false)) {
+        try (final var context = new TopologyBuildContext(builder, resources, PythonContextConfig.builder().build(), false, false)) {
             // when it adds itself to Builder
             final var streamWrapper = context.getStreamWrapper(streamDefinition);
 

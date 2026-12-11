@@ -23,14 +23,21 @@ package io.axual.ksml.parity;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.common.utils.Bytes;
+import org.apache.kafka.streams.KeyValue;
 import org.apache.kafka.streams.kstream.Consumed;
 import org.apache.kafka.streams.kstream.Grouped;
+import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.kstream.Repartitioned;
+import org.apache.kafka.streams.processor.api.ContextualProcessor;
+import org.apache.kafka.streams.processor.api.Record;
 import org.apache.kafka.streams.state.KeyValueStore;
+import org.apache.kafka.streams.state.Stores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.util.List;
 
 /**
  * Parity cases for the topology as a whole: repartition topics, optimization, changelog topics and errors.
@@ -86,7 +93,6 @@ class TopologyParityTest {
                 .pipe("in", "k1", "{\"user\":\"alice\",\"amount\":1}", 1000)
                 .pipe("in", "k2", "{\"user\":\"bob\",\"amount\":2}", 2000)
                 .pipe("in", "k3", "{\"user\":\"alice\",\"amount\":3}", 3000)
-                .knownDifference("F12", "optimization 'all' does not merge the repartition topics of a KSML selectKey", 1)
                 .check();
     }
 
@@ -105,6 +111,107 @@ class TopologyParityTest {
                 .pipe("in", "{\"id\":2}", "{\"user\":\"bob\"}", 2000)
                 .pipe("in", "{\"id\":1}", "{\"user\":\"alice\"}", 3000)
                 .check();
+    }
+
+    @Test
+    void c56OptimizationMergesRepartitionTopicsAfterMap() {
+        ParityCase.of("C56", "two aggregations on one stream re-keyed with map: optimization 'all' merges the repartition topics")
+                .input("in").output("out_count", Format.STRING, Format.LONG).output("out_reduce").compareShape()
+                .reference(builder -> {
+                    final var rekeyed = builder.stream("in", CONSUMED).map((k, v) -> KeyValue.pair(Json.text(v, "user"), v));
+                    countAndReduce(rekeyed);
+                })
+                .ksml("parity/c56-optimization-map.yaml")
+                .pipe("in", "k1", "{\"user\":\"alice\",\"amount\":1}", 1000)
+                .pipe("in", "k2", "{\"user\":\"bob\",\"amount\":2}", 2000)
+                .pipe("in", "k3", "{\"user\":\"alice\",\"amount\":3}", 3000)
+                .check();
+    }
+
+    @Test
+    void c57OptimizationMergesRepartitionTopicsAfterFlatMap() {
+        ParityCase.of("C57", "two aggregations on one stream re-keyed with flatMap: optimization 'all' merges the repartition topics")
+                .input("in").output("out_count", Format.STRING, Format.LONG).output("out_reduce").compareShape()
+                .reference(builder -> {
+                    final var rekeyed = builder.stream("in", CONSUMED)
+                            .flatMap((k, v) -> List.of(KeyValue.pair(Json.text(v, "user"), v), KeyValue.pair("all", v)));
+                    countAndReduce(rekeyed);
+                })
+                .ksml("parity/c57-optimization-flatmap.yaml")
+                .pipe("in", "k1", "{\"user\":\"alice\",\"amount\":1}", 1000)
+                .pipe("in", "k2", "{\"user\":\"bob\",\"amount\":2}", 2000)
+                .pipe("in", "k3", "{\"user\":\"alice\",\"amount\":3}", 3000)
+                .check();
+    }
+
+    @Test
+    void c58SelectKeyThenTransformValue() {
+        ParityCase.of("C58", "selectKey, then transformValue to another value type, then groupByKey + count: optimization 'all' keeps the value step before the repartition topic")
+                .input("in").output("out", Format.STRING, Format.LONG).compareShape()
+                .reference(builder -> builder.stream("in", CONSUMED)
+                        .selectKey((k, v) -> Json.text(v, "user"))
+                        .mapValues(v -> Json.num(v, "amount"))
+                        .groupByKey(Grouped.with(Serdes.String(), Serdes.Long()))
+                        .count(Materialized.with(Serdes.String(), Serdes.Long()))
+                        .toStream().to("out", Produced.with(Serdes.String(), Serdes.Long())))
+                .ksml("parity/c58-select-key-transform-value.yaml")
+                .pipe("in", "k1", "{\"user\":\"alice\",\"amount\":1}", 1000)
+                .pipe("in", "k2", "{\"user\":\"bob\",\"amount\":2}", 2000)
+                .pipe("in", "k3", "{\"user\":\"alice\",\"amount\":3}", 3000)
+                .check();
+    }
+
+    @Test
+    void c59SelectKeyThenFilter() {
+        ParityCase.of("C59", "selectKey, then filter, then groupByKey + count: optimization 'all' moves the filter behind the repartition topic")
+                .input("in").output("out", Format.STRING, Format.LONG).compareShape()
+                .reference(builder -> builder.stream("in", CONSUMED)
+                        .selectKey((k, v) -> Json.text(v, "user"))
+                        .filter((k, v) -> Json.num(v, "amount") > 1)
+                        .groupByKey(GROUPED)
+                        .count(Materialized.with(Serdes.String(), Serdes.Long()))
+                        .toStream().to("out", Produced.with(Serdes.String(), Serdes.Long())))
+                .ksml("parity/c59-select-key-filter.yaml")
+                .pipe("in", "k1", "{\"user\":\"alice\",\"amount\":1}", 1000)
+                .pipe("in", "k2", "{\"user\":\"bob\",\"amount\":2}", 2000)
+                .pipe("in", "k3", "{\"user\":\"alice\",\"amount\":3}", 3000)
+                .check();
+    }
+
+    @Test
+    void c60OptimizationAfterKeyOperationWithStore() {
+        ParityCase.of("C60", "selectKey, then a key operation with a store, then two aggregations: optimization 'all' puts one repartition topic after the second key change")
+                .input("in").output("out_count", Format.STRING, Format.LONG).output("out_reduce").compareShape()
+                .reference(builder -> {
+                    builder.addStateStore(Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore("seen"), Serdes.String(), Serdes.String()));
+                    final var rekeyed = builder.stream("in", CONSUMED)
+                            .selectKey((k, v) -> Json.text(v, "user"))
+                            .process(() -> new ContextualProcessor<String, String, String, String>() {
+                                @Override
+                                public void process(Record<String, String> rec) {
+                                    context().<KeyValueStore<String, String>>getStateStore("seen").put(rec.key(), rec.value());
+                                    context().forward(rec.withKey(Json.text(rec.value(), "country")));
+                                }
+                            }, "seen")
+                            // Kafka Streams does not see the key change in process() (KAFKA-19668): without this
+                            // selectKey, it fails to build the topology with optimization 'all'
+                            .selectKey((k, v) -> k);
+                    countAndReduce(rekeyed);
+                })
+                .ksml("parity/c60-optimization-key-operation-with-store.yaml")
+                .pipe("in", "k1", "{\"user\":\"alice\",\"country\":\"nl\",\"amount\":1}", 1000)
+                .pipe("in", "k2", "{\"user\":\"bob\",\"country\":\"be\",\"amount\":2}", 2000)
+                .pipe("in", "k3", "{\"user\":\"carol\",\"country\":\"nl\",\"amount\":3}", 3000)
+                .check();
+    }
+
+    private static void countAndReduce(KStream<String, String> rekeyed) {
+        rekeyed.groupByKey(GROUPED).count(Materialized.with(Serdes.String(), Serdes.Long()))
+                .toStream().to("out_count", Produced.with(Serdes.String(), Serdes.Long()));
+        rekeyed.groupByKey(GROUPED)
+                .reduce((v1, v2) -> Json.str(Json.obj().put("amount", Json.num(v1, "amount") + Json.num(v2, "amount"))),
+                        Materialized.with(Serdes.String(), Serdes.String()))
+                .toStream().to("out_reduce", PRODUCED);
     }
 
     @Test
