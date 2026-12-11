@@ -348,4 +348,4 @@ Docker mode. Add a new case to this table.
 | C57 | `TopologyParityTest` | two aggregations on one stream re-keyed with flatMap: optimization 'all' merges the repartition topics |
 | C58 | `TopologyParityTest` | selectKey, then transformValue to another value type, then groupByKey + count: optimization 'all' keeps the value step before the repartition topic |
 | C59 | `TopologyParityTest` | selectKey, then filter, then groupByKey + count: optimization 'all' moves the filter behind the repartition topic |
-| C60 | `TopologyParityTest` | selectKey, then a key operation with a store, then two aggregations: optimization 'all' puts one repartition topic after the second key change |
+| C60 | `TopologyParityTest` | selectKey, then a key operation with a store, then two aggregations: optimization 'all' puts one repartition topic after the second key change. The reference adds a pass-through selectKey by hand, because Kafka Streams can not build this topology without it (KAFKA-19668) |

@@ -46,7 +46,9 @@ import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Named;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.processor.api.ContextualFixedKeyProcessor;
+import org.apache.kafka.streams.processor.api.ContextualProcessor;
 import org.apache.kafka.streams.processor.api.FixedKeyRecord;
+import org.apache.kafka.streams.processor.api.Record;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
@@ -235,6 +237,22 @@ class KeyChangeOptimizationTest {
     }
 
     @Test
+    void keyChangeInProcessAfterSelectKeyFailsToBuild() {
+        // Canary for KAFKA-19668: plain Kafka Streams can not build what the reference of parity case C60 builds
+        // without its pass-through selectKey. When this fails, remove that selectKey from C60, and check whether
+        // KSML still needs the -key marker of BaseOperation.markKeyChange.
+        final var builder = new StreamsBuilder();
+        final var rekeyed = builder.stream("in", Consumed.with(Serdes.String(), Serdes.String()))
+                .selectKey((k, v) -> UserOfOrder.user(v), Named.as("rekey"))
+                .process(CountryOfOrder::new, Named.as("by_country"));
+        rekeyed.groupByKey(Grouped.with("group1", Serdes.String(), Serdes.String()))
+                .count(Named.as("count1"), Materialized.as("count1_store"));
+        rekeyed.groupByKey(Grouped.with("group2", Serdes.String(), Serdes.String()))
+                .count(Named.as("count2"), Materialized.as("count2_store"));
+        assertThatThrownBy(() -> builder.build(optimizeAll())).hasMessageContaining("keyChangingChild");
+    }
+
+    @Test
     void ksmlStatefulStepAfterSelectKeyRunsBehindTheRepartitionTopic() throws Exception {
         // without optimization the step with a store runs before the repartition topic, on records that are still
         // partitioned by the old key, so the state of one new key can be spread over several partitions
@@ -414,6 +432,14 @@ class KeyChangeOptimizationTest {
         @Override
         public void process(FixedKeyRecord<String, String> rec) {
             context().forward(rec.withValue(user(rec.value())));
+        }
+    }
+
+    /** Changes the key to the country of the order, like a KSML key operation whose function uses stores. */
+    private static class CountryOfOrder extends ContextualProcessor<String, String, String, String> {
+        @Override
+        public void process(Record<String, String> rec) {
+            context().forward(rec.withKey(rec.value().replaceAll(".*\"country\":\"([^\"]*)\".*", "$1")));
         }
     }
 

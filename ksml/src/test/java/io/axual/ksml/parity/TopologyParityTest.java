@@ -180,7 +180,7 @@ class TopologyParityTest {
 
     @Test
     void c60OptimizationAfterKeyOperationWithStore() {
-        ParityCase.of("C60", "selectKey, then a key operation with a store, then two aggregations: optimization 'all' puts one repartition topic after the second key change")
+        ParityCase.of("C60", "selectKey, then a key operation with a store, then two aggregations: optimization 'all' puts one repartition topic after the second key change. The reference adds a pass-through selectKey by hand, because Kafka Streams can not build this topology without it (KAFKA-19668)")
                 .input("in").output("out_count", Format.STRING, Format.LONG).output("out_reduce").compareShape()
                 .reference(builder -> {
                     builder.addStateStore(Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore("seen"), Serdes.String(), Serdes.String()));
