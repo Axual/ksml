@@ -373,6 +373,113 @@ class ProtobufPipelineConformanceTest {
 
     @ParameterizedTest
     @EnumSource(ConformanceFlavour.class)
+    void bytesFieldIsPythonBytes(ConformanceFlavour flavour) throws IOException {
+        try (var run = start(flavour, "scalars3", """
+                streams:
+                  input:
+                    topic: input
+                    keyType: string
+                    valueType: protobuf:Scalars3
+                  view:
+                    topic: python_view
+                    keyType: string
+                    valueType: string
+                  output:
+                    topic: output
+                    keyType: string
+                    valueType: protobuf:Scalars3
+                functions:
+                  describe:
+                    type: valueTransformer
+                    globalCode: import base64, hashlib
+                    code: |
+                      by = value["by"]
+                      return " ".join([type(by).__name__, by.decode(), base64.b64encode(by).decode(), hashlib.sha256(by).hexdigest()[:8]])
+                    resultType: string
+                pipelines:
+                  view:
+                    from: input
+                    via:
+                      - type: mapValues
+                        mapper: describe
+                    to: view
+                  bytearray:
+                    from: input
+                    via:
+                      - type: mapValues
+                        mapper:
+                          expression: '{"by": bytearray(value["by"]) + b"!"}'
+                          resultType: protobuf:Scalars3
+                    to: output
+                  list:
+                    from: input
+                    via:
+                      - type: mapValues
+                        mapper:
+                          expression: '{"by": list(value["by"])}'
+                          resultType: protobuf:Scalars3
+                    to: output
+                """)) {
+            run.produce("input", "k", ConformanceSchemas.fromJson("scalars3", SCALARS, """
+                    {"by":"aGk="}"""));
+
+            assertThat(run.strings("python_view")).containsExactly("bytes hi aGk= 8f434346");
+            assertThat(values(run, "output", SCALARS)).containsExactlyInAnyOrder(
+                    ConformanceSchemas.fromJson("scalars3", SCALARS, """
+                            {"by":"aGkh"}"""),
+                    ConformanceSchemas.fromJson("scalars3", SCALARS, """
+                            {"by":"aGk="}"""));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConformanceFlavour.class)
+    void avroBytesFieldIsPythonBytes(ConformanceFlavour flavour) throws IOException {
+        try (var run = start(flavour, KEYS, """
+                streams:
+                  input:
+                    topic: input
+                    keyType: string
+                    valueType: json
+                  blobs:
+                    topic: blobs
+                    keyType: string
+                    valueType: avro:BlobAvro
+                  view:
+                    topic: python_view
+                    keyType: string
+                    valueType: string
+                functions:
+                  to_blob:
+                    type: valueTransformer
+                    globalCode: import hashlib
+                    expression: '{"item": value["item"], "data": hashlib.sha256(value["item"].encode()).digest()}'
+                    resultType: avro:BlobAvro
+                pipelines:
+                  write:
+                    from: input
+                    via:
+                      - type: mapValues
+                        mapper: to_blob
+                    to: blobs
+                  read:
+                    from: blobs
+                    via:
+                      - type: mapValues
+                        mapper:
+                          expression: type(value["data"]).__name__ + " " + value["data"].hex()[:8]
+                          resultType: string
+                    to: view
+                """)) {
+            run.produceString("input", "k", """
+                    {"item":"hi"}""");
+
+            assertThat(run.strings("python_view")).containsExactly("bytes 8f434346");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConformanceFlavour.class)
     void avroToProtobuf(ConformanceFlavour flavour) throws IOException {
         try (var run = start(flavour, KEYS, """
                 streams:

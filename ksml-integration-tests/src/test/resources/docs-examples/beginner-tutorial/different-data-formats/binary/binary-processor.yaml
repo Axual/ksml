@@ -15,8 +15,8 @@ functions:
     type: valueTransformer
     code: |
       # Simple binary manipulation: increment the first data byte
-      if isinstance(value, list) and len(value) > 0:
-        modified = list(value)
+      if isinstance(value, bytes) and len(value) > 0:
+        modified = bytearray(value)  # bytes can not be changed, a bytearray can
         modified[0] = (modified[0] + 1) % 256  # Increment and wrap at 256
         result = modified
       else:

@@ -1,0 +1,9 @@
+{
+  "type": "record",
+  "name": "BlobAvro",
+  "namespace": "conformance",
+  "fields": [
+    {"name": "item", "type": "string"},
+    {"name": "data", "type": "bytes"}
+  ]
+}

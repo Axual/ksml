@@ -114,7 +114,7 @@ public abstract class AbstractStateStoreProxy<T extends StateStore> implements S
         } catch (DataException e) {
             // Only bytes, a list or a tuple for a bytes store is read element by element; there an int is out of range
             if (isByteElements(container, object))
-                throw PythonErrors.valueError(storeError(role) + " has an int out of range for " + type + " (-128 to 255)", e);
+                throw PythonErrors.valueError(storeError(role) + " has an int out of range for " + type + " (0 to 255)", e);
             throw kindError(role, type, typeName(object));
         } catch (ClassCastException _) {
             throw kindError(role, type, typeName(object));

@@ -36,7 +36,7 @@ pipelines:
               headers = dict()
               for header in metadata["headers"]:
                 if isinstance(header, dict):
-                  headers[header["key"]] = to_hex(header["value"]) if isinstance(header["value"], list) else header["value"]
+                  headers[header["key"]] = to_hex(header["value"]) if isinstance(header["value"], bytes) else header["value"]
             else:
               headers = metadata["headers"]
             timestamp = f'{metadata["timestamp"]} ({dt.strftime("%d-%m-%Y @ %H:%M:%S")})'

@@ -951,7 +951,7 @@ streams:
     valueType: protobuf:shop.Order
 ```
 
-A `bytes` field takes Python `bytes`, or a text with base64. KSML reads every text for a `bytes` field as base64, so a
+A `bytes` field reaches Python as `bytes`. It takes Python `bytes`, a `bytearray`, a list of numbers from 0 to 255, or a text with base64. KSML reads every text for a `bytes` field as base64, so a
 Python function that wants to write raw bytes must return `bytes`, not a string. For example, the text `"test"` is
 valid base64, so KSML writes it as 3 other bytes, without an error. Return `b"test"` to write the 4 bytes of `test`.
 
@@ -1014,6 +1014,65 @@ and KSML asks again after 5 minutes. When the registry can not be reached, KSML 
 the check with `warn`, and tries again after 5 minutes. Records with a Confluent schema GUID instead of a schema id are
 read without the check. A producer's schema that KSML can not parse is logged once with a warning, and its records are
 read with the `.proto` of the stream.
+
+#### Fields that the message does not have
+
+When KSML writes a Protobuf record, the data can have fields that the message does not have, for example a Python
+dict with a key too many, or an Avro or JSON record with more fields. The setting `extraFields` of the notation says
+what KSML does with them:
+
+- `fail` (the default): the record fails and follows the error handler, and is counted in
+  `ksml_protobuf_errors_total` with the reason `extra-field`. The error lists all such fields in one line:
+  `Protobuf message shop.Order has no fields [cnt]`.
+- `drop`: KSML writes the record without these fields. It logs the fields once, then at most one line a minute with
+  the number of records, and counts the records in `ksml_protobuf_dropped_fields_total` with the reason
+  `extra-field`.
+
+The keys `@descriptor` and `@unknown`, and `@type` and `@schema` that 1.x code may still set, are never such fields.
+
+When the fields of the data are known at startup, for example a stream with an Avro `.avsc` schema that goes to a
+Protobuf `to`, KSML checks them at startup. With `fail` KSML then stops with the same error, and with `drop` it logs
+the fields that it will drop.
+
+To choose per stream, define two notations of the same type in `ksml-runner.yaml`, and pick one in the `valueType`:
+
+```yaml
+ksml:
+  notations:
+    protobuf:
+      type: apicurio_protobuf
+      schemaRegistry: apicurio
+    protobuf_lenient:
+      type: apicurio_protobuf
+      schemaRegistry: apicurio
+      extraFields: drop
+```
+
+```yaml
+streams:
+  orders:
+    topic: orders
+    valueType: protobuf:shop.Order           # fails a record with extra fields
+  order_summaries:
+    topic: order-summaries
+    valueType: protobuf_lenient:shop.Summary # drops the extra fields
+```
+
+On Axual Cloud only the defaults are set (`extraFields: fail`). To drop fields there, add a `mapValues` step before
+the `to` that keeps only the fields of the target message:
+
+```yaml
+- type: mapValues
+  mapper:
+    expression: '{k: v for k, v in value.items() if k in ("id", "total")}'
+    resultType: protobuf:shop.Summary
+```
+
+A field of a newer version of the same message is not an extra field. When the data comes from the same message,
+with the same full name, and has a field number that the target does not have, KSML writes it as an unknown field of
+the target, with the number and the type of the source, and `extraFields` does not apply. This also works after a
+Python function that changes the dict it got, but not after one that builds a new dict. When the target has that
+number with another type, the record fails.
 
 ### XML
 

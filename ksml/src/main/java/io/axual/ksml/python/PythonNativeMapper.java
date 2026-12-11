@@ -31,16 +31,15 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.ListType;
 import io.axual.ksml.data.type.TupleType;
-import io.axual.ksml.data.util.MapUtil;
 import io.axual.ksml.data.util.NumericRangeChecker;
 import io.axual.ksml.data.value.Tuple;
 import io.axual.ksml.proxy.base.AbstractProxy;
-import io.axual.ksml.util.ExecutionUtil;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
 
-import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -112,17 +111,15 @@ public class PythonNativeMapper {
         if (object.isBoolean()) return object.asBoolean();
         if (object.isNumber()) return polyglotNumberToNative(expected, object);
         if (object.isString()) return object.asString();
+        // A Python bytes, bytearray or memoryview
+        if (object.hasBufferElements()) return bufferToByteArray(object);
         if (object.hasArrayElements()) {
             final var result = polyglotArrayToNative(expected, object);
             if (result != null)
                 return result;
         }
         // By default, try to decode a dict as a struct
-        if (object.hasHashEntries()) {
-            final var result = polyglotMapToNative(object);
-            if (result != null)
-                return result;
-        }
+        if (object.hasHashEntries()) return polyglotMapToNative(object);
 
         throw new DataException("Can not convert Python dataType to DataObject: "
                 + object.getClass().getSimpleName()
@@ -180,24 +177,28 @@ public class PythonNativeMapper {
         return null;
     }
 
+    private static byte[] bufferToByteArray(Value object) {
+        final var size = object.getBufferSize();
+        if (size > Integer.MAX_VALUE) throw new DataException("Python bytes of " + size + " bytes are too large");
+        final var bytes = new byte[(int) size];
+        object.readBuffer(0, bytes, 0, bytes.length);
+        return bytes;
+    }
+
     /**
-     * Converts a Python array to a Java {@code byte[]}, accepting both signed and unsigned Python byte values.
+     * Converts a Python list of numbers from 0 to 255 to a Java {@code byte[]}.
      */
     private Object polyglotArrayToByteArray(Value object) {
         final var bytes = new byte[(int) object.getArraySize()];
         for (var index = 0; index < object.getArraySize(); index++) {
-            // Raw byte arrays are conventionally written using either signed (-128..127) or
-            // unsigned (0..255) representation in Python, so we accept both. Out-of-range values
-            // (e.g. 300) would otherwise silently truncate to a wrong byte (300 → 44).
-            // An element that is not an int fails in asInt with ClassCastException
             final var item = object.getArrayElement(index);
-            final var element = item.fitsInInt() || !item.fitsInBigInteger() ? item.asInt() : null;
-            if (element == null || element < Byte.MIN_VALUE || element > NumericRangeChecker.UNSIGNED_BYTE_MAX_VALUE) {
+            final var element = item.isNumber() && !item.isBoolean() && !isFloatingPoint(item) && item.fitsInInt() ? item.asInt() : -1;
+            if (element < 0 || element > NumericRangeChecker.UNSIGNED_BYTE_MAX_VALUE) {
                 throw new DataException("Python value " + item + " at index " + index
-                        + " does not fit in a byte (allowed range: " + (int) Byte.MIN_VALUE + ".."
-                        + NumericRangeChecker.UNSIGNED_BYTE_MAX_VALUE + ")");
+                        + " is not a byte: use bytes, a bytearray or a list of numbers from 0 to "
+                        + NumericRangeChecker.UNSIGNED_BYTE_MAX_VALUE);
             }
-            bytes[index] = element.byteValue();
+            bytes[index] = (byte) element;
         }
         return bytes;
     }
@@ -226,9 +227,41 @@ public class PythonNativeMapper {
         return result;
     }
 
-    @Nullable
     private Map<String, Object> polyglotMapToNative(Value object) {
-        return ExecutionUtil.tryThis(() -> MapUtil.stringKeys(object.as(Map.class)));
+        final var result = new LinkedHashMap<String, Object>();
+        final var entries = object.getHashEntriesIterator();
+        while (entries.hasIteratorNextElement()) {
+            final var entry = entries.getIteratorNextElement();
+            final var key = entry.getArrayElement(0);
+            result.put(key.isString() ? key.asString() : String.valueOf(nestedToNative(key)), nestedToNative(entry.getArrayElement(1)));
+        }
+        return result;
+    }
+
+    // A value inside a dict or list, whose type KSML core checks later. A number becomes the smallest of Integer and Long
+    private Object nestedToNative(Value object) {
+        if (object.isNull()) return null;
+        if (object.isBoolean()) return object.asBoolean();
+        if (object.isNumber()) {
+            if (isFloatingPoint(object)) return object.asDouble();
+            if (object.fitsInInt()) return object.asInt();
+            if (object.fitsInLong()) return object.asLong();
+            throw new DataException("Python value " + object + " does not fit in a long");
+        }
+        if (object.isString()) return object.asString();
+        if (object.hasBufferElements()) return bufferToByteArray(object);
+        if (object.hasHashEntries()) return polyglotMapToNative(object);
+        if (object.hasArrayElements()) {
+            final var result = new ArrayList<>((int) object.getArraySize());
+            for (var index = 0; index < object.getArraySize(); index++) result.add(nestedToNative(object.getArrayElement(index)));
+            return result;
+        }
+        throw new DataException("Can not convert Python value of type " + typeName(object));
+    }
+
+    private static String typeName(Value object) {
+        final var type = object.getMetaObject();
+        return type != null ? type.getMetaSimpleName() : object.toString();
     }
 
     /**
@@ -253,12 +286,7 @@ public class PythonNativeMapper {
         final var types = TYPES_BY_CONTEXT.computeIfAbsent(context, PythonTypes::of);
         if (object == null) return types.none();
         return switch (object) {
-            case byte[] value -> {
-                final var pyList = types.list().execute();
-                for (byte b : value)
-                    pyList.invokeMember("append", b >= 0 ? (short) b : (short) (256 + b));
-                yield pyList;
-            }
+            case byte[] value -> types.bytes(value);
             case List<?> value -> {
                 final var pyList = types.list().execute();
                 for (var element : value)
@@ -282,16 +310,21 @@ public class PythonNativeMapper {
      * @return a Python {@code bytes} object
      */
     public Value toPythonBytes(Context context, byte[] value) {
-        return TYPES_BY_CONTEXT.computeIfAbsent(context, PythonTypes::of).bytes().execute(toRealPythonValue(context, value));
+        return TYPES_BY_CONTEXT.computeIfAbsent(context, PythonTypes::of).bytes(value);
     }
 
-    private record PythonTypes(Value dict, Value list, Value bytes, Value none) {
+    private record PythonTypes(Value dict, Value list, Value latin1Encode, Value none) {
         static PythonTypes of(Context context) {
             return new PythonTypes(
                     context.eval(PythonContext.PYTHON, "dict"),
                     context.eval(PythonContext.PYTHON, "list"),
-                    context.eval(PythonContext.PYTHON, "bytes"),
+                    context.eval(PythonContext.PYTHON, "lambda text: text.encode('latin-1')"),
                     context.eval(PythonContext.PYTHON, "type(None)").execute());
+        }
+
+        // Latin-1 maps each char to one byte, so this builds the Python bytes in one step, also for large values
+        Value bytes(byte[] value) {
+            return latin1Encode.execute(new String(value, StandardCharsets.ISO_8859_1));
         }
     }
 }
