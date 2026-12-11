@@ -34,6 +34,8 @@ Before starting this tutorial:
     kafka-topics.sh --create --if-not-exists --bootstrap-server broker:9093 --partitions 1 --replication-factor 1 --topic customer_refunds && \
     kafka-topics.sh --create --if-not-exists --bootstrap-server broker:9093 --partitions 1 --replication-factor 1 --topic customer_bonuses && \
     kafka-topics.sh --create --if-not-exists --bootstrap-server broker:9093 --partitions 1 --replication-factor 1 --topic customer_totals && \
+    kafka-topics.sh --create --if-not-exists --bootstrap-server broker:9093 --partitions 1 --replication-factor 1 --topic user_subscriptions && \
+    kafka-topics.sh --create --if-not-exists --bootstrap-server broker:9093 --partitions 1 --replication-factor 1 --topic plan_revenue && \
     ```
 
 ## Core Aggregation Concepts
@@ -119,6 +121,17 @@ aggregator:
     }
   expression: result
   resultType: json
+```
+
+**Adder and Subtractor Functions** (after `groupBy` on a table)
+A record of a table can change. The adder adds the new value of a record to the aggregate, and the subtractor removes the old value. They take the place of the aggregator. In KSML 1.x `value` can be `None`.
+```yaml
+adder:
+  expression: aggregatedValue if value is None else aggregatedValue + value["amount"]  # value: the new value of a record
+  resultType: long
+subtractor:
+  expression: aggregatedValue if value is None else aggregatedValue - value["amount"]  # value: the old value of a record
+  resultType: long
 ```
 
 **Reducer Function** (for reduce operations)
@@ -373,6 +386,26 @@ Both approaches demonstrate the flexibility of the `aggregate` operation. The si
 1. **Initializer**: Creates empty/initial state
 2. **Aggregator**: Updates state with each new value
 3. **Result**: Continuously updated aggregate in state store
+
+## Aggregating a Table
+
+The examples above aggregate streams, where every record is a new event. A table is different: it holds the latest value per key, and a value can change or be deleted. When you aggregate a table, KSML must take the old value out of the aggregate before it adds the new one. That is why `aggregate` after `groupBy` on a table takes an `adder` and a `subtractor` instead of an `aggregator`.
+
+This example keeps the monthly revenue per subscription plan. The `user_subscriptions` table holds the current plan of each user. When a user moves to another plan, the `subtractor` removes the fee from the old plan and the `adder` adds the fee to the new plan. In KSML 1.x the `adder` and the `subtractor` can get `None` as value, for example the `subtractor` for the first subscription of a user, so the example checks for `None`. KSML 1.x does not support deleting a record (a tombstone) in the input table. This is useful for any total that must follow the current state, such as stock per warehouse or users per region.
+
+??? info "Subscriptions producer (click to expand)"
+
+    ```yaml
+    {% include "../../../ksml/src/test/resources/docs-examples/intermediate-tutorial/aggregations/producer-subscriptions.yaml" %}
+    ```
+
+??? info "Revenue per plan processor (click to expand)"
+
+    ```yaml
+    {% include "../../../ksml/src/test/resources/docs-examples/intermediate-tutorial/aggregations/processor-table-aggregate.yaml" %}
+    ```
+
+The `value` of the `adder` and the `subtractor` has the type that the `groupBy` mapper returns (here `json`), while the aggregate is a `long`. A `reduce` after `groupBy` on a table also takes an `adder` and a `subtractor`, but keeps the value type.
 
 ## Windowed Aggregations
 
@@ -686,4 +719,4 @@ Choose the appropriate aggregation type based on your use case, and always consi
 
 ## Further Reading
 
-- [Reference: Stateful Operations](../../reference/operation-reference.md/#stateful-aggregation-operations)
+- [Reference: Stateful Operations](../../reference/operation-reference.md#stateful-aggregation-operations)

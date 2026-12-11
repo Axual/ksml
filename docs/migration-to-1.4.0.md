@@ -1,8 +1,8 @@
 # Upgrading to 1.4.0
 
-KSML 1.4.0 moves the Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) from the Apicurio Registry 2 client to the Apicurio Registry 3 client. To make this possible, it also upgrades Protobuf to 4.x and Wire to 6.x. Nothing else changes: KSML 1.4.0 has the same Kafka, Jackson and GraalVM versions as 1.3.x.
+KSML 1.4.0 moves the Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) from the Apicurio Registry 2 client to the Apicurio Registry 3 client. To make this possible, it also upgrades Protobuf to 4.x and Wire to 6.x. It also upgrades GraalVM from 25.0.2 to 25.6.5.1 for security fixes, which moves your Python code from Python 3.12 to 3.13. KSML 1.4.0 has the same Kafka version as 1.3.x. It upgrades Jackson from 2.22.0 to 2.22.4 for security fixes.
 
-If you do not use an Apicurio notation, you have nothing to do.
+If you do not use an Apicurio notation, only the Python and `errorHandling` changes below can affect you.
 
 ## What to change
 
@@ -12,6 +12,11 @@ If you do not use an Apicurio notation, you have nothing to do.
 * Replace any `apicurio.registry.auto-register.if-exists: RETURN` with a valid v3 value such as `FIND_OR_CREATE_VERSION`.
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
 * Move Apicurio TLS settings from `apicurio.registry.request.ssl.*` to `apicurio.registry.tls.*`.
+* Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
+* If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
+* If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.3 stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
+* If you set `errorHandling.process.handler: continueOnFail`, check that you can lose records: KSML now skips a record when a function or an operation in a pipeline fails, where 1.3 stopped. See [Errors in functions and operations](reference/configuration-reference.md#errors-in-functions-and-operations).
+* If you set `processing.exception.handler` in the `kafka` section, move it to `errorHandling.process`: KSML now sets this Kafka Streams setting itself, and logs a warning that it ignores yours. For example, `LogAndContinueProcessingExceptionHandler` becomes `handler: continueOnFail`.
 
 ## Apicurio Registry 3 in detail
 
@@ -122,3 +127,11 @@ apicurio.registry.tls.keystore.type: JKS             # JKS (default), PKCS12 or 
 ```
 
 KSML checks the TLS settings when it creates the registry client, so some mistakes stop KSML at startup. A wrong file or password shows only at the first registry call.
+
+## Python 3.13 and C extension modules
+
+KSML 1.4.0 runs on GraalVM 25.6.5.1. Your Python code now runs on Python 3.13 instead of 3.12. Python 3.13 removed some old modules, for example `cgi`, `telnetlib`, `imghdr` and `pipes`. Check your Python code and your `modulePath` modules for them.
+
+With `allowNativeAccess: true`, only one Python context in a KSML process can load C extension modules, such as `ctypes`, `sqlite3` and `termios`. Before, `ctypes` worked in every context. KSML creates one context for the pipelines and one for the producers of each definition file, so even one file with both can hit this limit. See [Python Context Configuration](reference/configuration-reference.md#python-context-configuration).
+
+With the default `allowNativeAccess: false`, nothing changes: C extension modules stay blocked.

@@ -47,7 +47,7 @@ public class PythonContextConfig {
     private boolean allowHostSocketAccess = false;
 
     @JsonProperty(value = "allowNativeAccess", required = false, defaultValue = "false")
-    @JsonPropertyDescription("Allow Graal native access / JNI. Default is false.")
+    @JsonPropertyDescription("Allow Graal native access / JNI. Only one Python context can load C extension modules. Default is false.")
     @Builder.Default
     private boolean allowNativeAccess = false;
 

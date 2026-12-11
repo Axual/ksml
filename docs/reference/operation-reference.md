@@ -512,15 +512,24 @@ Aggregates records by key using a custom aggregation function.
 
 #### Parameters
 
-| Parameter     | Type   | Required | Description                                                    |
-|---------------|--------|----------|----------------------------------------------------------------|
-| `initializer` | Object | Yes      | Specifies the initial value for the aggregation                |
-| `aggregator`  | Object | Yes      | Specifies how to combine the current record with the aggregate |
+| Parameter     | Type   | Required                               | Description                                                          |
+|---------------|--------|----------------------------------------|----------------------------------------------------------------------|
+| `initializer` | Object | Yes                                    | Specifies the initial value for the aggregation                      |
+| `aggregator`  | Object | Yes, except after `groupBy` on a table | Specifies how to combine the current record with the aggregate       |
+| `adder`       | Object | Only after `groupBy` on a table        | Specifies how to add the new value of a record to the aggregate      |
+| `subtractor`  | Object | Only after `groupBy` on a table        | Specifies how to remove the old value of a record from the aggregate |
 
-Both `initializer` and `aggregator` can be defined using:
+The `initializer`, `aggregator`, `adder` and `subtractor` can be defined using:
 
 - `expression`: A simple expression
 - `code`: A Python code block
+
+After `groupBy` on a table, a record can change or be deleted, so the aggregate needs an `adder` and a `subtractor`
+instead of an `aggregator`. When a record changes, the `subtractor` removes its old value from the old group, and the
+`adder` adds its new value to the new group. Both get the key, the value (with the value type that the `groupBy`
+mapper returns) and the aggregate. In KSML 1.x the value can be `None`, for example in the `subtractor` for the first
+record of a key, so check for `None`. KSML 1.x does not support deleting a record (a tombstone) in the input table:
+it gives an error. See [Aggregating a table](../tutorials/intermediate/aggregations.md#aggregating-a-table).
 
 #### Example
 
@@ -556,14 +565,19 @@ Combines records with the same key using a reducer function.
 
 #### Parameters
 
-| Parameter | Type   | Required | Description                         |
-|-----------|--------|----------|-------------------------------------|
-| `reducer` | Object | Yes      | Specifies how to combine two values |
+| Parameter    | Type   | Required                        | Description                                           |
+|--------------|--------|---------------------------------|-------------------------------------------------------|
+| `reducer`    | Object | Yes, except after `groupBy` on a table | Specifies how to combine two values            |
+| `adder`      | Object | Only after `groupBy` on a table | Specifies how to add the new value of a record to the result |
+| `subtractor` | Object | Only after `groupBy` on a table | Specifies how to remove the old value of a record from the result |
 
-The `reducer` can be defined using:
+The `reducer`, `adder` and `subtractor` can be defined using:
 
 - `expression`: A simple expression
 - `code`: A Python code block
+
+After `groupBy` on a table, `reduce` uses an `adder` and a `subtractor` instead of a `reducer`, in the same way as
+[`aggregate`](#aggregate). Both get the current result as `value1`. The `adder` gets the new value as `value2`, and the `subtractor` gets the old value. In KSML 1.x `value2` can be `None`, so check for `None`.
 
 #### Example
 

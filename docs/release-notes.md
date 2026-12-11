@@ -46,6 +46,15 @@ This release moves the Apicurio notations to Apicurio Registry 3. Some changes b
 * By default, KSML now registers the named types inside an Avro schema (records and enums) as separate artifacts. KSML 1.3.x apps that read such a topic without a schema name stop with "Undefined schema". Set `apicurio.registry.dereference-schema: true` on the writers, or upgrade the readers first.
 * Fixed: `apicurio_avro` without a schema name can now read a schema that refers to other artifacts.
 * Upgraded Protobuf to 4.x and Wire to 6.x, which the Apicurio 3 Protobuf serde needs.
+* Breaking change: upgraded GraalVM from 25.0.2 to 25.6.5.1 (OpenJDK 25.0.5) for security fixes. Python code now runs on Python 3.13 instead of 3.12, and some old Python modules are gone. See [Upgrading to 1.4.0](migration-to-1.4.0.md).
+* Breaking change: with `allowNativeAccess: true`, only one Python context in a KSML process can load C extension modules such as `ctypes`. See [Upgrading to 1.4.0](migration-to-1.4.0.md).
+* Fixed: when Kafka Streams fails, for example after an error in a Python function, KSML now exits with code 1. Before, it kept running without processing, so Docker or Kubernetes did not restart it.
+* Fixed: on SIGTERM, KSML now commits and closes Kafka Streams before it exits, so records are not processed twice after a restart. See [Stopping KSML](reference/configuration-reference.md#stopping-ksml).
+* Upgraded Jackson from 2.22.0 to 2.22.4 for security fixes in `jackson-core` and `jackson-databind`.
+* Fixed: a record that KSML can not serialize, in a pipeline or in a producer, now follows `errorHandling.produce`. Before, KSML always stopped on it, also with `continueOnFail`. With `retryOnFail`, KSML stops on such a record, because a retry gives the same error. KSML also stops when the schema registry can not be reached, so it does not skip good records. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
+* Fixed: an error in a Python function or an operation in a pipeline now follows `errorHandling.process`. Before, KSML always stopped on it, also with `continueOnFail`, and the `ProcessError` logger logged nothing. With `continueOnFail`, KSML still stops when the schema registry or the network fails, or when the `produce` handler chose to stop. See [Errors in functions and operations](reference/configuration-reference.md#errors-in-functions-and-operations).
+* Fixed `aggregate` after `groupBy` on a table when the aggregate type differs from the value type, for example a `long` sum of `json` values. The `subtractor` failed on its first call, because KSML expected its `value` parameter to have the aggregate type. See [Aggregating a table](tutorials/intermediate/aggregations.md#aggregating-a-table).
+* Fixed `reduce` after `groupBy` on a table: KSML did not read its `adder` and `subtractor`, so it failed.
 
 ## 1.3.3 (unreleased)
 

@@ -39,12 +39,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.common.utils.Utils;
+import org.apache.kafka.streams.CloseOptions;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.TopologyConfig;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -71,6 +73,12 @@ import java.util.function.BiFunction;
  */
 @Slf4j
 public class KafkaStreamsRunner implements Runner {
+    /**
+     * Maximum time to close Kafka Streams, including the final commit. With the 5 s shutdown hook
+     * margin the total is 25 s, which fits the default Kubernetes termination grace period of 30 s.
+     */
+    public static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(20);
+
     @Getter
     private final KafkaStreams kafkaStreams;
     private final AtomicBoolean stopRunning = new AtomicBoolean(false);
@@ -251,7 +259,7 @@ public class KafkaStreamsRunner implements Runner {
      * <ul>
      *     <li>Copies the initial configuration if provided</li>
      *     <li>Sets default values for optimization if not explicitly configured</li>
-     *     <li>Sets exception handlers for production and deserialization errors</li>
+     *     <li>Sets exception handlers for deserialization, processing and production errors</li>
      *     <li>Adds cleanup interceptors to all consumer configurations</li>
      *     <li>Sets the state directory for Kafka Streams</li>
      *     <li>Configures the application server if enabled</li>
@@ -267,9 +275,16 @@ public class KafkaStreamsRunner implements Runner {
         // Set default value if not explicitly configured
         result.putIfAbsent(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE);
 
-        // Explicit configs can overwrite those from the map
-        result.put(StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
-        result.put(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
+        // KSML handles these errors as set in ksml.errorHandling, so these values replace any in the kafka config
+        for (final var handlerConfig : List.of(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG,
+                StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG,
+                StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG)) {
+            final var configured = result.put(handlerConfig, ExecutionErrorHandler.class);
+            if (configured != null && !configured.equals(ExecutionErrorHandler.class) && !configured.equals(ExecutionErrorHandler.class.getName())) {
+                log.warn("Ignoring {} '{}' in the kafka config: KSML handles these errors as set in ksml.errorHandling",
+                        handlerConfig, configured);
+            }
+        }
 
         // Make sure that all consumers have an interceptor configuration
         addCleanupInterceptor(StreamsConfig.CONSUMER_PREFIX, result, true);
@@ -323,13 +338,15 @@ public class KafkaStreamsRunner implements Runner {
      *     <li>Starts the Kafka Streams application</li>
      *     <li>Waits for a short period to allow asynchronous startup</li>
      *     <li>Continuously monitors the application state</li>
-     *     <li>Closes the application when stopped</li>
+     *     <li>Closes the application when stopped or failed, waiting at most {@link #CLOSE_TIMEOUT}</li>
      *     <li>Throws an exception if the application fails</li>
      * </ul>
      */
     @Override
     public void run() {
         log.info("Starting Kafka Streams backend");
+        // Checked before close(), so the result does not depend on the state after close()
+        var failed = false;
         try {
             kafkaStreams.start();
             // Allow Kafka Streams to start up asynchronously
@@ -340,14 +357,20 @@ public class KafkaStreamsRunner implements Runner {
                 Utils.sleep(pollingSleepMs);
             }
         } finally {
+            failed = getState() == State.FAILED;
             if (isRunning()) {
                 log.info("Stopping Kafka Streams");
-                kafkaStreams.close();
+            } else if (failed) {
+                log.info("Kafka Streams failed, closing it");
             } else {
                 log.info("Kafka Streams has stopped");
             }
+            // Always close, also in ERROR: a failed client still holds resources and threads
+            if (!kafkaStreams.close(CloseOptions.timeout(CLOSE_TIMEOUT))) {
+                log.warn("Kafka Streams did not close within {}", CLOSE_TIMEOUT);
+            }
         }
-        if (getState() == State.FAILED) {
+        if (failed) {
             throw new RunnerException("Kafka Streams is in a failed state");
         }
     }

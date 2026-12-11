@@ -26,6 +26,7 @@ import io.axual.ksml.testutil.KSMLTopic;
 import org.apache.kafka.streams.KeyValue;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
@@ -42,6 +43,12 @@ public class KSMLReduceTest {
 
     @KSMLTopic(topic = "outMessages")
     TestOutputTopic<String, String> outMessages;
+
+    @KSMLTopic(topic = "users_topic")
+    TestInputTopic<String, String> usersTopic;
+
+    @KSMLTopic(topic = "region_sums_topic", valueSerde = KSMLTopic.SerdeType.LONG)
+    TestOutputTopic<String, Long> regionSumsTopic;
 
     @KSMLTest(topology = "pipelines/test-reduce.yaml")
     void testReduce() {
@@ -63,5 +70,21 @@ public class KSMLReduceTest {
                 new KeyValue<>("key2", "foo"),
                 new KeyValue<>("key2", "foobar")
         );
+    }
+
+    @KSMLTest(topology = "pipelines/test-reduce-table-subtractor.yaml")
+    @DisplayName("reduce on a table should subtract the old value when a value moves to another group")
+    void testTableReduceWithSubtractor() {
+        // given two users in eu, one of them moves to us
+        usersTopic.pipeInput("u1", "{\"region\": \"eu\", \"amount\": 10}");
+        usersTopic.pipeInput("u2", "{\"region\": \"eu\", \"amount\": 5}");
+        usersTopic.pipeInput("u1", "{\"region\": \"us\", \"amount\": 10}");
+
+        // the subtractor takes the old value from its old region, and the adder adds it to the new one
+        assertThat(regionSumsTopic.readKeyValuesToList()).containsExactly(
+                new KeyValue<>("eu", 10L),
+                new KeyValue<>("eu", 15L),
+                new KeyValue<>("eu", 5L),
+                new KeyValue<>("us", 10L));
     }
 }

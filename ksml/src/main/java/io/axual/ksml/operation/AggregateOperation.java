@@ -104,8 +104,8 @@ public class AggregateOperation extends StoreOperation {
          */
 
         checkNotNull(initializer, INITIALIZER_NAME.toLowerCase());
-        checkNotNull(adder, ADDER_NAME.toLowerCase());
-        checkNotNull(subtractor, SUBTRACTOR_NAME.toLowerCase());
+        if (adder == null || subtractor == null)
+            throw topologyError("After groupBy on a table, aggregate needs an adder and a subtractor instead of an aggregator");
         final var k = input.keyType();
         final var v = input.valueType();
         final var vr = streamDataTypeOf(firstSpecificType(initializer, adder, subtractor), false);
@@ -113,7 +113,7 @@ public class AggregateOperation extends StoreOperation {
         final var userInit = new UserInitializer(init, tags);
         final var add = userFunctionOf(context, ADDER_NAME, adder, vr, superOf(k), superOf(v), superOf(vr));
         final var userAdd = new UserAggregator(add, tags);
-        final var sub = userFunctionOf(context, SUBTRACTOR_NAME, subtractor, vr, superOf(k), superOf(vr), superOf(vr));
+        final var sub = userFunctionOf(context, SUBTRACTOR_NAME, subtractor, vr, superOf(k), superOf(v), superOf(vr));
         final var userSub = new UserAggregator(sub, tags);
         final var kvStore = validateKeyValueStore(store(), k, vr);
         final var mat = materializedOf(context, kvStore);

@@ -45,6 +45,8 @@ public class ProducerStrategy {
     private final UserPredicate until;
     @Getter
     private long messagesProduced = 0;
+    // Records skipped after a serialization error count for the message count, so a fixed count always ends
+    private long messagesSkipped = 0;
     private boolean untilTriggered = false;
 
     public ProducerStrategy(PythonContext context, String namespace, String name, MetricTags tags, ProducerDefinition definition) {
@@ -93,7 +95,7 @@ public class ProducerStrategy {
 
     public boolean shouldReschedule() {
         // Reschedule if not once, not all messages were produced yet and until never returned true
-        return !once && (messageCount == INFINITE || messagesProduced < messageCount) && !untilTriggered;
+        return !once && (messageCount == INFINITE || messagesProduced + messagesSkipped < messageCount) && !untilTriggered;
     }
 
     public boolean validateMessage(DataObject key, DataObject value) {
@@ -110,10 +112,14 @@ public class ProducerStrategy {
 
     public long batchSize() {
         if (messageCount == INFINITE) return batchSize;
-        return Math.min(batchSize, messageCount - messagesProduced);
+        return Math.min(batchSize, messageCount - messagesProduced - messagesSkipped);
     }
 
     public void successfullyProducedOneMessage() {
         messagesProduced++;
+    }
+
+    public void skippedOneMessage() {
+        messagesSkipped++;
     }
 }

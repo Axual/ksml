@@ -56,7 +56,9 @@ import io.axual.ksml.runner.backend.KafkaProducerRunner;
 import io.axual.ksml.runner.backend.KafkaStreamsRunner;
 import io.axual.ksml.runner.backend.Runner;
 import io.axual.ksml.runner.config.ErrorHandlingConfig;
+import io.axual.ksml.runner.config.KSMLConfig;
 import io.axual.ksml.runner.config.KSMLRunnerConfig;
+import io.axual.ksml.runner.config.PrometheusConfig;
 import io.axual.ksml.runner.config.internal.KsmlFileOrDefinitionProvider;
 import io.axual.ksml.runner.config.internal.KsmlFileOrDefinitionSubTypeResolver;
 import io.axual.ksml.runner.config.internal.StringMapDefinitionPropertiesResolver;
@@ -79,6 +81,7 @@ import picocli.CommandLine;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -88,6 +91,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static picocli.CommandLine.Option.NULL_VALUE;
 
@@ -96,6 +100,9 @@ public class KSMLRunner {
     private static final String DEFAULT_CONFIG_FILE_SHORT = "ksml-runner.yaml";
     private static final String WRITE_KSML_SCHEMA_ARGUMENT = "--schema";
     private static final String WRITE_KSML_RUNNER_SCHEMA_ARGUMENT = "--runner-schema";
+    // The shutdown hook waits slightly longer than the Kafka Streams close itself, so a full close can finish
+    private static final Duration SHUTDOWN_HOOK_TIMEOUT = KafkaStreamsRunner.CLOSE_TIMEOUT.plusSeconds(5);
+    private static final Duration RUNNER_STARTUP_WAIT = Duration.ofSeconds(2);
 
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
     @CommandLine.Command(name = "KSML", description = "Load and run KSML streaming pipelines")
@@ -150,37 +157,58 @@ public class KSMLRunner {
     public static void main(String[] args) {
         var cmd = Arguments.populate(args);
 
+        // Printing a schema runs in-process (also from tests), so return without System.exit
+        if (shouldExit(cmd)) {
+            log.info("Exiting after schema");
+            return;
+        }
+
+        final var exitCode = run(cmd);
+        // Explicit exit, so no remaining non-daemon thread can keep a stopped or failed KSML alive
+        System.exit(exitCode);
+    }
+
+    /**
+     * Prints the schemas that the command line asks for.
+     *
+     * @param cmd the parsed command line arguments
+     * @return {@code true} when a schema was printed and the runner should exit
+     */
+    private static boolean shouldExit(Arguments cmd) {
+        boolean shouldExit = false;
+        // Check if we need to output the KSML schema and then exit
+        if (cmd.shouldPrintKsmlSchema()) {
+            log.info("Generating KSML definitions schema");
+            shouldExit = true;
+            printKsmlDefinitionSchema(cmd.ksmlSchemaLocation());
+        }
+
+        // Check if we need to output the runner schema and then exit
+        if (cmd.shouldPrintKsmlRunnerSchema()) {
+            log.info("Generating KSML Runner Configuration Schema");
+            shouldExit = true;
+            printRunnerSchema(cmd.ksmlRunnerSchemaLocation());
+        }
+        return shouldExit;
+    }
+
+    /**
+     * Loads the configuration and definitions, then runs the producer and/or streams runners until
+     * they finish. Separate from {@code main} so the exit code can be tested without
+     * calling {@link System#exit(int)}.
+     *
+     * @param cmd the parsed command line arguments
+     * @return the exit code for the process
+     */
+    static int run(Arguments cmd) {
         try {
-            // Load name and version from manifest
-            var ksmlTitle = determineTitle();
-
-            boolean shouldExit = false;
-            // Check if we need to output the KSML schema and then exit
-            if (cmd.shouldPrintKsmlSchema()) {
-                log.info("Generating KSML definitions schema");
-                shouldExit = true;
-                printKsmlDefinitionSchema(cmd.ksmlSchemaLocation());
-            }
-
-            // Check if we need to output the runner schema and then exit
-            if (cmd.shouldPrintKsmlRunnerSchema()) {
-                log.info("Generating KSML Runner Configuration Schema");
-                shouldExit = true;
-                printRunnerSchema(cmd.ksmlRunnerSchemaLocation());
-            }
-
-            if (shouldExit) {
-                log.info("Exiting after schema");
-                return;
-            }
-
-            log.info("Starting {}", ksmlTitle);
+            log.info("Starting {}", determineTitle());
 
             // Begin loading config file
             final var configFile = cmd.configFile();
             if (!configFile.exists()) {
                 log.error("Configuration file '{}' not found", configFile);
-                System.exit(1);
+                return 1;
             }
 
             final var config = readConfiguration(configFile);
@@ -207,51 +235,7 @@ public class KSMLRunner {
             // Set up the default schema directory
             ExecutionContext.INSTANCE.schemaLibrary().schemaDirectory(ksmlConfig.schemaDirectory());
 
-            // Set up all default notations and register them in the NotationLibrary
-            final var notationFactories = new NotationFactories(config.getKafkaConfigMap());
-            for (final var notation : notationFactories.notations().entrySet()) {
-                ExecutionContext.INSTANCE.notationLibrary().register(notation.getKey(), notation.getValue().create(null));
-            }
-
-            // Set up all notation overrides from the KSML config
-            for (final var notationEntry : ksmlConfig.notations().entrySet()) {
-                final var notationStr = notationEntry.getKey() != null ? notationEntry.getKey() : "undefined";
-
-                final var notationConfigs = new HashMap<String, String>();
-                final var schemaRegistryName = notationEntry.getValue().schemaRegistry();
-                if (schemaRegistryName != null) {
-                    final var srConfigs = ksmlConfig.schemaRegistries().get(schemaRegistryName);
-                    if (srConfigs != null && srConfigs.config() != null) {
-                        notationConfigs.putAll(srConfigs.config());
-                    } else {
-                        log.warn("No schema registry configuration found for schema registry: {}", schemaRegistryName);
-                    }
-                }
-
-                final var notationConfig = notationEntry.getValue();
-                final var factoryName = notationConfig != null ? notationConfig.type() : "unknown";
-                if (notationConfig != null && factoryName != null) {
-                    final var factory = notationFactories.notations().get(factoryName);
-                    if (factory == null) {
-                        throw FatalError.report(new ConfigException("Unknown notation type: " + factoryName));
-                    }
-                    if (notationConfig.config() != null) notationConfigs.putAll(notationConfig.config());
-                    ExecutionContext.INSTANCE.notationLibrary().register(notationStr, factory.create(notationConfigs));
-                } else {
-                    log.warn("Notation configuration incomplete: notation={}, serde={}", notationStr, factoryName);
-                }
-            }
-
-            // Ensure typical defaults are used for AVRO
-            // WARNING: Defaults for notations will be deprecated in the future. Make sure you explicitly configure
-            // notations with multiple implementations (like AVRO) in your ksml-runner.yaml.
-            if (ksmlConfig.notations().isEmpty()) {
-                final var dataMapper = new DataObjectFlattener();
-                final var dataTypeMapper = new DataTypeFlattener();
-                final var defaultAvro = new ConfluentAvroNotationProvider().createNotation(new NotationContext(dataMapper, dataTypeMapper, config.getKafkaConfigMap()));
-                ExecutionContext.INSTANCE.notationLibrary().register(AvroNotation.NOTATION_NAME, defaultAvro);
-                log.warn("No notations configured. Loading default Avro notation with Confluent implementation. If you use AVRO in your KSML definition, please explicitly configure notations in the ksml-runner.yaml.");
-            }
+            registerNotations(ksmlConfig, config.getKafkaConfigMap());
 
             final var errorHandling = ksmlConfig.errorHandlingConfig();
             if (errorHandling != null) {
@@ -298,71 +282,195 @@ public class KSMLRunner {
                     .build());
 
             if (producer != null || streams != null) {
-                var shutdownHook = new Thread(() -> {
-                    try {
-                        log.debug("In KSML shutdown hook");
-                        if (producer != null) producer.stop();
-                        if (streams != null) streams.stop();
-                    } catch (Exception e) {
-                        log.error("Could not properly shut down KSML", e);
-                    }
-                });
-
-                Runtime.getRuntime().addShutdownHook(shutdownHook);
-
-                try (var prometheusExport = new PrometheusExport(config.getKsmlConfig().prometheusConfig())) {
-                    prometheusExport.start();
-                    final var executorService = Executors.newFixedThreadPool(2);
-
-                    final var producerFuture = producer == null ? CompletableFuture.completedFuture(null) : CompletableFuture.runAsync(producer, executorService);
-                    final var streamsFuture = streams == null ? CompletableFuture.completedFuture(null) : CompletableFuture.runAsync(streams, executorService);
-
-                    try {
-                        // Allow the runner(s) to start
-                        Utils.sleep(2000);
-
-                        if (restServer != null) {
-                            // Run with the REST server
-                            restServer.initGlobalQuerier(getQuerier(streams, producer));
-                        }
-
-                        producerFuture.whenComplete((result, exc) -> {
-                            if (exc != null) {
-                                log.info("Producer failed", exc);
-                                // Exception, always stop streams too
-                                if (streams != null) {
-                                    streams.stop();
-                                }
-                            }
-                        });
-                        streamsFuture.whenComplete((result, exc) -> {
-                            if (exc != null) {
-                                log.info("Stream processing failed", exc);
-                                // Exception, always stop producer too
-                                if (producer != null) {
-                                    producer.stop();
-                                }
-                            }
-                        });
-
-                        final var allFutures = CompletableFuture.allOf(producerFuture, streamsFuture);
-                        // wait for all futures to finish
-                        allFutures.join();
-
-                        closeExecutorService(executorService);
-                    } finally {
-                        if (restServer != null) restServer.close();
-                    }
-                } finally {
-                    Runtime.getRuntime().removeShutdownHook(shutdownHook);
-                }
+                runRunners(producer, streams, restServer, config.getKsmlConfig().prometheusConfig());
             }
         } catch (Throwable t) {
             log.error("KSML Stopping because of unhandled exception");
-            throw FatalError.report(t);
+            // report() logs the error; the exit code makes Docker or Kubernetes restart the process
+            FatalError.report(t);
+            return 1;
         }
-        // Explicit exit, need to find out which threads are actually stopping us
-        System.exit(0);
+        return 0;
+    }
+
+    /**
+     * Registers the default notations, the notations from the KSML config, and the default Avro notation
+     * when no notations are configured.
+     *
+     * @param ksmlConfig  the KSML part of the runner configuration
+     * @param kafkaConfig the Kafka configuration
+     */
+    private static void registerNotations(KSMLConfig ksmlConfig, Map<String, String> kafkaConfig) {
+        // Set up all default notations and register them in the NotationLibrary
+        final var notationFactories = new NotationFactories(kafkaConfig);
+        for (final var notation : notationFactories.notations().entrySet()) {
+            ExecutionContext.INSTANCE.notationLibrary().register(notation.getKey(), notation.getValue().create(null));
+        }
+
+        // Set up all notation overrides from the KSML config
+        for (final var notationEntry : ksmlConfig.notations().entrySet()) {
+            final var notationStr = notationEntry.getKey() != null ? notationEntry.getKey() : "undefined";
+
+            final var notationConfigs = new HashMap<String, String>();
+            final var schemaRegistryName = notationEntry.getValue().schemaRegistry();
+            if (schemaRegistryName != null) {
+                final var srConfigs = ksmlConfig.schemaRegistries().get(schemaRegistryName);
+                if (srConfigs != null && srConfigs.config() != null) {
+                    notationConfigs.putAll(srConfigs.config());
+                } else {
+                    log.warn("No schema registry configuration found for schema registry: {}", schemaRegistryName);
+                }
+            }
+
+            final var notationConfig = notationEntry.getValue();
+            final var factoryName = notationConfig != null ? notationConfig.type() : "unknown";
+            if (notationConfig != null && factoryName != null) {
+                final var factory = notationFactories.notations().get(factoryName);
+                if (factory == null) {
+                    throw FatalError.report(new ConfigException("Unknown notation type: " + factoryName));
+                }
+                if (notationConfig.config() != null) notationConfigs.putAll(notationConfig.config());
+                ExecutionContext.INSTANCE.notationLibrary().register(notationStr, factory.create(notationConfigs));
+            } else {
+                log.warn("Notation configuration incomplete: notation={}, serde={}", notationStr, factoryName);
+            }
+        }
+
+        // Ensure typical defaults are used for AVRO
+        // WARNING: Defaults for notations will be deprecated in the future. Make sure you explicitly configure
+        // notations with multiple implementations (like AVRO) in your ksml-runner.yaml.
+        if (ksmlConfig.notations().isEmpty()) {
+            final var dataMapper = new DataObjectFlattener();
+            final var dataTypeMapper = new DataTypeFlattener();
+            final var defaultAvro = new ConfluentAvroNotationProvider().createNotation(new NotationContext(dataMapper, dataTypeMapper, kafkaConfig));
+            ExecutionContext.INSTANCE.notationLibrary().register(AvroNotation.NOTATION_NAME, defaultAvro);
+            log.warn("No notations configured. Loading default Avro notation with Confluent implementation. If you use AVRO in your KSML definition, please explicitly configure notations in the ksml-runner.yaml.");
+        }
+    }
+
+    /**
+     * Runs the producer and/or streams runners until both have finished, and stops the other runner
+     * when one fails.
+     *
+     * @param producer         the producer runner, or {@code null}
+     * @param streams          the streams runner, or {@code null}
+     * @param restServer       the REST server, or {@code null} when disabled
+     * @param prometheusConfig the Prometheus exporter configuration
+     * @throws Exception when the Prometheus exporter fails or a runner fails
+     */
+    static void runRunners(KafkaProducerRunner producer, KafkaStreamsRunner streams, RestServer restServer, PrometheusConfig prometheusConfig) throws Exception {
+        runRunners(producer, streams, restServer, prometheusConfig, RUNNER_STARTUP_WAIT);
+    }
+
+    /**
+     * Same as {@link #runRunners(KafkaProducerRunner, KafkaStreamsRunner, RestServer, PrometheusConfig)},
+     * with a configurable wait for the runners to start, so tests do not need to wait.
+     */
+    static void runRunners(KafkaProducerRunner producer, KafkaStreamsRunner streams, RestServer restServer, PrometheusConfig prometheusConfig, Duration startupWait) throws Exception {
+        // Completed when both runners have finished, so the shutdown hook can wait for them
+        final var runnersDone = new CompletableFuture<Void>();
+        var shutdownHook = new Thread(() -> shutdownRunners(producer, streams, runnersDone, SHUTDOWN_HOOK_TIMEOUT));
+        Runtime.getRuntime().addShutdownHook(shutdownHook);
+
+        try (var prometheusExport = new PrometheusExport(prometheusConfig)) {
+            prometheusExport.start();
+            final var executorService = Executors.newFixedThreadPool(2);
+
+            final var producerFuture = producer == null ? CompletableFuture.completedFuture(null) : CompletableFuture.runAsync(producer, executorService);
+            final var streamsFuture = streams == null ? CompletableFuture.completedFuture(null) : CompletableFuture.runAsync(streams, executorService);
+            CompletableFuture.allOf(producerFuture, streamsFuture).whenComplete((_, _) -> runnersDone.complete(null));
+
+            try {
+                // Allow the runner(s) to start
+                Utils.sleep(startupWait.toMillis());
+
+                if (restServer != null) {
+                    // Run with the REST server
+                    restServer.initGlobalQuerier(getQuerier(streams, producer));
+                }
+
+                producerFuture.whenComplete((_, exc) -> {
+                    if (exc != null) {
+                        log.info("Producer failed", exc);
+                        // Exception, always stop streams too
+                        if (streams != null) {
+                            streams.stop();
+                        }
+                    }
+                });
+                streamsFuture.whenComplete((_, exc) -> {
+                    if (exc != null) {
+                        log.info("Stream processing failed", exc);
+                        // Exception, always stop producer too
+                        if (producer != null) {
+                            producer.stop();
+                        }
+                    }
+                });
+
+                // wait for all futures to finish
+                CompletableFuture.allOf(producerFuture, streamsFuture).join();
+            } finally {
+                // Also after a runner failure, otherwise the idle pool threads keep the JVM alive
+                try {
+                    closeExecutorService(executorService);
+                } catch (ExecutionException e) {
+                    // Log only, so the runner error stays the main error
+                    log.warn("Could not stop the runner threads", e);
+                }
+                if (restServer != null) restServer.close();
+            }
+        } finally {
+            // Release a shutdown hook that is waiting, also when the runners never started
+            runnersDone.complete(null);
+            removeShutdownHook(shutdownHook);
+        }
+    }
+
+    /**
+     * Removes the shutdown hook, unless the JVM is already shutting down. In that case the hook is
+     * running or has run, and the JVM refuses to remove it.
+     *
+     * @param shutdownHook the hook to remove
+     */
+    private static void removeShutdownHook(Thread shutdownHook) {
+        try {
+            Runtime.getRuntime().removeShutdownHook(shutdownHook);
+        } catch (IllegalStateException e) {
+            log.debug("Not removing the shutdown hook, the JVM is shutting down");
+        }
+    }
+
+    /**
+     * Body of the JVM shutdown hook: stops the producer and streams runners, and waits until they
+     * have finished. The JVM exits as soon as the hook returns, so without the wait Kafka Streams
+     * would not get to commit its offsets and close. Either runner may be {@code null}.
+     *
+     * @param producer    the producer runner, or {@code null}
+     * @param streams     the streams runner, or {@code null}
+     * @param runnersDone completes when both runners have finished
+     * @param timeout     the maximum time to wait for the runners to finish
+     */
+    static void shutdownRunners(Runner producer, Runner streams, CompletableFuture<?> runnersDone, Duration timeout) {
+        try {
+            log.debug("In KSML shutdown hook");
+            if (producer != null) producer.stop();
+            if (streams != null) streams.stop();
+        } catch (Exception e) {
+            log.error("Could not properly shut down KSML", e);
+        }
+        try {
+            runnersDone.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            log.info("KSML runners stopped");
+        } catch (TimeoutException e) {
+            log.warn("KSML runners did not stop within {}, exiting anyway", timeout);
+        } catch (ExecutionException e) {
+            // runnersDone never fails; runner errors are logged where they happen
+            log.debug("Unexpected error while waiting for the runners", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("Interrupted while waiting for the KSML runners to stop");
+        }
     }
 
     private static void closeExecutorService(final ExecutorService executorService) throws ExecutionException {
@@ -502,7 +610,6 @@ public class KSMLRunner {
         }
     }
 
-    @SuppressWarnings("java:S106")
     /**
      * Resolves the schema {@code default} for a field from its {@link JsonProperty#defaultValue()}.
      * <p>
@@ -526,6 +633,7 @@ public class KSMLRunner {
         return defaultValue;
     }
 
+    @SuppressWarnings("java:S106")
     private static void printKsmlDefinitionSchema(String filename) {
         // Check if the runner was started with "--schema". If so, then we output the JSON schema to validate the
         // KSML definitions with on stdout and exit

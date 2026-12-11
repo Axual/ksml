@@ -1,0 +1,42 @@
+tables:
+  user_subscriptions:
+    topic: user_subscriptions
+    keyType: string  # user_id
+    valueType: json  # the current plan of the user
+
+streams:
+  plan_revenue:
+    topic: plan_revenue
+    keyType: string  # plan
+    valueType: string
+
+pipelines:
+  revenue_per_plan:
+    from: user_subscriptions
+    via:
+      - type: groupBy
+        mapper:
+          expression: (value["plan"], value)
+          resultType: (string, json)
+      - type: aggregate
+        store:
+          name: plan_revenue_store
+          type: keyValue
+        initializer:
+          expression: 0
+          resultType: long
+        adder:
+          # value is the new subscription of a user, or None in KSML 1.x
+          expression: aggregatedValue if value is None else aggregatedValue + value["monthly_fee"]
+          resultType: long
+        subtractor:
+          # value is the old subscription of a user who changed plan, or None in KSML 1.x
+          expression: aggregatedValue if value is None else aggregatedValue - value["monthly_fee"]
+          resultType: long
+      - type: toStream
+      - type: convertValue
+        into: string
+      - type: peek
+        forEach:
+          code: log.info("Plan {} has a monthly revenue of {}", key, value)
+    to: plan_revenue
