@@ -46,6 +46,8 @@ This release moves the Apicurio notations to Apicurio Registry 3. Some changes b
 * By default, KSML now registers the named types inside an Avro schema (records and enums) as separate artifacts. KSML 1.3.x apps that read such a topic without a schema name stop with "Undefined schema". Set `apicurio.registry.dereference-schema: true` on the writers, or upgrade the readers first.
 * Fixed: `apicurio_avro` without a schema name can now read a schema that refers to other artifacts.
 * Upgraded Protobuf to 4.x and Wire to 6.x, which the Apicurio 3 Protobuf serde needs.
+* Breaking change: upgraded GraalVM from 25.0.2 to 25.6.5.1 (OpenJDK 25.0.5) for security fixes. Python code now runs on Python 3.13 instead of 3.12, and some old Python modules are gone. See [Upgrading to 1.4.0](migration-to-1.4.0.md).
+* Breaking change: with `allowNativeAccess: true`, only one Python context in a KSML process can load C extension modules such as `ctypes`. See [Upgrading to 1.4.0](migration-to-1.4.0.md).
 
 ## 1.3.3 (unreleased)
 

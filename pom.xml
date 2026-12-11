@@ -86,7 +86,7 @@
         <confluent.version>8.3.0</confluent.version>
         <dropwizard.version>4.2.39</dropwizard.version>
         <findbugs.jsr305.version>3.0.2</findbugs.jsr305.version>
-        <graalvm.version>25.0.3</graalvm.version>
+        <graalvm.version>25.6.5.1</graalvm.version>
         <guava.version>33.6.0-jre</guava.version>
         <jackson.version>2.22.0</jackson.version>
         <jakarta.validation.version>3.1.1</jakarta.validation.version>
