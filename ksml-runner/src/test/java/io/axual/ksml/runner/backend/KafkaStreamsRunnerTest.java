@@ -20,6 +20,10 @@ package io.axual.ksml.runner.backend;
  * =========================LICENSE_END==================================
  */
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import io.axual.ksml.execution.ExecutionErrorHandler;
 import io.axual.ksml.metric.KsmlTagEnricher;
@@ -43,6 +47,7 @@ import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
+import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -196,6 +201,7 @@ class KafkaStreamsRunnerTest {
                                                 StreamsConfig.STATE_DIR_CONFIG, "test-dir",
                                                 StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
+                                                StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE
                                         ),
                                         Set.of(
@@ -217,6 +223,7 @@ class KafkaStreamsRunnerTest {
                                                 StreamsConfig.STATE_DIR_CONFIG, "test-dir",
                                                 StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
+                                                StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE,
                                                 StreamsConfig.APPLICATION_SERVER_CONFIG, "localhost:8080"
                                         ),
@@ -236,6 +243,7 @@ class KafkaStreamsRunnerTest {
                                                 StreamsConfig.STATE_DIR_CONFIG, "test-dir",
                                                 StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
+                                                StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE
                                         ),
                                         Set.of(
@@ -262,6 +270,7 @@ class KafkaStreamsRunnerTest {
                                                 StreamsConfig.STATE_DIR_CONFIG, "test-dir",
                                                 StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
+                                                StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class,
                                                 StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE
                                         ),
                                         Set.of(
@@ -349,6 +358,39 @@ class KafkaStreamsRunnerTest {
             String interceptors = (String) result.get(StreamsConfig.CONSUMER_PREFIX + ConsumerConfig.INTERCEPTOR_CLASSES_CONFIG);
             assertThat(interceptors).contains("io.axual.utils.headers.cleaning.AxualHeaderCleaningInterceptor");
         }
+    }
+
+    @Test
+    @DisplayName("An exception handler in the Kafka config is replaced by the KSML handler, with a warning")
+    void exceptionHandlerInKafkaConfigIsReplacedWithWarning() {
+        final var config = KafkaStreamsRunner.Config.builder()
+                .definitions(Map.of())
+                .kafkaConfig(INPUT_CONFIG_WITHOUT_PATTERNS)
+                .storageDirectory("tmp")
+                .build();
+        final var runner = new KafkaStreamsRunner(config, (_, _) -> mock(KafkaStreams.class), mock(KsmlTagEnricher.class));
+        final var initialConfigs = new HashMap<>(INPUT_CONFIG_WITHOUT_PATTERNS);
+        initialConfigs.put(StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, "org.apache.kafka.streams.errors.LogAndContinueProcessingExceptionHandler");
+        initialConfigs.put(StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class.getName());
+
+        final var logger = (Logger) LoggerFactory.getLogger(KafkaStreamsRunner.class);
+        final var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        final Map<String, Object> result;
+        try {
+            result = runner.getStreamsConfig(initialConfigs, "/ksml/state", null);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(result).containsEntry(StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, ExecutionErrorHandler.class);
+        final var warnings = appender.list.stream()
+                .filter(event -> event.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+        assertThat(warnings).singleElement().asString()
+                .contains(StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, "LogAndContinueProcessingExceptionHandler", "ksml.errorHandling");
     }
 
     /**

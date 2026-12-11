@@ -31,6 +31,7 @@ import org.apache.kafka.streams.errors.ProductionExceptionHandler;
 import org.apache.kafka.streams.errors.StreamsException;
 import org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler;
 import org.apache.kafka.streams.processor.api.Record;
+import org.graalvm.polyglot.PolyglotException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +40,7 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -134,7 +136,23 @@ public class ErrorHandling {
             logError(processExceptionLogger, "Processing", context, key, value, exception);
         }
         return switch (processHandler.handlerType()) {
-            case CONTINUE_ON_FAIL -> ProcessingExceptionHandler.ProcessingHandlerResponse.CONTINUE;
+            case CONTINUE_ON_FAIL -> {
+                // Kafka Streams also passes errors from writing a record here, after the produce handler chose to stop
+                if (hasCause(exception, StreamsException.class)) {
+                    if (processHandler.log()) {
+                        processExceptionLogger.error("The error comes from Kafka Streams, for example from writing a record, so KSML stops instead of skipping it");
+                    }
+                    yield ProcessingExceptionHandler.ProcessingHandlerResponse.FAIL;
+                }
+                // The record may be fine, so skipping it could lose a good record
+                if (isRegistryOrNetworkError(exception)) {
+                    if (processHandler.log()) {
+                        processExceptionLogger.error("The error comes from the schema registry or the network, not from the record, so KSML stops instead of skipping it");
+                    }
+                    yield ProcessingExceptionHandler.ProcessingHandlerResponse.FAIL;
+                }
+                yield ProcessingExceptionHandler.ProcessingHandlerResponse.CONTINUE;
+            }
             case STOP_ON_FAIL -> ProcessingExceptionHandler.ProcessingHandlerResponse.FAIL;
             default ->
                     throw new UnsupportedOperationException("Unsupported processing error handler type. Only CONTINUE_ON_FAIL or STOP_ON_FAIL are allowed.");
@@ -229,9 +247,19 @@ public class ErrorHandling {
      * registry clients here, so their exceptions are matched by class name.
      */
     static boolean isRegistryOrNetworkError(Throwable throwable) {
+        return anyCause(throwable, cause -> cause instanceof IOException || cause instanceof TimeoutException || isRegistryClientError(cause));
+    }
+
+    private static boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
+        return anyCause(throwable, type::isInstance);
+    }
+
+    private static boolean anyCause(Throwable throwable, Predicate<Throwable> test) {
         var cause = throwable;
         for (var depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++) {
-            if (cause instanceof IOException || cause instanceof TimeoutException || isRegistryClientError(cause)) return true;
+            // GraalVM wraps each Java error that passes through Python code in a PolyglotException
+            if (cause instanceof PolyglotException polyglot && polyglot.isHostException()) cause = polyglot.asHostException();
+            if (test.test(cause)) return true;
             cause = cause.getCause();
         }
         return false;

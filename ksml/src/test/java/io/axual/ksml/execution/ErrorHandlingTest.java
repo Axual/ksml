@@ -25,8 +25,11 @@ import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientExcept
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.streams.errors.ErrorHandlerContext;
+import org.apache.kafka.streams.errors.ProcessingExceptionHandler;
 import org.apache.kafka.streams.errors.ProductionExceptionHandler;
 import org.apache.kafka.streams.errors.ProductionExceptionHandler.SerializationExceptionOrigin;
+import org.apache.kafka.streams.errors.StreamsException;
+import org.apache.kafka.streams.processor.api.Record;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,6 +80,35 @@ class ErrorHandlingTest {
             System.setErr(originalErr);
         }
         return captured.toString(StandardCharsets.UTF_8);
+    }
+
+    // --- processing ------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("a continue-on-fail process handler returns FAIL for an error from Kafka Streams, such as a write that the produce handler stopped")
+    void processingContinueOnFailStopsOnStreamsError() {
+        errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var exception = new RuntimeException("python error", new StreamsException("Error encountered sending record"));
+        final var log = captureStdErr(() -> assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), exception))
+                .isEqualTo(ProcessingExceptionHandler.ProcessingHandlerResponse.FAIL));
+        assertThat(log).contains("KSML stops instead of skipping it");
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail process handler returns FAIL for a schema registry or network error, because the record may be fine")
+    void processingContinueOnFailStopsOnRegistryError() {
+        errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
+        final var exception = new RuntimeException("could not serialize", new SerializationException(new UnknownHostException("registry")));
+        assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), exception))
+                .isEqualTo(ProcessingExceptionHandler.ProcessingHandlerResponse.FAIL);
+    }
+
+    @Test
+    @DisplayName("a continue-on-fail process handler returns CONTINUE for an error in the record")
+    void processingContinueOnFailContinuesOnRecordError() {
+        errorHandling.setProcessHandler(handler(true, true, CONTINUE_ON_FAIL));
+        assertThat(errorHandling.handle(context, new Record<>("key", "value", 0L), new RuntimeException("boom")))
+                .isEqualTo(ProcessingExceptionHandler.ProcessingHandlerResponse.CONTINUE);
     }
 
     // --- serialization ---------------------------------------------------------------------------

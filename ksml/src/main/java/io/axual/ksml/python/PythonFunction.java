@@ -29,7 +29,6 @@ import io.axual.ksml.definition.FunctionDefinition;
 import io.axual.ksml.definition.ParameterDefinition;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.exception.TopologyException;
-import io.axual.ksml.execution.FatalError;
 import io.axual.ksml.store.StateStores;
 import io.axual.ksml.user.UserFunction;
 import lombok.extern.slf4j.Slf4j;
@@ -140,7 +139,8 @@ public class PythonFunction extends UserFunction {
         } catch (Exception e) {
             logCall(parameters, null);
             final var hint = pythonContext.nativeModuleHint(e);
-            throw FatalError.report(new TopologyException("Error while executing function %s.%s : %s%s".formatted(namespace, name, e.getMessage(), hint != null ? " " + hint : ""), e));
+            // Not logged here: the error handler of the pipeline, or KSMLRunner for a producer, logs it once
+            throw new TopologyException("Error while executing function %s.%s : %s%s".formatted(namespace, name, e.getMessage(), hint != null ? " " + hint : ""), e);
         }
     }
 

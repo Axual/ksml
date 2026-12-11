@@ -163,6 +163,21 @@ Prevent cascading failures by temporarily stopping calls to failing services, al
 - **Rejects when open**: In OPEN state, immediately returns circuit_open status without attempting processing, showing current failure count
 - **Processes requests**: In CLOSED state, simulates service calls with success/failure scenarios, updating failure counter and circuit state accordingly
 
+## Errors That Your Functions Do Not Catch
+
+The patterns above catch errors inside the Python function. When a function raises an error that it does not catch, the `errorHandling.process` setting in the runner configuration decides what happens. By default (`stopOnFail`), KSML stops on the record. With `continueOnFail`, KSML logs the error with the `ProcessError` logger, skips the record and keeps running:
+
+```yaml
+ksml:
+  errorHandling:
+    process:
+      handler: continueOnFail
+```
+
+A skipped record does not reach the end of the pipeline, and KSML does not keep it anywhere. Use the patterns above when you need to keep failed records.
+
+See [Errors in functions and operations](../../reference/configuration-reference.md#errors-in-functions-and-operations) for the details.
+
 ## Records That KSML Can Not Write
 
 A record can fail when KSML writes it to a topic, for example when a value does not match the Avro schema of the topic. The `errorHandling.produce` setting in the runner configuration decides what happens. By default (`stopOnFail`), KSML stops on the record. With `continueOnFail`, KSML logs the error, skips the record and keeps running:

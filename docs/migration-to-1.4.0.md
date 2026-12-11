@@ -15,6 +15,8 @@ If you do not use an Apicurio notation, only the Python changes below can affect
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
 * If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.3 stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
+* If you set `errorHandling.process.handler: continueOnFail`, check that you can lose records: KSML now skips a record when a function or an operation in a pipeline fails, where 1.3 stopped. See [Errors in functions and operations](reference/configuration-reference.md#errors-in-functions-and-operations).
+* If you set `processing.exception.handler` in the `kafka` section, move it to `errorHandling.process`: KSML now sets this Kafka Streams setting itself, and logs a warning that it ignores yours. For example, `LogAndContinueProcessingExceptionHandler` becomes `handler: continueOnFail`.
 
 ## Apicurio Registry 3 in detail
 
