@@ -124,13 +124,13 @@ aggregator:
 ```
 
 **Adder and Subtractor Functions** (after `groupBy` on a table)
-A record of a table can change or be deleted. The adder adds the new value of a record to the aggregate, and the subtractor removes the old value. They take the place of the aggregator.
+A record of a table can change. The adder adds the new value of a record to the aggregate, and the subtractor removes the old value. They take the place of the aggregator. In KSML 1.x `value` can be `None`.
 ```yaml
 adder:
-  expression: aggregatedValue + value["amount"]  # value: the new value of a record
+  expression: aggregatedValue if value is None else aggregatedValue + value["amount"]  # value: the new value of a record
   resultType: long
 subtractor:
-  expression: aggregatedValue - value["amount"]  # value: the old value of a record
+  expression: aggregatedValue if value is None else aggregatedValue - value["amount"]  # value: the old value of a record
   resultType: long
 ```
 

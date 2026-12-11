@@ -1,8 +1,8 @@
 # Upgrading to 1.4.0
 
-KSML 1.4.0 moves the Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) from the Apicurio Registry 2 client to the Apicurio Registry 3 client. To make this possible, it also upgrades Protobuf to 4.x and Wire to 6.x. It also upgrades GraalVM from 25.0.2 to 25.6.5.1 for security fixes, which moves your Python code from Python 3.12 to 3.13. KSML 1.4.0 has the same Kafka and Jackson versions as 1.3.x.
+KSML 1.4.0 moves the Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) from the Apicurio Registry 2 client to the Apicurio Registry 3 client. To make this possible, it also upgrades Protobuf to 4.x and Wire to 6.x. It also upgrades GraalVM from 25.0.2 to 25.6.5.1 for security fixes, which moves your Python code from Python 3.12 to 3.13. KSML 1.4.0 has the same Kafka version as 1.3.x. It upgrades Jackson from 2.22.0 to 2.22.4 for security fixes.
 
-If you do not use an Apicurio notation, only the Python changes below can affect you.
+If you do not use an Apicurio notation, only the Python and `errorHandling` changes below can affect you.
 
 ## What to change
 
