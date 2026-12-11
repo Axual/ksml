@@ -35,12 +35,9 @@ import io.axual.ksml.data.util.HiddenKeys;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -94,35 +91,38 @@ final class ProtobufLostUnknownFields {
      * @param inputs   the values the function got
      */
     void check(String function, DataType type, DataObject result, DataObject... inputs) {
-        final var read = new HashMap<String, List<byte[]>>();
-        for (final var input : inputs) {
-            walk(input, struct -> {
-                final var name = HiddenKeys.messageName(struct);
-                if (name != null && struct.get(HiddenKeys.UNKNOWN) instanceof DataBytes bytes && bytes.value() != null && bytes.value().length > 0)
-                    read.computeIfAbsent(name, k -> new ArrayList<>()).add(bytes.value());
-            });
-        }
+        final var read = unknownFieldNumbers(inputs);
         if (read.isEmpty()) return;
 
         final var targets = new HashSet<String>();
         if (type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema && schema.descriptor() != null)
             targets.add(schema.descriptor().getFullName());
-        final var written = new ArrayList<byte[]>();
         walk(result, struct -> {
             final var name = HiddenKeys.messageName(struct);
-            if (name == null) return;
-            targets.add(name);
-            if (struct.get(HiddenKeys.UNKNOWN) instanceof DataBytes bytes && bytes.value() != null) written.add(bytes.value());
+            if (name != null) targets.add(name);
         });
+        final var written = unknownFieldNumbers(result);
 
+        // By field number, so a reducer or merger that returns one of its inputs loses nothing
         for (final var entry : read.entrySet()) {
             if (!targets.contains(entry.getKey())) continue;
-            final var lost = new TreeSet<Integer>();
-            for (final var bytes : entry.getValue()) {
-                if (written.stream().noneMatch(w -> Arrays.equals(w, bytes))) lost.addAll(fieldNumbers(bytes));
-            }
+            final var lost = new TreeSet<>(entry.getValue());
+            lost.removeAll(written.getOrDefault(entry.getKey(), Set.of()));
             if (!lost.isEmpty()) report(function, entry.getKey(), lost);
         }
+    }
+
+    // The unknown field numbers per message name
+    private static Map<String, Set<Integer>> unknownFieldNumbers(DataObject... values) {
+        final var result = new HashMap<String, Set<Integer>>();
+        for (final var value : values) {
+            walk(value, struct -> {
+                final var name = HiddenKeys.messageName(struct);
+                if (name != null && struct.get(HiddenKeys.UNKNOWN) instanceof DataBytes bytes && bytes.value() != null && bytes.value().length > 0)
+                    result.computeIfAbsent(name, k -> new HashSet<>()).addAll(fieldNumbers(bytes.value()));
+            });
+        }
+        return result;
     }
 
     private static Set<Integer> fieldNumbers(byte[] bytes) {

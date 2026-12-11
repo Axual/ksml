@@ -20,6 +20,7 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
+import com.google.protobuf.DiscardUnknownFieldsParser;
 import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.BaseException;
@@ -268,7 +269,10 @@ public class ProtobufSerde implements Serde<Object> {
             }
             final DynamicMessage message;
             try {
-                message = DynamicMessage.parseFrom(descriptor, header.payloadInput(data));
+                // Equal keys must be equal also in a table store that uses its input topic as changelog
+                message = isKey
+                        ? DiscardUnknownFieldsParser.wrap(DynamicMessage.getDefaultInstance(descriptor).getParserForType()).parseFrom(header.payloadInput(data))
+                        : DynamicMessage.parseFrom(descriptor, header.payloadInput(data));
             } catch (IOException e) {
                 count(topic, REASON_PARSE);
                 throw new DataException(prefix(topic) + "the message does not parse as " + descriptor.getFullName() + ": " + e.getMessage(), e);

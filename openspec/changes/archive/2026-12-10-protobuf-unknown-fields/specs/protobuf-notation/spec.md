@@ -16,7 +16,7 @@ For a record with a schema id on a topic that is not an internal topic of KSML, 
 - **THEN** KSML makes one registry call per id within 5 minutes
 
 ### Requirement: Unknown fields are kept
-When KSML reads a Protobuf message, the dict SHALL have the key `@descriptor`, with a number that names the message, and the key `@unknown`, with the bytes of the fields that the message of the stream does not have, when there are such fields. When a struct is written as the same message, KSML SHALL write the unknown fields back, except in a key on a state store or an internal topic; a number that the message knows SHALL be read as that field, unless the struct sets that field. KSML SHALL remove both keys when the struct goes to another message or another format. When a Python function returns a struct of the same message without the unknown fields of its input, KSML SHALL log a warning that names the function, the message and the field numbers, once per pattern and then at most once a minute with a count, and SHALL count it in `protobuf_dropped_fields` with the tags `target`, `notation` and `reason` (`unknown-fields`).
+When KSML reads a Protobuf message, the dict SHALL have the key `@descriptor`, with a number that names the message, and the key `@unknown`, with the bytes of the fields that the message of the stream does not have, when there are such fields, except in a key. When a struct is written as the same message, KSML SHALL write the unknown fields back, except in a key on a state store or an internal topic; a number that the message knows SHALL be read as that field, unless the struct sets that field. KSML SHALL remove both keys when the struct goes to another message or another format. When a Python function returns a struct of the same message without an unknown field number of its input, KSML SHALL log a warning that names the function, the message and the field numbers, once per pattern and then at most once a minute with a count, and SHALL count it in `protobuf_dropped_fields` with the tags `target`, `notation` and `reason` (`unknown-fields`).
 
 #### Scenario: Pass-through
 - **WHEN** a record has a field that the local `.proto` does not have, and a pipeline changes a field of the dict and writes it to a topic of the same message
@@ -26,9 +26,13 @@ When KSML reads a Protobuf message, the dict SHALL have the key `@descriptor`, w
 - **WHEN** a Python function `enrich_order` returns `{"id": value["id"]}` for a `shop.Order` input with the unknown fields 3 and 7
 - **THEN** KSML logs `Python function enrich_order returned shop.Order without the unknown fields [3, 7] of its input; they are not written. Change the dict that the function got to keep them`
 
+#### Scenario: Reducer
+- **WHEN** a reducer returns one of its two values, and both have the same unknown field numbers with other values
+- **THEN** KSML logs no warning
+
 #### Scenario: Keys in stores and internal topics
-- **WHEN** a pipeline groups records by a Protobuf key, and two keys have the same fields but other unknown fields
-- **THEN** KSML writes the keys to the store and the internal topics without the unknown fields, and counts them as one key
+- **WHEN** a pipeline groups records by a Protobuf key, or reads them as a table, and two keys have the same fields but other unknown fields
+- **THEN** KSML reads the keys without the unknown fields, and counts them as one key or keeps them as one row
 
 ## MODIFIED Requirements
 

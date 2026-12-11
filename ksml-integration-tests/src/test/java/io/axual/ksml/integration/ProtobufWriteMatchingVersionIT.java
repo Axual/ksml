@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.DynamicMessage;
 import io.apicurio.registry.serde.protobuf.ProtobufKafkaDeserializer;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
@@ -78,7 +79,8 @@ import static org.awaitility.Awaitility.await;
 /**
  * KSML writes to a topic that it does not own: it picks the newest registered version that has the shape of its
  * local schema and writes the id of that version, in Apicurio Registry and in Confluent Schema Registry. The owner's
- * readers and KSML itself read the records. The last tests run the KSML runner with a producer and a pipeline.
+ * readers and KSML itself read the records. KSML also checks the producer's schema of each record it reads. The last
+ * tests run the KSML runner with a producer and a pipeline.
  */
 class ProtobufWriteMatchingVersionIT {
     private static final String ENTRY = "protobuf_pinned";
@@ -103,6 +105,7 @@ class ProtobufWriteMatchingVersionIT {
             """;
     private static final String OWNER_V2 = OWNER_V1.replace("int64 value = 2;", "int64 value = 2;\n  string unit = 3;");
     private static final String OTHER_TYPE = V1.replace("int64 value = 2;", "string value = 2;");
+    private static final String V2 = V1.replace("int64 value = 2;", "int64 value = 2; string unit = 3;");
     private static final String COMMON = """
             syntax = "proto3";
             package it.pinned;
@@ -123,8 +126,9 @@ class ProtobufWriteMatchingVersionIT {
             """;
     private static final StructType READING_TYPE = new StructType((StructSchema) new ProtobufDescriptorSchemaMapper().toDataSchema(
             ProtoFileParser.parse(Map.of("reading.proto", READING, "common.proto", COMMON), "reading.proto").findMessageTypeByName("Reading")));
-    private static final StructType SENSOR = new StructType((StructSchema) new ProtobufDescriptorSchemaMapper().toDataSchema(
-            ProtoFileParser.parse(Map.of("sensor.proto", V1), "sensor.proto").findMessageTypeByName("Sensor")));
+    private static final StructType SENSOR = sensorType(V1);
+    private static final StructType SENSOR_V2 = sensorType(V2);
+    private static final StructType SENSOR_OTHER_TYPE = sensorType(OTHER_TYPE);
 
     private static GenericContainer<?> confluent;
     private static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -297,6 +301,85 @@ class ProtobufWriteMatchingVersionIT {
         assertThat(idOf(bytes)).isEqualTo(v1);
     }
 
+    // --- The writer schema check ---------------------------------------------------------------
+
+    @Test
+    void apicurioReadsARecordOfANewerVersionAndKeepsItsNewField() throws Exception {
+        final var topic = topic();
+        apicurioRegister(topic + "-value", V1);
+        apicurioRegister(topic + "-value", V2);
+
+        assertReadsNewerVersion(apicurio(), apicurio(), topic);
+    }
+
+    @Test
+    void apicurioChecksARecordWithAChangedFieldType() throws Exception {
+        final var topic = topic();
+        apicurioRegister(topic + "-value", OTHER_TYPE);
+
+        assertChecksChangedType(apicurio(), apicurio(Map.of("writerSchemaCheck", "warn")), topic);
+    }
+
+    @Test
+    void confluentReadsARecordOfANewerVersionAndKeepsItsNewField() throws Exception {
+        final var topic = topic();
+        confluentRegister(topic + "-value", V1);
+        confluentRegister(topic + "-value", V2);
+
+        assertReadsNewerVersion(confluent(), confluent(), topic);
+    }
+
+    @Test
+    void confluentChecksARecordWithAChangedFieldType() throws Exception {
+        final var topic = topic();
+        confluentRegister(topic + "-value", OTHER_TYPE);
+
+        assertChecksChangedType(confluent(), confluent(Map.of(), Map.of("writerSchemaCheck", "warn")), topic);
+    }
+
+    // A producer writes version 2; KSML reads it with version 1 and writes the new field back
+    private static void assertReadsNewerVersion(Notation producer, Notation ksml, String topic) {
+        final var sensor = new DataStruct(SENSOR_V2.schema());
+        sensor.put("id", new DataString("s1"));
+        sensor.put("value", new DataLong(7L));
+        sensor.put("unit", new DataString("C"));
+        final var bytes = write(producer, SENSOR_V2, topic, sensor);
+
+        final var read = (DataStruct) ksml.serde(SENSOR, false).deserializer().deserialize(topic, new RecordHeaders(), bytes);
+        assertThat(read.get("value")).isEqualTo(new DataLong(7L));
+        assertThat(read.get("unit")).isNull();
+        read.put("value", new DataLong(8L));
+
+        final var written = ksml.serde(SENSOR, false).serializer().serialize(topic, new RecordHeaders(), read);
+        final var again = (DataStruct) producer.serde(SENSOR_V2, false).deserializer().deserialize(topic, new RecordHeaders(), written);
+        assertThat(again.get("value")).isEqualTo(new DataLong(8L));
+        assertThat(again.get("unit")).isEqualTo(new DataString("C"));
+    }
+
+    // A producer changed the type of field 2; the default check fails the record, warn reads it
+    private static void assertChecksChangedType(Notation producer, Notation warn, String topic) {
+        final var sensor = new DataStruct(SENSOR_OTHER_TYPE.schema());
+        sensor.put("id", new DataString("s1"));
+        sensor.put("value", new DataString("seven"));
+        final var bytes = write(producer, SENSOR_OTHER_TYPE, topic, sensor);
+        final var deserializer = producer.serde(SENSOR, false).deserializer();
+        final var headers = new RecordHeaders();
+
+        assertThatThrownBy(() -> deserializer.deserialize(topic, headers, bytes))
+                .hasCauseInstanceOf(RecordSchemaException.class)
+                .cause()
+                .hasMessageContaining("Notation " + ENTRY + " can not read the value of a record on topic " + topic)
+                .hasMessageContaining("of the producer can not be read exactly with the local schema");
+
+        final var read = (DataStruct) warn.serde(SENSOR, false).deserializer().deserialize(topic, new RecordHeaders(), bytes);
+        assertThat(read.get("id")).isEqualTo(new DataString("s1"));
+    }
+
+    private static byte[] write(Notation notation, StructType type, String topic, DataStruct value) {
+        notation.checkWrite(type, false, topic);
+        return notation.serde(type, false).serializer().serialize(topic, new RecordHeaders(), value);
+    }
+
     // --- The KSML runner -------------------------------------------------------------------------
 
     @Test
@@ -369,8 +452,17 @@ class ProtobufWriteMatchingVersionIT {
         return "pinned_" + UUID.randomUUID();
     }
 
+    private static StructType sensorType(String proto) {
+        return new StructType((StructSchema) new ProtobufDescriptorSchemaMapper().toDataSchema(
+                ProtoFileParser.parse(Map.of("sensor.proto", proto), "sensor.proto").findMessageTypeByName("Sensor")));
+    }
+
     private static Notation apicurio() {
-        return new ApicurioProtobufNotationProvider().createNotation(new NotationContext(ENTRY, Map.of(), null, null, null,
+        return apicurio(Map.of());
+    }
+
+    private static Notation apicurio(Map<String, String> settings) {
+        return new ApicurioProtobufNotationProvider().createNotation(new NotationContext(ENTRY, settings, null, null, null,
                 Map.of("apicurio.registry.url", apicurioUrl("/apis/registry/v3"))));
     }
 
@@ -379,9 +471,13 @@ class ProtobufWriteMatchingVersionIT {
     }
 
     private static Notation confluent(Map<String, String> extra) {
+        return confluent(extra, Map.of());
+    }
+
+    private static Notation confluent(Map<String, String> extra, Map<String, String> settings) {
         final var configs = new HashMap<>(Map.of("schema.registry.url", confluentUrl(), "auto.register.schemas", "false"));
         configs.putAll(extra);
-        return new ConfluentProtobufNotationProvider().createNotation(new NotationContext(ENTRY, Map.of(), null, null, null, configs));
+        return new ConfluentProtobufNotationProvider().createNotation(new NotationContext(ENTRY, settings, null, null, null, configs));
     }
 
     private static byte[] writeReading(Notation notation, String topic) {

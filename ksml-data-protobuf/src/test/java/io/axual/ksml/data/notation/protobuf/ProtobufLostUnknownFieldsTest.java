@@ -118,6 +118,18 @@ class ProtobufLostUnknownFieldsTest {
     }
 
     @Test
+    void staysQuietWhenAReducerReturnsOneOfItsInputs() {
+        final var first = readWithValue(ORDER, 1, 3);
+        final var second = readWithValue(ORDER, 2, 3);
+        assertThat(first.get(HiddenKeys.UNKNOWN)).isNotEqualTo(second.get(HiddenKeys.UNKNOWN));
+
+        lost.check("keep_first", type(ORDER), first, first, second);
+        lost.check("keep_latest", type(ORDER), second, first, second);
+
+        assertThat(warnings).isEmpty();
+    }
+
+    @Test
     void findsMessagesInListsAndTuples() {
         final var list = new DataList();
         list.add(read(ORDER, 5));
@@ -130,9 +142,13 @@ class ProtobufLostUnknownFieldsTest {
     }
 
     private DataStruct read(Descriptor descriptor, int... unknownNumbers) {
+        return readWithValue(descriptor, 1, unknownNumbers);
+    }
+
+    private DataStruct readWithValue(Descriptor descriptor, long unknownValue, int... unknownNumbers) {
         final var unknown = UnknownFieldSet.newBuilder();
         for (final var number : unknownNumbers) {
-            unknown.mergeField(number, UnknownFieldSet.Field.newBuilder().addVarint(1).build());
+            unknown.mergeField(number, UnknownFieldSet.Field.newBuilder().addVarint(unknownValue).build());
         }
         final var message = DynamicMessage.newBuilder(descriptor)
                 .setField(descriptor.findFieldByName("id"), "o1")

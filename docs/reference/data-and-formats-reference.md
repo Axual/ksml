@@ -988,12 +988,14 @@ fields of its input, KSML logs a warning once, then at most once a minute with a
 Python function enrich_order returned shop.Order without the unknown fields [3, 7] of its input; they are not written. Change the dict that the function got to keep them
 ```
 
-A join that returns `{**left, **right}` keeps the unknown fields of the right side only, and gives this warning too.
+KSML compares the field numbers, not the values. A reducer that returns one of its two values gives no warning when
+both values have the same unknown field numbers. A join that returns `{**left, **right}` keeps the unknown fields of
+the right side only, and gives this warning when the left side has a number that the right side does not have.
 
-Keys are the exception. Kafka Streams compares keys by their bytes, so KSML writes a Protobuf key to a state store or
-an internal topic without its unknown fields. Two keys with the same fields and other unknown fields are then one key
-in a group, a join or a store. A key that goes through a store or a repartition topic does not have its unknown fields
-after that step, also not on the output topic.
+Keys are the exception. Kafka Streams compares keys by their bytes, so KSML drops the unknown fields when it reads a
+Protobuf key, and a Protobuf key has no `@unknown`. Two keys with the same fields and other unknown fields are then
+one key in a group, a join, a table or a store, and the output topic gets the key without them. A key that a function
+makes from a value loses its unknown fields when KSML writes it to a state store or an internal topic.
 
 #### The writer schema check
 

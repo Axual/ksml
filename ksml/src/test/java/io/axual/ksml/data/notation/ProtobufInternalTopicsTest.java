@@ -430,6 +430,31 @@ class ProtobufInternalTopicsTest {
                       expression: key["id"]
                 to: counts_by_grouping
             """;
+    // A table with a store, named after its topic; with topology.optimization: all the input topic is its changelog
+    private static final String TABLE_PER_KEY = """
+            tables:
+              keyed_table:
+                topic: keyed_orders
+                keyType: protobuf:InternalOrderKey
+                valueType: string
+                store:
+                  type: keyValue
+            streams:
+              table_rows:
+                topic: table_rows
+                keyType: string
+                valueType: string
+            pipelines:
+              table_to_stream:
+                from: keyed_table
+                via:
+                  - type: toStream
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: key["id"]
+                to: table_rows
+            """;
     private static final Map<String, String> AUTO_REGISTRATION_OFF = Map.of(SchemaResolverConfig.AUTO_REGISTER_ARTIFACT, "false");
 
     private final MockApicurioSchemaRegistryClient registryClient = spy(new MockApicurioSchemaRegistryClient());
@@ -509,12 +534,40 @@ class ProtobufInternalTopicsTest {
         });
     }
 
-    @Test
-    void countsKeysWithOtherUnknownFieldsAsOneKey() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = StreamsConfig.OPTIMIZE)
+    void countsKeysWithOtherUnknownFieldsAsOneKey(String optimization) {
+        runWithKeys(COUNT_PER_KEY, optimization, driver -> {
+            final var expected = List.of(KeyValue.pair("a", 1L), KeyValue.pair("a", 2L), KeyValue.pair("a", 3L));
+            for (final var topic : List.of("counts_by_key", "counts_by_grouping")) {
+                assertThat(driver.createOutputTopic(topic, new StringDeserializer(), new LongDeserializer()).readKeyValuesToList())
+                        .as(topic).isEqualTo(expected);
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = StreamsConfig.OPTIMIZE)
+    void keepsKeysWithOtherUnknownFieldsAsOneRowOfATable(String optimization) {
+        runWithKeys(TABLE_PER_KEY, optimization, driver -> {
+            final KeyValueStore<Object, Object> store = driver.getKeyValueStore("keyed_orders");
+            final var rows = new ArrayList<KeyValue<Object, Object>>();
+            store.all().forEachRemaining(rows::add);
+            assertThat(rows).singleElement().satisfies(row -> {
+                assertThat(((DataStruct) row.key).get("id")).isEqualTo(new DataString("a"));
+                assertThat(row.value).isEqualTo("3");
+            });
+        });
+    }
+
+    // Pipes one key from a producer with the old key message and two from a producer that added a field to it
+    private void runWithKeys(String definition, String optimization, Consumer<TopologyTestDriver> check) {
         final var oldKey = keySerde(KEY_PROTO);
         final var newKey = keySerde(KEY_PROTO.replace("string id = 1;", "string id = 1; string region = 2;"));
-        try (final var generator = new TopologyGenerator(APP_ID, null, PythonContextConfig.builder().build())) {
-            final var topology = generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", parseDefinition(COUNT_PER_KEY)));
+        try (final var generator = new TopologyGenerator(APP_ID, optimization, PythonContextConfig.builder().build())) {
+            final var topology = generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", parseDefinition(definition)));
             ExecutionContext.INSTANCE.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), APP_ID)
                     .stream().map(name -> PREFIX + name).toList());
             final var props = new Properties();
@@ -526,12 +579,7 @@ class ProtobufInternalTopicsTest {
                 input.pipeInput(oldKey.apply(Map.of("id", "a")), "1");
                 input.pipeInput(newKey.apply(Map.of("id", "a", "region", "eu")), "2");
                 input.pipeInput(newKey.apply(Map.of("id", "a", "region", "us")), "3");
-
-                final var expected = List.of(KeyValue.pair("a", 1L), KeyValue.pair("a", 2L), KeyValue.pair("a", 3L));
-                for (final var topic : List.of("counts_by_key", "counts_by_grouping")) {
-                    assertThat(driver.createOutputTopic(topic, new StringDeserializer(), new LongDeserializer()).readKeyValuesToList())
-                            .as(topic).isEqualTo(expected);
-                }
+                check.accept(driver);
             }
         }
     }
