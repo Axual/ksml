@@ -316,6 +316,11 @@ public class TopologyGenerator implements AutoCloseable {
             if (e.getMessage() != null && e.getMessage().contains("-repartition-filter is already added")) {
                 throw new TopologyException("A grouped stream that needs a repartition, for example after groupBy, can not be used in a cogroup and also in another operation when topology.optimization is not all. Use a separate groupBy for each. " + e.getMessage());
             }
+            // KSML checks the step names, but not the names that it or Kafka Streams derives from them. Kafka Streams
+            // also says "Source store ... is already added", which a step name does not cause
+            if (e.getMessage() != null && e.getMessage().contains("Processor ") && e.getMessage().contains("is already added")) {
+                throw new TopologyException("Two steps got the same name. KSML and Kafka Streams name some steps after another step, with a suffix such as \"-key\", \"-next\" or \"-repartition\". Rename the step. " + e.getMessage());
+            }
             throw e;
         }
     }
