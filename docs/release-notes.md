@@ -53,6 +53,8 @@ This release moves the Apicurio notations to Apicurio Registry 3. Some changes b
 * Upgraded Jackson from 2.22.0 to 2.22.4 for security fixes in `jackson-core` and `jackson-databind`.
 * Fixed: a record that KSML can not serialize, in a pipeline or in a producer, now follows `errorHandling.produce`. Before, KSML always stopped on it, also with `continueOnFail`. With `retryOnFail`, KSML stops on such a record, because a retry gives the same error. KSML also stops when the schema registry can not be reached, so it does not skip good records. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
 * Fixed: an error in a Python function or an operation in a pipeline now follows `errorHandling.process`. Before, KSML always stopped on it, also with `continueOnFail`, and the `ProcessError` logger logged nothing. With `continueOnFail`, KSML still stops when the schema registry or the network fails, or when the `produce` handler chose to stop. See [Errors in functions and operations](reference/configuration-reference.md#errors-in-functions-and-operations).
+* Fixed `aggregate` after `groupBy` on a table when the aggregate type differs from the value type, for example a `long` sum of `json` values. The `subtractor` failed on its first call, because KSML expected its `value` parameter to have the aggregate type. See [Aggregating a table](tutorials/intermediate/aggregations.md#aggregating-a-table).
+* Fixed `reduce` after `groupBy` on a table: KSML did not read its `adder` and `subtractor`, so it failed.
 
 ## 1.3.3 (unreleased)
 

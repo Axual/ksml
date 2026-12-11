@@ -381,4 +381,4 @@ Choose the appropriate join type based on your data characteristics and business
 
 ## Further Reading
 
-- [Reference: Join Operations](../../reference/operation-reference.md/#join-operations)
+- [Reference: Join Operations](../../reference/operation-reference.md#join-operations)
