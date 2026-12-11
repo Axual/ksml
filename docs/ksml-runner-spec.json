@@ -190,7 +190,7 @@
         },
         "extraFields" : {
           "$ref" : "#/$defs/ExtraFields",
-          "description" : "Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop. This version accepts only fail, another value stops KSML at startup"
+          "description" : "Only for Protobuf: what to do with fields that the target message does not have, fail (default) or drop. With drop, KSML writes the record without them and logs them"
         },
         "schemaRegistry" : {
           "type" : "string",

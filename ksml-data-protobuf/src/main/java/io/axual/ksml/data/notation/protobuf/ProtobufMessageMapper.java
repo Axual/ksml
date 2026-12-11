@@ -47,14 +47,18 @@ import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
 import io.axual.ksml.data.schema.DataSchema;
+import io.axual.ksml.data.schema.DataSchemaConstants;
 import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.ListSchema;
 import io.axual.ksml.data.schema.MapSchema;
+import io.axual.ksml.data.schema.StructSchema;
+import io.axual.ksml.data.schema.UnionSchema;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.EnumType;
 import io.axual.ksml.data.util.HiddenKeys;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -83,6 +87,22 @@ public final class ProtobufMessageMapper {
     private final ProtobufDescriptorSchemaMapper schemaMapper = new ProtobufDescriptorSchemaMapper();
     // Full schemas for messages whose schema was cut at a recursion
     private final Map<Descriptor, ProtobufStructSchema> fullSchemas = new ConcurrentHashMap<>();
+    // Null means extraFields: fail
+    private final ProtobufDroppedExtraFields droppedFields;
+
+    /**
+     * A mapper that fails a value with fields that the message does not have ({@code extraFields: fail}).
+     */
+    public ProtobufMessageMapper() {
+        this(null);
+    }
+
+    /**
+     * @param droppedFields the log of dropped fields for {@code extraFields: drop}, or null for {@code extraFields: fail}
+     */
+    ProtobufMessageMapper(ProtobufDroppedExtraFields droppedFields) {
+        this.droppedFields = droppedFields;
+    }
 
     /**
      * Maps a message to a KSML struct.
@@ -184,7 +204,8 @@ public final class ProtobufMessageMapper {
     /**
      * Maps KSML data to a message of the given descriptor. A field of the data matches a field of the message by its
      * name or by its JSON name. Every value must fit its field: the range of a number, at most one member of a
-     * {@code oneof}, and no field that the message does not have. Map entries are written sorted by key.
+     * {@code oneof}, and no field that the message does not have, unless the mapper drops such fields. Map entries
+     * are written sorted by key.
      *
      * @param value      the KSML struct
      * @param descriptor the descriptor of the message to write
@@ -193,7 +214,65 @@ public final class ProtobufMessageMapper {
      *                                path and the reason
      */
     public DynamicMessage toMessage(DataObject value, Descriptor descriptor) {
-        final var writer = new Writer(descriptor.getFullName());
+        final var dropped = droppedFields != null ? new ArrayList<String>() : null;
+        final var result = write(value, descriptor, dropped);
+        if (dropped != null && !dropped.isEmpty()) droppedFields.report(descriptor.getFullName(), dropped);
+        return result;
+    }
+
+    /**
+     * Checks that KSML data fits a message of the given descriptor, like {@link #toMessage(DataObject, Descriptor)},
+     * but does not log or count dropped fields.
+     *
+     * @param value      the KSML struct
+     * @param descriptor the descriptor of the message
+     * @throws ProtobufWriteException when the data does not fit the message
+     */
+    public void check(DataObject value, Descriptor descriptor) {
+        write(value, descriptor, droppedFields != null ? new ArrayList<>() : null);
+    }
+
+    /**
+     * Lists the fields of a schema that a message does not have, for the check at startup. Nested structs are
+     * compared with the message type of their field. A Protobuf schema is not compared: its fields are the fields of
+     * its message.
+     *
+     * @param source     the schema of the data, for example an Avro schema
+     * @param descriptor the descriptor of the target message
+     * @return the paths of the fields that the message does not have, empty when there are none
+     */
+    static List<String> extraFields(DataSchema source, Descriptor descriptor) {
+        final var result = new ArrayList<String>();
+        extraFields("", source, descriptor, result, 1);
+        return result;
+    }
+
+    private static void extraFields(String path, DataSchema source, Descriptor descriptor, List<String> result, int depth) {
+        if (depth > Writer.MAX_DEPTH || !(source instanceof StructSchema struct) || struct instanceof ProtobufStructSchema) return;
+        for (final var field : struct.fields()) {
+            if (field.name() == null || field.name().startsWith("@")) continue;
+            final var fieldPath = Writer.path(path, field.name());
+            final var target = Writer.field(descriptor, field.name());
+            if (target == null) {
+                result.add(fieldPath);
+            } else if (target.getJavaType() == FieldDescriptor.JavaType.MESSAGE && !target.isMapField()) {
+                var schema = withoutNull(field.schema());
+                if (target.isRepeated()) schema = schema instanceof ListSchema list ? withoutNull(list.valueSchema()) : null;
+                extraFields(fieldPath, schema, target.getMessageType(), result, depth + 1);
+            }
+        }
+    }
+
+    // An optional Avro field is a union of null and one other type
+    private static DataSchema withoutNull(DataSchema schema) {
+        if (!(schema instanceof UnionSchema union)) return schema;
+        final var members = Arrays.stream(union.members()).map(UnionSchema.Member::schema)
+                .filter(member -> !DataSchemaConstants.NULL_TYPE.equals(member.type())).toList();
+        return members.size() == 1 ? members.getFirst() : null;
+    }
+
+    private DynamicMessage write(DataObject value, Descriptor descriptor, List<String> dropped) {
+        final var writer = new Writer(descriptor.getFullName(), dropped);
         final var builder = writer.message("", value, descriptor, 1);
         if (!builder.isInitialized()) {
             throw writer.fail("", "missing required fields " + builder.findInitializationErrors(), ProtobufWriteException.REASON_VALUE);
@@ -205,9 +284,10 @@ public final class ProtobufMessageMapper {
     }
 
     /**
-     * Writes one message. It knows the name of the outer message, which every error names.
+     * Writes one message. It knows the name of the outer message, which every error names, and collects the paths of
+     * dropped fields in {@code dropped}, which is null when such fields fail.
      */
-    private record Writer(String messageName) {
+    private record Writer(String messageName, List<String> dropped) {
         private static final int MAX_DEPTH = 100;
         private static final String VALUE = ProtobufWriteException.REASON_VALUE;
 
@@ -280,7 +360,8 @@ public final class ProtobufMessageMapper {
                 if (key.startsWith("@")) continue;
                 final var field = field(descriptor, key);
                 if (field == null) {
-                    extraFields.add(key);
+                    // A dropped None loses no data, so it is not reported
+                    if (dropped == null || isSet(entry.getValue())) extraFields.add(key);
                 } else {
                     final var otherKey = keys.putIfAbsent(field, key);
                     if (otherKey != null) {
@@ -289,7 +370,9 @@ public final class ProtobufMessageMapper {
                     values.put(field, entry.getValue());
                 }
             }
-            if (!extraFields.isEmpty()) {
+            if (!extraFields.isEmpty() && dropped != null) {
+                extraFields.forEach(key -> dropped.add(path(path, key)));
+            } else if (!extraFields.isEmpty()) {
                 final var where = path.isEmpty() ? "" : ", field '" + path + "': message " + descriptor.getFullName();
                 throw new ProtobufWriteException("Protobuf message " + messageName + where + " has no fields " + extraFields + oneofHint(descriptor, extraFields), ProtobufWriteException.REASON_EXTRA_FIELD);
             }

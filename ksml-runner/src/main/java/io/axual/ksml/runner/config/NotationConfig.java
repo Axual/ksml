@@ -52,7 +52,7 @@ public record NotationConfig(
         @JsonPropertyDescription("Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. This version accepts only apicurio, another value stops KSML at startup")
         WireFormat wireFormat,
         @JsonProperty(value = "extraFields", required = false)
-        @JsonPropertyDescription("Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop. This version accepts only fail, another value stops KSML at startup")
+        @JsonPropertyDescription("Only for Protobuf: what to do with fields that the target message does not have, fail (default) or drop. With drop, KSML writes the record without them and logs them")
         ExtraFields extraFields,
         @JsonProperty(value = "writerSchemaCheck", required = false)
         @JsonPropertyDescription("Only for Protobuf: what to do when the writer schema of a record can not be read exactly with the schema of the definition, fail (default) or warn. With fail, the records of that schema id fail; with warn, KSML logs it once and reads them")

@@ -48,7 +48,7 @@ graph LR
     %% Reading and writing
     In[("Input topic<br/>bytes")]
     Read["<b>Read</b><br/>input stream's<br/>keyType / valueType"]
-    Python["<b>Your Python code</b><br/>json, avro, jsonschema, csv, xml: dict<br/>string: str<br/>bytes: list of numbers"]
+    Python["<b>Your Python code</b><br/>json, avro, jsonschema, csv, xml: dict<br/>string: str<br/>bytes: bytes"]
     Write["<b>Write</b><br/>output stream's<br/>keyType / valueType"]
     Out[("Output topic<br/>bytes")]
 
@@ -483,8 +483,9 @@ Binary data processing does not require a schema registry. Make sure there is a 
     kafka-topics.sh --create --if-not-exists --bootstrap-server broker:9093 --partitions 1 --replication-factor 1 --topic ksml_sensordata_binary_processed && \
     ```
 
-- Binary data is represented as arrays of integers where each value corresponds to a single byte
-- Each byte can store values from 0-255, allowing for compact encoding of various data types
+- Python gets binary data as a `bytes` object, so `hashlib`, `base64` and `.decode()` work on it
+- A function can return `bytes`, a `bytearray` or a list of numbers from 0 to 255
+- To change single bytes, copy the value into a `bytearray` first, because `bytes` can not be changed
 - Binary processing enables direct byte manipulation, bit-level operations, and efficient handling of structured binary formats
 
 This producer creates simple binary messages as byte arrays (7-byte messages with counter, random bytes, and ASCII "KSML"):

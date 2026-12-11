@@ -1,11 +1,11 @@
-name: "A setting value that this version does not support"
+name: "A setting value that is not known"
 definition: pipelines/test-filter-protobuf-notations.yaml
 schemaDirectory: schemas
 
 notations:
   sensor_protobuf:
     type: apicurio_protobuf
-    extraFields: drop
+    extraFields: keep
 
 streams:
   sensor_source:

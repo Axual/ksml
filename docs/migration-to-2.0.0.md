@@ -16,7 +16,7 @@ Before you upgrade, check each item below:
 * Remove `apicurio.registry.as-confluent`, and replace `Legacy4ByteIdHandler` with `Default4ByteIdHandler` if you set `apicurio.registry.id-handler` yourself.
 * If a consumer of an output topic, a `toTopicNameExtractor` function or the `partitioner` of a `to`, `toTopicNameExtractor` or `repartition` step reads a schema id header such as `__value_schema_id` or `apicurio.value.globalId` of the input record, change it: KSML no longer writes these headers. See [Schema id headers of the input are not written](#schema-id-headers-of-the-input-are-not-written).
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
-* If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns `"5"` into a number), that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
+* If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns `"5"` into a number), that the data has no fields that the message does not have (or set `extraFields: drop`), and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
 * If Python code reads or writes a Protobuf `oneof` by its name, use the names of its members instead. See [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
 * If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 * If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no `find-latest: true` and no `artifact.version`), check that the subject of each output topic has a version with the same fields as the `.proto` file of KSML. See [Protobuf topics that KSML does not own get the id of the matching version](#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version).
@@ -28,6 +28,7 @@ Before you upgrade, check each item below:
 * Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
 * Remove Python code that deletes, reads or sets the `@type` or `@schema` keys of a dict. See [Python dicts no longer have `@type` and `@schema`](#python-dicts-no-longer-have-type-and-schema).
+* If Python code reads a `bytes` value as a list of ints, or changes it in place, change it to work with Python `bytes`. See [`bytes` values are Python `bytes`](#bytes-values-are-python-bytes).
 * If a `streamPartitioner`, `valueJoiner` or `foreignKeyExtractor` function uses a global variable called `headers`, `mappedKey` or `key`, rename it.
 * If a `foreignKeyExtractor` declares its own parameter called `key`, rename it. KSML now fills it with the record key.
 * If Python code calls a `streamPartitioner` function by position, pass `headers` before `numPartitions`, or call it by name.
@@ -204,7 +205,7 @@ The Confluent module reads the Confluent format in the same way, with the schema
 
 Breaking change. KSML now also writes these keys and values itself, with the message of the stream. Data that wrote without an error in 1.x can now fail:
 
-* A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with `@` are skipped.
+* A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with `@` are skipped. Set `extraFields: drop` on the notation to drop such fields with a log line and a count, and a field of a newer version of the same message is written as an unknown field. See [Fields that the message does not have](reference/data-and-formats-reference.md#fields-that-the-message-does-not-have).
 * A number that does not fit the field, for example `-1` in a `uint32` field or `3000000000` in an `int32` field, fails. So does a value of the wrong type, such as a string in an `int64` field. KSML no longer changes the type of a value before it writes it: the string `"5"` does not become a number, a number, bool, list or dict does not become a string, and a float fails in an integer field, also `3.0`. Two cases are allowed, because JSON holds these values as text: a `bytes` field takes base64 text, and a `double` or `float` field takes the text `NaN`, `Infinity` and `-Infinity`. So a record converted from Protobuf to JSON and back keeps its values. Text that is not valid base64 fails, and so does other text in a number field.
 * Two set members of one `oneof` fail, and so does data with both the name and the JSON name of a field, for example `by_u32` and `byU32`.
 * The name of a `oneof` is no longer a field, see [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
@@ -324,7 +325,6 @@ Breaking change. Before, KSML read every Protobuf record with the `.proto` of th
 
 * A `uint64` value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.
 * The Confluent wire format: `wireFormat: confluent` stops KSML at startup.
-* The setting `extraFields: drop` stops KSML at startup.
 
 ### The Helm chart mounts an in-memory `/tmp`
 
@@ -872,6 +872,27 @@ sensordata = value1
 If the same code must also run on 1.x, use `value.pop("@type", None)` and `value.pop("@schema", None)`, which do not fail when the key is missing.
 
 A key called `@type` or `@schema` that your code adds to a dict is now an ordinary field, so for example a `json` value gets it on the topic. KSML 1.x removed these keys, but 2.0.0 keeps them and logs nothing, so only a consumer of the topic notices the extra field, for example one with a strict JSON schema. To choose the type of the output, set the `resultType` of the function.
+
+## `bytes` values are Python `bytes`
+
+Breaking change. A `bytes` value now reaches Python as a `bytes` object, for every format: a `bytes` stream, a `bytes` field of Protobuf, Avro or JSON Schema, a header value that is not text, and the value of a `bytes` store. In 1.x it was a list of ints. `hashlib`, `base64` and `.decode()` now work on the value as it comes, and large values are much faster, because KSML builds the value in one step.
+
+Code that treats the value as a list must change:
+
+```python
+# Before (KSML 1.x)
+if isinstance(value, list):
+    value[0] = 1
+
+# After (KSML 2.0.0): bytes can not be changed, so copy them first
+if isinstance(value, bytes):
+    value = bytearray(value)
+    value[0] = 1
+```
+
+A function can return `bytes`, a `bytearray` or a list of numbers from 0 to 255 for a `bytes` value. Any other value fails, also a number from -128 to -1, which 1.x took as a signed byte. The same rule holds for `put` on a `bytes` store. `str(value)` and log lines show the value in the `b'...'` form now. `json.dumps` fails on a `bytes` value, also inside a dict, so convert the value first, for example with `base64.b64encode(value).decode()`.
+
+A `bytes` value that a function returns for a `json` topic, also inside a dict, is now written as base64 text, for example `"AH+A/w=="`. In 1.x it was a JSON array of numbers. A function that returns a `bytes` value with `resultType: '[int]'` now fails. In both cases, return `list(value)` to keep the 1.x result.
 
 ## Avro logical types
 

@@ -71,9 +71,9 @@ Before each test, the test runner SHALL register each entry of the `notations:` 
 - **WHEN** the file has a notation `sensor_protobuf` of type `confluent_protobuf` with `extraFields: fail`, and a stream uses `sensor_protobuf:SensorReading`
 - **THEN** the test SHALL run with that notation and pass
 
-#### Scenario: Setting value not supported yet
-- **WHEN** a notation of type `apicurio_protobuf` sets `extraFields: drop`
-- **THEN** the test SHALL get an ERROR result that says the value `drop` of setting `extraFields` is not supported yet
+#### Scenario: Setting value not known
+- **WHEN** a notation of type `apicurio_protobuf` sets `extraFields: keep`
+- **THEN** the test SHALL get an ERROR result that says the value `keep` of setting `extraFields` is not known
 
 #### Scenario: Setting the type does not accept
 - **WHEN** a notation of type `confluent_protobuf` sets `wireFormat`

@@ -62,12 +62,10 @@ class ApicurioProtobufNotationProviderTest {
     @DisplayName("createNotation stops at a setting value that does not work yet, and accepts the default values")
     void createNotation_withValueThatIsNotBuiltYet_throws() {
         final var prov = new ApicurioProtobufNotationProvider();
-        for (final var setting : Map.of(NotationSettings.WIRE_FORMAT, "confluent", NotationSettings.EXTRA_FIELDS, "drop").entrySet()) {
-            final var ctx = new NotationContext("pb", Map.of(setting.getKey(), setting.getValue()), null, null, null, Map.of());
-            assertThatThrownBy(() -> prov.createNotation(ctx))
-                    .isInstanceOf(DataException.class)
-                    .hasMessageContaining("Notation 'pb': the value '" + setting.getValue() + "' of setting '" + setting.getKey() + "' is not supported yet");
-        }
+        final var ctx = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "confluent"), null, null, null, Map.of());
+        assertThatThrownBy(() -> prov.createNotation(ctx))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation 'pb': the value 'confluent' of setting 'wireFormat' is not supported yet");
         final var defaults = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "apicurio", NotationSettings.EXTRA_FIELDS, "fail", NotationSettings.WRITER_SCHEMA_CHECK, "fail"), null, null, null, Map.of());
         assertThat(prov.createNotation(defaults)).isNotNull();
     }
@@ -82,6 +80,18 @@ class ApicurioProtobufNotationProviderTest {
         assertThatThrownBy(() -> prov.createNotation(unknown))
                 .isInstanceOf(DataException.class)
                 .hasMessageContaining("Notation 'pb': the value 'skip' of setting 'writerSchemaCheck' is not known. Use 'fail' or 'warn'.");
+    }
+
+    @Test
+    @DisplayName("createNotation accepts extraFields drop and stops at an unknown value")
+    void createNotation_extraFields() {
+        final var prov = new ApicurioProtobufNotationProvider();
+        final var drop = new NotationContext("pb", Map.of(NotationSettings.EXTRA_FIELDS, "drop"), null, null, null, Map.of());
+        assertThat(prov.createNotation(drop)).isNotNull();
+        final var unknown = new NotationContext("pb", Map.of(NotationSettings.EXTRA_FIELDS, "keep"), null, null, null, Map.of());
+        assertThatThrownBy(() -> prov.createNotation(unknown))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation 'pb': the value 'keep' of setting 'extraFields' is not known. Use 'fail' or 'drop'.");
     }
 
     @Test

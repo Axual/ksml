@@ -34,14 +34,18 @@ import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.data.util.ConvertUtil;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.serialization.Serde;
 
 /**
  * The Protobuf notation. It does not extend VendorNotation, so that it can return its own serde.
  */
+@Slf4j
 public class ProtobufNotation extends BaseNotation {
     public static final String NOTATION_NAME = "protobuf";
     public static final DataType DEFAULT_TYPE = new StructType();
+    static final String EXTRA_FIELDS_FAIL = "fail";
+    static final String EXTRA_FIELDS_DROP = "drop";
     // ProtobufSerde maps between messages and KSML data itself, so the outer serde passes its data through
     private static final DataObjectMapper<Object> SERDE_MAPPER = new DataObjectMapper<>() {
         @Override
@@ -55,7 +59,7 @@ public class ProtobufNotation extends BaseNotation {
         }
     };
     private final ProtobufSchemaLookup schemaLookup = new ProtobufSchemaLookup();
-    private final ProtobufMessageMapper messageMapper = new ProtobufMessageMapper();
+    private final ProtobufMessageMapper messageMapper;
     @Getter
     private final SerdeSupplier serdeSupplier;
     private final String namePrefix;
@@ -69,11 +73,18 @@ public class ProtobufNotation extends BaseNotation {
         this.serdeSupplier = context != null ? context.serdeSupplier() : null;
         this.namePrefix = context != null ? context.vendorName() : null;
         requireDefault(NotationSettings.WIRE_FORMAT, namePrefix);
-        requireDefault(NotationSettings.EXTRA_FIELDS, "fail");
-        final var check = context().settings().get(NotationSettings.WRITER_SCHEMA_CHECK);
-        if (check != null && !check.equals(ProtobufWriterSchemaCheck.FAIL) && !check.equals(ProtobufWriterSchemaCheck.WARN)) {
-            throw new DataException("Notation '" + context().entryName() + "': the value '" + check + "' of setting '"
-                    + NotationSettings.WRITER_SCHEMA_CHECK + "' is not known. Use 'fail' or 'warn'.");
+        requireOneOf(NotationSettings.WRITER_SCHEMA_CHECK, ProtobufWriterSchemaCheck.FAIL, ProtobufWriterSchemaCheck.WARN);
+        requireOneOf(NotationSettings.EXTRA_FIELDS, EXTRA_FIELDS_FAIL, EXTRA_FIELDS_DROP);
+        this.messageMapper = EXTRA_FIELDS_DROP.equals(context().settings().get(NotationSettings.EXTRA_FIELDS))
+                ? new ProtobufMessageMapper(new ProtobufDroppedExtraFields(context().entryName(), context().metrics()))
+                : new ProtobufMessageMapper();
+    }
+
+    private void requireOneOf(String setting, String first, String second) {
+        final var value = context().settings().get(setting);
+        if (value != null && !value.equals(first) && !value.equals(second)) {
+            throw new DataException("Notation '" + context().entryName() + "': the value '" + value + "' of setting '"
+                    + setting + "' is not known. Use '" + first + "' or '" + second + "'.");
         }
     }
 
@@ -137,6 +148,22 @@ public class ProtobufNotation extends BaseNotation {
         if (pinner != null) pinner.pin(topic, isKey, schema.descriptor());
     }
 
+    @Override
+    public void checkWriteFrom(DataType type, DataType source) {
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)
+                || schema.descriptor() == null || !(source instanceof StructType sourceType) || sourceType.schema() == null) return;
+        final var extraFields = ProtobufMessageMapper.extraFields(sourceType.schema(), schema.descriptor());
+        if (extraFields.isEmpty()) return;
+        final var message = schema.descriptor().getFullName();
+        if (EXTRA_FIELDS_DROP.equals(context().settings().get(NotationSettings.EXTRA_FIELDS))) {
+            log.warn("Notation {} drops the fields {} of {}, because Protobuf message {} does not have them (extraFields: drop)",
+                    entryName(), extraFields, sourceType.schema().fullName(), message);
+            return;
+        }
+        throw new DataException("Notation " + entryName() + " can not write " + sourceType.schema().fullName() + ": Protobuf message "
+                + message + " has no fields " + extraFields + ". Remove them first, or set 'extraFields: drop' on the notation");
+    }
+
     // Made when first needed, so a missing registry URL gives no error when Protobuf is not used
     private synchronized ProtobufVersionPinning versionPinner() {
         if (!versionPinnerMade && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier) {
@@ -162,7 +189,7 @@ public class ProtobufNotation extends BaseNotation {
         if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) return;
         if (schema.descriptor() == null || !(value instanceof DataStruct struct) || struct.isNull()) return;
         try {
-            messageMapper.toMessage(struct, schema.descriptor());
+            messageMapper.check(struct, schema.descriptor());
         } catch (ProtobufWriteException e) {
             // No topic is known here, so the topic tag is "none". The record stops before the serializer, so it is counted only once
             ProtobufSerde.count(context().metrics(), null, ProtobufSerde.DIRECTION_WRITE, e.reason());

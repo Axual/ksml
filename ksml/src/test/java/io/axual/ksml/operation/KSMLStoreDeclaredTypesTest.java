@@ -88,8 +88,8 @@ public class KSMLStoreDeclaredTypesTest {
                 "float float=ok/1.5 int=ok/5.0 str=TypeError",
                 "boolean bool=ok/True int=TypeError",
                 "short put=ok/5 large=ValueError",
-                // A list of ints is also bytes; reads return bytes as a list of ints
-                "bytes bytes=ok/[97, 98] list=ok/[97, 98] str=TypeError",
+                // A list of ints is also bytes; reads return Python bytes
+                "bytes bytes=ok/b'ab' list=ok/b'ab' str=TypeError",
                 "byte put=ok/5 large=ValueError");
 
         // The plain stores stay plain, so the plain proxies are tested too

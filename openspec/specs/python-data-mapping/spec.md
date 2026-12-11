@@ -27,3 +27,18 @@ When a Python function returns a dict that KSML converts to a struct, KSML SHALL
 - **WHEN** a Python function with `resultType: json` returns `{"city": "Leiden", "@type": "Settings"}`
 - **THEN** the resulting struct contains the fields `city` and `@type`
 
+
+### Requirement: Bytes are Python bytes
+When KSML passes a `bytes` value to a Python function, for every format and for the values of a `bytes` state store, Python SHALL get a `bytes` object, built in one step. When a Python function returns a value for a `bytes` type, KSML SHALL take a `bytes` object, a `bytearray` or a `memoryview` (read through its buffer), or a list or tuple of numbers from 0 to 255. Any other value SHALL fail with an error that names the value.
+
+#### Scenario: Bytes field read
+- **WHEN** a Python function receives a Protobuf value with a `bytes` field holding `hi`
+- **THEN** `value["by"]` is the Python object `b'hi'`, and `hashlib`, `base64` and `.decode()` work on it
+
+#### Scenario: Returned bytearray
+- **WHEN** a Python function with a Protobuf `resultType` returns a `bytearray` for a `bytes` field
+- **THEN** KSML writes its bytes
+
+#### Scenario: Number out of range in a list
+- **WHEN** a Python function returns `[1, 256]` for a `bytes` value
+- **THEN** the record fails with an error that says the value is not a byte

@@ -561,9 +561,9 @@ A value is only converted to a type of the same kind:
 | `float`, `double`              | `int` or `float`                                     |
 | `string`                       | `str`                                                |
 | `boolean`                      | `bool`                                               |
-| `bytes`                        | `bytes`, or a list or tuple of ints from -128 to 255 |
+| `bytes`                        | `bytes`, a `bytearray`, or a list or tuple of ints from 0 to 255 |
 
-Reads return the value of a `bytes` store as a list of ints.
+Reads return the value of a `bytes` store as Python `bytes`.
 
 This is stricter than the conversion of a function result to its `resultType`, on purpose: a function with
 `resultType: long` may return `5.0`, but `store.put(key, 5.0)` on a `long` store raises `TypeError`, so a value of the

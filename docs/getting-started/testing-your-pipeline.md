@@ -117,7 +117,7 @@ The `notations:` map gives a Protobuf notation its own name and settings, as the
 | `extraFields` | no | `fail` | What to do with a field that the message does not have, `fail` or `drop`. |
 | `writerSchemaCheck` | no | `fail` | What to do when a record was written with another schema than the one of the stream, `fail` or `warn`. |
 
-This version accepts only the default value of `wireFormat` and `extraFields`, and `fail` or `warn` for `writerSchemaCheck`, as the runner does. Another value, or a setting that the type does not have (such as `wireFormat` on `confluent_protobuf`), gives an ERROR result that names the setting. An unknown field or type in the `notations:` map is refused when the file is read.
+This version accepts only the default value of `wireFormat`, `fail` or `drop` for `extraFields`, and `fail` or `warn` for `writerSchemaCheck`, as the runner does. Another value, or a setting that the type does not have (such as `wireFormat` on `confluent_protobuf`), gives an ERROR result that names the setting. An unknown field or type in the `notations:` map is refused when the file is read.
 
 ```yaml
 notations:

@@ -520,6 +520,22 @@ public abstract class BaseOperation implements StreamOperation {
         }
     }
 
+    /**
+     * Checks at startup that the notation of the target type can write data of the source type.
+     *
+     * @param target the type that is written
+     * @param source the type of the data that comes in
+     */
+    protected void checkWriteFrom(StreamDataType target, StreamDataType source) {
+        final var notation = ExecutionContext.INSTANCE.notationLibrary().getIfExists(target.userType().notation());
+        if (notation == null) return;
+        try {
+            notation.checkWriteFrom(target.userType().dataType(), source.userType().dataType());
+        } catch (DataException e) {
+            throw topologyError(BaseException.reasonOf(e));
+        }
+    }
+
     protected <V> Materialized<Object, V, KeyValueStore<Bytes, byte[]>> materializedOf(TopologyBuildContext context, KeyValueStateStoreDefinition store) {
         if (store != null) {
             return context.materialize(store);
