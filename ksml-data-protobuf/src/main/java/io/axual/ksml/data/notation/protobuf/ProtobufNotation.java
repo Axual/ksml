@@ -34,11 +34,13 @@ import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.data.util.ConvertUtil;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.serialization.Serde;
 
 /**
  * The Protobuf notation. It does not extend VendorNotation, so that it can return its own serde.
  */
+@Slf4j
 public class ProtobufNotation extends BaseNotation {
     public static final String NOTATION_NAME = "protobuf";
     public static final DataType DEFAULT_TYPE = new StructType();
@@ -144,6 +146,22 @@ public class ProtobufNotation extends BaseNotation {
         final var pinner = schema.descriptor() != null ? versionPinner() : null;
         // Picks the version at startup, so a topic without a matching version stops KSML before the first record
         if (pinner != null) pinner.pin(topic, isKey, schema.descriptor());
+    }
+
+    @Override
+    public void checkWriteFrom(DataType type, DataType source) {
+        if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)
+                || schema.descriptor() == null || !(source instanceof StructType sourceType) || sourceType.schema() == null) return;
+        final var extraFields = ProtobufMessageMapper.extraFields(sourceType.schema(), schema.descriptor());
+        if (extraFields.isEmpty()) return;
+        final var message = schema.descriptor().getFullName();
+        if (EXTRA_FIELDS_DROP.equals(context().settings().get(NotationSettings.EXTRA_FIELDS))) {
+            log.warn("Notation {} drops the fields {} of {}, because Protobuf message {} does not have them (extraFields: drop)",
+                    entryName(), extraFields, sourceType.schema().fullName(), message);
+            return;
+        }
+        throw new DataException("Notation " + entryName() + " can not write " + sourceType.schema().fullName() + ": Protobuf message "
+                + message + " has no fields " + extraFields + ". Remove them first, or set 'extraFields: drop' on the notation");
     }
 
     // Made when first needed, so a missing registry URL gives no error when Protobuf is not used

@@ -43,6 +43,7 @@ public class ConvertValueOperation extends BaseOperation {
         final var v = input.valueType().flatten();
         final var vr = streamDataTypeOf(targetValueType, false).flatten();
         final var mapper = context.converter();
+        checkWriteFrom(vr, v);
 
         // Set up the mapping function to convert the value
         ValueMapper<Object, Object> converter = value -> {

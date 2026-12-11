@@ -38,11 +38,16 @@ import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.schema.DataSchema;
+import io.axual.ksml.data.schema.ListSchema;
+import io.axual.ksml.data.schema.StructSchema;
+import io.axual.ksml.data.schema.UnionSchema;
 import io.axual.ksml.data.util.HiddenKeys;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -365,6 +370,21 @@ class ProtobufMessageMapperTest {
         assertThat(warnings).containsExactly("Notation protobuf_lenient dropped the fields [cnt, inner.w], "
                 + "because Protobuf message pp.mapper.Msg does not have them (extraFields: drop)");
         assertThat(counted).containsExactly(Map.of("target", "pp.mapper.Msg", "notation", "protobuf_lenient", "reason", "extra-field"));
+    }
+
+    @Test
+    void listsTheFieldsOfASchemaThatTheMessageDoesNotHave() {
+        final var inner = new StructSchema("x", "InnerAvro", null, List.of(
+                new StructSchema.Field("v", DataSchema.STRING_SCHEMA), new StructSchema.Field("w", DataSchema.STRING_SCHEMA)));
+        final var optionalInner = new UnionSchema(new UnionSchema.Member(DataSchema.NULL_SCHEMA), new UnionSchema.Member(inner));
+        final var source = new StructSchema("x", "MsgAvro", null, List.of(
+                new StructSchema.Field("name", DataSchema.STRING_SCHEMA),
+                new StructSchema.Field("cnt", DataSchema.LONG_SCHEMA),
+                new StructSchema.Field("inner", optionalInner),
+                new StructSchema.Field("inners", new ListSchema(inner))));
+
+        assertThat(ProtobufMessageMapper.extraFields(source, MSG)).containsExactly("cnt", "inner.w", "inners.w");
+        assertThat(ProtobufMessageMapper.extraFields(new ProtobufDescriptorSchemaMapper().toDataSchema(MSG), MSG)).isEmpty();
     }
 
     @Test

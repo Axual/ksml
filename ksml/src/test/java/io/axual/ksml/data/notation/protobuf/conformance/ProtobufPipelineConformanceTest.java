@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf.conformance;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
 import io.axual.ksml.data.exception.BaseException;
+import io.axual.ksml.data.notation.NotationSettings;
 import org.graalvm.home.Version;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.junit.jupiter.api.Test;
@@ -402,6 +403,52 @@ class ProtobufPipelineConformanceTest {
 
     @ParameterizedTest
     @EnumSource(ConformanceFlavour.class)
+    void avroFieldThatTheMessageDoesNotHaveStopsAtStartup(ConformanceFlavour flavour) {
+        for (final var convertToProtobuf : List.of(false, true)) {
+            assertThatThrownBy(() -> start(flavour, KEYS, Map.of(), avroWithNote(convertToProtobuf)))
+                    .hasStackTraceContaining("Protobuf message conformance.KeyedOrder has no fields [note]");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConformanceFlavour.class)
+    void avroFieldThatTheMessageDoesNotHaveIsDroppedWithExtraFieldsDrop(ConformanceFlavour flavour) throws IOException {
+        try (var run = start(flavour, KEYS, Map.of(NotationSettings.EXTRA_FIELDS, "drop"), avroWithNote(false))) {
+            run.produceString("input", "k", """
+                    {"item":"apple","amount":3,"note":"fragile"}""");
+
+            assertThat(values(run, "output", ORDER)).containsExactly(order("apple", 3));
+        }
+    }
+
+    // The value is converted to Avro first, then written to a Protobuf topic, with or without a convertValue step
+    private static String avroWithNote(boolean convertToProtobuf) {
+        return """
+                streams:
+                  input:
+                    topic: input
+                    keyType: string
+                    valueType: json
+                  output:
+                    topic: output
+                    keyType: string
+                    valueType: protobuf:KeyedOrder
+                pipelines:
+                  convert:
+                    from: input
+                    via:
+                      - type: convertValue
+                        into: avro:KeyedOrderNoteAvro
+                """ + (convertToProtobuf ? """
+                      - type: convertValue
+                        into: protobuf:KeyedOrder
+                """ : "") + """
+                    to: output
+                """;
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConformanceFlavour.class)
     void writeDeeperThan100LevelsFailsWithTheFieldPath(ConformanceFlavour flavour) throws IOException {
         final var definition = """
                 streams:
@@ -464,6 +511,10 @@ class ProtobufPipelineConformanceTest {
             }
         }, () -> assertThatThrownBy(() -> start(flavour, "imports", definition))
                 .hasMessageContaining("Schema is required for notation " + flavour.notationType()));
+    }
+
+    private ConformanceRun start(ConformanceFlavour flavour, String set, Map<String, String> settings, String definition) throws IOException {
+        return ConformanceRun.start(flavour, ConformanceSchemas.directory(set), settings, definition, Files.createTempDirectory(state, "state"));
     }
 
     private ConformanceRun start(ConformanceFlavour flavour, String set, String definition) throws IOException {
