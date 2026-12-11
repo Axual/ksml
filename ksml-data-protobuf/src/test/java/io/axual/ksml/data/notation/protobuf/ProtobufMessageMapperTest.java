@@ -344,6 +344,30 @@ class ProtobufMessageMapperTest {
     }
 
     @Test
+    void dropsFieldsThatTheMessageDoesNotHaveWhenSetToDrop() {
+        final var warnings = new ArrayList<String>();
+        final var counted = new ArrayList<Map<String, String>>();
+        final var dropping = new ProtobufMessageMapper(new ProtobufDroppedExtraFields("protobuf_lenient",
+                (name, tags) -> counted.add(tags), () -> 0L, warnings::add));
+        final var inner = new DataStruct();
+        inner.put("v", new DataString("x"));
+        inner.put("w", new DataString("extra"));
+        final var struct = new DataStruct();
+        struct.put("name", new DataString("n"));
+        struct.put("cnt", new DataInteger(3));
+        struct.put("inner", inner);
+
+        final var message = dropping.toMessage(struct, MSG);
+        dropping.check(struct, MSG);
+
+        assertThat(message.getField(MSG.findFieldByName("name"))).isEqualTo("n");
+        assertThat(message.getUnknownFields().asMap()).isEmpty();
+        assertThat(warnings).containsExactly("Notation protobuf_lenient dropped the fields [cnt, inner.w], "
+                + "because Protobuf message pp.mapper.Msg does not have them (extraFields: drop)");
+        assertThat(counted).containsExactly(Map.of("target", "pp.mapper.Msg", "notation", "protobuf_lenient", "reason", "extra-field"));
+    }
+
+    @Test
     void namesTheMembersWhenAFieldHasTheNameOfAOneof() {
         final var struct = new DataStruct();
         struct.put("contact", new DataString("a@b.c"));

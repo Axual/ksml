@@ -58,7 +58,7 @@ class KSMLTestRunnerTest {
             "produce-block-both-messages-and-generator.yaml",
             "advance-wall-clock-invalid.yaml",
             "advance-wall-clock-negative.yaml",
-            "protobuf-notation-setting-not-supported.yaml",
+            "protobuf-notation-setting-unknown-value.yaml",
             "protobuf-notation-setting-not-accepted.yaml"
     })
     void invalidDefinitionsReturnError(String testFile) {
@@ -132,7 +132,7 @@ class KSMLTestRunnerTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "protobuf-notation-setting-not-supported.yaml | the value 'drop' of setting 'extraFields' is not supported yet",
+            "protobuf-notation-setting-unknown-value.yaml | the value 'keep' of setting 'extraFields' is not known. Use 'fail' or 'drop'.",
             "protobuf-notation-setting-not-accepted.yaml | does not accept the setting 'wireFormat'. Settings this type accepts: extraFields, writerSchemaCheck"
     })
     void protobufNotationSettingErrorNamesTheSetting(String testFile, String expected) {

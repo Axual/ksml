@@ -206,7 +206,6 @@ final class ConformanceCases {
                         .python("str(value['i32'])")
                         .output("{**value, 'nope': 1}")
                         .expect(Expect.works("0").withOutput(Output.reader("{}")))
-                        .gap(PYTHON_VIEW, Expect.startup("'extraFields' is not supported yet"))
         );
     }
 

@@ -83,6 +83,22 @@ public final class ProtobufMessageMapper {
     private final ProtobufDescriptorSchemaMapper schemaMapper = new ProtobufDescriptorSchemaMapper();
     // Full schemas for messages whose schema was cut at a recursion
     private final Map<Descriptor, ProtobufStructSchema> fullSchemas = new ConcurrentHashMap<>();
+    // Null means extraFields: fail
+    private final ProtobufDroppedExtraFields droppedFields;
+
+    /**
+     * A mapper that fails a value with fields that the message does not have ({@code extraFields: fail}).
+     */
+    public ProtobufMessageMapper() {
+        this(null);
+    }
+
+    /**
+     * @param droppedFields the log of dropped fields for {@code extraFields: drop}, or null for {@code extraFields: fail}
+     */
+    ProtobufMessageMapper(ProtobufDroppedExtraFields droppedFields) {
+        this.droppedFields = droppedFields;
+    }
 
     /**
      * Maps a message to a KSML struct.
@@ -184,7 +200,8 @@ public final class ProtobufMessageMapper {
     /**
      * Maps KSML data to a message of the given descriptor. A field of the data matches a field of the message by its
      * name or by its JSON name. Every value must fit its field: the range of a number, at most one member of a
-     * {@code oneof}, and no field that the message does not have. Map entries are written sorted by key.
+     * {@code oneof}, and no field that the message does not have, unless the mapper drops such fields. Map entries
+     * are written sorted by key.
      *
      * @param value      the KSML struct
      * @param descriptor the descriptor of the message to write
@@ -193,7 +210,26 @@ public final class ProtobufMessageMapper {
      *                                path and the reason
      */
     public DynamicMessage toMessage(DataObject value, Descriptor descriptor) {
-        final var writer = new Writer(descriptor.getFullName());
+        final var dropped = droppedFields != null ? new ArrayList<String>() : null;
+        final var result = write(value, descriptor, dropped);
+        if (dropped != null && !dropped.isEmpty()) droppedFields.report(descriptor.getFullName(), dropped);
+        return result;
+    }
+
+    /**
+     * Checks that KSML data fits a message of the given descriptor, like {@link #toMessage(DataObject, Descriptor)},
+     * but does not log or count dropped fields.
+     *
+     * @param value      the KSML struct
+     * @param descriptor the descriptor of the message
+     * @throws ProtobufWriteException when the data does not fit the message
+     */
+    public void check(DataObject value, Descriptor descriptor) {
+        write(value, descriptor, droppedFields != null ? new ArrayList<>() : null);
+    }
+
+    private DynamicMessage write(DataObject value, Descriptor descriptor, List<String> dropped) {
+        final var writer = new Writer(descriptor.getFullName(), dropped);
         final var builder = writer.message("", value, descriptor, 1);
         if (!builder.isInitialized()) {
             throw writer.fail("", "missing required fields " + builder.findInitializationErrors(), ProtobufWriteException.REASON_VALUE);
@@ -205,9 +241,10 @@ public final class ProtobufMessageMapper {
     }
 
     /**
-     * Writes one message. It knows the name of the outer message, which every error names.
+     * Writes one message. It knows the name of the outer message, which every error names, and collects the paths of
+     * dropped fields in {@code dropped}, which is null when such fields fail.
      */
-    private record Writer(String messageName) {
+    private record Writer(String messageName, List<String> dropped) {
         private static final int MAX_DEPTH = 100;
         private static final String VALUE = ProtobufWriteException.REASON_VALUE;
 
@@ -289,7 +326,9 @@ public final class ProtobufMessageMapper {
                     values.put(field, entry.getValue());
                 }
             }
-            if (!extraFields.isEmpty()) {
+            if (!extraFields.isEmpty() && dropped != null) {
+                extraFields.forEach(key -> dropped.add(path(path, key)));
+            } else if (!extraFields.isEmpty()) {
                 final var where = path.isEmpty() ? "" : ", field '" + path + "': message " + descriptor.getFullName();
                 throw new ProtobufWriteException("Protobuf message " + messageName + where + " has no fields " + extraFields + oneofHint(descriptor, extraFields), ProtobufWriteException.REASON_EXTRA_FIELD);
             }
