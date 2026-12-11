@@ -955,6 +955,10 @@ A `bytes` field reaches Python as `bytes`. It takes Python `bytes`, a `bytearray
 Python function that wants to write raw bytes must return `bytes`, not a string. For example, the text `"test"` is
 valid base64, so KSML writes it as 3 other bytes, without an error. Return `b"test"` to write the 4 bytes of `test`.
 
+A proto2 field with a custom default, such as `optional int32 x = 1 [default = 5]`, is not in the dict when it is not
+set. Use `value.get("x", 5)` to read it with its default. A `float` field reaches Python with its exact value, so
+`0.1` shows as `0.10000000149011612`. Use `round()` when you compare or show it.
+
 A `oneof` shows in Python as one field for each of its members, under the name of the member. A member that is not
 set is not in the record, so read a member with `value.get("text")`, which gives `None` then. To write a `oneof`, set one of its members. The name of the `oneof` itself is not a field.
 
