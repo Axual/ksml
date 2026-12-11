@@ -1072,11 +1072,9 @@ the `to` that keeps only the fields of the target message:
     resultType: protobuf:shop.Summary
 ```
 
-A field of a newer version of the same message is not an extra field. When the data comes from the same message,
-with the same full name, and has a field number that the target does not have, KSML writes it as an unknown field of
-the target, with the number and the type of the source, and `extraFields` does not apply. This also works after a
-Python function that changes the dict it got, but not after one that builds a new dict. When the target has that
-number with another type, the record fails.
+A field that a newer producer adds is not an extra field. KSML reads it as an unknown field (see
+[Fields that the .proto does not have](#fields-that-the-proto-does-not-have)), so `extraFields` does not
+apply to it.
 
 ### XML
 

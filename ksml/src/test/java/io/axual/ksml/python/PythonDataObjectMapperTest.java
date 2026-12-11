@@ -260,7 +260,7 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
-    @DisplayName("toDataObject - Bytes inside a dict are read as bytes, numbers keep their smallest type")
+    @DisplayName("toDataObject - Bytes inside a dict are read as bytes, ints as Integer or Long, floats as Double")
     void toDataObjectBytesInsideADict() {
         final var val = context.eval("python", "{'b': b'ab', 'l': [b'c'], 'i': 5, 'big': 2**40, 'f': 1.5, 'd': {'n': 7}}");
         final var result = (DataStruct) mapper.toDataObject(val);

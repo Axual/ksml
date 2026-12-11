@@ -373,6 +373,27 @@ class ProtobufMessageMapperTest {
     }
 
     @Test
+    void dropsANoneFieldThatTheMessageDoesNotHaveWithoutReportingIt() {
+        final var warnings = new ArrayList<String>();
+        final var counted = new ArrayList<Map<String, String>>();
+        final var dropping = new ProtobufMessageMapper(new ProtobufDroppedExtraFields("protobuf_lenient",
+                (name, tags) -> counted.add(tags), () -> 0L, warnings::add));
+        final var struct = new DataStruct();
+        struct.put("name", new DataString("n"));
+        struct.put("other", DataNull.INSTANCE);
+
+        final var message = dropping.toMessage(struct, MSG);
+
+        assertThat(message.getField(MSG.findFieldByName("name"))).isEqualTo("n");
+        assertThat(warnings).isEmpty();
+        assertThat(counted).isEmpty();
+        final var none = new DataStruct();
+        none.put("other", DataNull.INSTANCE);
+        assertThatThrownBy(() -> mapper.toMessage(none, MSG))
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg has no fields [other]");
+    }
+
+    @Test
     void listsTheFieldsOfASchemaThatTheMessageDoesNotHave() {
         final var inner = new StructSchema("x", "InnerAvro", null, List.of(
                 new StructSchema.Field("v", DataSchema.STRING_SCHEMA), new StructSchema.Field("w", DataSchema.STRING_SCHEMA)));

@@ -360,7 +360,8 @@ public final class ProtobufMessageMapper {
                 if (key.startsWith("@")) continue;
                 final var field = field(descriptor, key);
                 if (field == null) {
-                    extraFields.add(key);
+                    // A dropped None loses no data, so it is not reported
+                    if (dropped == null || isSet(entry.getValue())) extraFields.add(key);
                 } else {
                     final var otherKey = keys.putIfAbsent(field, key);
                     if (otherKey != null) {

@@ -890,7 +890,9 @@ if isinstance(value, bytes):
     value[0] = 1
 ```
 
-A function can return `bytes`, a `bytearray` or a list of numbers from 0 to 255 for a `bytes` value. Any other value fails, also a number from -128 to -1, which 1.x took as a signed byte. The same rule holds for `put` on a `bytes` store. `str(value)`, `json.dumps(value)` and log lines show the value in the `b'...'` form now, and `json.dumps` of a dict with a `bytes` value fails, so convert the value first, for example with `base64.b64encode(value).decode()`.
+A function can return `bytes`, a `bytearray` or a list of numbers from 0 to 255 for a `bytes` value. Any other value fails, also a number from -128 to -1, which 1.x took as a signed byte. The same rule holds for `put` on a `bytes` store. `str(value)` and log lines show the value in the `b'...'` form now. `json.dumps` fails on a `bytes` value, also inside a dict, so convert the value first, for example with `base64.b64encode(value).decode()`.
+
+A `bytes` value that a function returns for a `json` topic, also inside a dict, is now written as base64 text, for example `"AH+A/w=="`. In 1.x it was a JSON array of numbers. A function that returns a `bytes` value with `resultType: '[int]'` now fails. In both cases, return `list(value)` to keep the 1.x result.
 
 ## Avro logical types
 

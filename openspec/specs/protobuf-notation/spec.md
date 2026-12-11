@@ -82,7 +82,7 @@ When KSML reads a Protobuf message, the dict SHALL have the key `@descriptor`, w
 - **THEN** KSML reads the keys without the unknown fields, and counts them as one key or keeps them as one row
 
 ### Requirement: A field that the message does not have fails on write
-When KSML writes a Protobuf key or value, a field that the message does not have SHALL fail the record, also inside a nested message, unless the notation sets `extraFields: drop`. The error SHALL list all such fields in one line. KSML SHALL skip keys that start with `@`, and the 1.x keys `@type` and `@schema`. When the field has the name of a `oneof`, the error SHALL name the members of the `oneof`. With `extraFields: drop`, KSML SHALL write the record without these fields, log them once per pattern and then at most once a minute with a count, and count them in `protobuf_dropped_fields` with the reason `extra-field`. When the fields of the source are known at startup (a stream with a schema), KSML SHALL check them at startup: with `fail` it SHALL stop, with `drop` it SHALL log the fields once. A field of a struct of the same message, with a field number that the target does not have, SHALL be written as an unknown field of the target, and `extraFields` SHALL NOT apply to it.
+When KSML writes a Protobuf key or value, a field that the message does not have SHALL fail the record, also inside a nested message, unless the notation sets `extraFields: drop`. The error SHALL list all such fields in one line. KSML SHALL skip keys that start with `@`, and the 1.x keys `@type` and `@schema`. When the field has the name of a `oneof`, the error SHALL name the members of the `oneof`. With `extraFields: drop`, KSML SHALL write the record without these fields, log them once per pattern and then at most once a minute with a count, and count them in `protobuf_dropped_fields` with the reason `extra-field`. When the fields of the source are known at startup (a stream with a schema), KSML SHALL check them at startup: with `fail` it SHALL stop, with `drop` it SHALL log the fields once. A field that the producer's schema has and the local schema does not have is an unknown field, not an extra field, so `extraFields` SHALL NOT apply to it.
 
 #### Scenario: Extra field
 - **WHEN** a Python function returns `{"name": "s1", "colour": "red"}` for a message that has only the field `name`
@@ -96,9 +96,9 @@ When KSML writes a Protobuf key or value, a field that the message does not have
 - **WHEN** an Avro stream with the field `note` goes to a Protobuf `to` whose message has no field `note`, with `extraFields: fail`
 - **THEN** KSML stops at startup with an error that names the message and the field `note`
 
-#### Scenario: Field of a newer version of the same message
-- **WHEN** a record read as `shop.Order` version 2 goes to a topic of `shop.Order` version 1, which does not have field 5
-- **THEN** KSML writes field 5 as an unknown field of the target
+#### Scenario: Field of a newer producer
+- **WHEN** a producer writes `shop.Order` with field 5, the local `shop.Order` does not have field 5, the notation sets `extraFields: fail`, and a pipeline writes the record to a topic of `shop.Order`
+- **THEN** KSML writes field 5 back as an unknown field and the record does not fail
 
 #### Scenario: Name of a oneof
 - **WHEN** a Python function returns `{"payload": "hello"}` for a message with a `oneof payload` that has the members `text` and `count`
