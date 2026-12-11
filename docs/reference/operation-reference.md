@@ -1231,17 +1231,21 @@ KSML operations are YAML-based wrappers around Kafka Streams topology operations
 ### Direct Mappings
 
 #### Stateless Transformation Operations
-| KSML Operation | Kafka Streams Method | Purpose |
-|---|---|---|
-| filter | `KStream.processValues()` / `KTable.filter()` | Filter records based on conditions |
-| filterNot | `KStream.processValues()` / `KTable.filterNot()` | Filter out matching records |
-| flatMap | `KStream.process()` | Transform one record to multiple records |
-| map | `KStream.process()` | Transform both key and value |
-| mapKey | `KStream.process()` | Transform only the key |
-| mapValues | `KStream.processValues()` / `KTable.transformValues()` | Transform only the value |
-| selectKey | `KStream.process()` | Select new key from record content |
-| transformKey | `KStream.process()` | Transform key using custom function |
-| transformValue | `KStream.processValues()` | Transform value using custom function |
+
+The Kafka Streams method depends on whether the function of the step uses state stores.
+
+| KSML Operation | Without stores | With stores | Purpose |
+|---|---|---|---|
+| filter | `KStream.processValues()` / `KTable.filter()` | `KStream.processValues()` / `KTable.filter()` | Filter records based on conditions |
+| filterNot | `KStream.processValues()` / `KTable.filterNot()` | `KStream.processValues()` / `KTable.filterNot()` | Filter out matching records |
+| flatMap | `KStream.process()` | `KStream.process()` | Transform one record to multiple records |
+| flatMapValues | `KStream.flatMapValues()` | `KStream.processValues()` | Transform one value to multiple values |
+| map | `KStream.process()` | `KStream.process()` | Transform both key and value |
+| mapKey | `KStream.process()` | `KStream.process()` | Transform only the key |
+| mapValues | `KStream.mapValues()` / `KTable.transformValues()` | `KStream.processValues()` / `KTable.transformValues()` | Transform only the value |
+| selectKey | `KStream.process()` | `KStream.process()` | Select new key from record content |
+| transformKey | `KStream.process()` | `KStream.process()` | Transform key using custom function |
+| transformValue | `KStream.mapValues()` / `KTable.transformValues()` | `KStream.processValues()` / `KTable.transformValues()` | Transform value using custom function |
 
 #### Format Conversion Operations
 | KSML Operation | Kafka Streams Method | Purpose |

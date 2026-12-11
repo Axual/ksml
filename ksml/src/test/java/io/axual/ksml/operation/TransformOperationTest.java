@@ -23,6 +23,7 @@ package io.axual.ksml.operation;
 import io.axual.ksml.stream.KStreamWrapper;
 import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Named;
+import org.apache.kafka.streams.kstream.ValueMapperWithKey;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessorSupplier;
 import org.apache.kafka.streams.processor.api.ProcessorSupplier;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,7 @@ import static io.axual.ksml.operation.OperationTestSupport.key;
 import static io.axual.ksml.operation.OperationTestSupport.keyTransformer;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueToKeyValueListTransformer;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueToValueListTransformer;
+import static io.axual.ksml.operation.OperationTestSupport.keyValueToValueListTransformerWithStore;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueTransformer;
 import static io.axual.ksml.operation.OperationTestSupport.metadataTransformer;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
@@ -75,8 +77,11 @@ class TransformOperationTest extends OperationTestBase {
                 Arguments.of("transformKeyValueToKeyValueList processes records with named child nodes",
                         new TransformKeyValueToKeyValueListOperation(operationConfig("flatMap"), keyValueToKeyValueListTransformer()),
                         (Consumer<KStream<Object, Object>>) s -> verify(s).process(any(ProcessorSupplier.class), any(Named.class), any(String[].class))),
-                Arguments.of("transformKeyValueToValueList processes values via a fixed-key processor supplier",
+                Arguments.of("transformKeyValueToValueList without stores uses flatMapValues",
                         new TransformKeyValueToValueListOperation(operationConfig("flatMapValues"), keyValueToValueListTransformer()),
+                        (Consumer<KStream<Object, Object>>) s -> verify(s).flatMapValues(any(ValueMapperWithKey.class), any(Named.class))),
+                Arguments.of("transformKeyValueToValueList with stores processes values via a fixed-key processor supplier",
+                        new TransformKeyValueToValueListOperation(operationConfig("flatMapValues"), keyValueToValueListTransformerWithStore("store")),
                         (Consumer<KStream<Object, Object>>) s -> verify(s).processValues(any(FixedKeyProcessorSupplier.class), any(Named.class), any(String[].class)))
         );
     }

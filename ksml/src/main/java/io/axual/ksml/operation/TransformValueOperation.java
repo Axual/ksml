@@ -45,8 +45,11 @@ public class TransformValueOperation extends StoreOperation {
 
     @Override
     public StreamWrapper apply(KStreamWrapper input, TopologyBuildContext context) {
-        /*    Kafka Streams method signature:
-         *     <VOut> KStream<K, VOut> processValues(
+        /*    Kafka Streams method signatures:
+         *    <VR> KStream<K, VR> mapValues(
+         *          final ValueMapperWithKey<? super K, ? super V, ? extends VR> mapper,
+         *          final Named named)
+         *    <VOut> KStream<K, VOut> processValues(
          *          final FixedKeyProcessorSupplier<? super K, ? super V, VOut> processorSupplier,
          *          final Named named,
          *          final String... stateStoreNames
@@ -58,6 +61,17 @@ public class TransformValueOperation extends StoreOperation {
         final var vr = streamDataTypeOf(firstSpecificType(mapper, v.userType()), false);
         final var map = userFunctionOf(context, MAPPER_NAME, mapper, vr, superOf(k.flatten()), superOf(v));
         final var userMap = new UserValueTransformer(map, tags);
+        final var named = namedOf();
+
+        // Without stores, use mapValues, so the optimizer sees the value change and keeps this step before a
+        // repartition topic. It moves a processValues step behind it (KAFKA-19668)
+        if (mapper.storeNames().isEmpty()) {
+            final KStream<Object, Object> output = named != null
+                    ? input.stream.mapValues(userMap, named)
+                    : input.stream.mapValues(userMap);
+            return new KStreamWrapper(output, k, vr);
+        }
+
         final var storeNames = mapper.storeNames().toArray(String[]::new);
         final var supplier = new FixedKeyOperationProcessorSupplier<>(
                 name,
@@ -65,7 +79,6 @@ public class TransformValueOperation extends StoreOperation {
                 (stores, rec) -> userMap.apply(stores, flattenValue(rec.key()), flattenValue(rec.value())),
                 storeNames,
                 storeDefinitions(context, storeNames));
-        final var named = namedOf();
         final KStream<Object, Object> output = named != null
                 ? input.stream.processValues(supplier, named, storeNames)
                 : input.stream.processValues(supplier, storeNames);
