@@ -4,8 +4,7 @@
 
 * [Release Notes](#release-notes)
     * [Releases](#releases)
-        * [1.4.0 (unreleased)](#140-unreleased)
-        * [1.3.3 (unreleased)](#133-unreleased)
+        * [1.4.0 (2026-12-11)](#140-2026-12-11)
         * [1.3.2 (2026-09-21)](#132-2026-09-21)
         * [1.3.1 (2026-09-11)](#131-2026-09-11)
         * [1.3.0 (2026-06-23)](#130-2026-06-23)
@@ -33,7 +32,7 @@
         * [0.0.2 (2021-06-28)](#002-2021-06-28)
         * [0.0.1 (2021-04-30)](#001-2021-04-30)
 
-## 1.4.0 (unreleased)
+## 1.4.0 (2026-12-11)
 
 This release moves the Apicurio notations to Apicurio Registry 3. Some changes below are breaking, so please read the [Upgrading to 1.4.0](migration-to-1.4.0.md) guide before you upgrade.
 
@@ -55,10 +54,10 @@ This release moves the Apicurio notations to Apicurio Registry 3. Some changes b
 * Fixed: an error in a Python function or an operation in a pipeline now follows `errorHandling.process`. Before, KSML always stopped on it, also with `continueOnFail`, and the `ProcessError` logger logged nothing. With `continueOnFail`, KSML still stops when the schema registry or the network fails, or when the `produce` handler chose to stop. See [Errors in functions and operations](reference/configuration-reference.md#errors-in-functions-and-operations).
 * Fixed `aggregate` after `groupBy` on a table when the aggregate type differs from the value type, for example a `long` sum of `json` values. The `subtractor` failed on its first call, because KSML expected its `value` parameter to have the aggregate type. See [Aggregating a table](tutorials/intermediate/aggregations.md#aggregating-a-table).
 * Fixed `reduce` after `groupBy` on a table: KSML did not read its `adder` and `subtractor`, so it failed.
-
-## 1.3.3 (unreleased)
-
 * The Helm chart has a new `env` value to add environment variables to the KSML container, in both the StatefulSet and the Job.
+* The Docker image no longer has the build tools `gcc`, `gcc-c++`, `make`, `patch` and `openssl-devel`. KSML does not need them, and the image is about 290 MB smaller.
+* Upgraded libraries with known security issues: Guava 33.8.0, Apache HttpClient 5.6.6, Jackson 3.2.4 (used by the Apicurio client), OpenTelemetry 1.68.0, org.json 20260814, lz4-java 1.11.4 and snappy-java 1.1.10.12.
+* The Docker images in the docs Docker Compose setups now use KSML 1.4.0.
 
 ## 1.3.2 (2026-09-21)
 
