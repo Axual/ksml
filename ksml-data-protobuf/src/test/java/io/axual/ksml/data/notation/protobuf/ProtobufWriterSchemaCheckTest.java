@@ -99,6 +99,28 @@ class ProtobufWriterSchemaCheckTest {
     }
 
     @Test
+    void callsTheRegistryOnceAlsoWhenTheClockIsNegative() {
+        registry.put(1L, LOCAL);
+        clock.set(-1_000_000L);
+        final var check = check(ProtobufWriterSchemaCheck.FAIL);
+
+        for (int i = 0; i < 100; i++) assertThat(check.check(TOPIC, header(1), LOCAL)).isNull();
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void checksAnIdAgainWhenTooManyOtherIdsCameAfterIt() {
+        final var check = check(ProtobufWriterSchemaCheck.FAIL);
+        for (long id = 0; id <= ProtobufWriterSchemaCheck.MAX_IDS; id++) registry.put(id, LOCAL);
+
+        for (long id = 0; id <= ProtobufWriterSchemaCheck.MAX_IDS; id++) check.check(TOPIC, header(id), LOCAL);
+        check.check(TOPIC, header(0), LOCAL);
+
+        assertThat(calls).hasValue(ProtobufWriterSchemaCheck.MAX_IDS + 2);
+    }
+
+    @Test
     void readsANewerSchemaAndCountsIt() {
         registry.put(2L, NEWER);
         final var check = check(ProtobufWriterSchemaCheck.FAIL);

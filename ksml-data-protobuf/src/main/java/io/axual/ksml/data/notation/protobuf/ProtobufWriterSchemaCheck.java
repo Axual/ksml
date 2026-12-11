@@ -66,6 +66,7 @@ public final class ProtobufWriterSchemaCheck {
     public static final String NEWER_SCHEMAS_METRIC = "protobuf_newer_schemas";
     static final int MAX_IDS = 10_000;
     static final Duration RETRY_AFTER = Duration.ofMinutes(5);
+    private static final long FOREVER = Long.MAX_VALUE;
 
     /**
      * Why the records of a schema id fail.
@@ -93,10 +94,14 @@ public final class ProtobufWriterSchemaCheck {
     private final NotationMetrics metrics;
     private final LongSupplier clock;
     private final Set<String> warnedNames = ConcurrentHashMap.newKeySet();
+    // The checked entries of the map below, read without the lock
+    private final Map<Key, Slot> done = new ConcurrentHashMap<>();
     private final Map<Key, Slot> entries = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Key, Slot> eldest) {
-            return size() > MAX_IDS;
+            if (size() <= MAX_IDS) return false;
+            done.remove(eldest.getKey());
+            return true;
         }
     };
 
@@ -148,6 +153,8 @@ public final class ProtobufWriterSchemaCheck {
     public Failure check(String topic, ProtobufRecordHeader header, Descriptor local) {
         if (schemas == null || header.schemaId() == null) return null;
         final var key = new Key(header.schemaId(), header.messageName(), header.messageIndexes(), local);
+        final var checked = done.get(key);
+        if (checked != null && !expired(checked)) return checked.outcome.join().failure();
         final Slot entry;
         final boolean owner;
         synchronized (entries) {
@@ -159,6 +166,9 @@ public final class ProtobufWriterSchemaCheck {
         if (owner) {
             try {
                 entry.outcome.complete(run(topic, header, local));
+                synchronized (entries) {
+                    if (entries.get(key) == entry) done.put(key, entry);
+                }
             } catch (RuntimeException e) {
                 // Not kept, so the next record checks again
                 synchronized (entries) {
@@ -184,7 +194,9 @@ public final class ProtobufWriterSchemaCheck {
     }
 
     private boolean expired(Slot entry) {
-        return entry.outcome.isDone() && !entry.outcome.isCompletedExceptionally() && entry.outcome.join().expiresAt() - clock.getAsLong() <= 0;
+        if (!entry.outcome.isDone() || entry.outcome.isCompletedExceptionally()) return false;
+        final var expiresAt = entry.outcome.join().expiresAt();
+        return expiresAt != FOREVER && expiresAt - clock.getAsLong() <= 0;
     }
 
     private Outcome run(String topic, ProtobufRecordHeader header, Descriptor local) {
@@ -205,7 +217,7 @@ public final class ProtobufWriterSchemaCheck {
                     + " restart KSML with the new .proto to read them", entryName, id, topic, local.getFullName());
             increment(NEWER_SCHEMAS_METRIC, topic);
         }
-        return result.difference() != null ? difference(topic, id, result.difference()) : new Outcome(null, Long.MAX_VALUE);
+        return result.difference() != null ? difference(topic, id, result.difference()) : new Outcome(null, FOREVER);
     }
 
     private Outcome difference(String topic, long id, String difference) {
@@ -237,7 +249,7 @@ public final class ProtobufWriterSchemaCheck {
     }
 
     private static Outcome forever(Failure failure) {
-        return new Outcome(failure, Long.MAX_VALUE);
+        return new Outcome(failure, FOREVER);
     }
 
     private long later() {
