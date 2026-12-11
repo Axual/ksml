@@ -55,7 +55,7 @@ public record NotationConfig(
         @JsonPropertyDescription("Only for Protobuf: what to do with fields that are not in the schema, fail (default) or drop. This version accepts only fail, another value stops KSML at startup")
         ExtraFields extraFields,
         @JsonProperty(value = "writerSchemaCheck", required = false)
-        @JsonPropertyDescription("Only for Protobuf: what to do when the writer schema of a record does not match the schema of the definition, fail (default) or warn. This version accepts only fail, another value stops KSML at startup. The check itself is not built yet: a record written with a changed schema is read with the .proto of the stream and is not refused")
+        @JsonPropertyDescription("Only for Protobuf: what to do when the writer schema of a record can not be read exactly with the schema of the definition, fail (default) or warn. With fail, the records of that schema id fail; with warn, KSML logs it once and reads them")
         WriterSchemaCheck writerSchemaCheck) {
 
     @JsonClassDescription("Supported notation serializer implementations.")

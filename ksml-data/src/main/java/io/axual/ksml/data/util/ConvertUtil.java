@@ -491,7 +491,10 @@ public class ConvertUtil {
 
     private DataStruct convertStruct(StructType expected, DataStruct value, boolean allowFail) {
         final var result = new DataStruct(expected.schema(), value.isNull());
-        value.forEach(structFiller(expected, result, allowFail));
+        // KSML's own Protobuf keys only go to the same message
+        final var messageName = HiddenKeys.messageName(value);
+        final var source = messageName != null && (expected.schema() == null || !messageName.equals(expected.schema().fullName())) ? (DataStruct) HiddenKeys.strip(value) : value;
+        source.forEach(structFiller(expected, result, allowFail));
         return result;
     }
 

@@ -276,11 +276,21 @@ public class PythonNativeMapper {
         };
     }
 
-    private record PythonTypes(Value dict, Value list, Value none) {
+    /**
+     * @param context the Python context
+     * @param value   the bytes
+     * @return a Python {@code bytes} object
+     */
+    public Value toPythonBytes(Context context, byte[] value) {
+        return TYPES_BY_CONTEXT.computeIfAbsent(context, PythonTypes::of).bytes().execute(toRealPythonValue(context, value));
+    }
+
+    private record PythonTypes(Value dict, Value list, Value bytes, Value none) {
         static PythonTypes of(Context context) {
             return new PythonTypes(
                     context.eval(PythonContext.PYTHON, "dict"),
                     context.eval(PythonContext.PYTHON, "list"),
+                    context.eval(PythonContext.PYTHON, "bytes"),
                     context.eval(PythonContext.PYTHON, "type(None)").execute());
         }
     }

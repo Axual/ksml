@@ -23,7 +23,6 @@ package io.axual.ksml.data.notation.protobuf.apicurio;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
 import com.microsoft.kiota.ApiException;
-import io.apicurio.registry.resolver.client.RegistryArtifactReference;
 import io.apicurio.registry.resolver.client.RegistryClientFacade;
 import io.apicurio.registry.resolver.config.SchemaResolverConfig;
 import io.apicurio.registry.resolver.strategy.ArtifactReferenceResolverStrategy;
@@ -49,9 +48,8 @@ import java.util.Map;
  * schemas. The versions of the artifact are compared by shape, newest first.
  */
 final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<ApicurioProtobufVersionPinner.Artifact> {
-    // The name of the registered file when it is parsed. Its imports keep the names of their references.
-    private static final String MAIN_FILE = "ksml-registered-version.proto";
-    private static final String DEFAULT_GROUP = "default";
+    private static final String MAIN_FILE = ApicurioWriterSchemas.MAIN_FILE;
+    private static final String DEFAULT_GROUP = ApicurioWriterSchemas.DEFAULT_GROUP;
 
     /**
      * An artifact in the registry.
@@ -149,7 +147,7 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
     protected Descriptor message(Artifact subject, RegisteredVersion version, String fullName) {
         final var files = new HashMap<String, String>();
         files.put(MAIN_FILE, client.getSchemaByGAV(subject.groupId(), subject.artifactId(), version.version()));
-        addReferences(files, client.getReferencesByGAV(subject.groupId(), subject.artifactId(), version.version()));
+        ApicurioWriterSchemas.addReferences(client, files, client.getReferencesByGAV(subject.groupId(), subject.artifactId(), version.version()));
         try {
             return findMessage(ProtoFileParser.parse(files, MAIN_FILE).getMessageTypes(), fullName);
         } catch (RuntimeException e) {
@@ -176,16 +174,6 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
     private static String problemText(Exception error) {
         if (!(error instanceof ProblemDetails problem)) return null;
         return problem.getDetail() != null ? problem.getDetail() : problem.getTitle();
-    }
-
-    private void addReferences(Map<String, String> files, List<RegistryArtifactReference> references) {
-        if (references == null) return;
-        for (final var reference : references) {
-            if (reference.getName() == null || files.containsKey(reference.getName())) continue;
-            final var groupId = reference.getGroupId() != null ? reference.getGroupId() : DEFAULT_GROUP;
-            files.put(reference.getName(), client.getSchemaByGAV(groupId, reference.getArtifactId(), reference.getVersion()));
-            addReferences(files, client.getReferencesByGAV(groupId, reference.getArtifactId(), reference.getVersion()));
-        }
     }
 
     private static Descriptor findMessage(List<Descriptor> messages, String fullName) {

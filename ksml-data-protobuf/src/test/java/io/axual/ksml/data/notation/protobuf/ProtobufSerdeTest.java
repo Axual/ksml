@@ -22,6 +22,7 @@ package io.axual.ksml.data.notation.protobuf;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
@@ -30,6 +31,7 @@ import io.axual.ksml.data.notation.NotationMetrics;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.util.HiddenKeys;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -271,6 +273,60 @@ class ProtobufSerdeTest {
     }
 
     @Test
+    void dropsUnknownFieldsWhenItReadsAKeyAlsoInANestedMessage() {
+        final var proto = """
+                syntax = "proto3";
+                package pp.serde;
+                message Inner { string name = 1; }
+                message Outer { string id = 1; Inner inner = 2; }
+                """;
+        final var outer = ProtoFileParser.parse(Map.of("nested.proto", proto), "nested.proto").findMessageTypeByName("Outer");
+        final var newer = ProtoFileParser.parse(Map.of("nested.proto", proto
+                .replace("string name = 1;", "string name = 1; string extra = 2;")
+                .replace("Inner inner = 2;", "Inner inner = 2; string region = 3;")), "nested.proto").findMessageTypeByName("Outer");
+        final var inner = newer.findFieldByName("inner").getMessageType();
+        final var bytes = recordBytes("Outer", DynamicMessage.newBuilder(newer)
+                .setField(newer.findFieldByName("id"), "k")
+                .setField(newer.findFieldByName("region"), "eu")
+                .setField(newer.findFieldByName("inner"), DynamicMessage.newBuilder(inner)
+                        .setField(inner.findFieldByName("name"), "n")
+                        .setField(inner.findFieldByName("extra"), "x")
+                        .build())
+                .build().toByteArray());
+        final var schema = new ProtobufDescriptorSchemaMapper().toDataSchema(outer);
+
+        final var key = (DataStruct) serde(schema, true).deserializer().deserialize("sensors", bytes);
+        assertThat(key.get(HiddenKeys.UNKNOWN)).isNull();
+        assertThat(((DataStruct) key.get("inner")).get(HiddenKeys.UNKNOWN)).isNull();
+        assertThat(((DataStruct) key.get("inner")).get("name")).isEqualTo(new DataString("n"));
+
+        final var value = (DataStruct) serde(schema, false).deserializer().deserialize("sensors", bytes);
+        assertThat(value.get(HiddenKeys.UNKNOWN)).isNotNull();
+        assertThat(((DataStruct) value.get("inner")).get(HiddenKeys.UNKNOWN)).isNotNull();
+    }
+
+    @Test
+    void dropsUnknownFieldsFromAKeyThatIsMadeFromAValueOnAnInternalTopicOnly() {
+        internalTopics.set(Set.of("app-store-changelog"));
+        final var newer = DynamicMessage.newBuilder(SENSOR_V2)
+                .setField(SENSOR_V2.findFieldByName("id"), "k")
+                .setField(SENSOR_V2.findFieldByName("value"), 1L)
+                .setField(SENSOR_V2.findFieldByName("unit"), "C")
+                .build().toByteArray();
+        final var value = serde(false).deserializer().deserialize("sensors", recordBytes("Sensor", newer));
+        final var key = serde(true);
+
+        final var internalKey = key.serializer().serialize("app-store-changelog", value);
+        assertThat(Arrays.copyOfRange(internalKey, 1, internalKey.length)).isEqualTo(sensor("k", 1));
+
+        key.serializer().serialize("sensors", value);
+        assertThat(((Message) registrySerializer.last).getUnknownFields().asMap()).containsKey(3);
+
+        final var internalValue = serde(false).serializer().serialize("app-store-changelog", value);
+        assertThat(internalValue).hasSizeGreaterThan(9 + sensor("k", 1).length);
+    }
+
+    @Test
     void usesTheRegistryForATopicThatIsNotOnTheList() {
         internalTopics.set(Set.of("app-step-repartition"));
 
@@ -369,7 +425,7 @@ class ProtobufSerdeTest {
     void writesWithTheSerializerOfThePinnedVersion() {
         final var pinned = new CapturingSerializer();
         final var pinner = new FixedPinner(pinned, null);
-        final var serde = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, pinner, true);
+        final var serde = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics, pinner, null, true);
 
         serde.serializer().serialize("sensors", sensorStruct("s1", 7));
         serde.serializer().serialize("sensors", new RecordHeaders(), sensorStruct("s2", 8));
@@ -384,7 +440,7 @@ class ProtobufSerdeTest {
     void countsAMissingMatchingVersionAsSchemaError() {
         final var noMatch = new ProtobufVersionPinner.NoMatchingVersionException("no version of subject 'sensors-value' has the shape of message pp.serde.Sensor");
         final var serializer = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics,
-                new FixedPinner(null, noMatch), false).serializer();
+                new FixedPinner(null, noMatch), null, false).serializer();
         final var struct = sensorStruct("s1", 7);
 
         assertThatThrownBy(() -> serializer.serialize("sensors", struct)).isSameAs(noMatch);
@@ -396,7 +452,7 @@ class ProtobufSerdeTest {
         internalTopics.set(Set.of("app-step-repartition"));
         final var pinner = new FixedPinner(null, new IllegalStateException("not used"));
         final var serializer = new ProtobufSerde("my_protobuf", registrySerializer, TEST_READER, new ProtobufMessageMapper(), SCHEMA, metrics, internalTopics,
-                pinner, false).serializer();
+                pinner, null, false).serializer();
 
         assertThat(serializer.serialize("app-step-repartition", sensorStruct("s1", 7))).isNotEmpty();
         serializer.serialize("sensors", new DataStruct(SCHEMA, true));

@@ -62,7 +62,7 @@ class ApicurioProtobufNotationProviderTest {
     @DisplayName("createNotation stops at a setting value that does not work yet, and accepts the default values")
     void createNotation_withValueThatIsNotBuiltYet_throws() {
         final var prov = new ApicurioProtobufNotationProvider();
-        for (final var setting : Map.of(NotationSettings.WIRE_FORMAT, "confluent", NotationSettings.EXTRA_FIELDS, "drop", NotationSettings.WRITER_SCHEMA_CHECK, "warn").entrySet()) {
+        for (final var setting : Map.of(NotationSettings.WIRE_FORMAT, "confluent", NotationSettings.EXTRA_FIELDS, "drop").entrySet()) {
             final var ctx = new NotationContext("pb", Map.of(setting.getKey(), setting.getValue()), null, null, null, Map.of());
             assertThatThrownBy(() -> prov.createNotation(ctx))
                     .isInstanceOf(DataException.class)
@@ -70,6 +70,18 @@ class ApicurioProtobufNotationProviderTest {
         }
         final var defaults = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "apicurio", NotationSettings.EXTRA_FIELDS, "fail", NotationSettings.WRITER_SCHEMA_CHECK, "fail"), null, null, null, Map.of());
         assertThat(prov.createNotation(defaults)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("createNotation accepts writerSchemaCheck warn and stops at an unknown value")
+    void createNotation_writerSchemaCheck() {
+        final var prov = new ApicurioProtobufNotationProvider();
+        final var warn = new NotationContext("pb", Map.of(NotationSettings.WRITER_SCHEMA_CHECK, "warn"), null, null, null, Map.of());
+        assertThat(prov.createNotation(warn)).isNotNull();
+        final var unknown = new NotationContext("pb", Map.of(NotationSettings.WRITER_SCHEMA_CHECK, "skip"), null, null, null, Map.of());
+        assertThatThrownBy(() -> prov.createNotation(unknown))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation 'pb': the value 'skip' of setting 'writerSchemaCheck' is not known. Use 'fail' or 'warn'.");
     }
 
     @Test

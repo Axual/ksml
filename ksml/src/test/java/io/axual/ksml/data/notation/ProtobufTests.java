@@ -38,6 +38,7 @@ import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.type.EnumType;
 import io.axual.ksml.data.type.StructType;
+import io.axual.ksml.data.util.HiddenKeys;
 import io.axual.ksml.notation.MockApicurioSchemaRegistryClient;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.junit.jupiter.api.Test;
@@ -118,7 +119,8 @@ class ProtobufTests {
         final var bytes = serde.serializer().serialize("topic", headers, input);
         final var output = (DataStruct) serde.deserializer().deserialize("topic", headers, bytes);
 
-        final var equal = input.equals(output, new EqualityFlags());
+        assertThat(output.containsKey(HiddenKeys.DESCRIPTOR)).isTrue();
+        final var equal = input.equals(HiddenKeys.strip(output), new EqualityFlags());
         assertThat(equal.isEqual()).as("Input data should match output data\n" + equal.toString(true)).isTrue();
         assertThat(output.type().schema()).isSameAs(SCHEMA);
     }

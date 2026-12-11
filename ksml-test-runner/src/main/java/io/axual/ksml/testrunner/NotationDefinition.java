@@ -50,7 +50,7 @@ public record NotationDefinition(
         String extraFields,
 
         @JsonSchema(yamlName = KSMLTestDSL.Notations.WRITER_SCHEMA_CHECK,
-                description = "What to do when the writer schema of a record does not match the schema of the definition. This version accepts only fail",
+                description = "What to do when the writer schema of a record can not be read exactly with the schema of the definition, fail or warn",
                 defaultValue = "fail", allowedValues = {"fail", "warn"})
         String writerSchemaCheck
 ) {

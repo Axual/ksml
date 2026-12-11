@@ -25,7 +25,9 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
+import com.google.protobuf.UnknownFieldSet;
 import io.axual.ksml.data.mapper.DataTypeDataSchemaMapper;
 import io.axual.ksml.data.object.DataBoolean;
 import io.axual.ksml.data.object.DataByte;
@@ -50,6 +52,7 @@ import io.axual.ksml.data.schema.ListSchema;
 import io.axual.ksml.data.schema.MapSchema;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.EnumType;
+import io.axual.ksml.data.util.HiddenKeys;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -91,18 +94,22 @@ public final class ProtobufMessageMapper {
     public DataStruct toDataObject(Message message, ProtobufStructSchema schema) {
         final var full = full(schema);
         final var result = new DataStruct(full);
+        final var unknown = UnknownFieldSet.newBuilder(message.getUnknownFields());
         for (final var field : message.getDescriptorForType().getFields()) {
             if (!field.isRepeated() && field.hasPresence() && !message.hasField(field)) continue;
             final var structField = full.field(field.getName());
             final var fieldSchema = structField != null ? structField.schema() : null;
             if (field.isMapField()) {
-                result.put(field.getName(), toMap(field, message, fieldSchema instanceof MapSchema ms ? ms.valueSchema() : null));
+                result.put(field.getName(), toMap(field, message, fieldSchema instanceof MapSchema ms ? ms.valueSchema() : null, unknown));
             } else if (field.isRepeated()) {
                 result.put(field.getName(), toList(field, message, fieldSchema instanceof ListSchema ls ? ls.valueSchema() : null));
             } else {
                 result.put(field.getName(), value(field, message.getField(field), fieldSchema));
             }
         }
+        result.put(HiddenKeys.DESCRIPTOR, new DataLong(ProtobufDescriptorIds.keep(message.getDescriptorForType())));
+        final var unknownFields = unknown.build();
+        if (!unknownFields.asMap().isEmpty()) result.put(HiddenKeys.UNKNOWN, new DataBytes(unknownFields.toByteArray()));
         return result;
     }
 
@@ -118,13 +125,18 @@ public final class ProtobufMessageMapper {
         return list;
     }
 
-    private DataMap toMap(FieldDescriptor field, Message message, DataSchema valueSchema) {
+    private DataMap toMap(FieldDescriptor field, Message message, DataSchema valueSchema, UnknownFieldSet.Builder unknown) {
         final var keyField = field.getMessageType().findFieldByName("key");
         final var valueField = field.getMessageType().findFieldByName("value");
         final var map = new DataMap(valueType(valueField, valueSchema));
         final var count = message.getRepeatedFieldCount(field);
         for (int i = 0; i < count; i++) {
             final var entry = (Message) message.getRepeatedField(field, i);
+            // A closed enum value that the descriptor does not list: the whole entry is an unknown field of the message
+            if (entry.getUnknownFields().hasField(valueField.getNumber())) {
+                unknown.mergeField(field.getNumber(), UnknownFieldSet.Field.newBuilder().addLengthDelimited(entry.toByteString()).build());
+                continue;
+            }
             final var key = entry.getField(keyField);
             final var keyString = switch (keyField.getType()) {
                 case UINT32, FIXED32 -> Integer.toUnsignedString((Integer) key);
@@ -223,7 +235,39 @@ public final class ProtobufMessageMapper {
                     builder.setField(field, single(fieldPath, field, fieldValue, depth));
                 }
             }
+            if (value instanceof DataStruct struct && descriptor.getFullName().equals(HiddenKeys.messageName(struct))) {
+                writeUnknown(path, struct.get(HiddenKeys.UNKNOWN), values, builder);
+            }
             return builder;
+        }
+
+        // Writes back the unknown fields that KSML read. A number that the message knows is parsed as that field,
+        // unless the data sets a single field with this number by name
+        private void writeUnknown(String path, DataObject unknown, Map<FieldDescriptor, DataObject> values, DynamicMessage.Builder builder) {
+            if (unknown == null) return;
+            if (!(unknown instanceof DataBytes bytes) || bytes.value() == null) {
+                throw fail(path, HiddenKeys.UNKNOWN + " must hold bytes, but holds " + typeName(unknown), VALUE);
+            }
+            final UnknownFieldSet fields;
+            try {
+                fields = UnknownFieldSet.parseFrom(bytes.value());
+            } catch (InvalidProtocolBufferException _) {
+                throw fail(path, HiddenKeys.UNKNOWN + " does not hold valid Protobuf fields", VALUE);
+            }
+            final var rest = UnknownFieldSet.newBuilder();
+            for (final var entry : fields.asMap().entrySet()) {
+                final var field = builder.getDescriptorForType().findFieldByNumber(entry.getKey());
+                if (field == null) {
+                    rest.mergeField(entry.getKey(), entry.getValue());
+                } else if (field.isRepeated() || !isSet(values.get(field))) {
+                    try {
+                        builder.mergeFrom(entry.getValue().toByteString(entry.getKey()));
+                    } catch (InvalidProtocolBufferException _) {
+                        throw fail(path(path, field.getName()), "the unknown field " + entry.getKey() + " does not fit the field", VALUE);
+                    }
+                }
+            }
+            builder.setUnknownFields(rest.mergeFrom(builder.getUnknownFields()).build());
         }
 
         private Map<FieldDescriptor, DataObject> fieldValues(String path, Set<Map.Entry<String, DataObject>> entries, Descriptor descriptor) {

@@ -20,6 +20,7 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
+import com.google.protobuf.DiscardUnknownFieldsParser;
 import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.BaseException;
@@ -28,7 +29,9 @@ import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
+import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.util.HiddenKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Deserializer;
@@ -77,6 +80,7 @@ public class ProtobufSerde implements Serde<Object> {
     private final NotationMetrics metrics;
     private final InternalTopicNames internalTopics;
     private final ProtobufVersionPinning versionPinner;
+    private final ProtobufWriterSchemaCheck writerSchemaCheck;
     private final boolean isKey;
     private final ProtobufHeaderReader internalHeaderReader;
     private final long descriptorId;
@@ -111,7 +115,7 @@ public class ProtobufSerde implements Serde<Object> {
     public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
                          ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics,
                          InternalTopicNames internalTopics, boolean isKey) {
-        this(entryName, registrySerializer, headerReader, mapper, schema, metrics, internalTopics, null, isKey);
+        this(entryName, registrySerializer, headerReader, mapper, schema, metrics, internalTopics, null, null, isKey);
     }
 
     /**
@@ -124,13 +128,16 @@ public class ProtobufSerde implements Serde<Object> {
      * @param internalTopics     the internal topics of the app, which get KSML's own header
      * @param versionPinner      the picker of the registered version to write, or null when the registry serializer
      *                           registers or picks the schema itself
+     * @param writerSchemaCheck  the check of the producer's schema of each schema id, or null for no check
      * @param isKey              whether this serde is for record keys
      */
     @SuppressWarnings("java:S107") // the parts of the serde, each given by the notation
     public ProtobufSerde(String entryName, Serializer<Object> registrySerializer, ProtobufHeaderReader headerReader,
                          ProtobufMessageMapper mapper, ProtobufStructSchema schema, NotationMetrics metrics,
-                         InternalTopicNames internalTopics, ProtobufVersionPinning versionPinner, boolean isKey) {
+                         InternalTopicNames internalTopics, ProtobufVersionPinning versionPinner,
+                         ProtobufWriterSchemaCheck writerSchemaCheck, boolean isKey) {
         this.entryName = entryName;
+        this.writerSchemaCheck = writerSchemaCheck;
         this.versionPinner = versionPinner;
         this.registrySerializer = registrySerializer;
         this.headerReader = headerReader;
@@ -180,8 +187,10 @@ public class ProtobufSerde implements Serde<Object> {
 
         @Override
         public byte[] serialize(String topic, Headers headers, Object data) {
-            final var message = toMessage(topic, data);
-            if (internalTopics.contains(topic)) {
+            final var internal = internalTopics.contains(topic);
+            // Equal keys must give equal bytes in stores and internal topics, also with other unknown fields
+            final var message = toMessage(topic, isKey && internal && data instanceof DataObject value ? HiddenKeys.strip(value) : data);
+            if (internal) {
                 // No bytes for no value: a tombstone stays a tombstone
                 return message == null ? null : ProtobufInternalHeader.write(protobufMessage(topic, message), descriptorId, isKey);
             }
@@ -237,21 +246,33 @@ public class ProtobufSerde implements Serde<Object> {
         private DataStruct read(String topic, Headers headers, byte[] data) {
             if (data == null) return null;
             final var descriptor = schema.descriptor();
+            final var internal = internalTopics.contains(topic);
             final ProtobufRecordHeader header;
             try {
-                header = internalTopics.contains(topic) ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
+                header = internal ? internalHeaderReader.read(data, headers) : headerReader.read(data, headers);
             } catch (ProtobufHeaderException e) {
                 count(topic, REASON_HEADER);
                 throw new RecordSchemaException(prefix(topic) + e.detail(), e);
             }
-            if (header.messageName() != null && !header.messageName().equals(descriptor.getName())) {
+            if (header.messageName() != null && !header.messageName().equals(descriptor.getName())
+                    && (internal || writerSchemaCheck == null || !writerSchemaCheck.readsOtherName(topic, header.messageName(), descriptor))) {
                 count(topic, REASON_HEADER);
                 throw new RecordSchemaException(prefix(topic) + "the record has message " + header.messageName()
                         + ", but the stream reads message " + descriptor.getName() + " (" + descriptor.getFullName() + ")");
             }
+            if (!internal && writerSchemaCheck != null) {
+                final var failure = writerSchemaCheck.check(topic, header, descriptor);
+                if (failure != null) {
+                    count(topic, failure.reason());
+                    throw new RecordSchemaException(prefix(topic) + failure.detail());
+                }
+            }
             final DynamicMessage message;
             try {
-                message = DynamicMessage.parseFrom(descriptor, header.payloadInput(data));
+                // Equal keys must be equal also in a table store that uses its input topic as changelog
+                message = isKey
+                        ? DiscardUnknownFieldsParser.wrap(DynamicMessage.getDefaultInstance(descriptor).getParserForType()).parseFrom(header.payloadInput(data))
+                        : DynamicMessage.parseFrom(descriptor, header.payloadInput(data));
             } catch (IOException e) {
                 count(topic, REASON_PARSE);
                 throw new DataException(prefix(topic) + "the message does not parse as " + descriptor.getFullName() + ": " + e.getMessage(), e);

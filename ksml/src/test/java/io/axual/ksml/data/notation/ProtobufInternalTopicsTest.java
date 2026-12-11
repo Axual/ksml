@@ -26,11 +26,13 @@ import io.axual.ksml.data.notation.binary.BinaryNotation;
 import io.axual.ksml.data.notation.json.JsonNotation;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
 import io.axual.ksml.data.notation.protobuf.ProtobufDescriptorIds;
+import io.axual.ksml.data.notation.protobuf.ProtobufDescriptorSchemaMapper;
 import io.axual.ksml.data.notation.protobuf.ProtobufInternalHeader;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
 import io.axual.ksml.data.notation.protobuf.apicurio.ApicurioProtobufNotationProvider;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.InternalTopics;
@@ -43,6 +45,7 @@ import io.axual.ksml.python.PythonContextConfig;
 import io.axual.ksml.type.UserType;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.LongDeserializer;
 import org.apache.kafka.common.serialization.Serde;
@@ -76,6 +79,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -384,6 +388,73 @@ class ProtobufInternalTopicsTest {
                 to: out
             """;
 
+    // Counts per Protobuf key, once with the store only and once through a repartition topic
+    private static final String COUNT_PER_KEY = """
+            streams:
+              keyed_orders:
+                topic: keyed_orders
+                keyType: protobuf:InternalOrderKey
+                valueType: string
+              counts_by_key:
+                topic: counts_by_key
+                keyType: string
+                valueType: long
+              counts_by_grouping:
+                topic: counts_by_grouping
+                keyType: string
+                valueType: long
+            pipelines:
+              count_by_key:
+                from: keyed_orders
+                via:
+                  - type: groupByKey
+                  - type: count
+                  - type: toStream
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: key["id"]
+                to: counts_by_key
+              count_by_grouping:
+                from: keyed_orders
+                via:
+                  - type: groupBy
+                    mapper:
+                      resultType: protobuf:InternalOrderKey
+                      expression: key
+                  - type: count
+                  - type: toStream
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: key["id"]
+                to: counts_by_grouping
+            """;
+    // A table with a store, named after its topic; with topology.optimization: all the input topic is its changelog
+    private static final String TABLE_PER_KEY = """
+            tables:
+              keyed_table:
+                topic: keyed_orders
+                keyType: protobuf:InternalOrderKey
+                valueType: string
+                store:
+                  type: keyValue
+            streams:
+              table_rows:
+                topic: table_rows
+                keyType: string
+                valueType: string
+            pipelines:
+              table_to_stream:
+                from: keyed_table
+                via:
+                  - type: toStream
+                  - type: transformKey
+                    mapper:
+                      resultType: string
+                      expression: key["id"]
+                to: table_rows
+            """;
     private static final Map<String, String> AUTO_REGISTRATION_OFF = Map.of(SchemaResolverConfig.AUTO_REGISTER_ARTIFACT, "false");
 
     private final MockApicurioSchemaRegistryClient registryClient = spy(new MockApicurioSchemaRegistryClient());
@@ -461,6 +532,69 @@ class ProtobufInternalTopicsTest {
                 assertThat(entry.value).isEqualTo(2L);
             });
         });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = StreamsConfig.OPTIMIZE)
+    void countsKeysWithOtherUnknownFieldsAsOneKey(String optimization) {
+        runWithKeys(COUNT_PER_KEY, optimization, driver -> {
+            final var expected = List.of(KeyValue.pair("a", 1L), KeyValue.pair("a", 2L), KeyValue.pair("a", 3L));
+            for (final var topic : List.of("counts_by_key", "counts_by_grouping")) {
+                assertThat(driver.createOutputTopic(topic, new StringDeserializer(), new LongDeserializer()).readKeyValuesToList())
+                        .as(topic).isEqualTo(expected);
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = StreamsConfig.OPTIMIZE)
+    void keepsKeysWithOtherUnknownFieldsAsOneRowOfATable(String optimization) {
+        runWithKeys(TABLE_PER_KEY, optimization, driver -> {
+            final KeyValueStore<Object, Object> store = driver.getKeyValueStore("keyed_orders");
+            final var rows = new ArrayList<KeyValue<Object, Object>>();
+            store.all().forEachRemaining(rows::add);
+            assertThat(rows).singleElement().satisfies(row -> {
+                assertThat(((DataStruct) row.key).get("id")).isEqualTo(new DataString("a"));
+                assertThat(row.value).isEqualTo("3");
+            });
+        });
+    }
+
+    // Pipes one key from a producer with the old key message and two from a producer that added a field to it
+    private void runWithKeys(String definition, String optimization, Consumer<TopologyTestDriver> check) {
+        final var oldKey = keySerde(KEY_PROTO);
+        final var newKey = keySerde(KEY_PROTO.replace("string id = 1;", "string id = 1; string region = 2;"));
+        try (final var generator = new TopologyGenerator(APP_ID, optimization, PythonContextConfig.builder().build())) {
+            final var topology = generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", parseDefinition(definition)));
+            ExecutionContext.INSTANCE.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), APP_ID)
+                    .stream().map(name -> PREFIX + name).toList());
+            final var props = new Properties();
+            props.put(StreamsConfig.APPLICATION_ID_CONFIG, APP_ID);
+            props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:9092");
+            props.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());
+            try (final var driver = new TopologyTestDriver(topology, props)) {
+                final var input = driver.createInputTopic("keyed_orders", new ByteArraySerializer(), new StringSerializer());
+                input.pipeInput(oldKey.apply(Map.of("id", "a")), "1");
+                input.pipeInput(newKey.apply(Map.of("id", "a", "region", "eu")), "2");
+                input.pipeInput(newKey.apply(Map.of("id", "a", "region", "us")), "3");
+                check.accept(driver);
+            }
+        }
+    }
+
+    // Writes a key with the registry, as a producer with this version of the key message does
+    private Function<Map<String, String>, byte[]> keySerde(String proto) {
+        final var descriptor = ProtoFileParser.parse(Map.of("key.proto", proto), "key.proto").findMessageTypeByName("InternalOrderKey");
+        final var type = new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(descriptor));
+        final var notationContext = new NotationContext(ProtobufNotation.NOTATION_NAME, null, null, null, null, registryClient.configs());
+        final var serializer = new ApicurioProtobufNotationProvider(registryClient).createNotation(notationContext).serde(type, true).serializer();
+        return fields -> {
+            final var struct = new DataStruct(type.schema());
+            fields.forEach((name, value) -> struct.put(name, new DataString(value)));
+            return serializer.serialize(PREFIX + "keyed_orders", struct);
+        };
     }
 
     @Test

@@ -961,6 +961,60 @@ set is not in the record, so read a member with `value.get("text")`, which gives
 A whole number written to a `float` or `double` field is rounded when the field can not hold it exactly. For example,
 `9007199254740993` becomes `9007199254740992` in a `double` field.
 
+#### Fields that the .proto does not have
+
+A producer can write a record with a newer schema that has more fields than the `.proto` of the stream. KSML keeps
+these fields as they are, as unknown fields, and writes them back when the record goes to a topic with the same
+message. A Python dict of a Protobuf message has two keys for this:
+
+- `@descriptor` is a number that tells KSML which message the dict came from. Every dict of a Protobuf message has it.
+- `@unknown` holds the unknown fields as `bytes`. It is only there when the record has unknown fields.
+
+These keys show in `value.keys()`, `len(value)`, `str(value)`, `json.dumps(value)` and in log lines, and a compare
+with a plain dict, such as `value == {"id": "o1"}`, is `False`. Python code must not change them. Code that loops over
+all keys, or compares whole dicts, should skip the keys that start with `@`:
+
+```python
+fields = {k: v for k, v in value.items() if not k.startswith("@")}
+```
+
+KSML removes both keys when the dict goes to another message or another format, such as JSON. To keep the unknown
+fields, change the dict that the function got, or copy it with `{**value}`. A new dict, such as
+`{"id": value["id"]}`, does not have them. When a function returns a dict of the same message without the unknown
+fields of its input, KSML logs a warning once, then at most once a minute with a count, and counts the record in
+`ksml_protobuf_dropped_fields_total`:
+
+```text
+Python function enrich_order returned shop.Order without the unknown fields [3, 7] of its input; they are not written. Change the dict that the function got to keep them
+```
+
+KSML compares the field numbers, not the values. A reducer that returns one of its two values gives no warning when
+both values have the same unknown field numbers. A join that returns `{**left, **right}` keeps the unknown fields of
+the right side only, and gives this warning when the left side has a number that the right side does not have.
+
+Keys are the exception. Kafka Streams compares keys by their bytes, so KSML drops the unknown fields when it reads a
+Protobuf key, and a Protobuf key has no `@unknown`. Two keys with the same fields and other unknown fields are then
+one key in a group, a join, a table or a store, and the output topic gets the key without them. A key that a function
+makes from a value loses its unknown fields when KSML writes it to a state store or an internal topic.
+
+#### The writer schema check
+
+When a record has a schema id, KSML gets the producer's schema of that id from the registry once, before it reads the
+first record with that id. It compares the message of that schema with the message of the stream. A new field, a
+removed or renamed field and a new enum value are fine. A type that KSML can not read exactly, such as an `int64` read
+as an `int32`, a field name with another number, or another message name, is a difference.
+
+With `writerSchemaCheck: fail` (the default), KSML logs one error line for a schema id with a difference, and its
+records fail and follow the error handler, which logs each record without a stack trace. With `warn`, KSML logs the difference once and reads the records with the `.proto` of the stream. A schema id
+with new fields is logged once at INFO level and counted in `ksml_protobuf_newer_schemas_total`: restart KSML with the
+new `.proto` to read the new fields.
+
+The check does not run for the internal topics of KSML. A schema id that the registry does not know fails its records,
+and KSML asks again after 5 minutes. When the registry can not be reached, KSML stops with `fail`, and reads on without
+the check with `warn`, and tries again after 5 minutes. Records with a Confluent schema GUID instead of a schema id are
+read without the check. A producer's schema that KSML can not parse is logged once with a warning, and its records are
+read with the `.proto` of the stream.
+
 ### XML
 
 XML (Extensible Markup Language) is used for complex hierarchical data.

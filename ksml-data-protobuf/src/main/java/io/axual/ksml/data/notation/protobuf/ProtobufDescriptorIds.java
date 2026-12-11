@@ -25,6 +25,7 @@ import com.google.protobuf.Descriptors.EnumDescriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.GenericDescriptor;
+import io.axual.ksml.data.util.HiddenKeys;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -57,7 +58,7 @@ public final class ProtobufDescriptorIds {
      */
     public static long keep(Descriptor descriptor) {
         final long id = IDS.computeIfAbsent(descriptor, ProtobufDescriptorIds::compute);
-        DESCRIPTORS.putIfAbsent(id, descriptor);
+        if (DESCRIPTORS.putIfAbsent(id, descriptor) == null) HiddenKeys.register(id, descriptor.getFullName());
         return id;
     }
 

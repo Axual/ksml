@@ -39,7 +39,6 @@ constants in `ConformanceCases`:
 |---|---|---|
 | `UINT64` | AXPD-12714 | `uint64` and `fixed64` values above 2^63 - 1 are positive numbers in Python |
 | `PYTHON_VIEW` | AXPD-12715 | What Python sees, and fields that the target does not have |
-| `SCHEMA_CHANGES` | AXPD-12716 | Schema changes by a producer do not stop KSML |
 | `SCHEMA_FROM_SUBJECT` | AXPD-12725 | The schema is loaded from the registry when no schema name is given |
 | `REGISTERED_OPTIONS` | AXPD-13015 | The registered schema keeps custom options and `extend` blocks |
 

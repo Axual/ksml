@@ -24,7 +24,9 @@ import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.mapper.DataObjectMapper;
 import io.axual.ksml.data.object.DataNull;
+import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.type.DataType;
+import io.axual.ksml.data.util.HiddenKeys;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
@@ -53,6 +55,7 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
     private final DataType expectedDataType;
     private final DataObjectMapper<Object> serdeMapper;
     private final DataObjectMapper<Object> nativeMapper;
+    private final boolean keepsHiddenKeys;
 
     /**
      * Creates a DataObjectSerde.
@@ -65,12 +68,29 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
      * @param nativeMapper      mapper between user-provided native types and DataObjects
      */
     public DataObjectSerde(String name, Serializer<Object> serializer, Deserializer<Object> deserializer, DataType expectedDataType, DataObjectMapper<Object> serdeMapper, DataObjectMapper<Object> nativeMapper) {
+        this(name, serializer, deserializer, expectedDataType, serdeMapper, nativeMapper, false);
+    }
+
+    /**
+     * Creates a DataObjectSerde.
+     *
+     * @param name             a short name used in exception messages
+     * @param serializer       the underlying serializer to delegate to
+     * @param deserializer     the underlying deserializer to delegate to
+     * @param expectedDataType the expected DataType of values
+     * @param serdeMapper      mapper between serde/native types and DataObjects used for serde boundary
+     * @param nativeMapper     mapper between user-provided native types and DataObjects
+     * @param keepsHiddenKeys  whether the serializer gets the keys of {@link HiddenKeys}; other serializers get the
+     *                         value without them
+     */
+    public DataObjectSerde(String name, Serializer<Object> serializer, Deserializer<Object> deserializer, DataType expectedDataType, DataObjectMapper<Object> serdeMapper, DataObjectMapper<Object> nativeMapper, boolean keepsHiddenKeys) {
         this.name = name.toUpperCase();
         this.serializer = serializer;
         this.deserializer = deserializer;
         this.expectedDataType = expectedDataType;
         this.serdeMapper = serdeMapper;
         this.nativeMapper = nativeMapper;
+        this.keepsHiddenKeys = keepsHiddenKeys;
     }
 
     /**
@@ -173,7 +193,7 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
     @Override
     public byte[] serialize(final String topic, final Object data) {
         try {
-            final var dataObject = nativeMapper.toDataObject(expectedDataType, data);
+            final var dataObject = withoutHiddenKeys(nativeMapper.toDataObject(expectedDataType, data));
             if (dataObject == DataNull.INSTANCE) return serializer.serialize(topic, null);
             final var serdeObject = serdeMapper.fromDataObject(dataObject);
             return serializer.serialize(topic, serdeObject);
@@ -197,7 +217,7 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
     @Override
     public byte[] serialize(final String topic, final Headers headers, final Object data) {
         try {
-            final var dataObject = nativeMapper.toDataObject(expectedDataType, data);
+            final var dataObject = withoutHiddenKeys(nativeMapper.toDataObject(expectedDataType, data));
             if (dataObject == DataNull.INSTANCE) return serializer.serialize(topic, null);
             final var serdeObject = serdeMapper.fromDataObject(dataObject);
             return serializer.serialize(topic, headers, serdeObject);
@@ -215,5 +235,9 @@ public class DataObjectSerde implements Serde<Object>, Serializer<Object>, Deser
     public void close() {
         serializer.close();
         deserializer.close();
+    }
+
+    private DataObject withoutHiddenKeys(DataObject value) {
+        return keepsHiddenKeys ? value : HiddenKeys.strip(value);
     }
 }

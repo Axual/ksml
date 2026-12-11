@@ -23,6 +23,18 @@ rules:
       reason: "$2"
       topic: "$3"
     type: COUNTER
+  - pattern: 'ksml<type=protobuf_dropped_fields, notation=(.+), reason=(.+), target=(.*)><>Count'
+    name: ksml_protobuf_dropped_fields_total
+    labels:
+      notation: "$1"
+      reason: "$2"
+      target: "$3"
+    type: COUNTER
+  - pattern: 'ksml<type=protobuf_(writer_schema_differences|newer_schemas), topic=(.*)><>Count'
+    name: ksml_protobuf_$1_total
+    labels:
+      topic: "$2"
+    type: COUNTER
   - pattern: 'ksml<type=.+, .*>'
     type: GAUGE
   - pattern: 'kafka.streams<type=stream-(.+-)?metrics, .*>'

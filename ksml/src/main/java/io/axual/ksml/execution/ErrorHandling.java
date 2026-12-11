@@ -103,18 +103,21 @@ public class ErrorHandling {
         return data == null ? DATA_NULL : STRING_PREFIX + data;
     }
 
+    private static final String ERROR_FORMAT = "{} error:\n  topic={}\n  partition={}\n  offset={}\n  processorNodeId={}\n  taskId={}\n  timestamp={}\n  key={}\n  value={}\n";
+    private static final String RECORD_SCHEMA_ERROR_FORMAT = ERROR_FORMAT + "  error={}\n";
+
     private void logError(Logger logger, String errorType, ErrorHandlerContext context, String key, String value, Exception exception) {
-        logger.error("{} error:\n  topic={}\n  partition={}\n  offset={}\n  processorNodeId={}\n  taskId={}\n  timestamp={}\n  key={}\n  value={}\n",
-                errorType,
-                context.topic() != null ? context.topic() : FIELD_NULL,
-                context.partition(),
-                context.offset(),
-                context.processorNodeId() != null ? context.processorNodeId() : FIELD_NULL,
-                context.taskId(),
-                context.timestamp(),
-                key,
-                value,
-                exception);
+        final var recordSchemaError = findCause(exception, RecordSchemaException.class);
+        final var topic = context.topic() != null ? context.topic() : FIELD_NULL;
+        final var nodeId = context.processorNodeId() != null ? context.processorNodeId() : FIELD_NULL;
+        if (recordSchemaError != null) {
+            // The schema of the record is wrong, so a stack trace adds nothing
+            logger.error(RECORD_SCHEMA_ERROR_FORMAT, errorType, topic, context.partition(), context.offset(), nodeId,
+                    context.taskId(), context.timestamp(), key, value, recordSchemaError.getMessage());
+        } else {
+            logger.error(ERROR_FORMAT, errorType, topic, context.partition(), context.offset(), nodeId,
+                    context.taskId(), context.timestamp(), key, value, exception);
+        }
     }
 
     public DeserializationExceptionHandler.Response handle(ErrorHandlerContext context, ConsumerRecord<byte[], byte[]> rec, Exception exception) {
@@ -290,6 +293,16 @@ public class ErrorHandling {
 
     private static boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
         return anyCause(throwable, type::isInstance);
+    }
+
+    private static <T extends Throwable> T findCause(Throwable throwable, Class<T> type) {
+        var cause = throwable;
+        for (var depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            if (cause instanceof PolyglotException polyglot && polyglot.isHostException()) cause = polyglot.asHostException();
+            if (type.isInstance(cause)) return type.cast(cause);
+            cause = cause.getCause();
+        }
+        return null;
     }
 
     private static boolean anyCause(Throwable throwable, Predicate<Throwable> test) {

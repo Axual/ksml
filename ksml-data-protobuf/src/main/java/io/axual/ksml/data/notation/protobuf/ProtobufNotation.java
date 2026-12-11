@@ -61,6 +61,8 @@ public class ProtobufNotation extends BaseNotation {
     private final String namePrefix;
     private ProtobufVersionPinning versionPinner;
     private boolean versionPinnerMade;
+    private ProtobufWriterSchemaCheck writerSchemaCheck;
+    private ProtobufLostUnknownFields lostUnknownFields;
 
     public ProtobufNotation(VendorNotationContext context) {
         super(context);
@@ -68,7 +70,11 @@ public class ProtobufNotation extends BaseNotation {
         this.namePrefix = context != null ? context.vendorName() : null;
         requireDefault(NotationSettings.WIRE_FORMAT, namePrefix);
         requireDefault(NotationSettings.EXTRA_FIELDS, "fail");
-        requireDefault(NotationSettings.WRITER_SCHEMA_CHECK, "fail");
+        final var check = context().settings().get(NotationSettings.WRITER_SCHEMA_CHECK);
+        if (check != null && !check.equals(ProtobufWriterSchemaCheck.FAIL) && !check.equals(ProtobufWriterSchemaCheck.WARN)) {
+            throw new DataException("Notation '" + context().entryName() + "': the value '" + check + "' of setting '"
+                    + NotationSettings.WRITER_SCHEMA_CHECK + "' is not known. Use 'fail' or 'warn'.");
+        }
     }
 
     // The settings are known already, but only their default values work in this version
@@ -103,8 +109,8 @@ public class ProtobufNotation extends BaseNotation {
         // Create the serdes only when asked, so a missing registry URL gives no error when Protobuf is not used
         try (final var serde = serdeSupplier.get(type, isKey)) {
             final var protobufSerde = new ProtobufSerde(entryName(), serde.serializer(), protobufSupplier.headerReader(isKey),
-                    messageMapper, schema, context().metrics(), context().internalTopicNames(), versionPinner(), isKey);
-            final var result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, SERDE_MAPPER, context().nativeDataObjectMapper());
+                    messageMapper, schema, context().metrics(), context().internalTopicNames(), versionPinner(), writerSchemaCheck(), isKey);
+            final var result = new DataObjectSerde(name(), protobufSerde.serializer(), protobufSerde.deserializer(), type, SERDE_MAPPER, context().nativeDataObjectMapper(), true);
             result.configure(context().serdeConfigs(), isKey);
             return result;
         }
@@ -140,6 +146,17 @@ public class ProtobufNotation extends BaseNotation {
         return versionPinner;
     }
 
+    // Made when first needed and shared by the serdes of the notation, so each schema id is checked once
+    private synchronized ProtobufWriterSchemaCheck writerSchemaCheck() {
+        if (writerSchemaCheck == null) {
+            final var schemas = serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier
+                    ? protobufSupplier.writerSchemas(context().serdeConfigs()) : null;
+            writerSchemaCheck = new ProtobufWriterSchemaCheck(entryName(), context().settings().get(NotationSettings.WRITER_SCHEMA_CHECK),
+                    schemas, context().metrics());
+        }
+        return writerSchemaCheck;
+    }
+
     @Override
     public void checkValue(DataType type, DataObject value) {
         if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) return;
@@ -151,6 +168,16 @@ public class ProtobufNotation extends BaseNotation {
             ProtobufSerde.count(context().metrics(), null, ProtobufSerde.DIRECTION_WRITE, e.reason());
             throw new DataException("Notation " + entryName() + " can not write the value: " + BaseException.reasonOf(e), e);
         }
+    }
+
+    @Override
+    public void checkFunctionResult(String function, DataType type, DataObject result, DataObject... inputs) {
+        lostUnknownFields().check(function, type, result, inputs);
+    }
+
+    private synchronized ProtobufLostUnknownFields lostUnknownFields() {
+        if (lostUnknownFields == null) lostUnknownFields = new ProtobufLostUnknownFields(entryName(), context().metrics());
+        return lostUnknownFields;
     }
 
     @Override

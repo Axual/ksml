@@ -93,11 +93,12 @@ class ProtobufReadPathTest {
     }
 
     @Test
-    void readsWhatItWritesWithoutTheRegistry() {
+    void readsWhatItWritesAndCallsTheRegistryOncePerSchemaId() {
         for (final boolean isKey : new boolean[]{false, true}) {
             final var serde = notation().serde(TYPE, isKey);
             final var bytes = serde.serializer().serialize("sensors", sensor("s1", 7));
             assertThat(bytes[0]).isZero();
+            serde.deserializer().deserialize("sensors", bytes);
 
             clearInvocations(registryClient);
             final var result = (DataStruct) serde.deserializer().deserialize("sensors", bytes);

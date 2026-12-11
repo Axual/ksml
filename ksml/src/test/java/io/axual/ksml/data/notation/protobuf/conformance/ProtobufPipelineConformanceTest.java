@@ -112,7 +112,8 @@ class ProtobufPipelineConformanceTest {
             run.produce("input", key("k1", 7), order("apple", 3));
 
             assertKeyedOutput(run, List.of(order("apple", 3)), key("k1", 7));
-            assertThat(run.strings("python_view")).containsExactly("{'id': 'k1', 'region': 7}");
+            // The key keeps the id of its message, which KSML uses to write it back
+            assertThat(run.strings("python_view")).singleElement().asString().matches("\\{'id': 'k1', 'region': 7, '@descriptor': -?\\d+}");
             assertThat(run.registry().subjects()).containsExactly("input-key", "input-value", "output-key", "output-value");
         }
     }

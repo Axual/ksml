@@ -26,6 +26,7 @@ import io.axual.ksml.data.mapper.NativeDataObjectMapper;
 import io.axual.ksml.data.mapper.StringDataObjectMapper;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.type.DataType;
+import io.axual.ksml.data.util.HiddenKeys;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serializer;
@@ -77,7 +78,7 @@ public class StringSerde implements Serde<Object> {
     @Override
     public Serializer<Object> serializer() {
         return (topic, data) -> {
-            final var dataObject = nativeMapper.toDataObject(expectedType, data);
+            final var dataObject = HiddenKeys.strip(nativeMapper.toDataObject(expectedType, data));
             // TODO No longer needed as this check is done in the nativeMapper toDataObject
             if (!expectedType.isAssignableFrom(dataObject).isAssignable()) {
                 throw new DataException("Incorrect type passed in: expected=" + expectedType + ", got " + dataObject.type());

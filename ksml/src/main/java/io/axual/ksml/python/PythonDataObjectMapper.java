@@ -22,16 +22,20 @@ package io.axual.ksml.python;
 
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.mapper.NativeDataObjectMapper;
+import io.axual.ksml.data.object.DataBytes;
 import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.object.DataObject;
+import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.UnionType;
+import io.axual.ksml.data.util.HiddenKeys;
 import io.axual.ksml.util.ExecutionUtil;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Map;
 
 public class PythonDataObjectMapper extends NativeDataObjectMapper {
     private static final PythonNativeMapper NATIVE_MAPPER = new PythonNativeMapper();
@@ -79,6 +83,16 @@ public class PythonDataObjectMapper extends NativeDataObjectMapper {
         final var sourceValueStr = sourceValue != null ? sourceValue.toString(DataObject.Printer.EXTERNAL_NO_SCHEMA) : DataNull.INSTANCE.toString();
         final var sourceType = sourceValue != null ? sourceValue.type() : DataType.UNKNOWN;
         throw new DataException("Can not convert " + sourceType + " to " + unionType + ": value=" + sourceValueStr);
+    }
+
+    @Override
+    public Map<String, Object> convertDataStructToMap(DataStruct struct) {
+        final var result = super.convertDataStructToMap(struct);
+        // Only a Protobuf message has its own @unknown, which Python gets as bytes
+        if (result != null && HiddenKeys.messageName(struct) != null
+                && struct.get(HiddenKeys.UNKNOWN) instanceof DataBytes bytes && bytes.value() != null)
+            result.put(HiddenKeys.UNKNOWN, NATIVE_MAPPER.toPythonBytes(context != null ? context : Context.getCurrent(), bytes.value()));
+        return result;
     }
 
     @Override

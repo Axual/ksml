@@ -118,7 +118,28 @@ metric name can be reused with different tag combinations to produce distinct se
 |----------|-------|
 | Metric   | `ksml_protobuf_errors_total` |
 | Type     | Counter |
-| Labels   | `topic`, `direction` (`read`, `write`), `reason` (`header`, `parse`, `value`, `extra-field`, `registry`, `schema`; `registry` and `schema` only on write, `schema` when no registered version has the shape of the local message) |
+| Labels   | `topic`, `direction` (`read`, `write`), `reason` (`header`, `parse`, `value`, `extra-field`, `registry`, `schema`, `writer-schema`; `schema` only on write, when no registered version has the shape of the local message; `writer-schema` only on read, see [The writer schema check](data-and-formats-reference.md#the-writer-schema-check)) |
+
+### Protobuf Schema Checks and Lost Fields
+
+`ksml_protobuf_writer_schema_differences_total` counts the schema ids of producers that KSML can not read exactly with
+the local schema. `ksml_protobuf_newer_schemas_total` counts the schema ids with fields that the local schema does not
+have. Each schema id is counted once.
+
+| Property | Value |
+|----------|-------|
+| Metric   | `ksml_protobuf_writer_schema_differences_total`, `ksml_protobuf_newer_schemas_total` |
+| Type     | Counter |
+| Labels   | `topic` |
+
+`ksml_protobuf_dropped_fields_total` counts the records that a Python function returned without the unknown fields of
+its input, see [Fields that the .proto does not have](data-and-formats-reference.md#fields-that-the-proto-does-not-have).
+
+| Property | Value |
+|----------|-------|
+| Metric   | `ksml_protobuf_dropped_fields_total` |
+| Type     | Counter |
+| Labels   | `target` (the full name of the message), `notation`, `reason` (`unknown-fields`) |
 
 ## Pipeline Labels of Processor Nodes
 
