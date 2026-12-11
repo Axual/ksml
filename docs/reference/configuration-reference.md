@@ -232,7 +232,7 @@ ksml:
     # Apicurio Schema Registry
     apicurio:
       config:
-        apicurio.registry.url: "http://apicurio:8080/apis/registry/v2"
+        apicurio.registry.url: "http://apicurio:8080/apis/registry/v3"
 ```
 
 #### SSL-Enabled Schema Registry
@@ -253,13 +253,13 @@ ksml:
 
     apicurio_secure:
       config:
-        apicurio.registry.url: "https://apicurio:8080/apis/registry/v2"
-        apicurio.registry.request.ssl.keystore.location: /path/to/keystore.jks
-        apicurio.registry.request.ssl.keystore.type: JKS
-        apicurio.registry.request.ssl.keystore.password: "${KEYSTORE_PASSWORD}"
-        apicurio.registry.request.ssl.truststore.location: /path/to/truststore.jks
-        apicurio.registry.request.ssl.truststore.type: JKS
-        apicurio.registry.request.ssl.truststore.password: "${TRUSTSTORE_PASSWORD}"
+        apicurio.registry.url: "https://apicurio:8080/apis/registry/v3"
+        apicurio.registry.tls.keystore.location: /path/to/keystore.jks
+        apicurio.registry.tls.keystore.type: JKS
+        apicurio.registry.tls.keystore.password: "${KEYSTORE_PASSWORD}"
+        apicurio.registry.tls.truststore.location: /path/to/truststore.jks
+        apicurio.registry.tls.truststore.type: JKS
+        apicurio.registry.tls.truststore.password: "${TRUSTSTORE_PASSWORD}"
 ```
 
 ### Notation Configuration

@@ -104,9 +104,9 @@ Use this configuration when working with Apicurio Schema Registry's native capab
 
 **Key features:**
 
-- Uses Apicurio native API (`/apis/registry/v2`)
+- Uses Apicurio native API (`/apis/registry/v3`)
 - Apicurio-specific features and configuration options
-- **KSML 1.1.0 supports `/v2` endpoint only** (does not support `/v3` endpoint)
+- **KSML 1.4.0 supports the `/v3` endpoint only** (KSML 1.3.x and older support only `/v2`)
 
 **Important Notes:**
 
