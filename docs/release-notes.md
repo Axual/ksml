@@ -50,6 +50,7 @@ This release moves the Apicurio notations to Apicurio Registry 3. Some changes b
 * Breaking change: with `allowNativeAccess: true`, only one Python context in a KSML process can load C extension modules such as `ctypes`. See [Upgrading to 1.4.0](migration-to-1.4.0.md).
 * Fixed: when Kafka Streams fails, for example after an error in a Python function, KSML now exits with code 1. Before, it kept running without processing, so Docker or Kubernetes did not restart it.
 * Fixed: on SIGTERM, KSML now commits and closes Kafka Streams before it exits, so records are not processed twice after a restart. See [Stopping KSML](reference/configuration-reference.md#stopping-ksml).
+* Upgraded Jackson from 2.22.0 to 2.22.4 for security fixes in `jackson-core` and `jackson-databind`.
 
 ## 1.3.3 (unreleased)
 
