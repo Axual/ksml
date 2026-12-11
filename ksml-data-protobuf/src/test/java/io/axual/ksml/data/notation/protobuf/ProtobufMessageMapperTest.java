@@ -388,6 +388,49 @@ class ProtobufMessageMapperTest {
     }
 
     @Test
+    void writesAFieldOfANewerVersionOfTheSameMessageAsAnUnknownField() {
+        final var v1 = sameName("message Order { string id = 1; }");
+        final var v2 = sameName("message Order { string id = 1; sint32 channel = 3; repeated string tags = 4; }");
+        final var read = mapper.toDataObject(DynamicMessage.newBuilder(v2)
+                .setField(v2.findFieldByName("id"), "o1")
+                .setField(v2.findFieldByName("channel"), -2)
+                .addRepeatedField(v2.findFieldByName("tags"), "a")
+                .build(), new ProtobufDescriptorSchemaMapper().toDataSchema(v2));
+        read.put("id", new DataString("changed"));
+
+        final var written = mapper.toMessage(read, v1);
+
+        assertThat(written.getField(v1.findFieldByName("id"))).isEqualTo("changed");
+        final var reparsed = parse(v2, written.toByteArray());
+        assertThat(reparsed.getField(v2.findFieldByName("channel"))).isEqualTo(-2);
+        assertThat(reparsed.getRepeatedField(v2.findFieldByName("tags"), 0)).isEqualTo("a");
+
+        final var plain = new DataStruct();
+        plain.put("channel", new DataInteger(-2));
+        assertThatThrownBy(() -> mapper.toMessage(plain, v1)).hasMessageContaining("has no fields [channel]");
+
+        final var renamed = sameName("message Order { string id = 1; sint32 chan = 3; }");
+        assertThat(mapper.toMessage(read, renamed).getField(renamed.findFieldByName("chan"))).isEqualTo(-2);
+
+        final var otherType = sameName("message Order { string id = 1; string channel_name = 3; }");
+        assertThatThrownBy(() -> mapper.toMessage(read, otherType))
+                .hasMessageContaining("field 'channel': the field has number 3, which is field 'channel_name' of another type");
+    }
+
+    private static Descriptor sameName(String body) {
+        return ProtoFileParser.parse(Map.of("same.proto", "syntax = \"proto3\";\npackage pp.same;\n" + body), "same.proto")
+                .findMessageTypeByName("Order");
+    }
+
+    private static DynamicMessage parse(Descriptor descriptor, byte[] bytes) {
+        try {
+            return DynamicMessage.parseFrom(descriptor, bytes);
+        } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     void namesTheMembersWhenAFieldHasTheNameOfAOneof() {
         final var struct = new DataStruct();
         struct.put("contact", new DataString("a@b.c"));

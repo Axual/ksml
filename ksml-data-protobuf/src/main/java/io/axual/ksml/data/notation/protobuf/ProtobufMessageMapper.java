@@ -299,7 +299,9 @@ public final class ProtobufMessageMapper {
                 case null, default -> throw fail(path, "can not write " + typeName(value) + " as message " + descriptor.getFullName(), VALUE);
             };
 
-            final var values = fieldValues(path, entries, descriptor);
+            final var source = value instanceof DataStruct struct ? sameMessage(struct, descriptor) : null;
+            final var sourceOnly = new HashMap<FieldDescriptor, DataObject>();
+            final var values = fieldValues(path, entries, descriptor, source, sourceOnly);
             checkOneofs(path, values, descriptor);
 
             final var builder = DynamicMessage.newBuilder(descriptor);
@@ -315,10 +317,50 @@ public final class ProtobufMessageMapper {
                     builder.setField(field, single(fieldPath, field, fieldValue, depth));
                 }
             }
+            if (!sourceOnly.isEmpty()) writeSourceOnly(path, source, sourceOnly, values, builder, depth);
             if (value instanceof DataStruct struct && descriptor.getFullName().equals(HiddenKeys.messageName(struct))) {
                 writeUnknown(path, struct.get(HiddenKeys.UNKNOWN), values, builder);
             }
             return builder;
+        }
+
+        // The descriptor that the data was read with, when it is another version of the same message
+        private static Descriptor sameMessage(DataStruct struct, Descriptor descriptor) {
+            final var id = HiddenKeys.ownId(struct.get(HiddenKeys.DESCRIPTOR));
+            final var source = id != null ? ProtobufDescriptorIds.find(id) : null;
+            return source != null && source != descriptor && source.getFullName().equals(descriptor.getFullName()) ? source : null;
+        }
+
+        // Writes the fields that only the schema of the data has with their number and type: as unknown fields, or
+        // as the field of the target with the same number and type under another name
+        private void writeSourceOnly(String path, Descriptor source, Map<FieldDescriptor, DataObject> sourceOnly,
+                                     Map<FieldDescriptor, DataObject> values, DynamicMessage.Builder builder, int depth) {
+            final var sourceBuilder = DynamicMessage.newBuilder(source);
+            for (final var entry : sourceOnly.entrySet()) {
+                final var field = entry.getKey();
+                final var fieldPath = path(path, field.getName());
+                final var other = builder.getDescriptorForType().findFieldByNumber(field.getNumber());
+                if (other != null && (other.getType() != field.getType() || other.isRepeated() != field.isRepeated())) {
+                    throw fail(fieldPath, "the field has number " + field.getNumber() + ", which is field '" + other.getName()
+                            + "' of another type in message " + other.getContainingType().getFullName() + ", so KSML can not write it", VALUE);
+                }
+                if (other != null && isSet(values.get(other))) {
+                    throw fail(fieldPath, "the data also sets field '" + other.getName() + "', which has the same number "
+                            + field.getNumber() + ", so KSML can not know which one to write", VALUE);
+                }
+                if (field.isMapField()) {
+                    writeMap(sourceBuilder, field, fieldPath, entry.getValue(), depth);
+                } else if (field.isRepeated()) {
+                    writeList(sourceBuilder, field, fieldPath, entry.getValue(), depth);
+                } else {
+                    sourceBuilder.setField(field, single(fieldPath, field, entry.getValue(), depth));
+                }
+            }
+            try {
+                builder.mergeFrom(sourceBuilder.buildPartial().toByteString());
+            } catch (InvalidProtocolBufferException _) {
+                throw fail(path, "KSML can not write the fields " + sourceOnly.keySet().stream().map(FieldDescriptor::getName).toList(), VALUE);
+            }
         }
 
         // Writes back the unknown fields that KSML read. A number that the message knows is parsed as that field,
@@ -350,7 +392,8 @@ public final class ProtobufMessageMapper {
             builder.setUnknownFields(rest.mergeFrom(builder.getUnknownFields()).build());
         }
 
-        private Map<FieldDescriptor, DataObject> fieldValues(String path, Set<Map.Entry<String, DataObject>> entries, Descriptor descriptor) {
+        private Map<FieldDescriptor, DataObject> fieldValues(String path, Set<Map.Entry<String, DataObject>> entries, Descriptor descriptor,
+                                                             Descriptor source, Map<FieldDescriptor, DataObject> sourceOnly) {
             final var values = new HashMap<FieldDescriptor, DataObject>();
             final var keys = new HashMap<FieldDescriptor, String>();
             final var extraFields = new ArrayList<String>();
@@ -359,7 +402,10 @@ public final class ProtobufMessageMapper {
                 // Keys that start with @ are KSML's own, not fields of the message
                 if (key.startsWith("@")) continue;
                 final var field = field(descriptor, key);
-                if (field == null) {
+                final var sourceField = field == null && source != null ? field(source, key) : null;
+                if (sourceField != null) {
+                    if (isSet(entry.getValue())) sourceOnly.put(sourceField, entry.getValue());
+                } else if (field == null) {
                     extraFields.add(key);
                 } else {
                     final var otherKey = keys.putIfAbsent(field, key);
