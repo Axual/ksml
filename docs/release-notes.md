@@ -48,6 +48,8 @@ This release moves the Apicurio notations to Apicurio Registry 3. Some changes b
 * Upgraded Protobuf to 4.x and Wire to 6.x, which the Apicurio 3 Protobuf serde needs.
 * Breaking change: upgraded GraalVM from 25.0.2 to 25.6.5.1 (OpenJDK 25.0.5) for security fixes. Python code now runs on Python 3.13 instead of 3.12, and some old Python modules are gone. See [Upgrading to 1.4.0](migration-to-1.4.0.md).
 * Breaking change: with `allowNativeAccess: true`, only one Python context in a KSML process can load C extension modules such as `ctypes`. See [Upgrading to 1.4.0](migration-to-1.4.0.md).
+* Fixed: when Kafka Streams fails, for example after an error in a Python function, KSML now exits with code 1. Before, it kept running without processing, so Docker or Kubernetes did not restart it.
+* Fixed: on SIGTERM, KSML now commits and closes Kafka Streams before it exits, so records are not processed twice after a restart. See [Stopping KSML](reference/configuration-reference.md#stopping-ksml).
 
 ## 1.3.3 (unreleased)
 

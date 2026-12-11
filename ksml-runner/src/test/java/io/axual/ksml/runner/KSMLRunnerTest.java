@@ -27,6 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KSMLRunnerTest {
@@ -47,5 +48,24 @@ class KSMLRunnerTest {
         assertTrue(schema.contains("\"default\" : true"), "boolean defaults should be emitted as JSON booleans");
         assertTrue(schema.contains("\"default\" : 9999"), "integer defaults should be emitted as JSON numbers");
         assertTrue(schema.contains("\"default\" : \"0.0.0.0\""), "string defaults should be emitted as JSON strings");
+    }
+
+    @Test
+    @DisplayName("run returns exit code 1 when the configuration file does not exist")
+    void runReturnsOneForMissingConfigFile(@TempDir Path tempDir) {
+        final var cmd = KSMLRunner.Arguments.populate(new String[]{tempDir.resolve("missing.yaml").toString()});
+
+        assertEquals(1, KSMLRunner.run(cmd));
+    }
+
+    @Test
+    @DisplayName("run returns exit code 1 instead of throwing when a fatal error occurs")
+    void runReturnsOneOnFatalError(@TempDir Path tempDir) throws Exception {
+        final var badFile = tempDir.resolve("bad-runner.yaml");
+        Files.writeString(badFile, "kafka: [unterminated");
+        final var cmd = KSMLRunner.Arguments.populate(new String[]{badFile.toString()});
+
+        // main() passes this exit code to System.exit, so a failed runner stops the process
+        assertEquals(1, KSMLRunner.run(cmd));
     }
 }
