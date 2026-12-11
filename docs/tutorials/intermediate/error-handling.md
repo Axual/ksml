@@ -163,6 +163,19 @@ Prevent cascading failures by temporarily stopping calls to failing services, al
 - **Rejects when open**: In OPEN state, immediately returns circuit_open status without attempting processing, showing current failure count
 - **Processes requests**: In CLOSED state, simulates service calls with success/failure scenarios, updating failure counter and circuit state accordingly
 
+## Records That KSML Can Not Write
+
+A record can fail when KSML writes it to a topic, for example when a value does not match the Avro schema of the topic. The `errorHandling.produce` setting in the runner configuration decides what happens. By default (`stopOnFail`), KSML stops on the record. With `continueOnFail`, KSML logs the error, skips the record and keeps running:
+
+```yaml
+ksml:
+  errorHandling:
+    produce:
+      handler: continueOnFail
+```
+
+See [Records that KSML can not write](../../reference/configuration-reference.md#records-that-ksml-can-not-write) for all handlers.
+
 ## Error Handling Best Practices
 
 ### Data Type Recommendations

@@ -51,6 +51,7 @@ This release moves the Apicurio notations to Apicurio Registry 3. Some changes b
 * Fixed: when Kafka Streams fails, for example after an error in a Python function, KSML now exits with code 1. Before, it kept running without processing, so Docker or Kubernetes did not restart it.
 * Fixed: on SIGTERM, KSML now commits and closes Kafka Streams before it exits, so records are not processed twice after a restart. See [Stopping KSML](reference/configuration-reference.md#stopping-ksml).
 * Upgraded Jackson from 2.22.0 to 2.22.4 for security fixes in `jackson-core` and `jackson-databind`.
+* Fixed: a record that KSML can not serialize, in a pipeline or in a producer, now follows `errorHandling.produce`. Before, KSML always stopped on it, also with `continueOnFail`. With `retryOnFail`, KSML stops on such a record, because a retry gives the same error. KSML also stops when the schema registry can not be reached, so it does not skip good records. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
 
 ## 1.3.3 (unreleased)
 

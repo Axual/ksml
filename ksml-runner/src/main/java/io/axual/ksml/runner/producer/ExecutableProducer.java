@@ -44,6 +44,7 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.Serializer;
+import org.apache.kafka.streams.errors.ProductionExceptionHandler.SerializationExceptionOrigin;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -75,7 +76,7 @@ public class ExecutableProducer {
     private boolean stopProducing = false;
     private final List<Pair<DataObject, DataObject>> messageQueue = new LinkedList<>();
 
-    private ExecutableProducer(UserFunction generator,
+    ExecutableProducer(UserFunction generator,
                                ProducerStrategy producerStrategy,
                                MetricTags tags,
                                String topic,
@@ -184,7 +185,8 @@ public class ExecutableProducer {
 
     private List<GeneratedMessage> generateBatch() {
         final var result = new ArrayList<GeneratedMessage>();
-        for (int index = 0; index < producerStrategy.batchSize(); index++) {
+        final var batchSize = producerStrategy.batchSize();
+        for (int index = 0; index < batchSize; index++) {
             Pair<DataObject, DataObject> message = null;
             for (int t = 0; t < 10; t++) {
                 message = generateMessage();
@@ -200,13 +202,13 @@ public class ExecutableProducer {
                 final var valueStr = value != null ? value.toString(DataObject.Printer.EXTERNAL_TOP_SCHEMA).replace("\n", "\\\\n") : "null";
                 log.info("Message: key={}, value={}", keyStr, valueStr);
 
-                // Serialize the message
-                final var headers = new RecordHeaders();
-                final var serializedKey = keySerializer.serialize(topic, headers, key);
-                final var serializedValue = valueSerializer.serialize(topic, headers, value);
-
-                // Add the serialized message to the batch
-                result.add(new GeneratedMessage(headers, serializedKey, serializedValue));
+                // Add the serialized message to the batch, unless it is skipped after a serialization error
+                final var serialized = serializeMessage(key, value);
+                if (serialized != null) {
+                    result.add(serialized);
+                } else {
+                    producerStrategy.skippedOneMessage();
+                }
 
                 // Check if this should be the last message produced
                 if (!producerStrategy.continueAfterMessage(key, value)) {
@@ -220,6 +222,36 @@ public class ExecutableProducer {
 
         // Return the batch of messages
         return result;
+    }
+
+    /**
+     * Serializes a generated (key, value) message into a {@link GeneratedMessage}.
+     *
+     * @return the serialized message, or {@code null} when the produce error handler skips a message
+     * that can not be serialized
+     */
+    private GeneratedMessage serializeMessage(DataObject key, DataObject value) {
+        final var headers = new RecordHeaders();
+        final byte[] serializedKey;
+        final byte[] serializedValue;
+        try {
+            serializedKey = keySerializer.serialize(topic, headers, key);
+        } catch (RuntimeException e) {
+            return skipOrThrow(key, value, e, SerializationExceptionOrigin.KEY);
+        }
+        try {
+            serializedValue = valueSerializer.serialize(topic, headers, value);
+        } catch (RuntimeException e) {
+            return skipOrThrow(key, value, e, SerializationExceptionOrigin.VALUE);
+        }
+        return new GeneratedMessage(headers, serializedKey, serializedValue);
+    }
+
+    private GeneratedMessage skipOrThrow(DataObject key, DataObject value, RuntimeException exception, SerializationExceptionOrigin origin) {
+        if (ExecutionContext.INSTANCE.errorHandling().skipUnserializableRecord(name, topic, key, value, exception, origin)) {
+            return null;
+        }
+        throw exception;
     }
 
     private Pair<DataObject, DataObject> generateMessage() {

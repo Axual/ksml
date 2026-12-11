@@ -14,6 +14,7 @@ If you do not use an Apicurio notation, only the Python changes below can affect
 * Move Apicurio TLS settings from `apicurio.registry.request.ssl.*` to `apicurio.registry.tls.*`.
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
+* If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.3 stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
 
 ## Apicurio Registry 3 in detail
 
