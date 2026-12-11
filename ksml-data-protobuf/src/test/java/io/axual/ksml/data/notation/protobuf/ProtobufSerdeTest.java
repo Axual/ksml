@@ -22,6 +22,7 @@ package io.axual.ksml.data.notation.protobuf;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
@@ -268,6 +269,27 @@ class ProtobufSerdeTest {
         assertThat(bytes[0]).isEqualTo((byte) 0x02);
         assertThat(Arrays.copyOfRange(bytes, 1, bytes.length)).isEqualTo(sensor("k", 1));
         assertThat(((DataStruct) serde.deserializer().deserialize("app-store-changelog", bytes)).get("id")).isEqualTo(new DataString("k"));
+    }
+
+    @Test
+    void dropsUnknownFieldsOnlyFromKeysOnAnInternalTopic() {
+        internalTopics.set(Set.of("app-store-changelog"));
+        final var newer = DynamicMessage.newBuilder(SENSOR_V2)
+                .setField(SENSOR_V2.findFieldByName("id"), "k")
+                .setField(SENSOR_V2.findFieldByName("value"), 1L)
+                .setField(SENSOR_V2.findFieldByName("unit"), "C")
+                .build().toByteArray();
+        final var key = serde(true);
+        final var read = key.deserializer().deserialize("sensors", recordBytes("Sensor", newer));
+
+        final var internalKey = key.serializer().serialize("app-store-changelog", read);
+        assertThat(Arrays.copyOfRange(internalKey, 1, internalKey.length)).isEqualTo(sensor("k", 1));
+
+        key.serializer().serialize("sensors", read);
+        assertThat(((Message) registrySerializer.last).getUnknownFields().asMap()).containsKey(3);
+
+        final var internalValue = serde(false).serializer().serialize("app-store-changelog", read);
+        assertThat(internalValue).hasSizeGreaterThan(9 + sensor("k", 1).length);
     }
 
     @Test

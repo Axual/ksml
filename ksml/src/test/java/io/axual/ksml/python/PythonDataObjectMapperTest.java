@@ -51,6 +51,7 @@ import io.axual.ksml.data.type.MapType;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.data.type.TupleType;
 import io.axual.ksml.data.type.UnionType;
+import io.axual.ksml.data.util.HiddenKeys;
 import io.axual.ksml.data.mapper.DataObjectConverter;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.notation.MockNotation;
@@ -424,14 +425,40 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
-    @DisplayName("fromDataObject - unknown Protobuf fields become Python bytes")
+    @DisplayName("fromDataObject - unknown Protobuf fields become Python bytes, also in a nested message")
     void fromDataObjectUnknownFieldsAreBytes() {
+        HiddenKeys.register(PROTOBUF_ID, "test.Order");
+        final var nested = protobufStruct();
+        final var struct = protobufStruct();
+        struct.put("nested", nested);
+        final var result = mapper.fromDataObject(struct);
+        final var typeNames = context.eval("python", "lambda v: (type(v['@unknown']).__name__, type(v['nested']['@unknown']).__name__)")
+                .execute(result);
+        assertThat(typeNames.getArrayElement(0).asString()).isEqualTo("bytes");
+        assertThat(typeNames.getArrayElement(1).asString()).isEqualTo("bytes");
+    }
+
+    @Test
+    @DisplayName("fromDataObject - a field @unknown of data that is not Protobuf stays as it is")
+    void fromDataObjectForeignUnknownFieldStays() {
+        final var struct = new DataStruct();
+        struct.put("@unknown", new DataString("hello"));
+        struct.put("nested", new DataStruct());
+        ((DataStruct) struct.get("nested")).put("@unknown", new DataInteger(5));
+        final var result = mapper.fromDataObject(struct);
+        final var values = context.eval("python", "lambda v: (v['@unknown'], v['nested']['@unknown'])").execute(result);
+        assertThat(values.getArrayElement(0).asString()).isEqualTo("hello");
+        assertThat(values.getArrayElement(1).asInt()).isEqualTo(5);
+    }
+
+    private static final long PROTOBUF_ID = 4821750936114201957L;
+
+    private static DataStruct protobufStruct() {
         final var struct = new DataStruct();
         struct.put("id", new DataString("o1"));
-        struct.put("@unknown", new DataBytes(new byte[]{26, 3, 119, 101, 98}));
-        final var result = mapper.fromDataObject(struct);
-        final var typeName = context.eval("python", "lambda v: type(v['@unknown']).__name__").execute(result);
-        assertThat(typeName.asString()).isEqualTo("bytes");
+        struct.put(HiddenKeys.DESCRIPTOR, new DataLong(PROTOBUF_ID));
+        struct.put(HiddenKeys.UNKNOWN, new DataBytes(new byte[]{26, 3, 119, 101, 98}));
+        return struct;
     }
 
     @Test

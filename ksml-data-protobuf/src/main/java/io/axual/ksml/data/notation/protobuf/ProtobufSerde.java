@@ -28,7 +28,9 @@ import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.NotationMetrics;
+import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.util.HiddenKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Deserializer;
@@ -184,8 +186,10 @@ public class ProtobufSerde implements Serde<Object> {
 
         @Override
         public byte[] serialize(String topic, Headers headers, Object data) {
-            final var message = toMessage(topic, data);
-            if (internalTopics.contains(topic)) {
+            final var internal = internalTopics.contains(topic);
+            // Equal keys must give equal bytes in stores and internal topics, also with other unknown fields
+            final var message = toMessage(topic, isKey && internal && data instanceof DataObject value ? HiddenKeys.strip(value) : data);
+            if (internal) {
                 // No bytes for no value: a tombstone stays a tombstone
                 return message == null ? null : ProtobufInternalHeader.write(protobufMessage(topic, message), descriptorId, isKey);
             }

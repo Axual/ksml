@@ -31,7 +31,6 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.ListType;
 import io.axual.ksml.data.type.TupleType;
-import io.axual.ksml.data.util.HiddenKeys;
 import io.axual.ksml.data.util.MapUtil;
 import io.axual.ksml.data.util.NumericRangeChecker;
 import io.axual.ksml.data.value.Tuple;
@@ -269,16 +268,21 @@ public class PythonNativeMapper {
             case Map<?, ?> value -> {
                 final var pyDict = types.dict().execute();
                 // KSML map keys are always strings; force it
-                value.forEach((k, v) -> pyDict.putHashEntry(String.valueOf(k),
-                        // Nested values can already be Python lists here, so convert any non-null value
-                        HiddenKeys.UNKNOWN.equals(k) && v != null
-                                ? types.bytes().execute(toRealPythonValue(context, v))
-                                : toRealPythonValue(context, v)));
+                value.forEach((k, v) -> pyDict.putHashEntry(String.valueOf(k), toRealPythonValue(context, v)));
                 yield pyDict;
             }
             default ->
                     throw unsupportedType(object);
         };
+    }
+
+    /**
+     * @param context the Python context
+     * @param value   the bytes
+     * @return a Python {@code bytes} object
+     */
+    public Value toPythonBytes(Context context, byte[] value) {
+        return TYPES_BY_CONTEXT.computeIfAbsent(context, PythonTypes::of).bytes().execute(toRealPythonValue(context, value));
     }
 
     private record PythonTypes(Value dict, Value list, Value bytes, Value none) {

@@ -990,6 +990,11 @@ Python function enrich_order returned shop.Order without the unknown fields [3, 
 
 A join that returns `{**left, **right}` keeps the unknown fields of the right side only, and gives this warning too.
 
+Keys are the exception. Kafka Streams compares keys by their bytes, so KSML writes a Protobuf key to a state store or
+an internal topic without its unknown fields. Two keys with the same fields and other unknown fields are then one key
+in a group, a join or a store. A key that goes through a store or a repartition topic does not have its unknown fields
+after that step, also not on the output topic.
+
 #### The writer schema check
 
 When a record has a schema id, KSML gets the producer's schema of that id from the registry once, before it reads the
