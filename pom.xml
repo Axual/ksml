@@ -95,12 +95,14 @@
         <logback.version>1.5.34</logback.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <lombok.version>1.18.46</lombok.version>
+        <lz4-java.version>1.11.4</lz4-java.version>
         <picocli.version>4.7.7</picocli.version>
         <prometheus.version>1.0.1</prometheus.version>
         <prometheus-instrumentation.version>1.8.0</prometheus-instrumentation.version>
         <protobuf.version>4.36.2</protobuf.version>
         <saaj.version>3.0.6</saaj.version>
         <slf4j.version>2.1.0-alpha1</slf4j.version>
+        <snappy-java.version>1.1.10.12</snappy-java.version>
         <victools.version>4.38.0</victools.version>
         <wire.version>6.4.7</wire.version>
 
@@ -373,6 +375,17 @@
                         <artifactId>jackson-jakarta-rs-json-provider</artifactId>
                     </exclusion>
                 </exclusions>
+            </dependency>
+            <!-- Compression libraries of kafka-clients, pinned to newer versions for security fixes -->
+            <dependency>
+                <groupId>at.yawk.lz4</groupId>
+                <artifactId>lz4-java</artifactId>
+                <version>${lz4-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>${snappy-java.version}</version>
             </dependency>
 
             <dependency>
