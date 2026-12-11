@@ -3104,9 +3104,9 @@ server is present. In production using a schema server is preferred.</p>
 <p>With <code>continueOnFail</code>, KSML still stops when the error comes from the schema registry or the network, for example when the registry can not be reached or refuses the login. The record itself is fine in that case, so KSML does not skip it, and writes it after a restart.</p>
 <p>The log line names the topic and the reason. It shows the key and the value only when <code>logPayload</code> is <code>true</code>.</p>
 <h4 id="schema-registry-errors-of-protobuf-notations">Schema registry errors of Protobuf notations</h4>
-<p>The Protobuf notations call the schema registry when they write a record, with the registry settings of the notation: authentication, TLS and mutual TLS, and the proxy. A read does not call the registry, because KSML reads Protobuf with the local schema. Each call ends after 10 seconds. A Confluent Protobuf notation that sets <code>http.read.timeout.ms</code> or <code>http.connect.timeout.ms</code> above 10000 gets the larger value as the time limit. A registry error then gets one of two kinds:</p>
+<p>The Protobuf notations call the schema registry when they write a record, with the registry settings of the notation: authentication, TLS and mutual TLS, and the proxy. A read calls the registry once per schema id, for the <a href="../data-and-formats-reference/#the-writer-schema-check">writer schema check</a>, and reads the record with the local schema. Each call ends after 10 seconds. A Confluent Protobuf notation that sets <code>http.read.timeout.ms</code> or <code>http.connect.timeout.ms</code> above 10000 gets the larger value as the time limit. A registry error then gets one of two kinds:</p>
 <ul>
-<li>The registry can not be reached: no answer within the time limit, HTTP 401, 403 or 5xx, or a TLS error. KSML always stops, with every handler, because the record itself is fine. The first line of the error names the registry, the subject or the schema id, and the cause.</li>
+<li>The registry can not be reached: no answer within the time limit, HTTP 401, 403 or 5xx, or a TLS error. KSML stops, with every handler, because the record itself is fine. The first line of the error names the registry, the subject or the schema id, and the cause. Only a read with <code>writerSchemaCheck: warn</code> goes on: KSML reads the record without the check and tries the check again after 5 minutes.</li>
 <li>A Protobuf record has a header that KSML can not read. This is a problem of the record, so the handler decides, and <code>continueOnFail</code> skips the record.</li>
 </ul>
 <p>Avro and JSON Schema notations keep the behaviour described above.</p>
@@ -3327,11 +3327,11 @@ do not support them.</p>
 <td><code>writerSchemaCheck</code></td>
 <td>String</td>
 <td>No</td>
-<td>Only for Protobuf: what to do when a record was written with another schema than the one of the stream, <code>fail</code> (default) or <code>warn</code>. This version accepts only <code>fail</code>, and the check itself is not built yet</td>
+<td>Only for Protobuf: what to do when a record was written with a schema that KSML can not read exactly with the schema of the stream, <code>fail</code> (default) or <code>warn</code>. See <a href="../data-and-formats-reference/#the-writer-schema-check">The writer schema check</a></td>
 </tr>
 </tbody>
 </table>
-<p>A value of the last three properties that this version does not accept stops KSML at startup. See
+<p>A value of <code>wireFormat</code> or <code>extraFields</code> that this version does not accept stops KSML at startup, and so does an unknown value of <code>writerSchemaCheck</code>. See
 <a href="../../migration-to-2.0.0/#protobuf-parts-that-are-not-in-this-version-yet">Protobuf parts that are not in this version yet</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nt">ksml</span><span class="p">:</span>
 <a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">notations</span><span class="p">:</span>

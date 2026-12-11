@@ -1838,6 +1838,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#protobuf-schema-checks-and-lost-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf Schema Checks and Lost Fields
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2066,6 +2077,17 @@
     <span class="md-ellipsis">
       
         Protobuf Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protobuf-schema-checks-and-lost-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf Schema Checks and Lost Fields
       
     </span>
   </a>
@@ -2326,7 +2348,57 @@ metric name can be reused with different tag combinations to produce distinct se
 </tr>
 <tr>
 <td>Labels</td>
-<td><code>topic</code>, <code>direction</code> (<code>read</code>, <code>write</code>), <code>reason</code> (<code>header</code>, <code>parse</code>, <code>value</code>, <code>extra-field</code>, <code>registry</code>, <code>schema</code>; <code>registry</code> and <code>schema</code> only on write, <code>schema</code> when no registered version has the shape of the local message)</td>
+<td><code>topic</code>, <code>direction</code> (<code>read</code>, <code>write</code>), <code>reason</code> (<code>header</code>, <code>parse</code>, <code>value</code>, <code>extra-field</code>, <code>registry</code>, <code>schema</code>, <code>writer-schema</code>; <code>schema</code> only on write, when no registered version has the shape of the local message; <code>writer-schema</code> only on read, see <a href="../data-and-formats-reference/#the-writer-schema-check">The writer schema check</a>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="protobuf-schema-checks-and-lost-fields">Protobuf Schema Checks and Lost Fields</h3>
+<p><code>ksml_protobuf_writer_schema_differences_total</code> counts the schema ids of producers that KSML can not read exactly with
+the local schema. <code>ksml_protobuf_newer_schemas_total</code> counts the schema ids with fields that the local schema does not
+have. Each schema id is counted once.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metric</td>
+<td><code>ksml_protobuf_writer_schema_differences_total</code>, <code>ksml_protobuf_newer_schemas_total</code></td>
+</tr>
+<tr>
+<td>Type</td>
+<td>Counter</td>
+</tr>
+<tr>
+<td>Labels</td>
+<td><code>topic</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>ksml_protobuf_dropped_fields_total</code> counts the records that a Python function returned without the unknown fields of
+its input, see <a href="../data-and-formats-reference/#fields-that-the-proto-does-not-have">Fields that the .proto does not have</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metric</td>
+<td><code>ksml_protobuf_dropped_fields_total</code></td>
+</tr>
+<tr>
+<td>Type</td>
+<td>Counter</td>
+</tr>
+<tr>
+<td>Labels</td>
+<td><code>target</code> (the full name of the message), <code>notation</code>, <code>reason</code> (<code>unknown-fields</code>)</td>
 </tr>
 </tbody>
 </table>

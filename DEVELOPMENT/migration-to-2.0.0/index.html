@@ -2010,6 +2010,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#protobuf-records-written-with-another-schema-are-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf records written with another schema are checked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#protobuf-parts-that-are-not-in-this-version-yet" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2662,6 +2673,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#protobuf-records-written-with-another-schema-are-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf records written with another schema are checked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#protobuf-parts-that-are-not-in-this-version-yet" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3070,6 +3092,7 @@
 <li>If Python code reads or writes a Protobuf <code>oneof</code> by its name, use the names of its members instead. See <a href="#a-oneof-shows-under-the-names-of-its-members">A oneof shows under the names of its members</a>.</li>
 <li>If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</a>.</li>
 <li>If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no <code>find-latest: true</code> and no <code>artifact.version</code>), check that the subject of each output topic has a version with the same fields as the <code>.proto</code> file of KSML. See <a href="#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version">Protobuf topics that KSML does not own get the id of the matching version</a>.</li>
+<li>If Python code loops over all keys of a Protobuf dict or compares whole dicts, skip the keys that start with <code>@</code>. If a producer may change the type of a field, choose between <code>writerSchemaCheck: fail</code> and <code>warn</code>. See <a href="#protobuf-records-written-with-another-schema-are-checked">Protobuf records written with another schema are checked</a>.</li>
 <li>If a stream has a Protobuf type, check that the name after <code>protobuf:</code> is the name of a message, best its full name such as <code>protobuf:shop.Order</code>, and not the name of a file. See <a href="#a-protobuf-type-names-a-message-not-a-file">A Protobuf type names a message, not a file</a>.</li>
 <li>If a pipeline joins streams or tables with Protobuf keys, check that it still starts. Some joins of keys from a source topic with keys that KSML wrote now stop at startup. See <a href="#joins-of-protobuf-keys-of-two-writers-stop-at-startup">Joins of Protobuf keys of two writers stop at startup</a>.</li>
 <li>With the KSML Helm chart, remove your own volume on <code>/tmp</code>. The chart now mounts one. See <a href="#the-helm-chart-mounts-an-in-memory-tmp">The Helm chart mounts an in-memory <code>/tmp</code></a>.</li>
@@ -3195,11 +3218,11 @@
 <p>The steps that write the records of a stream to a repartition topic or a state store remove the headers too: <code>groupBy</code> and <code>groupByKey</code> on a stream, <code>repartition</code>, <code>toTable</code>, the <code>join</code>, <code>leftJoin</code> and <code>outerJoin</code> of two streams (on both streams), and the <code>join</code> and <code>leftJoin</code> of a stream with a table (on the stream). Without this, when the input record has a <code>__value_schema_id</code> header and a step before the repartition changes the value into another <code>confluent_avro</code> schema, the step after the repartition reads the value with the schema of the input record and KSML stops. Stores with <code>dsl.store.format: HEADERS</code> and their changelog topics would have the same problem.</p>
 <p>Kafka Streams writes some internal topics and stores without a KSML step before them, and these keep the headers: the store and changelog topic of a table that is read from a topic, the repartition topic of <code>groupBy</code> on a table, and the stores of a join of two tables. After a <code>groupBy</code> on a table or a join of two tables that changes the value into another schema, a reader of these topics and stores can still use the schema of the input record. Producers of the input topic that write the schema id in the payload, the Confluent default, are not affected.</p>
 <h2 id="protobuf-records-are-read-with-the-local-schema">Protobuf records are read with the local schema</h2>
-<p>Breaking change. When a stream has a Protobuf type with a local <code>.proto</code> schema, for example <code>valueType: protobuf:sensor_data</code>, KSML now reads its keys and values itself, with the message of that schema. A read no longer calls the schema registry. With <code>apicurio_protobuf</code>, KSML reads the Apicurio format: the magic byte <code>0x00</code>, the 4-byte content id, the message name, then the message. These records now fail:</p>
+<p>Breaking change. When a stream has a Protobuf type with a local <code>.proto</code> schema, for example <code>valueType: protobuf:sensor_data</code>, KSML now reads its keys and values itself, with the message of that schema. A read calls the schema registry only once per schema id, to check the schema of the producer (see <a href="#protobuf-records-written-with-another-schema-are-checked">Protobuf records written with another schema are checked</a>). With <code>apicurio_protobuf</code>, KSML reads the Apicurio format: the magic byte <code>0x00</code>, the 4-byte content id, the message name, then the message. These records now fail:</p>
 <ul>
 <li>A record without the magic byte, for example one that has its schema id in a Kafka header (<code>apicurio.registry.headers.enabled: true</code>).</li>
 <li>A record with an 8-byte id or a global id. The producer must use <code>apicurio.registry.headers.enabled=false</code>, <code>apicurio.registry.use-id=contentId</code> and the <code>Default4ByteIdHandler</code>, which are the settings that KSML itself uses.</li>
-<li>A record with another message name than the message of the stream. The error names both messages.</li>
+<li>A record with another message name than the message of the stream, with the default <code>writerSchemaCheck: fail</code>. The error names both messages. With <code>writerSchemaCheck: warn</code>, KSML reads the record with the message of the stream and logs one warning for each name.</li>
 </ul>
 <p>KSML counts each of these records in the Prometheus counter <code>ksml_protobuf_errors_total</code> with the labels <code>topic</code>, <code>direction</code> (<code>read</code>) and <code>reason</code> (<code>header</code>, or <code>parse</code> when the message does not parse). What happens next follows <code>errorHandling.consume</code>.</p>
 <p>The Confluent module reads the Confluent format in the same way, with the schema id in the record or in the Kafka header <code>__value_schema_id</code> or <code>__key_schema_id</code>. The KSML runner does not have the notation type <code>confluent_protobuf</code> yet, as in 1.x.</p>
@@ -3304,12 +3327,17 @@
 </ul>
 <p>KSML now reads the registered versions of the subject of each output topic at startup. It writes the id of the newest version that has the shape of its local message. Before, the serializer looked the schema up by its text, and failed when the owner had registered another text. With <code>find-latest: true</code> nothing changes: KSML still writes the id of the newest version.</p>
 <p>KSML now stops at startup when no registered version has the shape of the local message, with an error that names the subject and the first difference. Before the upgrade, check that each output topic has a registered version with the same fields as the <code>.proto</code> file of KSML. Java code that uses the Confluent Protobuf module: register schemas with <code>normalize.schemas: true</code>. See <a href="../reference/configuration-reference/#protobuf-topics-that-ksml-does-not-own">Protobuf topics that KSML does not own</a>.</p>
+<h3 id="protobuf-records-written-with-another-schema-are-checked">Protobuf records written with another schema are checked</h3>
+<p>Breaking change. Before, KSML read every Protobuf record with the <code>.proto</code> of the stream and dropped the fields that the <code>.proto</code> did not have. Now:</p>
+<ul>
+<li>KSML checks the schema of each schema id once, before the first record with that id. When it can not read the records exactly with the <code>.proto</code> of the stream, for example because a field changed its type, the records of that id fail and follow the error handler. Set <code>writerSchemaCheck: warn</code> on the notation to log the difference once and read the records as before. See <a href="../reference/data-and-formats-reference/#the-writer-schema-check">The writer schema check</a>.</li>
+<li>KSML keeps the fields that the <code>.proto</code> of the stream does not have, and writes them back when a function changes the dict it got. Python dicts of Protobuf messages now have the key <code>@descriptor</code>, and <code>@unknown</code> when there are such fields. Code that loops over all keys or compares a whole dict, including test runner asserts such as <code>assert value == {...}</code>, must skip the keys that start with <code>@</code>. A Protobuf key does not keep its unknown fields, so that two keys with the same fields stay one key. See <a href="../reference/data-and-formats-reference/#fields-that-the-proto-does-not-have">Fields that the .proto does not have</a>.</li>
+</ul>
 <h3 id="protobuf-parts-that-are-not-in-this-version-yet">Protobuf parts that are not in this version yet</h3>
 <ul>
 <li>A <code>uint64</code> value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.</li>
-<li>KSML drops a field that the <code>.proto</code> of the stream does not know when it reads a record.</li>
 <li>The Confluent wire format: <code>wireFormat: confluent</code> stops KSML at startup.</li>
-<li>The settings <code>extraFields: drop</code> and <code>writerSchemaCheck: warn</code> stop KSML at startup. The writer schema check itself is not built yet: KSML reads a record that was written with a changed schema with the <code>.proto</code> of the stream, and does not refuse it.</li>
+<li>The setting <code>extraFields: drop</code> stops KSML at startup.</li>
 </ul>
 <h3 id="the-helm-chart-mounts-an-in-memory-tmp">The Helm chart mounts an in-memory <code>/tmp</code></h3>
 <p>The KSML Helm chart now mounts an in-memory <code>emptyDir</code> on <code>/tmp</code>, limited to <code>tmp.sizeLimit</code> (<code>64Mi</code>). RocksDB, the JVM and the Apicurio client write temporary files there, about 15 MB in total. The volume counts towards the memory of the container. If you mount your own volume on <code>/tmp</code> with <code>volumes</code> and <code>volumeMounts</code>, remove it, because Kubernetes does not allow two volumes on one path.</p>
@@ -3781,7 +3809,7 @@ topology log of 2.0.0 and its generated names, for example:</p>
 </ul>
 <h2 id="python-dicts-no-longer-have-type-and-schema">Python dicts no longer have <code>@type</code> and <code>@schema</code></h2>
 <p>In KSML 1.x, a dict made from a struct, such as an Avro record, had two extra keys: <code>@type</code> (the schema name) and <code>@schema</code> (the full schema). Release 1.2.0 deprecated them. Since 1.2.0, KSML ignores both keys when a dict comes back. In 1.1 and older, they could choose the schema of a returned dict.</p>
-<p>In KSML 2.0.0, a dict holds only the fields of the struct. This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises <code>KeyError: '@type'</code>. With the default error handling, KSML stops at the first record that reaches this code.</p>
+<p>In KSML 2.0.0, a dict holds only the fields of the struct, except for a dict of a Protobuf message, which has <code>@descriptor</code> and sometimes <code>@unknown</code> (see <a href="../reference/data-and-formats-reference/#fields-that-the-proto-does-not-have">Fields that the .proto does not have</a>). This applies to record keys and values, metadata, and store keys and values, such as window store keys. Python code that deletes the keys now raises <code>KeyError: '@type'</code>. With the default error handling, KSML stops at the first record that reaches this code.</p>
 <p>What you need to do: remove the code that deletes, reads or sets <code>@type</code> or <code>@schema</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="c1"># Before (KSML 1.x)</span>
 <a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">sensordata</span> <span class="o">=</span> <span class="n">value1</span>

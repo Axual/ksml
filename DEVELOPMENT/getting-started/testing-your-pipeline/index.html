@@ -2680,7 +2680,7 @@ Confluent wire format rather than Apicurio's.</p>
 <li><code>protobuf_cf</code> and <code>confluent_protobuf</code> use a mock Confluent registry and the Confluent wire format.</li>
 </ul>
 <p>The runner itself knows only <code>apicurio_protobuf</code> and <code>confluent_protobuf</code> by default. A definition that uses <code>protobuf</code> or <code>protobuf_cf</code> needs an entry with that name in the <code>notations</code> section of <code>ksml-runner.yaml</code>.</p>
-<p>The values in <code>messages</code> and in <code>records</code> are dicts with the field names of the message. Internal topics, such as the changelog of a store, are written without a registry, as in the real runner.</p>
+<p>The values in <code>messages</code> and in <code>records</code> are dicts with the field names of the message. A dict in <code>records</code> also has the key <code>@descriptor</code> (see <a href="../../reference/data-and-formats-reference/#fields-that-the-proto-does-not-have">Fields that the .proto does not have</a>), so compare single fields, or skip the keys that start with <code>@</code> before you compare a whole dict. Internal topics, such as the changelog of a store, are written without a registry, as in the real runner.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">schemaDirectory</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">schemas</span><span class="w">                   </span><span class="c1"># holds SensorReading.proto and the files it imports</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">streams</span><span class="p">:</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">sensor_source</span><span class="p">:</span>
@@ -2725,7 +2725,7 @@ Confluent wire format rather than Apicurio's.</p>
 </tr>
 </tbody>
 </table>
-<p>This version accepts only the default value of each setting, as the runner does. Another value, or a setting that the type does not have (such as <code>wireFormat</code> on <code>confluent_protobuf</code>), gives an ERROR result that names the setting. An unknown field or type in the <code>notations:</code> map is refused when the file is read.</p>
+<p>This version accepts only the default value of <code>wireFormat</code> and <code>extraFields</code>, and <code>fail</code> or <code>warn</code> for <code>writerSchemaCheck</code>, as the runner does. Another value, or a setting that the type does not have (such as <code>wireFormat</code> on <code>confluent_protobuf</code>), gives an ERROR result that names the setting. An unknown field or type in the <code>notations:</code> map is refused when the file is read.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">notations</span><span class="p">:</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">sensor_protobuf</span><span class="p">:</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">confluent_protobuf</span>
