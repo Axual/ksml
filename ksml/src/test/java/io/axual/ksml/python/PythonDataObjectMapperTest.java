@@ -44,6 +44,7 @@ import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.StructSchema;
+import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.ListType;
 import io.axual.ksml.data.type.MapType;
 import io.axual.ksml.data.type.StructType;
@@ -157,6 +158,51 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
+    @DisplayName("toDataObject - a float with a fraction converts to the expected float")
+    void toDataObjectFloatWithFraction() {
+        final var result = mapper.toDataObject(DataFloat.DATATYPE, context.eval("python", "3.14"));
+        assertThat(result).isInstanceOf(DataFloat.class);
+        assertThat(((DataFloat) result).value()).isCloseTo(3.14f, org.assertj.core.data.Offset.offset(0.001f));
+    }
+
+    @Test
+    @DisplayName("toDataObject - without an expected type, a Python float becomes a double and an int a long")
+    void toDataObjectNumberWithoutExpectedType() {
+        assertThat(mapper.toDataObject(null, context.eval("python", "1.5"))).isEqualTo(new DataDouble(1.5));
+        assertThat(mapper.toDataObject(DataType.UNKNOWN, context.eval("python", "1.5"))).isEqualTo(new DataDouble(1.5));
+        assertThat(mapper.toDataObject(null, context.eval("python", "7"))).isEqualTo(new DataLong(7L));
+        assertThat(mapper.toDataObject(null, context.eval("python", "3.0"))).isEqualTo(new DataDouble(3.0));
+    }
+
+    @Test
+    @DisplayName("toDataObject - floats in a list, with and without a value type")
+    void toDataObjectListOfFloats() {
+        final var typed = mapper.toDataObject(new ListType(DataDouble.DATATYPE), context.eval("python", "[1.5, 2]"));
+        assertThat(((DataList) typed).get(0)).isEqualTo(new DataDouble(1.5));
+        assertThat(((DataList) typed).get(1)).isEqualTo(new DataDouble(2.0));
+        final var untyped = mapper.toDataObject(null, context.eval("python", "[77.94, 3]"));
+        assertThat(((DataList) untyped).get(0)).isEqualTo(new DataDouble(77.94));
+        assertThat(((DataList) untyped).get(1)).isEqualTo(new DataLong(3L));
+    }
+
+    @Test
+    @DisplayName("toDataObject - a tuple converts each element to its expected type, also floats")
+    void toDataObjectTupleWithFloat() {
+        final var expected = new TupleType(DataString.DATATYPE, DataDouble.DATATYPE);
+        final var result = mapper.toDataObject(expected, context.eval("python", "('s1', 77.94)"));
+        assertThat(result).isInstanceOf(DataTuple.class);
+        assertThat(((DataTuple) result).elements().get(1)).isEqualTo(new DataDouble(77.94));
+    }
+
+    @Test
+    @DisplayName("toDataObject - a Python bool next to a float in a list stays a bool")
+    void toDataObjectBool() {
+        assertThat(mapper.toDataObject(null, context.eval("python", "True"))).isEqualTo(new DataBoolean(true));
+        assertThat(((DataList) mapper.toDataObject(null, context.eval("python", "[True, 1.5]"))).get(0))
+                .isEqualTo(new DataBoolean(true));
+    }
+
+    @Test
     @DisplayName("toDataObject - String")
     void toDataObjectString() {
         Value val = context.eval("python", "'hello'");
@@ -219,15 +265,12 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
-    @DisplayName("PythonDataObjectMapper.toDataObject(DataByte, Value(300)) is caught by the Native narrowing check")
-    void toDataObject_overflowCaughtAtNarrowingLayer() {
-        // The PythonDataObjectMapper path discards the expected type when calling fromPython, so a
-        // Python int 300 → Long(300) survives that step but is then rejected by
-        // NativeDataObjectMapper's narrowing check when constructing a DataByte.
+    @DisplayName("PythonDataObjectMapper.toDataObject(DataByte, Value(300)) fails with the expected type in the message")
+    void toDataObject_overflowFailsWithExpectedType() {
         Value val = context.eval("python", "300");
         assertThatCode(() -> mapper.toDataObject(DataByte.DATATYPE, val))
                 .isInstanceOf(DataException.class)
-                .hasMessageContaining("exceeds BYTE range");
+                .hasMessageContaining("does not fit in expected type");
     }
 
     @Test
