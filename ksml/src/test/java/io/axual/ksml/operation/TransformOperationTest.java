@@ -68,7 +68,7 @@ class TransformOperationTest extends OperationTestBase {
         final var input = new KStreamWrapper(stream, key(), value());
         // As with optimization 'all', which merges repartition topics
         final var context = mockContext();
-        when(context.markKeyChanges()).thenReturn(true);
+        when(context.mergesRepartitionTopics()).thenReturn(true);
 
         assertThat(operation.apply(input, context)).isInstanceOf(KStreamWrapper.class);
         verification.accept(stream);

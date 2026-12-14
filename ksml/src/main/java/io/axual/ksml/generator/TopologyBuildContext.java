@@ -74,9 +74,11 @@ public class TopologyBuildContext implements AutoCloseable {
     // Whether stores are built in the headers-aware format, set with the Kafka Streams dsl.store.format config
     @Getter
     private final boolean headersStoreFormat;
-    // Whether a key operation with stores gets a marker after it, needed only when the optimization merges repartition topics
+    // Whether topology.optimization includes merge.repartition.topics, which moves the steps between a key change and
+    // its repartition topic behind the topic. Key operations then mark key changes in process() and remove the schema
+    // id headers before the key change
     @Getter
-    private final boolean markKeyChanges;
+    private final boolean mergesRepartitionTopics;
     @Getter
     private final DataObjectConverter converter = new DataObjectConverter();
 
@@ -94,13 +96,13 @@ public class TopologyBuildContext implements AutoCloseable {
                                 TopologyResources resources,
                                 PythonContextConfig pcConfig,
                                 boolean headersStoreFormat,
-                                boolean markKeyChanges) {
+                                boolean mergesRepartitionTopics) {
         this.builder = builder;
         this.resources = resources;
         this.protobufKeyChecks = new ProtobufKeyChecks(resources);
         this.pythonContext = new PythonContext(pcConfig);
         this.headersStoreFormat = headersStoreFormat;
-        this.markKeyChanges = markKeyChanges;
+        this.mergesRepartitionTopics = mergesRepartitionTopics;
     }
 
     // Closes the Python context. Without this, the GraalVM context stays in memory after the topology is gone.

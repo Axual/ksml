@@ -440,7 +440,7 @@ public abstract class BaseOperation implements StreamOperation {
      * optimization each repartition topic comes after its own key change already, so there is no marker.
      */
     protected KStream<Object, Object> markKeyChange(KStream<Object, Object> stream, TopologyBuildContext context) {
-        if (!context.markKeyChanges()) return stream;
+        if (!context.mergesRepartitionTopics()) return stream;
         // The parser names every operation
         return stream.selectKey((key, value) -> key, Named.as(keyChangeStepName(name)));
     }
@@ -499,7 +499,7 @@ public abstract class BaseOperation implements StreamOperation {
      * @return the stream without the copied schema id headers, or the same stream
      */
     protected KStream<Object, Object> withoutSchemaIdHeadersBeforeKeyChange(KStream<Object, Object> stream, StreamDataType keyType, StreamDataType valueType, TopologyBuildContext context) {
-        if (!context.markKeyChanges()) return stream;
+        if (!context.mergesRepartitionTopics()) return stream;
         return withoutSchemaIdHeaders(stream, keyType, valueType);
     }
 
