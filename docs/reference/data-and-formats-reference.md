@@ -1030,7 +1030,8 @@ what KSML does with them:
   `Protobuf message shop.Order has no fields [cnt]`.
 - `drop`: KSML writes the record without these fields. It logs the fields once, then at most one line a minute with
   the number of records, and counts the records in `ksml_protobuf_dropped_fields_total` with the reason
-  `extra-field`.
+  `extra-field`. The log names a field in a list or a map without its index or key, for example `items[].note`, so
+  records with longer lists or other map keys give no new log line, and map keys stay out of the log.
 
 The keys `@descriptor` and `@unknown`, and `@type` and `@schema` that 1.x code may still set, are never such fields.
 

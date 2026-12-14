@@ -373,6 +373,42 @@ class ProtobufMessageMapperTest {
     }
 
     @Test
+    void logsDroppedFieldsInListsAndMapsAsOnePatternWithoutIndexesOrKeys() {
+        final var order = ProtoFileParser.parse(Map.of("order.proto", """
+                syntax = "proto3";
+                package pp.order;
+                message Order { repeated Item items = 1; map<string, Item> by_customer = 2; }
+                message Item { string v = 1; }
+                """), "order.proto").findMessageTypeByName("Order");
+        final var warnings = new ArrayList<String>();
+        final var dropping = new ProtobufMessageMapper(new ProtobufDroppedExtraFields("protobuf_lenient",
+                (name, tags) -> { }, () -> 0L, warnings::add));
+
+        for (int size = 1; size <= 3; size++) {
+            final var items = new DataList();
+            final var byCustomer = new DataMap();
+            for (int i = 0; i < size; i++) {
+                final var item = new DataStruct();
+                item.put("v", new DataString("x"));
+                item.put("note", new DataString("extra"));
+                items.add(item);
+                byCustomer.put("cust-" + i, item);
+            }
+            final var struct = new DataStruct();
+            struct.put("items", items);
+            struct.put("by_customer", byCustomer);
+            final var message = dropping.toMessage(struct, order);
+            assertThat(message.getRepeatedFieldCount(order.findFieldByName("items"))).isEqualTo(size);
+            // An error keeps the full path
+            assertThatThrownBy(() -> mapper.toMessage(struct, order)).isInstanceOf(ProtobufWriteException.class)
+                    .hasMessage(ERROR + "Protobuf message pp.order.Order, field 'items[0]': message pp.order.Item has no fields [note]");
+        }
+
+        assertThat(warnings).containsExactly("Notation protobuf_lenient dropped the fields [items[].note, by_customer[].note], "
+                + "because Protobuf message pp.order.Order does not have them (extraFields: drop)");
+    }
+
+    @Test
     void dropsANoneFieldThatTheMessageDoesNotHaveWithoutReportingIt() {
         final var warnings = new ArrayList<String>();
         final var counted = new ArrayList<Map<String, String>>();
@@ -404,7 +440,7 @@ class ProtobufMessageMapperTest {
                 new StructSchema.Field("inner", optionalInner),
                 new StructSchema.Field("inners", new ListSchema(inner))));
 
-        assertThat(ProtobufMessageMapper.extraFields(source, MSG)).containsExactly("cnt", "inner.w", "inners.w");
+        assertThat(ProtobufMessageMapper.extraFields(source, MSG)).containsExactly("cnt", "inner.w", "inners[].w");
         assertThat(ProtobufMessageMapper.extraFields(new ProtobufDescriptorSchemaMapper().toDataSchema(MSG), MSG)).isEmpty();
     }
 
