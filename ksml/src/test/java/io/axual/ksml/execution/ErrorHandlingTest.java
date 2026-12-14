@@ -21,6 +21,7 @@ package io.axual.ksml.execution;
  */
 
 import com.microsoft.kiota.ApiException;
+import io.apicurio.registry.rest.client.models.ProblemDetails;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.SerializationException;
@@ -190,6 +191,46 @@ class ErrorHandlingTest {
                 .contains("could not serialize the record value for topic target-topic: IllegalArgumentException: not a valid enum symbol")
                 .contains("key=*****", "value=*****")
                 .doesNotContain("the-key", "the-value");
+    }
+
+    @Test
+    @DisplayName("the serialization error log shows the HTTP status, title and detail of an Apicurio registry error")
+    void serializationLogShowsRegistryProblem() {
+        errorHandling.setProduceHandler(handler(true, false, CONTINUE_ON_FAIL));
+        final var error = new SerializationException("Error serializing", unauthorized());
+        final var log = captureStdErr(() -> errorHandling.skipUnserializableRecord("my_producer", "target-topic", "k", "v", error, SerializationExceptionOrigin.VALUE));
+        assertThat(log).contains("could not serialize the record value for topic target-topic: ProblemDetails: HTTP 401, Unauthorized, Invalid credentials");
+    }
+
+    @Test
+    @DisplayName("the fatal report describes an Apicurio registry error by its HTTP status, title and detail")
+    void fatalReportShowsRegistryProblem() {
+        final var log = captureStdErr(() -> FatalError.report(new RuntimeException(unauthorized())));
+        assertThat(log).contains("Description: HTTP 401, Unauthorized, Invalid credentials");
+    }
+
+    @Test
+    @DisplayName("the message of a registry client error holds its HTTP status, also when the error has no message")
+    void messageOfRegistryClientError() {
+        assertThat(ErrorHandling.messageOf(new StatusError(503, null))).isEqualTo("HTTP 503");
+        assertThat(ErrorHandling.messageOf(new StatusError(404, "not found"))).isEqualTo("HTTP 404, not found");
+        assertThat(ErrorHandling.messageOf(new ApiException())).isNull();
+        assertThat(ErrorHandling.messageOf(new IllegalStateException("boom"))).isEqualTo("boom");
+    }
+
+    private static ProblemDetails unauthorized() {
+        final var problem = new ProblemDetails();
+        problem.setStatus(401);
+        problem.setTitle("Unauthorized");
+        problem.setDetail("Invalid credentials");
+        return problem;
+    }
+
+    private static final class StatusError extends ApiException {
+        private StatusError(int status, String message) {
+            super(message);
+            setResponseStatusCode(status);
+        }
     }
 
     @Test
