@@ -34,9 +34,12 @@ import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.schema.DataSchema;
+import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.type.DataType;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,7 +74,9 @@ class ProtobufWellKnownTypesTest {
               oneof kind {
                 string text = 18;
                 google.protobuf.Value any_value = 19;
+                google.protobuf.Int32Value w = 20;
               }
+              map<string, google.protobuf.Int32Value> wmap = 21;
             }
             """), "wkt.proto").findMessageTypeByName("All");
     private static final String ERROR = "KSML data error: Protobuf message pp.wkt.All, ";
@@ -206,6 +211,32 @@ class ProtobufWellKnownTypesTest {
 
         assertThat(message.hasField(ALL.findFieldByName("i64"))).isFalse();
         assertThat(message.hasField(ALL.findFieldByName("i32"))).isFalse();
+    }
+
+    @Test
+    void treatsAWrapperInTheOldDictFormWithoutAValueAsNoneInListsMapsAndOneofs() {
+        final var noValue = new DataStruct();
+        noValue.put("value", DataNull.INSTANCE);
+        assertWriteFails("counts", list(new DataLong(1L), noValue), "field 'counts[1]': a list can not hold None");
+        assertWriteFails("counts", list(new DataStruct()), "field 'counts[0]': a list can not hold None");
+        final var map = new DataMap(DataType.UNKNOWN);
+        map.put("a", new DataStruct());
+        assertWriteFails("wmap", map, "field 'wmap[a]': a map can not hold None as a value");
+
+        final var data = new DataStruct();
+        data.put("text", new DataString("x"));
+        data.put("w", noValue);
+        final var struct = read(mapper.toMessage(data, ALL));
+        assertThat(struct.get("text")).isEqualTo(new DataString("x"));
+        assertThat(struct.get("w")).isNull();
+    }
+
+    @Test
+    void doesNotListTheFieldsOfARecordThatGoesIntoAStruct() {
+        final var attrs = new StructSchema("x", "AttrsAvro", null, List.of(new StructSchema.Field("color", DataSchema.STRING_SCHEMA)));
+        final var source = new StructSchema("x", "AllAvro", null, List.of(new StructSchema.Field("attrs", attrs)));
+
+        assertThat(ProtobufMessageMapper.extraFields(source, ALL)).isEmpty();
     }
 
     @Test

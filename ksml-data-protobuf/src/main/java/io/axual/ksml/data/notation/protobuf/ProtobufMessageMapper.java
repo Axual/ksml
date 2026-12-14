@@ -407,7 +407,8 @@ public final class ProtobufMessageMapper {
 
         private void checkOneofs(String path, Map<FieldDescriptor, DataObject> values, Descriptor descriptor) {
             for (final var oneof : descriptor.getRealOneofs()) {
-                final var setMembers = oneof.getFields().stream().filter(f -> isSet(values.get(f))).map(FieldDescriptor::getName).toList();
+                final var setMembers = oneof.getFields().stream().filter(f -> isSet(values.get(f)) && !isUnsetWrapper(f, values.get(f)))
+                        .map(FieldDescriptor::getName).toList();
                 if (setMembers.size() > 1) {
                     throw fail(path(path, oneof.getName()), "more than one member of the oneof is set: " + setMembers, VALUE);
                 }
@@ -420,7 +421,7 @@ public final class ProtobufMessageMapper {
             for (int i = 0; i < list.size(); i++) {
                 final var itemPath = path + "[" + i + "]";
                 final var item = list.get(i);
-                if (!isSet(item) && !holdsNull(field)) throw fail(itemPath, "a list can not hold None", VALUE);
+                if (!isSet(item) && !holdsNull(field) || isUnsetWrapper(field, item)) throw fail(itemPath, "a list can not hold None", VALUE);
                 builder.addRepeatedField(field, single(itemPath, itemPattern, field, item, depth));
             }
         }
@@ -432,9 +433,9 @@ public final class ProtobufMessageMapper {
             return oneof == null || oneof.getFields().stream().noneMatch(member -> isSet(values.get(member)));
         }
 
-        // The old form {'value': None} or {} of a wrapper field means not set
+        // The old form {'value': None} or {} of a wrapper means not set, like None
         private static boolean isUnsetWrapper(FieldDescriptor field, DataObject value) {
-            if (field.isRepeated() || field.getJavaType() != FieldDescriptor.JavaType.MESSAGE) return false;
+            if (value == null || field.getJavaType() != FieldDescriptor.JavaType.MESSAGE) return false;
             if (!ProtobufWellKnownTypes.isWrapper(field.getMessageType()) || !isWrapperStruct(value)) return false;
             final DataObject inner = switch (value) {
                 case DataStruct struct -> struct.get(VALUE_KEY);
@@ -491,7 +492,9 @@ public final class ProtobufMessageMapper {
             final var sorted = new ArrayList<MapEntry>(entries.size());
             for (final var entry : entries) {
                 final var entryPath = path + "[" + entry.getKey() + "]";
-                if (!isSet(entry.getValue()) && !holdsNull(valueField)) throw fail(entryPath, "a map can not hold None as a value", VALUE);
+                if (!isSet(entry.getValue()) && !holdsNull(valueField) || isUnsetWrapper(valueField, entry.getValue())) {
+                    throw fail(entryPath, "a map can not hold None as a value", VALUE);
+                }
                 sorted.add(new MapEntry(mapKey(entryPath, keyField, entry.getKey()), entryPath, entry.getValue()));
             }
             sorted.sort((a, b) -> compareKeys(keyField, a.key(), b.key()));
