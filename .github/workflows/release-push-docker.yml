@@ -75,10 +75,13 @@ jobs:
           tags: |
             axual/ksml:${{ inputs.tag || github.event.release.tag_name }}
             axual/ksml:1.4
+            axual/ksml:latest
             ghcr.io/axual/ksml:${{ inputs.tag || github.event.release.tag_name }}
             ghcr.io/axual/ksml:1.4
+            ghcr.io/axual/ksml:latest
             registry.axual.io/opensource/images/axual/ksml:${{ inputs.tag || github.event.release.tag_name }}
             registry.axual.io/opensource/images/axual/ksml:1.4
+            registry.axual.io/opensource/images/axual/ksml:latest
 
   helm-chart-release:
     needs: release-push-docker
