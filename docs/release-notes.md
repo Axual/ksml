@@ -4,7 +4,7 @@
 
 * [Release Notes](#release-notes)
     * [Releases](#releases)
-        * [1.4.0 (2026-12-11)](#140-2026-12-11)
+        * [1.4.0 (2026-12-14)](#140-2026-12-14)
         * [1.3.2 (2026-09-21)](#132-2026-09-21)
         * [1.3.1 (2026-09-11)](#131-2026-09-11)
         * [1.3.0 (2026-06-23)](#130-2026-06-23)
@@ -32,7 +32,7 @@
         * [0.0.2 (2021-06-28)](#002-2021-06-28)
         * [0.0.1 (2021-04-30)](#001-2021-04-30)
 
-## 1.4.0 (2026-12-11)
+## 1.4.0 (2026-12-14)
 
 This release moves the Apicurio notations to Apicurio Registry 3. Some changes below are breaking, so please read the [Upgrading to 1.4.0](migration-to-1.4.0.md) guide before you upgrade.
 
