@@ -20,7 +20,7 @@ package io.axual.ksml.execution;
  * =========================LICENSE_END==================================
  */
 
-import io.apicurio.registry.rest.client.models.ProblemDetails;
+import com.microsoft.kiota.ApiException;
 import io.axual.ksml.data.exception.BaseException;
 import lombok.extern.slf4j.Slf4j;
 
@@ -57,12 +57,7 @@ public class FatalError {
             messageBuilder.append(LOG_ITEM_SEPARATOR).append(NEW_LINE);
             messageBuilder.append("Above error caused: ").append(t.getMessage()).append(NEW_LINE);
         } else {
-            final String message = switch (t) {
-                case ProblemDetails pd -> pd.getDetail() + "(" + pd.getStatus() + ")";
-                default -> t.getMessage();
-            };
-
-            messageBuilder.append("Description: ").append(message).append(NEW_LINE);
+            messageBuilder.append("Description: ").append(ErrorHandling.messageOf(t)).append(NEW_LINE);
         }
         messageBuilder.append("Stack trace: ").append(NEW_LINE);
         for (var ste : traced.getStackTrace()) {
@@ -75,8 +70,10 @@ public class FatalError {
         return cause != null && !(cause instanceof ReportedError);
     }
 
+    // A registry client error has no message, so a wrapper that only names its class does not repeat it
     private static boolean repeats(Throwable t, Throwable cause) {
-        return t.getMessage() != null && t.getMessage().contains(BaseException.reasonOf(cause));
+        final var reason = cause instanceof ApiException ? ErrorHandling.messageOf(cause) : BaseException.reasonOf(cause);
+        return t.getMessage() != null && reason != null && t.getMessage().contains(reason);
     }
 
     private static final class ReportedError extends RuntimeException {
