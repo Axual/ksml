@@ -51,11 +51,12 @@ public class PythonNativeMapper {
     private static final Set<String> FLOATING_POINT_TYPES = Set.of("float", "Double", "Float");
     private final Map<Context, PythonTypes> typesByContext = new ConcurrentHashMap<>();
 
-    private record PythonTypes(Value dict, Value list, Value none) {
+    private record PythonTypes(Value dict, Value list, Value tuple, Value none) {
         static PythonTypes of(Context context) {
             return new PythonTypes(
                     context.eval(PythonContext.PYTHON, "dict"),
                     context.eval(PythonContext.PYTHON, "list"),
+                    context.eval(PythonContext.PYTHON, "tuple"),
                     context.eval(PythonContext.PYTHON, "type(None)").execute());
         }
     }
@@ -221,7 +222,7 @@ public class PythonNativeMapper {
         }
     }
 
-    /** Builds a genuine Python dict/list/None, by filling in Python's own types. Never exposes a Java object to Python. */
+    /** Builds a genuine Python dict/list/tuple/None, by filling in Python's own types. Never exposes a Java object to Python. */
     public Value toRealPythonValue(Context context, Object object) {
         if (object instanceof AbstractProxy proxy) return Value.asValue(proxy);
         final var scalar = scalarToPythonValue(object);
@@ -238,6 +239,11 @@ public class PythonNativeMapper {
                 final var pyList = types.list().execute();
                 for (var element : value) pyList.invokeMember("append", toRealPythonValue(context, element));
                 yield pyList;
+            }
+            case Tuple<?> value -> {
+                final var pyList = types.list().execute();
+                for (var element : value.elements()) pyList.invokeMember("append", toRealPythonValue(context, element));
+                yield types.tuple().execute(pyList);
             }
             case Map<?, ?> value -> {
                 final var pyDict = types.dict().execute();

@@ -217,6 +217,9 @@ public class ConvertUtil {
             // Convert a list without a value type to a list with a specific value type
             case DataList listValue when targetType instanceof ListType targetListType ->
                     convertList(targetListType, listValue, allowFail);
+            // Convert a tuple to a list, for example to write it as a JSON array
+            case DataTuple tupleValue when targetType instanceof ListType targetListType ->
+                    convertTupleToList(targetListType, tupleValue, allowFail);
             // Convert a map with one value type to a map with another value type
             case DataMap mapValue when targetType instanceof MapType targetMapType ->
                     convertMap(targetMapType, mapValue, allowFail);
@@ -444,6 +447,12 @@ public class ConvertUtil {
     private DataObject convertList(ListType expected, DataList value, boolean allowFail) {
         final var result = new DataList(expected.valueType(), value.isNull());
         value.forEach(element -> result.add(convertDataObject(expected.valueType(), element, allowFail)));
+        return result;
+    }
+
+    private DataList convertTupleToList(ListType expected, DataTuple value, boolean allowFail) {
+        final var result = new DataList(expected.valueType());
+        value.elements().forEach(element -> result.add(convertDataObject(expected.valueType(), element, allowFail)));
         return result;
     }
 
