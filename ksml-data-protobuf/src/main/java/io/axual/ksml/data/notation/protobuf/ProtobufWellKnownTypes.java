@@ -42,11 +42,14 @@ import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.ListSchema;
 import io.axual.ksml.data.schema.MapSchema;
 import io.axual.ksml.data.type.DataType;
+import io.axual.ksml.data.util.HiddenKeys;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoField;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -73,6 +76,15 @@ final class ProtobufWellKnownTypes {
     private static final long MIN_TIMESTAMP_SECONDS = -62_135_596_800L;
     private static final long MAX_TIMESTAMP_SECONDS = 253_402_300_799L;
     private static final long MAX_DURATION_SECONDS = 315_576_000_000L;
+    // ProtoJSON needs the seconds, which ISO_OFFSET_DATE_TIME lets out
+    private static final DateTimeFormatter RFC_3339 = new DateTimeFormatterBuilder()
+            .parseCaseInsensitive()
+            .append(DateTimeFormatter.ISO_LOCAL_DATE)
+            .appendLiteral('T')
+            .appendPattern("HH:mm:ss")
+            .optionalStart().appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true).optionalEnd()
+            .appendOffset("+HH:MM", "Z")
+            .toFormatter();
     private static final Pattern DURATION_TEXT = Pattern.compile("(-)?(\\d+)(?:\\.(\\d{1,9}))?s");
 
     /**
@@ -181,9 +193,10 @@ final class ProtobufWellKnownTypes {
         final var fields = descriptor.findFieldByName("fields");
         final var entryType = fields.getMessageType();
         final var builder = DynamicMessage.newBuilder(descriptor);
+        // A Struct is free JSON, so only the hidden keys of a KSML message are left out
+        final boolean own = value instanceof DataStruct struct && HiddenKeys.messageName(struct) != null;
         for (final var entry : entries) {
-            // Keys that start with @ are KSML's own
-            if (entry.getKey().startsWith("@")) continue;
+            if (own && (entry.getKey().equals(HiddenKeys.DESCRIPTOR) || entry.getKey().equals(HiddenKeys.UNKNOWN))) continue;
             final var entryValue = writeValue(path + "[" + entry.getKey() + "]", entry.getValue(), entryType.findFieldByName("value").getMessageType(), failure);
             builder.addRepeatedField(fields, DynamicMessage.newBuilder(entryType)
                     .setField(entryType.findFieldByName("key"), entry.getKey())
@@ -253,7 +266,7 @@ final class ProtobufWellKnownTypes {
         switch (descriptor.getFullName()) {
             case TIMESTAMP -> {
                 try {
-                    final var time = OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant();
+                    final var time = OffsetDateTime.parse(text, RFC_3339).toInstant();
                     seconds = time.getEpochSecond();
                     nanos = time.getNano();
                 } catch (DateTimeParseException _) {

@@ -80,6 +80,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  */
 public final class ProtobufMessageMapper {
+    private static final String VALUE_KEY = "value";
     private static final DataTypeDataSchemaMapper TYPES = new DataTypeDataSchemaMapper();
     // JSON writes these values as text, so a double or float field takes them back
     private static final Map<String, Double> NUMBERS_AS_TEXT = Map.of(
@@ -147,7 +148,7 @@ public final class ProtobufMessageMapper {
 
     private DataMap toMap(FieldDescriptor field, Message message, DataSchema valueSchema, UnknownFieldSet.Builder unknown) {
         final var keyField = field.getMessageType().findFieldByName("key");
-        final var valueField = field.getMessageType().findFieldByName("value");
+        final var valueField = field.getMessageType().findFieldByName(VALUE_KEY);
         final var map = new DataMap(valueType(valueField, valueSchema));
         final var count = message.getRepeatedFieldCount(field);
         for (int i = 0; i < count; i++) {
@@ -197,7 +198,7 @@ public final class ProtobufMessageMapper {
                 final var message = (Message) value;
                 final var type = message.getDescriptorForType();
                 if (ProtobufWellKnownTypes.isWrapper(type)) {
-                    final var inner = type.findFieldByName("value");
+                    final var inner = type.findFieldByName(VALUE_KEY);
                     yield value(inner, message.getField(inner), schema);
                 }
                 final var plain = ProtobufWellKnownTypes.read(message);
@@ -314,7 +315,8 @@ public final class ProtobufMessageMapper {
             final var builder = DynamicMessage.newBuilder(descriptor);
             for (final var field : descriptor.getFields()) {
                 final var fieldValue = values.get(field);
-                if (!isSet(fieldValue) && !(fieldValue != null && holdsNull(field))) continue;
+                if (!isSet(fieldValue) && !writesNull(field, fieldValue, values)) continue;
+                if (isUnsetWrapper(field, fieldValue)) continue;
                 final var fieldPath = path(path, field.getName());
                 final var fieldPattern = pattern != null ? path(pattern, field.getName()) : null;
                 if (field.isMapField()) {
@@ -424,6 +426,25 @@ public final class ProtobufMessageMapper {
             }
         }
 
+        // None for a Value field is its null value, but not when another member of its oneof is set
+        private static boolean writesNull(FieldDescriptor field, DataObject value, Map<FieldDescriptor, DataObject> values) {
+            if (value == null || !holdsNull(field)) return false;
+            final var oneof = field.getRealContainingOneof();
+            return oneof == null || oneof.getFields().stream().noneMatch(member -> isSet(values.get(member)));
+        }
+
+        // The old form {'value': None} or {} of a wrapper field means not set
+        private static boolean isUnsetWrapper(FieldDescriptor field, DataObject value) {
+            if (field.isRepeated() || field.getJavaType() != FieldDescriptor.JavaType.MESSAGE) return false;
+            if (!ProtobufWellKnownTypes.isWrapper(field.getMessageType()) || !isWrapperStruct(value)) return false;
+            final DataObject inner = switch (value) {
+                case DataStruct struct -> struct.get(VALUE_KEY);
+                case DataMap map -> map.get(VALUE_KEY);
+                default -> null;
+            };
+            return !isSet(inner);
+        }
+
         // A google.protobuf.Value holds None as its null value
         private static boolean holdsNull(FieldDescriptor field) {
             return field.getJavaType() == FieldDescriptor.JavaType.MESSAGE && ProtobufWellKnownTypes.VALUE.equals(field.getMessageType().getFullName());
@@ -466,12 +487,12 @@ public final class ProtobufMessageMapper {
             };
             final var entryType = field.getMessageType();
             final var keyField = entryType.findFieldByName("key");
-            final var valueField = entryType.findFieldByName("value");
+            final var valueField = entryType.findFieldByName(VALUE_KEY);
             final var entryPattern = pattern != null ? pattern + "[]" : null;
             final var sorted = new ArrayList<MapEntry>(entries.size());
             for (final var entry : entries) {
                 final var entryPath = path + "[" + entry.getKey() + "]";
-                if (!isSet(entry.getValue())) throw fail(entryPath, "a map can not hold None as a value", VALUE);
+                if (!isSet(entry.getValue()) && !holdsNull(valueField)) throw fail(entryPath, "a map can not hold None as a value", VALUE);
                 sorted.add(new MapEntry(mapKey(entryPath, keyField, entry.getKey()), entryPath, entry.getValue()));
             }
             sorted.sort((a, b) -> compareKeys(keyField, a.key(), b.key()));
@@ -543,7 +564,7 @@ public final class ProtobufMessageMapper {
 
         private Message messageValue(String path, String pattern, Descriptor type, DataObject value, int depth) {
             if (ProtobufWellKnownTypes.isWrapper(type) && !isWrapperStruct(value)) {
-                final var inner = type.findFieldByName("value");
+                final var inner = type.findFieldByName(VALUE_KEY);
                 return DynamicMessage.newBuilder(type).setField(inner, single(path, pattern, inner, value, depth)).build();
             }
             final ProtobufWellKnownTypes.Failure failure = (p, reason) -> fail(p, reason, VALUE);
@@ -563,7 +584,7 @@ public final class ProtobufMessageMapper {
                 case DataMap map -> map.entrySet();
                 default -> null;
             };
-            return entries != null && entries.stream().allMatch(entry -> entry.getKey().equals("value") || entry.getKey().startsWith("@"));
+            return entries != null && entries.stream().allMatch(entry -> entry.getKey().equals(VALUE_KEY) || entry.getKey().startsWith("@"));
         }
 
         private float floatValue(String path, FieldDescriptor field, DataObject value) {

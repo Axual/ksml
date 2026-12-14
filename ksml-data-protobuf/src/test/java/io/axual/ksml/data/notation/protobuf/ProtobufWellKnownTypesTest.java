@@ -67,6 +67,11 @@ class ProtobufWellKnownTypesTest {
               google.protobuf.Duration took = 14;
               repeated google.protobuf.Int64Value counts = 15;
               repeated google.protobuf.Value values = 16;
+              map<string, google.protobuf.Value> props = 17;
+              oneof kind {
+                string text = 18;
+                google.protobuf.Value any_value = 19;
+              }
             }
             """), "wkt.proto").findMessageTypeByName("All");
     private static final String ERROR = "KSML data error: Protobuf message pp.wkt.All, ";
@@ -124,7 +129,7 @@ class ProtobufWellKnownTypesTest {
 
         // A zero is written as a wrapper that is set
         assertThat(message.hasField(ALL.findFieldByName("i64"))).isTrue();
-        assertThat(innerValue(message, "i64")).isEqualTo(0L);
+        assertThat((long) innerValue(message, "i64")).isZero();
         assertThat(innerValue(message, "s")).isEqualTo("hi");
         assertThat(innerValue(message, "i32")).isEqualTo(3);
         assertThat(message.hasField(ALL.findFieldByName("d"))).isFalse();
@@ -149,6 +154,58 @@ class ProtobufWellKnownTypesTest {
         assertThat(struct.get("v")).isEqualTo(DataNull.INSTANCE);
         assertThat(struct.get("values")).isEqualTo(list(DataNull.INSTANCE, new DataDouble(2.0)));
         assertThat(read(mapper.toMessage(new DataStruct(), ALL)).get("v")).isNull();
+    }
+
+    @Test
+    void keepsStructKeysThatStartWithAnAt() {
+        final var attrs = new DataMap(DataType.UNKNOWN);
+        attrs.put("@timestamp", new DataString("2026-01-01"));
+        attrs.put("msg", new DataString("hi"));
+        final var data = new DataStruct();
+        data.put("attrs", attrs);
+
+        final var again = read(mapper.toMessage(read(mapper.toMessage(data, ALL)), ALL));
+        assertThat(((DataMap) again.get("attrs")).get("@timestamp")).isEqualTo(new DataString("2026-01-01"));
+    }
+
+    @Test
+    void writesNoneInAMapOfValuesBack() {
+        final var props = new DataMap(DataType.UNKNOWN);
+        props.put("a", new DataInteger(1));
+        props.put("b", DataNull.INSTANCE);
+        final var data = new DataStruct();
+        data.put("props", props);
+
+        final var again = read(mapper.toMessage(read(mapper.toMessage(data, ALL)), ALL));
+        assertThat(((DataMap) again.get("props")).get("b")).isEqualTo(DataNull.INSTANCE);
+        assertThat(((DataMap) again.get("props")).get("a")).isEqualTo(new DataDouble(1.0));
+    }
+
+    @Test
+    void writesNoneForAValueInAOneofOnlyWhenNoOtherMemberIsSet() {
+        final var both = new DataStruct();
+        both.put("text", new DataString("keep"));
+        both.put("any_value", DataNull.INSTANCE);
+        final var kept = read(mapper.toMessage(both, ALL));
+        assertThat(kept.get("text")).isEqualTo(new DataString("keep"));
+        assertThat(kept.get("any_value")).isNull();
+
+        final var alone = new DataStruct();
+        alone.put("any_value", DataNull.INSTANCE);
+        assertThat(read(mapper.toMessage(alone, ALL)).get("any_value")).isEqualTo(DataNull.INSTANCE);
+    }
+
+    @Test
+    void leavesOutAWrapperInTheOldDictFormWithoutAValue() {
+        final var noValue = new DataStruct();
+        noValue.put("value", DataNull.INSTANCE);
+        final var data = new DataStruct();
+        data.put("i64", noValue);
+        data.put("i32", new DataStruct());
+        final var message = mapper.toMessage(data, ALL);
+
+        assertThat(message.hasField(ALL.findFieldByName("i64"))).isFalse();
+        assertThat(message.hasField(ALL.findFieldByName("i32"))).isFalse();
     }
 
     @Test
@@ -177,13 +234,14 @@ class ProtobufWellKnownTypesTest {
 
         // An offset is turned into UTC
         final var withOffset = new DataStruct();
-        withOffset.put("at", new DataString("2026-11-28T11:00:00+01:00"));
+        withOffset.put("at", new DataString("2026-11-28t11:00:00+01:00"));
         assertThat(((DataStruct) read(mapper.toMessage(withOffset, ALL)).get("at")).get("seconds")).isEqualTo(new DataLong(1795860000L));
     }
 
     @Test
     void failsOnTextThatIsNotATimestampOrDuration() {
         assertWriteFails("at", new DataString("yesterday"), "field 'at': 'yesterday' is not a valid google.protobuf.Timestamp, write it like 2026-11-28T10:00:00Z");
+        assertWriteFails("at", new DataString("2026-01-01T00:00Z"), "field 'at': '2026-01-01T00:00Z' is not a valid google.protobuf.Timestamp, write it like 2026-11-28T10:00:00Z");
         assertWriteFails("took", new DataString("90"), "field 'took': '90' is not a valid google.protobuf.Duration, write it like 1.5s");
         assertWriteFails("took", new DataString("315576000001s"), "field 'took': '315576000001s' is out of range of a google.protobuf.Duration");
     }
