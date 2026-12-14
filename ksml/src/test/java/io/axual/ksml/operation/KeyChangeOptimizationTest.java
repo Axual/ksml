@@ -433,10 +433,20 @@ class KeyChangeOptimizationTest {
         throw new AssertionError("No node " + nodeName + " in " + topology.describe());
     }
 
+    /** Returns the text value of a field in flat JSON text, or the whole text when the field is missing. */
+    private static String fieldOf(String json, String field) {
+        final var marker = "\"" + field + "\":\"";
+        final var start = json.indexOf(marker);
+        if (start < 0) return json;
+        final var valueStart = start + marker.length();
+        final var valueEnd = json.indexOf('"', valueStart);
+        return valueEnd < 0 ? json : json.substring(valueStart, valueEnd);
+    }
+
     /** Takes the user out of the JSON text, like a KSML transformValue that reads {@code value["user"]}. */
     private static class UserOfOrder extends ContextualFixedKeyProcessor<String, String, String> {
         static String user(String order) {
-            return order.replaceAll(".*\"user\":\"([^\"]*)\".*", "$1");
+            return fieldOf(order, "user");
         }
 
         @Override
@@ -449,7 +459,7 @@ class KeyChangeOptimizationTest {
     private static class CountryOfOrder extends ContextualProcessor<String, String, String, String> {
         @Override
         public void process(Record<String, String> rec) {
-            context().forward(rec.withKey(rec.value().replaceAll(".*\"country\":\"([^\"]*)\".*", "$1")));
+            context().forward(rec.withKey(fieldOf(rec.value(), "country")));
         }
     }
 
