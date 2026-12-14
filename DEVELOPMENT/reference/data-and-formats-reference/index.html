@@ -4671,6 +4671,58 @@ set. Use <code>value.get("x", 5)</code> to read it with its default. A <code>flo
 set is not in the record, so read a member with <code>value.get("text")</code>, which gives <code>None</code> then. To write a <code>oneof</code>, set one of its members. The name of the <code>oneof</code> itself is not a field.</p>
 <p>A whole number written to a <code>float</code> or <code>double</code> field is rounded when the field can not hold it exactly. For example,
 <code>9007199254740993</code> becomes <code>9007199254740992</code> in a <code>double</code> field.</p>
+<p>The Google well-known types show in Python as plain values, like in the JSON form of Protobuf. Python can write them
+in the same form:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Python reads</th>
+<th>Python may write</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Int32Value</code>, <code>Int64Value</code>, <code>UInt32Value</code>, <code>UInt64Value</code>, <code>DoubleValue</code>, <code>FloatValue</code>, <code>BoolValue</code>, <code>StringValue</code>, <code>BytesValue</code></td>
+<td>The value, such as <code>5</code> or <code>"hi"</code>. A field that is not set is not in the dict</td>
+<td>The value, <code>None</code> for not set, or <code>{"value": 5}</code>. <code>0</code> is written as a set field</td>
+</tr>
+<tr>
+<td><code>Struct</code></td>
+<td>A dict, such as <code>{"a": 1.0, "b": [True, None]}</code></td>
+<td>A dict</td>
+</tr>
+<tr>
+<td><code>Value</code></td>
+<td>One value: <code>None</code>, a <code>bool</code>, a <code>float</code>, a <code>str</code>, a dict or a list</td>
+<td>The same. <code>None</code> is written as <code>null_value</code></td>
+</tr>
+<tr>
+<td><code>ListValue</code></td>
+<td>A list, such as <code>[1.0, "a"]</code></td>
+<td>A list</td>
+</tr>
+<tr>
+<td><code>Timestamp</code></td>
+<td>A dict, such as <code>{"seconds": 1767225600, "nanos": 0}</code></td>
+<td>The dict, or a text such as <code>"2026-01-01T00:00:00Z"</code></td>
+</tr>
+<tr>
+<td><code>Duration</code></td>
+<td>A dict, such as <code>{"seconds": 1, "nanos": 500000000}</code></td>
+<td>The dict, or a text such as <code>"1.5s"</code></td>
+</tr>
+<tr>
+<td><code>Any</code>, <code>FieldMask</code>, <code>Empty</code></td>
+<td>A dict with the fields of the message, such as <code>{"paths": ["a.b"]}</code> for a <code>FieldMask</code></td>
+<td>The same</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>Struct</code>, <code>Value</code> or <code>ListValue</code> holds every number as a <code>float</code>, so <code>1</code> reads back as <code>1.0</code>. An <code>int</code> that a
+<code>float</code> can not hold exactly, such as <code>2**53 + 1</code>, fails the record. A dict with the key <code>fields</code> is written as a
+<code>Struct</code> with the key <code>fields</code>, not as the inner form of a <code>Struct</code>. A <code>Timestamp</code> and a <code>Duration</code> stay a dict, because
+a Python <code>datetime</code> holds only microseconds and would lose the nanoseconds.</p>
 <h4 id="fields-that-the-proto-does-not-have">Fields that the .proto does not have</h4>
 <p>A producer can write a record with a newer schema that has more fields than the <code>.proto</code> of the stream. KSML keeps
 these fields as they are, as unknown fields, and writes them back when the record goes to a topic with the same
