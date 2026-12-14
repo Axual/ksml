@@ -195,6 +195,13 @@ public final class ProtobufMessageMapper {
             }
             case MESSAGE, GROUP -> {
                 final var message = (Message) value;
+                final var type = message.getDescriptorForType();
+                if (ProtobufWellKnownTypes.isWrapper(type)) {
+                    final var inner = type.findFieldByName("value");
+                    yield value(inner, message.getField(inner), schema);
+                }
+                final var plain = ProtobufWellKnownTypes.read(message);
+                if (plain != null) yield plain;
                 final var struct = schema instanceof ProtobufStructSchema s ? s : schemaMapper.toDataSchema(message.getDescriptorForType());
                 yield toDataObject(message, struct);
             }
@@ -255,7 +262,7 @@ public final class ProtobufMessageMapper {
             final var target = Writer.field(descriptor, field.name());
             if (target == null) {
                 result.add(fieldPath);
-            } else if (target.getJavaType() == FieldDescriptor.JavaType.MESSAGE && !target.isMapField()) {
+            } else if (target.getJavaType() == FieldDescriptor.JavaType.MESSAGE && !target.isMapField() && !ProtobufWellKnownTypes.isPlain(target.getMessageType())) {
                 var schema = withoutNull(field.schema());
                 if (target.isRepeated()) schema = schema instanceof ListSchema list ? withoutNull(list.valueSchema()) : null;
                 extraFields(target.isRepeated() ? fieldPath + "[]" : fieldPath, schema, target.getMessageType(), result, depth + 1);
@@ -307,7 +314,7 @@ public final class ProtobufMessageMapper {
             final var builder = DynamicMessage.newBuilder(descriptor);
             for (final var field : descriptor.getFields()) {
                 final var fieldValue = values.get(field);
-                if (!isSet(fieldValue)) continue;
+                if (!isSet(fieldValue) && !(fieldValue != null && holdsNull(field))) continue;
                 final var fieldPath = path(path, field.getName());
                 final var fieldPattern = pattern != null ? path(pattern, field.getName()) : null;
                 if (field.isMapField()) {
@@ -412,9 +419,14 @@ public final class ProtobufMessageMapper {
             for (int i = 0; i < list.size(); i++) {
                 final var itemPath = path + "[" + i + "]";
                 final var item = list.get(i);
-                if (!isSet(item)) throw fail(itemPath, "a list can not hold None", VALUE);
+                if (!isSet(item) && !holdsNull(field)) throw fail(itemPath, "a list can not hold None", VALUE);
                 builder.addRepeatedField(field, single(itemPath, itemPattern, field, item, depth));
             }
+        }
+
+        // A google.protobuf.Value holds None as its null value
+        private static boolean holdsNull(FieldDescriptor field) {
+            return field.getJavaType() == FieldDescriptor.JavaType.MESSAGE && ProtobufWellKnownTypes.VALUE.equals(field.getMessageType().getFullName());
         }
 
         private static boolean isSet(DataObject value) {
@@ -525,8 +537,33 @@ public final class ProtobufMessageMapper {
                 }
                 case BYTES -> bytes(path, field, value);
                 case ENUM -> enumValue(path, field, value);
-                case MESSAGE, GROUP -> message(path, pattern, value, field.getMessageType(), depth + 1).buildPartial();
+                case MESSAGE, GROUP -> messageValue(path, pattern, field.getMessageType(), value, depth);
             };
+        }
+
+        private Message messageValue(String path, String pattern, Descriptor type, DataObject value, int depth) {
+            if (ProtobufWellKnownTypes.isWrapper(type) && !isWrapperStruct(value)) {
+                final var inner = type.findFieldByName("value");
+                return DynamicMessage.newBuilder(type).setField(inner, single(path, pattern, inner, value, depth)).build();
+            }
+            final ProtobufWellKnownTypes.Failure failure = (p, reason) -> fail(p, reason, VALUE);
+            final var plain = ProtobufWellKnownTypes.write(path, value, type, failure);
+            if (plain != null) return plain;
+            if (value instanceof DataString text) {
+                final var message = ProtobufWellKnownTypes.writeText(path, text.value(), type, failure);
+                if (message != null) return message;
+            }
+            return message(path, pattern, value, type, depth + 1).buildPartial();
+        }
+
+        // KSML 1.x showed a wrapper as a dict with the key 'value'
+        private static boolean isWrapperStruct(DataObject value) {
+            final Set<Map.Entry<String, DataObject>> entries = switch (value) {
+                case DataStruct struct -> struct.entrySet();
+                case DataMap map -> map.entrySet();
+                default -> null;
+            };
+            return entries != null && entries.stream().allMatch(entry -> entry.getKey().equals("value") || entry.getKey().startsWith("@"));
         }
 
         private float floatValue(String path, FieldDescriptor field, DataObject value) {

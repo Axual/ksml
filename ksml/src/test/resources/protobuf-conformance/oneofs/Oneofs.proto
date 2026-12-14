@@ -17,3 +17,14 @@ message Oneofs {
     double fraction = 6;
   }
 }
+
+message SameType {
+  oneof target {
+    Address home = 1;
+    Address work = 2;
+  }
+  oneof label {
+    string first = 3;
+    string second = 4;
+  }
+}

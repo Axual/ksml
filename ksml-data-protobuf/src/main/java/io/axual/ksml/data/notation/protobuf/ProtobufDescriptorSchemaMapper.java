@@ -56,7 +56,8 @@ public class ProtobufDescriptorSchemaMapper {
     /**
      * Maps a message descriptor to a struct schema. Each oneof member becomes its own optional field, a map becomes a
      * map schema of its value type, and a message that contains itself is cut at the point of recursion, because a KSML
-     * struct schema can not refer to itself.
+     * struct schema can not refer to itself. A wrapper field such as {@code google.protobuf.Int64Value} has the schema
+     * of its inner value, and {@code Struct}, {@code Value} and {@code ListValue} are a map, any value and a list.
      *
      * @param descriptor the message descriptor
      * @return the struct schema, which keeps a link to the descriptor
@@ -109,8 +110,14 @@ public class ProtobufDescriptorSchemaMapper {
                 case STRING -> DataSchema.STRING_SCHEMA;
                 case BYTES -> DataSchema.BYTES_SCHEMA;
                 case ENUM -> enumSchema(field.getEnumType());
-                case MESSAGE, GROUP -> struct(field.getMessageType());
+                case MESSAGE, GROUP -> messageSchema(field.getMessageType());
             };
+        }
+
+        private DataSchema messageSchema(Descriptor descriptor) {
+            if (ProtobufWellKnownTypes.isWrapper(descriptor)) return singleSchema(descriptor.findFieldByName("value"));
+            final var plain = ProtobufWellKnownTypes.plainSchema(descriptor);
+            return plain != null ? plain : struct(descriptor);
         }
 
         private ProtobufEnumSchema enumSchema(EnumDescriptor descriptor) {

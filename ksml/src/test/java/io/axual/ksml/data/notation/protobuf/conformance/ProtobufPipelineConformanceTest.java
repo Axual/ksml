@@ -63,6 +63,8 @@ class ProtobufPipelineConformanceTest {
     private static final Descriptor ORDER_KEY = ConformanceSchemas.message(KEYS, "conformance.OrderKey");
     private static final Descriptor ORDER = ConformanceSchemas.message(KEYS, "conformance.KeyedOrder");
     private static final Descriptor SCALARS = ConformanceSchemas.message("scalars3", "conformance.Scalars3");
+    private static final Descriptor ONEOFS = ConformanceSchemas.message("oneofs", "conformance.Oneofs");
+    private static final Descriptor WELL_KNOWN = ConformanceSchemas.message("wellknown", "conformance.WellKnown");
     private static final Descriptor TREE = ConformanceSchemas.message("recursive", "conformance.Tree");
 
     private static final String KEYED_STREAMS = """
@@ -273,7 +275,7 @@ class ProtobufPipelineConformanceTest {
     @ParameterizedTest
     @EnumSource(ConformanceFlavour.class)
     void jsonToProtobuf(ConformanceFlavour flavour) throws IOException {
-        try (var run = start(flavour, "scalars3", jsonToScalars())) {
+        try (var run = start(flavour, "scalars3", jsonTo("Scalars3"))) {
             run.produceString("input", "k", """
                     {"d":"NaN","f":"-Infinity","i32":5,"u64":5,"by":"/w==","s":"t"}""");
             run.produceString("input", "k", """
@@ -327,15 +329,44 @@ class ProtobufPipelineConformanceTest {
     @ParameterizedTest
     @EnumSource(ConformanceFlavour.class)
     void jsonToProtobufFailsWithTheFieldName(ConformanceFlavour flavour) throws IOException {
-        try (var run = start(flavour, "scalars3", jsonToScalars())) {
+        try (var run = start(flavour, "scalars3", jsonTo("Scalars3"))) {
             assertThatThrownBy(() -> run.produceString("input", "k", """
                     {"by":"not base64!"}"""))
                     .hasStackTraceContaining("Protobuf message conformance.Scalars3, field 'by': can not write string to a field of type bytes: the text is not valid base64");
         }
-        try (var run = start(flavour, "scalars3", jsonToScalars())) {
+        try (var run = start(flavour, "scalars3", jsonTo("Scalars3"))) {
             assertThatThrownBy(() -> run.produceString("input", "k", """
                     {"d":"nan"}"""))
                     .hasStackTraceContaining("Protobuf message conformance.Scalars3, field 'd': can not write string to a field of type double");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConformanceFlavour.class)
+    void jsonToProtobufOneof(ConformanceFlavour flavour) throws IOException {
+        try (var run = start(flavour, "oneofs", jsonTo("Oneofs"))) {
+            run.produceString("input", "k", """
+                    {"id":"o","address":{"city":"c"},"fraction":0.5}""");
+
+            assertThat(values(run, "output", ONEOFS)).containsExactly(ConformanceSchemas.fromJson("oneofs", ONEOFS, """
+                    {"id":"o","address":{"city":"c"},"fraction":0.5}"""));
+        }
+        try (var run = start(flavour, "oneofs", jsonTo("Oneofs"))) {
+            assertThatThrownBy(() -> run.produceString("input", "k", """
+                    {"id":"o","phone":"1","email":"e"}"""))
+                    .hasStackTraceContaining("contact");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConformanceFlavour.class)
+    void jsonToProtobufWellKnownTypes(ConformanceFlavour flavour) throws IOException {
+        try (var run = start(flavour, "wellknown", jsonTo("WellKnown"))) {
+            run.produceString("input", "k", """
+                    {"i64":5,"s":"x","attrs":{"a":[1,null]},"v":"t","list":[true],"at":"2026-01-01T00:00:00Z","took":"2s"}""");
+
+            assertThat(values(run, "output", WELL_KNOWN)).containsExactly(ConformanceSchemas.fromJson("wellknown", WELL_KNOWN, """
+                    {"i64":"5","s":"x","attrs":{"a":[1,null]},"v":"t","list":[true],"at":"2026-01-01T00:00:00Z","took":"2s"}"""));
         }
     }
 
@@ -628,7 +659,7 @@ class ProtobufPipelineConformanceTest {
         return ConformanceRun.start(flavour, ConformanceSchemas.directory(set), Map.of(), definition, Files.createTempDirectory(state, "state"));
     }
 
-    private static String jsonToScalars() {
+    private static String jsonTo(String type) {
         return """
                 streams:
                   input:
@@ -638,15 +669,15 @@ class ProtobufPipelineConformanceTest {
                   output:
                     topic: output
                     keyType: string
-                    valueType: protobuf:Scalars3
+                    valueType: protobuf:%s
                 pipelines:
                   convert:
                     from: input
                     via:
                       - type: convertValue
-                        into: protobuf:Scalars3
+                        into: protobuf:%s
                     to: output
-                """;
+                """.formatted(type, type);
     }
 
     private static void assertKeyedOutput(ConformanceRun run, List<DynamicMessage> values, DynamicMessage key) {
