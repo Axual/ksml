@@ -1,21 +1,17 @@
 name: build and push Docker images
 on:
   workflow_dispatch:
-  pull_request_target:
+  push:
     branches:
       - 'main'
       - 'release/**'
-    types:
-      - closed
 
 jobs:
   maven-build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/maven-build.yml
     secrets: inherit
 
   build-push-docker:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     needs: maven-build
     runs-on: ubuntu-latest
     steps:
