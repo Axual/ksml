@@ -98,6 +98,7 @@ public abstract class BaseOperation implements StreamOperation {
     private static final String PARTITIONER_NAME = "Partitioner";
     private static final int MAX_NAME_LENGTH = 249;
     private static final String REMOVE_SCHEMA_ID_HEADERS_SUFFIX = "-remove-schema-id-headers";
+    private static final String KEY_CHANGE_SUFFIX = "-key";
 
     private static final DataObjectFlattener DATA_OBJECT_FLATTENER = new DataObjectFlattener();
     protected final String name;
@@ -441,7 +442,7 @@ public abstract class BaseOperation implements StreamOperation {
     protected KStream<Object, Object> markKeyChange(KStream<Object, Object> stream, TopologyBuildContext context) {
         if (!context.markKeyChanges()) return stream;
         // The parser names every operation
-        return stream.selectKey((key, value) -> key, Named.as(name + "-key"));
+        return stream.selectKey((key, value) -> key, Named.as(keyChangeStepName(name)));
     }
 
     protected Grouped<Object, Object> groupedOf(StreamDataType k, StreamDataType v, KeyValueStateStoreDefinition store) {
@@ -528,12 +529,18 @@ public abstract class BaseOperation implements StreamOperation {
 
     // Kafka Streams allows names of at most 249 characters. A cut name gets a hash of the full name, so two long
     // names that start the same still give two step names.
-    static String removeSchemaIdHeadersStepName(String name) {
-        if (name.length() + REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length() <= MAX_NAME_LENGTH)
-            return name + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
+    private static String derivedStepName(String name, String suffix) {
+        if (name.length() + suffix.length() <= MAX_NAME_LENGTH) return name + suffix;
         final var hash = "-" + String.format("%08x", name.hashCode());
-        return name.substring(0, MAX_NAME_LENGTH - REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length() - hash.length())
-                + hash + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
+        return name.substring(0, MAX_NAME_LENGTH - suffix.length() - hash.length()) + hash + suffix;
+    }
+
+    static String removeSchemaIdHeadersStepName(String name) {
+        return derivedStepName(name, REMOVE_SCHEMA_ID_HEADERS_SUFFIX);
+    }
+
+    static String keyChangeStepName(String name) {
+        return derivedStepName(name, KEY_CHANGE_SUFFIX);
     }
 
     private static boolean isBytes(StreamDataType type) {

@@ -1,0 +1,36 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  out_count:
+    topic: out_count
+    keyType: string
+    valueType: long
+
+stores:
+  seen:
+    type: keyValue
+    keyType: string
+    valueType: json
+
+pipelines:
+  count:
+    from: input
+    via:
+      - type: selectKey
+        # With the namespace, 249 characters: the most Kafka Streams allows. The key change marker gets a shortened name
+        name: rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+        mapper:
+          resultType: string
+          code: seen.put(value["user"], value)
+          expression: value["user"]
+          stores:
+            - seen
+      - type: groupByKey
+        name: count_group
+      - type: count
+        name: count
+      - type: toStream
+        name: count_to_stream
+    to: out_count

@@ -241,6 +241,18 @@ class TopologyGeneratorBasicTest {
 
     @Test
     @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
+    @DisplayName("with optimization, a key operation with stores and a name of 249 characters builds, with a shortened key change marker name")
+    void keyOperationWithStoresAndLongNameBuilds() throws Exception {
+        final var topology = createTopologyWithOptimization(StreamsConfig.OPTIMIZE, "pipelines/test-select-key-with-store-long-name.yaml");
+        final var stepName = "test_" + "r".repeat(244);
+        assertThat(topology.describe().toString())
+                .contains(stepName)
+                .doesNotContain(stepName + "-key")
+                .contains("-key");
+    }
+
+    @Test
+    @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
     @DisplayName("with optimization, a grouped stream from groupBy in a cogroup and also in count shares one repartition")
     void repartitionedStreamInCogroupAndCountWorksWithOptimization() throws Exception {
         final var topology = createTopologyWithOptimization(StreamsConfig.OPTIMIZE, "pipelines/test-cogroup-group-by-shared.yaml");

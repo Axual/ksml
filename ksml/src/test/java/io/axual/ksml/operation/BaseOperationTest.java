@@ -66,6 +66,20 @@ class BaseOperationTest {
     }
 
     @Test
+    @DisplayName("the key change marker name stays at most 249 characters and long names stay different")
+    void keyChangeStepName() {
+        assertThat(BaseOperation.keyChangeStepName("p_rekey")).isEqualTo("p_rekey-key");
+        // The longest name that still gets only the suffix
+        assertThat(BaseOperation.keyChangeStepName("x".repeat(245))).isEqualTo("x".repeat(245) + "-key");
+
+        final var base = "p_" + "x".repeat(240);
+        final var first = BaseOperation.keyChangeStepName(base + "_rekey_1");
+        final var second = BaseOperation.keyChangeStepName(base + "_rekey_2");
+        assertThat(first).hasSize(249).endsWith("-key").isNotEqualTo(second);
+        assertThat(second).hasSize(249);
+    }
+
+    @Test
     @DisplayName("a valid operation name appears in the toString() output")
     void acceptsValidNameInToString() {
         final var operation = new CountOperation(storeConfig("validName"));
