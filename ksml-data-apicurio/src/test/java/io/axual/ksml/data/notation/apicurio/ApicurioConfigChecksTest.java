@@ -20,6 +20,8 @@ package io.axual.ksml.data.notation.apicurio;
  * =========================LICENSE_END==================================
  */
 
+import io.apicurio.registry.serde.Default4ByteIdHandler;
+import io.apicurio.registry.serde.Legacy8ByteIdHandler;
 import io.axual.ksml.data.exception.DataException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -97,5 +99,37 @@ class ApicurioConfigChecksTest {
         configs.put("apicurio.registry.id-handler", null);
 
         assertThatCode(() -> ApicurioConfigChecks.rejectV2Configs(configs)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("The settings that keep the id in the value pass, also when they are written out")
+    void idInValueAcceptsDefaults() {
+        assertThatCode(() -> ApicurioConfigChecks.requireIdInValue("entry", null)).doesNotThrowAnyException();
+        final Map<String, Object> configs = Map.of(
+                "apicurio.registry.headers.enabled", false,
+                "apicurio.registry.id-handler", Default4ByteIdHandler.class,
+                "apicurio.registry.use-id", "contentId");
+        assertThatCode(() -> ApicurioConfigChecks.requireIdInValue("entry", configs)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("Headers, an 8-byte id handler or global ids stop with the entry, the setting and the docs")
+    void idInValueRejectsOtherFormats() {
+        final Map<String, Object> headers = Map.of("apicurio.registry.headers.enabled", "TRUE");
+        final Map<String, Object> legacyIds = Map.of("apicurio.registry.id-handler", Legacy8ByteIdHandler.class);
+        final Map<String, Object> globalIds = Map.of("apicurio.registry.use-id", "globalId");
+        assertThatThrownBy(() -> ApicurioConfigChecks.requireIdInValue("entry", headers))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation 'entry' sets apicurio.registry.headers.enabled=true")
+                .hasMessageContaining("Remove it or set it to false")
+                .hasMessageContaining("Upgrading to 2.0.0");
+        assertThatThrownBy(() -> ApicurioConfigChecks.requireIdInValue("entry", legacyIds))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("apicurio.registry.id-handler=" + Legacy8ByteIdHandler.class.getName())
+                .hasMessageContaining(Default4ByteIdHandler.class.getName());
+        assertThatThrownBy(() -> ApicurioConfigChecks.requireIdInValue("entry", globalIds))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("apicurio.registry.use-id=globalId")
+                .hasMessageContaining("set it to contentId");
     }
 }

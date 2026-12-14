@@ -59,15 +59,34 @@ class ApicurioProtobufNotationProviderTest {
     }
 
     @Test
-    @DisplayName("createNotation stops at a setting value that does not work yet, and accepts the default values")
-    void createNotation_withValueThatIsNotBuiltYet_throws() {
+    @DisplayName("createNotation accepts both wire formats and stops at an unknown one")
+    void createNotation_wireFormat() {
         final var prov = new ApicurioProtobufNotationProvider();
-        final var ctx = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "confluent"), null, null, null, Map.of());
-        assertThatThrownBy(() -> prov.createNotation(ctx))
-                .isInstanceOf(DataException.class)
-                .hasMessageContaining("Notation 'pb': the value 'confluent' of setting 'wireFormat' is not supported yet");
+        final var confluent = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "confluent"), null, null, null, Map.of());
+        assertThat(prov.createNotation(confluent)).isNotNull();
         final var defaults = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "apicurio", NotationSettings.EXTRA_FIELDS, "fail", NotationSettings.WRITER_SCHEMA_CHECK, "fail"), null, null, null, Map.of());
         assertThat(prov.createNotation(defaults)).isNotNull();
+        final var unknown = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "avro"), null, null, null, Map.of());
+        assertThatThrownBy(() -> prov.createNotation(unknown))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation 'pb': the value 'avro' of setting 'wireFormat' is not known. Use 'apicurio' or 'confluent'.");
+    }
+
+    @Test
+    @DisplayName("createNotation stops when the config sets a wire format setting that does not match wireFormat")
+    void createNotation_wireFormatConflict() {
+        final var prov = new ApicurioProtobufNotationProvider();
+        final var apicurio = new NotationContext("pb", Map.of(), null, null, null, Map.of("apicurio.registry.serde.send-indexes", "true"));
+        assertThatThrownBy(() -> prov.createNotation(apicurio))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation 'pb' has wireFormat apicurio, but its config sets apicurio.registry.serde.send-indexes to true")
+                .hasMessageContaining("set wireFormat to confluent");
+        final var confluent = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "confluent"), null, null, null, Map.of("apicurio.registry.serde.read-type-ref", "true"));
+        assertThatThrownBy(() -> prov.createNotation(confluent))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation 'pb' has wireFormat confluent, but its config sets apicurio.registry.serde.read-type-ref to true");
+        final var matching = new NotationContext("pb", Map.of(NotationSettings.WIRE_FORMAT, "confluent"), null, null, null, Map.of("apicurio.registry.serde.send-indexes", "true"));
+        assertThat(prov.createNotation(matching)).isNotNull();
     }
 
     @Test
@@ -166,7 +185,7 @@ class ApicurioProtobufNotationProviderTest {
     }
 
     @Test
-    @DisplayName("Writing a nested message fails at startup, because the Apicurio wire format holds only the simple name")
+    @DisplayName("Writing a nested message fails at startup with the Apicurio wire format, and works with the Confluent wire format")
     void checkWrite_failsForANestedMessage() {
         final var file = ProtoFileParser.parse(Map.of("shop.proto", """
                 syntax = "proto3";
@@ -181,7 +200,12 @@ class ApicurioProtobufNotationProviderTest {
         notation.checkWrite(order, false);
         assertThatThrownBy(() -> notation.checkWrite(item, true))
                 .isInstanceOf(DataException.class)
-                .hasMessageContaining("Notation protobuf_ap can not write the nested message shop.Order.Item as the key of a record");
+                .hasMessageContaining("Notation protobuf_ap can not write the nested message shop.Order.Item as the key of a record")
+                .hasMessageContaining("or set wireFormat to confluent");
+
+        final var confluent = new ApicurioProtobufNotationProvider().createNotation(
+                new NotationContext("protobuf_cf", Map.of(NotationSettings.WIRE_FORMAT, "confluent"), null, null, null, null));
+        confluent.checkWrite(item, true);
     }
 
     @Test
@@ -288,5 +312,21 @@ class ApicurioProtobufNotationProviderTest {
                 .hasMessageContaining("when KSML fetched schema id 42")
                 .hasMessageContaining("Check the URL of notation 'protobuf_ap'")
                 .hasMessageNotContaining("secret");
+    }
+
+    @Test
+    @DisplayName("createNotation stops when the schema id is not a 4-byte content id in the value")
+    void createNotation_withIdOutsideTheValue_throws() {
+        final var prov = new ApicurioProtobufNotationProvider();
+        for (final var setting : Map.of(
+                "apicurio.registry.headers.enabled", "true",
+                "apicurio.registry.id-handler", "io.apicurio.registry.serde.Legacy8ByteIdHandler",
+                "apicurio.registry.use-id", "globalId").entrySet()) {
+            final var ctx = new NotationContext("my_entry", null, null, null, null, Map.of(setting.getKey(), setting.getValue()));
+            assertThatThrownBy(() -> prov.createNotation(ctx))
+                    .isInstanceOf(DataException.class)
+                    .hasMessageContaining("Notation 'my_entry' sets " + setting.getKey() + "=" + setting.getValue())
+                    .hasMessageContaining("Upgrading to 2.0.0");
+        }
     }
 }

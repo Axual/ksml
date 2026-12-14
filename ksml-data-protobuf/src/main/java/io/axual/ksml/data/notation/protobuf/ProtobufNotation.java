@@ -46,6 +46,8 @@ public class ProtobufNotation extends BaseNotation {
     public static final DataType DEFAULT_TYPE = new StructType();
     static final String EXTRA_FIELDS_FAIL = "fail";
     static final String EXTRA_FIELDS_DROP = "drop";
+    static final String WIRE_FORMAT_APICURIO = "apicurio";
+    static final String WIRE_FORMAT_CONFLUENT = "confluent";
     // ProtobufSerde maps between messages and KSML data itself, so the outer serde passes its data through
     private static final DataObjectMapper<Object> SERDE_MAPPER = new DataObjectMapper<>() {
         @Override
@@ -72,7 +74,7 @@ public class ProtobufNotation extends BaseNotation {
         super(context);
         this.serdeSupplier = context != null ? context.serdeSupplier() : null;
         this.namePrefix = context != null ? context.vendorName() : null;
-        requireDefault(NotationSettings.WIRE_FORMAT, namePrefix);
+        requireOneOf(NotationSettings.WIRE_FORMAT, WIRE_FORMAT_APICURIO, WIRE_FORMAT_CONFLUENT);
         requireOneOf(NotationSettings.WRITER_SCHEMA_CHECK, ProtobufWriterSchemaCheck.FAIL, ProtobufWriterSchemaCheck.WARN);
         requireOneOf(NotationSettings.EXTRA_FIELDS, EXTRA_FIELDS_FAIL, EXTRA_FIELDS_DROP);
         this.messageMapper = EXTRA_FIELDS_DROP.equals(context().settings().get(NotationSettings.EXTRA_FIELDS))
@@ -85,15 +87,6 @@ public class ProtobufNotation extends BaseNotation {
         if (value != null && !value.equals(first) && !value.equals(second)) {
             throw new DataException("Notation '" + context().entryName() + "': the value '" + value + "' of setting '"
                     + setting + "' is not known. Use '" + first + "' or '" + second + "'.");
-        }
-    }
-
-    // The settings are known already, but only their default values work in this version
-    private void requireDefault(String setting, String defaultValue) {
-        final var value = context().settings().get(setting);
-        if (value != null && !value.equals(defaultValue)) {
-            throw new DataException("Notation '" + context().entryName() + "': the value '" + value + "' of setting '" + setting
-                    + "' is not supported yet. Remove the setting or set it to '" + defaultValue + "'.");
         }
     }
 
@@ -135,7 +128,7 @@ public class ProtobufNotation extends BaseNotation {
                 && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier && !protobufSupplier.writesNestedMessages()) {
             throw new DataException("Notation " + entryName() + " can not write the nested message " + descriptor.getFullName()
                     + " as the " + (isKey ? "key" : "value") + " of a record, because the Apicurio wire format holds only the simple message name."
-                    + " Use a message that is not nested");
+                    + " Use a message that is not nested, or set wireFormat to confluent");
         }
     }
 

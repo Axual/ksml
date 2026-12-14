@@ -35,7 +35,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Reads the Apicurio wire format: the magic byte {@code 00}, a 4-byte content id (big endian), then the type ref (a
- * varint length and an Apicurio {@code Ref} message with the simple message name), then the message.
+ * varint length and an Apicurio {@code Ref} message with the simple message name), then the message. With the Confluent
+ * wire format the message indexes come after the content id instead of the type ref.
  *
  * <p>The schema id in a Kafka header, an 8-byte id and a global id are not supported.</p>
  */
@@ -47,12 +48,22 @@ public final class ApicurioProtobufHeaderReader implements ProtobufHeaderReader 
             + SerdeConfig.SEND_TYPE_REF + "=false or " + SerdeConfig.SEND_INDEXES + "=true.";
 
     private final String where;
+    private final boolean messageIndexes;
 
     /**
      * @param isKey whether the reader is for record keys
      */
     public ApicurioProtobufHeaderReader(boolean isKey) {
+        this(isKey, false);
+    }
+
+    /**
+     * @param isKey          whether the reader is for record keys
+     * @param messageIndexes whether the records have message indexes (the Confluent wire format) instead of a type ref
+     */
+    public ApicurioProtobufHeaderReader(boolean isKey, boolean messageIndexes) {
         this.where = isKey ? "record key" : "record value";
+        this.messageIndexes = messageIndexes;
     }
 
     @Override
@@ -66,6 +77,10 @@ public final class ApicurioProtobufHeaderReader implements ProtobufHeaderReader 
         if (id == 0) {
             throw cursor.error("the 4-byte content id is 0, but Apicurio ids start at 1. The record probably has an 8-byte id; "
                     + "the producer must use " + PRODUCER_SETTINGS + ".");
+        }
+        if (messageIndexes) {
+            final var indexes = cursor.readMessageIndexes();
+            return new ProtobufRecordHeader(Integer.toUnsignedLong(id), null, null, indexes, cursor.position(), cursor.remaining());
         }
         final var name = readRef(cursor);
         return new ProtobufRecordHeader(Integer.toUnsignedLong(id), null, name, null, cursor.position(), cursor.remaining());

@@ -68,7 +68,6 @@ import static org.awaitility.Awaitility.await;
 class SchemaIdHeadersIT {
     private static final String INPUT = "schema_id_headers_input";
     private static final String APICURIO_AVRO = "schema_id_headers_apicurio_avro";
-    private static final String APICURIO_AVRO_HEADERS = "schema_id_headers_apicurio_avro_headers";
     private static final String APICURIO_JSONSCHEMA = "schema_id_headers_apicurio_jsonschema";
     private static final String APICURIO_PROTOBUF = "schema_id_headers_apicurio_protobuf";
     private static final String CONFLUENT_AVRO = "schema_id_headers_confluent_avro";
@@ -78,7 +77,7 @@ class SchemaIdHeadersIT {
             .withKsmlFiles("/schema-id-headers", "processor.yaml", "Reading.avsc", "Reading.json", "Reading.proto")
             .withKafka(SharedKsmlInfra.kafka())
             .withApicurioAndConfluentRegistry(SharedKsmlInfra.schemaRegistry())
-            .withTopics(INPUT, APICURIO_AVRO, APICURIO_AVRO_HEADERS, APICURIO_JSONSCHEMA, APICURIO_PROTOBUF, CONFLUENT_AVRO)
+            .withTopics(INPUT, APICURIO_AVRO, APICURIO_JSONSCHEMA, APICURIO_PROTOBUF, CONFLUENT_AVRO)
             .withSetupCallback(container -> registerJsonSchema())
             .dependsOn(SharedKsmlInfra.kafka(), SharedKsmlInfra.schemaRegistry());
 
@@ -105,15 +104,6 @@ class SchemaIdHeadersIT {
     void apicurioAvroReaderWithHeadersReadsTheNewSchema() {
         final var rec = readOne(APICURIO_AVRO);
         assertThat(headerNames(rec)).containsExactly("traceparent");
-        assertThat(String.valueOf(apicurioReader(new AvroKafkaDeserializer<>(), rec))).contains("\"value\": \"42\"");
-    }
-
-    @Test
-    void apicurioAvroWithHeadersWritesExactlyOneIdHeader() {
-        final var rec = readOne(APICURIO_AVRO_HEADERS);
-        final var apicurioHeaders = headerNames(rec).stream().filter(name -> name.startsWith("apicurio.")).toList();
-        assertThat(apicurioHeaders).isNotEmpty().doesNotHaveDuplicates();
-        assertThat(headerNames(rec)).contains("traceparent");
         assertThat(String.valueOf(apicurioReader(new AvroKafkaDeserializer<>(), rec))).contains("\"value\": \"42\"");
     }
 

@@ -209,7 +209,7 @@ public final class ProtobufWriterSchemaCheck {
         }
         if (writer == null) {
             return difference(topic, id, "the schema has no message " + (header.messageName() != null ? header.messageName() : "with the indexes " + header.messageIndexes())
-                    + ", but the stream reads message " + local.getFullName());
+                    + ", but the stream reads message " + local.getFullName() + withHint());
         }
         final var result = ProtobufWriterSchemaCompare.compare(writer, local);
         if (result.newFields()) {
@@ -234,7 +234,7 @@ public final class ProtobufWriterSchemaCheck {
     private Outcome fetchFailed(String topic, long id, RuntimeException error) {
         final var notFound = RegistryCallGuard.findCause(error, RecordSchemaException.class);
         if (notFound != null) {
-            return new Outcome(new Failure(ProtobufSerde.REASON_REGISTRY, notFound.getMessage()), later());
+            return new Outcome(new Failure(ProtobufSerde.REASON_REGISTRY, notFound.getMessage() + withHint()), later());
         }
         final var unreachable = RegistryCallGuard.findCause(error, SchemaRegistryUnreachableException.class);
         if (unreachable != null) {
@@ -246,6 +246,11 @@ public final class ProtobufWriterSchemaCheck {
         log.warn("Notation {}: KSML can not compare schema id {} on topic {} with the local schema, and reads with the local schema: {}",
                 entryName, id, topic, error.getMessage());
         return forever(null);
+    }
+
+    private String withHint() {
+        final var hint = schemas.unknownIdHint();
+        return hint != null ? ". " + hint : "";
     }
 
     private static Outcome forever(Failure failure) {

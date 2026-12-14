@@ -31,6 +31,7 @@ import java.util.Map;
 import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceCase.evolution;
 import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceCase.of;
 import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceFlavour.APICURIO;
+import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceFlavour.APICURIO_CONFLUENT_WIRE;
 import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceFlavour.CONFLUENT;
 
 /**
@@ -87,6 +88,7 @@ final class ConformanceCases {
                 // Writing a nested message needs the Confluent wire format, which has a message index
                 of("nested message as record type", "nested", "Nested.Inner", """
                         {"name":"n","level":"HIGH"}""")
+                        .expect(APICURIO_CONFLUENT_WIRE, Expect.works("{'level': 'HIGH', 'name': 'n'}"))
                         .expect(APICURIO, Expect.startup("nested message"))
                         .expect(CONFLUENT, Expect.works("{'level': 'HIGH', 'name': 'n'}")),
                 of("oneofs", "oneofs", "Oneofs", """

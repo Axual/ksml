@@ -36,4 +36,12 @@ public interface ProtobufWriterSchemas {
      * @throws RuntimeException          when the registry call fails
      */
     Descriptor message(ProtobufRecordHeader header, String local);
+
+    /**
+     * @return a hint for a schema id that the registry does not know, or whose schema has no matching message;
+     * null when there is none
+     */
+    default String unknownIdHint() {
+        return null;
+    }
 }

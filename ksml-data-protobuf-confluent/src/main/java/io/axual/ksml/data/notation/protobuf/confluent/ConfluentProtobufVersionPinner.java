@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf.confluent;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Message;
 import io.axual.ksml.data.exception.DataException;
+import io.axual.ksml.data.notation.protobuf.ProtobufMessageIndexes;
 import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinner;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
@@ -137,6 +138,20 @@ final class ConfluentProtobufVersionPinner extends ProtobufVersionPinner<String>
         } catch (RuntimeException e) {
             throw new DataException("Schema id " + version.id() + " can not be parsed: " + e.getMessage(), e);
         }
+    }
+
+    @Override
+    protected String indexMismatch(String subject, RegisteredVersion version, String fullName) throws Exception {
+        if (!(client.getSchemaBySubjectAndId(subject, (int) version.id()) instanceof ProtobufSchema schema)) return null;
+        // As the serializer and a Confluent reader do, so a wrong index stops KSML before the first record
+        final var indexes = schema.toMessageIndexes(fullName, false);
+        String found;
+        try {
+            found = schema.toMessageName(indexes);
+        } catch (IllegalArgumentException _) {
+            found = null;
+        }
+        return fullName.equals(found) ? null : ProtobufMessageIndexes.mismatchText(fullName, indexes.indexes(), found);
     }
 
     @Override

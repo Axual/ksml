@@ -118,7 +118,7 @@ class ApicurioProtobufVersionPinnerTest {
     }
 
     private ApicurioProtobufVersionPinner pinner(Object... keysAndValues) {
-        return ApicurioProtobufVersionPinner.create("my_protobuf", client, lister, configs(keysAndValues));
+        return ApicurioProtobufVersionPinner.create("my_protobuf", client, lister, configs(keysAndValues), false);
     }
 
     private static DynamicMessage sensor() {
@@ -133,8 +133,8 @@ class ApicurioProtobufVersionPinnerTest {
         assertThat(pinner("apicurio.registry.auto-register", true)).isNull();
         assertThat(pinner("apicurio.registry.find-latest", true)).isNull();
         assertThat(pinner("apicurio.registry.artifact.version", "3")).isNull();
-        assertThat(ApicurioProtobufVersionPinner.create("my_protobuf", client, null, configs())).isNull();
-        assertThat(ApicurioProtobufVersionPinner.create("my_protobuf", null, lister, configs())).isNull();
+        assertThat(ApicurioProtobufVersionPinner.create("my_protobuf", client, null, configs(), false)).isNull();
+        assertThat(ApicurioProtobufVersionPinner.create("my_protobuf", null, lister, configs(), false)).isNull();
         assertThat(pinner()).isNotNull();
     }
 
@@ -157,6 +157,59 @@ class ApicurioProtobufVersionPinnerTest {
             assertThat(read.getField(read.getDescriptorForType().findFieldByName("id"))).isEqualTo("s1");
             assertThat(read.getField(read.getDescriptorForType().findFieldByName("value"))).isEqualTo(7L);
         }
+    }
+
+    @Test
+    void writesTheFirstMessageAsTheSingleByteZeroWithTheConfluentWireFormat() throws Exception {
+        register(V1);
+
+        final var bytes = ApicurioProtobufVersionPinner.create("my_protobuf", client, lister, configs(), true)
+                .pin("sensors", false, LOCAL).serializer().serialize("sensors", sensor());
+
+        assertThat(ByteBuffer.wrap(bytes, 1, 4).getInt()).isEqualTo(11);
+        assertThat(bytes[5]).isZero();
+        assertThat(DynamicMessage.parseFrom(LOCAL, java.util.Arrays.copyOfRange(bytes, 6, bytes.length))).isEqualTo(sensor());
+    }
+
+    @Test
+    void writesTheIndexesOfANestedMessageWithTheConfluentWireFormat() throws Exception {
+        final var schema = """
+                syntax = "proto3";
+                package pp.apicurio;
+                message Other { string id = 1; }
+                message Outer { message Line { string sku = 1; } }
+                """;
+        register(schema);
+        final var line = ProtoFileParser.parse(Map.of("outer.proto", schema), "outer.proto").findMessageTypeByName("Outer").findNestedTypeByName("Line");
+        final var message = DynamicMessage.newBuilder(line).setField(line.findFieldByName("sku"), "k1").build();
+
+        final var bytes = ApicurioProtobufVersionPinner.create("my_protobuf", client, lister, configs(), true)
+                .pin("sensors", false, line).serializer().serialize("sensors", message);
+
+        // [1, 0]: a zigzag count of 2, then the zigzag indexes 1 and 0
+        assertThat(java.util.Arrays.copyOfRange(bytes, 5, 8)).containsExactly(0x04, 0x02, 0x00);
+        assertThat(DynamicMessage.parseFrom(line, java.util.Arrays.copyOfRange(bytes, 8, bytes.length))).isEqualTo(message);
+    }
+
+    @Test
+    void stopsWhenAReaderFindsAnotherMessageAtTheIndexes() {
+        final var schema = """
+                syntax = "proto3";
+                package Order;
+                message Item { string sku = 1; }
+                message Order { string id = 1; }
+                """;
+        register(schema);
+        final var item = ProtoFileParser.parse(Map.of("order.proto", schema), "order.proto").findMessageTypeByName("Item");
+        final var confluent = ApicurioProtobufVersionPinner.create("my_protobuf", client, lister, configs(), true);
+
+        assertThatThrownBy(() -> confluent.pin("sensors", false, item))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation my_protobuf can not write the value of a record to topic sensors")
+                .hasMessageContaining("in version 1 (schema id 11) of artifact 'sensors-value' in group 'default'")
+                .hasMessageContaining("the serializer writes the message indexes [1] for message Order.Item, but a reader finds message Order.Order");
+        // The Apicurio wire format writes the name, so it has no such problem
+        assertThat(pinner().pin("sensors", false, item).version().id()).isEqualTo(11L);
     }
 
     @Test

@@ -28,6 +28,7 @@ import io.apicurio.registry.serde.avro.AvroKafkaSerializer;
 import io.apicurio.registry.serde.config.SerdeConfig;
 import io.apicurio.registry.serde.kafka.config.KafkaSerdeConfig;
 import io.apicurio.registry.serde.strategy.TopicIdStrategy;
+import io.axual.ksml.data.notation.apicurio.MagicByteCheckingDeserializer;
 import io.axual.ksml.data.notation.avro.AvroSerdeSupplier;
 import io.axual.ksml.data.serde.ConfigInjectionSerde;
 import io.axual.ksml.data.type.DataType;
@@ -58,7 +59,8 @@ public class ApicurioAvroSerdeSupplier implements AvroSerdeSupplier {
         ApicurioAvroSerde(RegistryClientFacade registryClient) {
             super(Serdes.serdeFrom(
                     registryClient != null ? new AvroKafkaSerializer<>(registryClient) : new AvroKafkaSerializer<>(),
-                    registryClient != null ? new AvroKafkaDeserializer<>(registryClient) : new AvroKafkaDeserializer<>()));
+                    new MagicByteCheckingDeserializer("Avro",
+                            registryClient != null ? new AvroKafkaDeserializer<>(registryClient) : new AvroKafkaDeserializer<>())));
         }
 
         // Delegate constructor, used by tests to verify the injected defaults without a real Apicurio serde.
@@ -68,14 +70,11 @@ public class ApicurioAvroSerdeSupplier implements AvroSerdeSupplier {
 
         @Override
         protected Map<String, Object> modifyConfigs(Map<String, Object> configs, boolean isKey) {
-            if (configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, false) == Boolean.FALSE ||
-                    configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, "false").equals("false")) {
-                // Encode the schema id in the payload in the Confluent-compatible way.
-                configs.putIfAbsent(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, TopicIdStrategy.class.getCanonicalName());
-                configs.putIfAbsent(KafkaSerdeConfig.ENABLE_HEADERS, false);
-                configs.putIfAbsent(SerdeConfig.USE_ID, "contentId");
-                configs.putIfAbsent(SerdeConfig.ID_HANDLER, Default4ByteIdHandler.class.getCanonicalName());
-            }
+            // The schema id goes in the value as a 4-byte content id; the provider stops on other settings.
+            configs.putIfAbsent(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, TopicIdStrategy.class.getCanonicalName());
+            configs.putIfAbsent(KafkaSerdeConfig.ENABLE_HEADERS, false);
+            configs.putIfAbsent(SerdeConfig.USE_ID, "contentId");
+            configs.putIfAbsent(SerdeConfig.ID_HANDLER, Default4ByteIdHandler.class.getCanonicalName());
             // Resolve pre-registered artifacts by coordinates instead of by content (issue #290).
             configs.putIfAbsent(SchemaResolverConfig.FIND_LATEST_ARTIFACT, true);
             return configs;

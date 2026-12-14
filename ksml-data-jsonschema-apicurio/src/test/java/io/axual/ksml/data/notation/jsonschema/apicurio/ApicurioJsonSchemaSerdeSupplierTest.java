@@ -26,7 +26,9 @@ import io.apicurio.registry.serde.Default4ByteIdHandler;
 import io.apicurio.registry.serde.config.SerdeConfig;
 import io.apicurio.registry.serde.kafka.config.KafkaSerdeConfig;
 import io.apicurio.registry.serde.strategy.TopicIdStrategy;
+import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.type.StructType;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.common.serialization.Serializer;
@@ -38,6 +40,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -51,6 +54,18 @@ class ApicurioJsonSchemaSerdeSupplierTest {
         assertThat(serde).isNotNull();
         assertThat(serde.serializer()).isNotNull();
         assertThat(serde.deserializer()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("A record without the magic byte fails with the producer settings to change")
+    void recordWithoutMagicByteFails() {
+        final var deserializer = new ApicurioJsonSchemaSerdeSupplier(mock(RegistryClientFacade.class)).get(new StructType(), false).deserializer();
+        final var headers = new RecordHeaders();
+        final var data = new byte[]{2, 6};
+        assertThatThrownBy(() -> deserializer.deserialize("topic", headers, data))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("not the magic byte 0x00")
+                .hasMessageContaining("apicurio.registry.headers.enabled=false");
     }
 
     @Test
@@ -87,15 +102,6 @@ class ApicurioJsonSchemaSerdeSupplierTest {
         final Map<String, Object> configs = new HashMap<>();
         configs.put(SerdeConfig.USE_ID, "globalId");
         assertThat(configureAndCapture(configs)).containsEntry(SerdeConfig.USE_ID, "globalId");
-    }
-
-    @Test
-    @DisplayName("When the user enables headers, the payload id config is not injected")
-    @SuppressWarnings("unchecked")
-    void headersEnabledSkipsPayloadIdConfig() {
-        final Map<String, Object> configs = new HashMap<>();
-        configs.put(KafkaSerdeConfig.ENABLE_HEADERS, true);
-        assertThat(configureAndCapture(configs)).doesNotContainKey(SerdeConfig.USE_ID);
     }
 
     @SuppressWarnings("unchecked")

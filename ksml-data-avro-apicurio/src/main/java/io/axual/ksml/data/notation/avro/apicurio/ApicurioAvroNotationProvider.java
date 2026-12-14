@@ -55,6 +55,7 @@ public class ApicurioAvroNotationProvider extends VendorNotationProvider {
     public Notation createNotation(NotationContext context) {
         final Map<String, Object> serdeConfigs = context != null ? MapUtil.stringKeys(context.serdeConfigs()) : new HashMap<>();
         ApicurioConfigChecks.rejectV2Configs(serdeConfigs);
+        ApicurioConfigChecks.requireIdInValue(context != null && context.entryName() != null ? context.entryName() : name(), serdeConfigs);
         final var clientConfig = new ResolvingClientConfig(serdeConfigs);
         final var srClient = this.registryClient != null ? registryClient : createSrClient(serdeConfigs);
         return new ApicurioAvroNotation(

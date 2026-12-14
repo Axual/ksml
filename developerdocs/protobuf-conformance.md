@@ -9,6 +9,11 @@ things:
 - the bytes that KSML writes, decoded with the descriptors that `protoc` made;
 - the schema that KSML registers, read back by the registry's own consumer.
 
+Each case runs three times: with `apicurio_protobuf`, with `apicurio_protobuf` and `wireFormat: confluent`,
+and with `confluent_protobuf`. A case that sets no own result for `wireFormat: confluent` expects the result of
+`apicurio_protobuf`. Apicurio's own Java deserializer reads the message indexes of `wireFormat: confluent` but
+does not use them (Apicurio 3.3), so the suite reads these records with `IndexReadingApicurioDeserializer`.
+
 Some cases describe behaviour that `main` does not have yet. Such a case has a gap marker with the
 ticket that will fix it, so the suite stays green and still notices a fix or an unplanned change.
 

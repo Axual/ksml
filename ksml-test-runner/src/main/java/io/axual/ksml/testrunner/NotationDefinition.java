@@ -40,7 +40,7 @@ public record NotationDefinition(
         String type,
 
         @JsonSchema(yamlName = KSMLTestDSL.Notations.WIRE_FORMAT,
-                description = "Only for apicurio_protobuf: the wire format of the records. This version accepts only apicurio",
+                description = "Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. With confluent, KSML reads and writes message indexes after the schema id, as the Confluent clients do",
                 defaultValue = "apicurio", allowedValues = {"apicurio", "confluent"})
         String wireFormat,
 

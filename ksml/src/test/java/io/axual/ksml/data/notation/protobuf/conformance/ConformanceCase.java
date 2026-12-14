@@ -114,13 +114,18 @@ final class ConformanceCase {
         return this;
     }
 
+    /**
+     * Sets what a flavour does. An expectation for {@code apicurio_protobuf} also holds for its Confluent wire format,
+     * because both use the Apicurio serdes, unless the case sets one for that flavour itself.
+     */
     ConformanceCase expect(ConformanceFlavour flavour, Expect value) {
         design.put(flavour, value);
+        if (flavour == ConformanceFlavour.APICURIO) design.putIfAbsent(ConformanceFlavour.APICURIO_CONFLUENT_WIRE, value);
         return this;
     }
 
     /**
-     * Marks a gap for both flavours.
+     * Marks a gap for every flavour.
      *
      * @param ticket the Jira ticket that brings the design behaviour
      * @param today  what {@code main} does today
@@ -132,6 +137,7 @@ final class ConformanceCase {
 
     ConformanceCase gap(ConformanceFlavour flavour, String ticket, Expect today) {
         gaps.put(flavour, new Gap(ticket, today));
+        if (flavour == ConformanceFlavour.APICURIO) gaps.putIfAbsent(ConformanceFlavour.APICURIO_CONFLUENT_WIRE, new Gap(ticket, today));
         return this;
     }
 

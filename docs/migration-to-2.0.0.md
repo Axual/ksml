@@ -138,7 +138,17 @@ Good news: nothing to do here. The Apicurio notations (`apicurio_avro`, `apicuri
 
 KSML still sets the Apicurio serde options explicitly (now using the Apicurio v3 config keys) so the format is pinned by KSML rather than left to Apicurio's defaults: the schema id is a 4-byte content id in the message payload, headers are off. We verified this on KSML 2.0.0 for all three notations: the message value starts with a `0x00` magic byte, then a 4-byte schema id, then the payload, and no schema id is written into Kafka headers. So existing topics keep working and you do not need to reprocess them.
 
-If you deliberately want the header-based id format instead, set `apicurio.registry.headers.enabled: true` in the notation config; KSML only applies the payload-id defaults when headers are off, and your own settings always win. This does not work for `apicurio_protobuf` streams with a local `.proto` schema: KSML reads those records itself and needs the id in the record. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
+### Apicurio schema ids are read from the record value
+
+Breaking change. KSML 2.0 reads and writes the Apicurio schema id only in the record value, as a 4-byte content id. This is the format that Axual's own services, such as the Rest Proxy and Topic Browse, can read. KSML stops at startup when an Apicurio notation (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) sets one of these in its `config`:
+
+* `apicurio.registry.headers.enabled: true`, which puts the schema id in a Kafka header.
+* An `apicurio.registry.id-handler` other than `io.apicurio.registry.serde.Default4ByteIdHandler`, such as the 8-byte handler.
+* An `apicurio.registry.use-id` other than `contentId`, such as `globalId`.
+
+Remove the setting. If an app wrote header mode in 1.x, its readers must now read the id from the value.
+
+A record without the magic byte `0x00`, for example of an Apicurio 2 producer with its defaults or of an Apicurio 3 producer with headers on, fails and follows `errorHandling.consume`. The error names the producer settings to change: `apicurio.registry.headers.enabled=false`, `apicurio.registry.use-id=contentId` and `io.apicurio.registry.serde.Default4ByteIdHandler` for `apicurio.registry.id-handler`. The Confluent header `__value_schema_id` keeps working with the Confluent notations.
 
 ### Resolving pre-registered schemas (issue #290)
 
@@ -192,7 +202,7 @@ Kafka Streams writes some internal topics and stores without a KSML step before 
 
 ## Protobuf records are read with the local schema
 
-Breaking change. When a stream has a Protobuf type with a local `.proto` schema, for example `valueType: protobuf:sensor_data`, KSML now reads its keys and values itself, with the message of that schema. A read calls the schema registry only once per schema id, to check the schema of the producer (see [Protobuf records written with another schema are checked](#protobuf-records-written-with-another-schema-are-checked)). With `apicurio_protobuf`, KSML reads the Apicurio format: the magic byte `0x00`, the 4-byte content id, the message name, then the message. These records now fail:
+Breaking change. When a stream has a Protobuf type with a local `.proto` schema, for example `valueType: protobuf:sensor_data`, KSML now reads its keys and values itself, with the message of that schema. A read calls the schema registry only once per schema id, to check the schema of the producer (see [Protobuf records written with another schema are checked](#protobuf-records-written-with-another-schema-are-checked)). With `apicurio_protobuf`, KSML reads the Apicurio format: the magic byte `0x00`, the 4-byte content id, the message name (or the message indexes with `wireFormat: confluent`), then the message. These records now fail:
 
 * A record without the magic byte, for example one that has its schema id in a Kafka header (`apicurio.registry.headers.enabled: true`).
 * A record with an 8-byte id or a global id. The producer must use `apicurio.registry.headers.enabled=false`, `apicurio.registry.use-id=contentId` and the `Default4ByteIdHandler`, which are the settings that KSML itself uses.
@@ -200,7 +210,7 @@ Breaking change. When a stream has a Protobuf type with a local `.proto` schema,
 
 KSML counts each of these records in the Prometheus counter `ksml_protobuf_errors_total` with the labels `topic`, `direction` (`read`) and `reason` (`header`, or `parse` when the message does not parse). What happens next follows `errorHandling.consume`.
 
-The Confluent module reads the Confluent format in the same way, with the schema id in the record or in the Kafka header `__value_schema_id` or `__key_schema_id`. The KSML runner does not have the notation type `confluent_protobuf` yet, as in 1.x.
+The Confluent module reads the Confluent format in the same way, with the schema id in the record or in the Kafka header `__value_schema_id` or `__key_schema_id`. The KSML runner now has the notation type `confluent_protobuf`.
 
 ### Protobuf records are written with stricter checks
 
@@ -223,7 +233,7 @@ Breaking change. These definitions now stop KSML at startup:
 
 * A stream of one Protobuf message written to a topic of another Protobuf message, also when both have the same fields, because field numbers and types can differ. Change the value with `convertValue` or a Python function first.
 * A `union` of two Protobuf message types, because the bytes of a record do not say which message they hold. Use one message with a `oneof`.
-* A nested message, such as `Order.Item`, written to a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested.
+* A nested message, such as `Order.Item`, written to a topic with `apicurio_protobuf`, because the Apicurio format holds only the simple message name. Use a message that is not nested, or set `wireFormat: confluent` on the notation.
 
 ### A oneof shows under the names of its members
 
@@ -309,7 +319,7 @@ Java code that uses the Confluent Protobuf module gets `http.read.timeout.ms` an
 Breaking change. This applies when a Protobuf notation may not register schemas and does not pick the version in another way:
 
 * `apicurio_protobuf` with `apicurio.registry.auto-register: false` (the default), without `apicurio.registry.find-latest: true` and without `apicurio.registry.artifact.version`.
-* `confluent_protobuf`, in Java code that uses the Confluent Protobuf module, with `auto.register.schemas: false`, without `use.latest.version`, `use.schema.id`, `use.schema.guid` and `use.latest.with.metadata`.
+* `confluent_protobuf`, with `auto.register.schemas: false`, without `use.latest.version`, `use.schema.id`, `use.schema.guid` and `use.latest.with.metadata`.
 
 KSML now reads the registered versions of the subject of each output topic at startup. It writes the id of the newest version that has the shape of its local message. Before, the serializer looked the schema up by its text, and failed when the owner had registered another text. With `find-latest: true` nothing changes: KSML still writes the id of the newest version.
 
@@ -325,7 +335,6 @@ Breaking change. Before, KSML read every Protobuf record with the `.proto` of th
 ### Protobuf parts that are not in this version yet
 
 * A `uint64` value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.
-* The Confluent wire format: `wireFormat: confluent` stops KSML at startup.
 
 ### The Helm chart mounts an in-memory `/tmp`
 
