@@ -315,8 +315,7 @@ public final class ProtobufMessageMapper {
             final var builder = DynamicMessage.newBuilder(descriptor);
             for (final var field : descriptor.getFields()) {
                 final var fieldValue = values.get(field);
-                if (!isSet(fieldValue) && !writesNull(field, fieldValue, values)) continue;
-                if (isUnsetWrapper(field, fieldValue)) continue;
+                if (!isSet(fieldValue) && !writesNull(field, fieldValue, values) || isUnsetWrapper(field, fieldValue)) continue;
                 final var fieldPath = path(path, field.getName());
                 final var fieldPattern = pattern != null ? path(pattern, field.getName()) : null;
                 if (field.isMapField()) {
