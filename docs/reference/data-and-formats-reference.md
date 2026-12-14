@@ -965,6 +965,24 @@ set is not in the record, so read a member with `value.get("text")`, which gives
 A whole number written to a `float` or `double` field is rounded when the field can not hold it exactly. For example,
 `9007199254740993` becomes `9007199254740992` in a `double` field.
 
+The Google well-known types show in Python as plain values, like in the JSON form of Protobuf. Python can write them
+in the same form:
+
+| Type | Python reads | Python may write |
+|---|---|---|
+| `Int32Value`, `Int64Value`, `UInt32Value`, `UInt64Value`, `DoubleValue`, `FloatValue`, `BoolValue`, `StringValue`, `BytesValue` | The value, such as `5` or `"hi"`. A field that is not set is not in the dict | The value, `None` for not set, or `{"value": 5}`. `0` is written as a set field |
+| `Struct` | A dict, such as `{"a": 1.0, "b": [True, None]}` | A dict |
+| `Value` | One value: `None`, a `bool`, a `float`, a `str`, a dict or a list | The same. `None` is written as `null_value` |
+| `ListValue` | A list, such as `[1.0, "a"]` | A list |
+| `Timestamp` | A dict, such as `{"seconds": 1767225600, "nanos": 0}` | The dict, or a text such as `"2026-01-01T00:00:00Z"` |
+| `Duration` | A dict, such as `{"seconds": 1, "nanos": 500000000}` | The dict, or a text such as `"1.5s"` |
+| `Any`, `FieldMask`, `Empty` | A dict with the fields of the message, such as `{"paths": ["a.b"]}` for a `FieldMask` | The same |
+
+A `Struct`, `Value` or `ListValue` holds every number as a `float`, so `1` reads back as `1.0`. An `int` that a
+`float` can not hold exactly, such as `2**53 + 1`, fails the record. A dict with the key `fields` is written as a
+`Struct` with the key `fields`, not as the inner form of a `Struct`. A `Timestamp` and a `Duration` stay a dict, because
+a Python `datetime` holds only microseconds and would lose the nanoseconds.
+
 #### Fields that the .proto does not have
 
 A producer can write a record with a newer schema that has more fields than the `.proto` of the stream. KSML keeps

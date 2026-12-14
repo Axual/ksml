@@ -127,6 +127,29 @@ KSML SHALL NOT change the type of a value before it writes it to a Protobuf fiel
 - **WHEN** a Python function returns the string `"not base64!"` for a `bytes` field
 - **THEN** the write fails
 
+### Requirement: Well-known types are plain values
+When KSML reads a Protobuf message, a field of a wrapper type (`DoubleValue`, `FloatValue`, `Int64Value`, `UInt64Value`, `Int32Value`, `UInt32Value`, `BoolValue`, `StringValue`, `BytesValue`) SHALL be its value, and SHALL NOT be in the struct when it is not set. A `Struct` SHALL be a map, a `Value` one value, and a `ListValue` a list, with every number as a double and `null_value` as null. `Timestamp`, `Duration`, `Any`, `FieldMask` and `Empty` SHALL stay structs of their fields. On write, a wrapper field SHALL take its value, null for not set, or a struct with the field `value`; a 0 SHALL be written as a set wrapper. A `Struct`, `Value` or `ListValue` field SHALL take the same form as it is read in; a null that is present for a `Value` field SHALL be written as `null_value`, and an integer that a double can not hold exactly SHALL fail the record. A `Timestamp` field SHALL also take an RFC 3339 text, and a `Duration` field a text such as `1.5s`; other text SHALL fail the record.
+
+#### Scenario: Wrapper read
+- **WHEN** KSML reads a message whose `Int64Value` field holds 5
+- **THEN** Python sees `5` for the field
+
+#### Scenario: Wrapper set to 0
+- **WHEN** a Python function returns `0` for an `Int64Value` field
+- **THEN** KSML writes the wrapper as set, and a reader sees `0`, not a missing field
+
+#### Scenario: Struct read and write
+- **WHEN** a Python function returns `{"a": 1, "b": [True, None]}` for a `Struct` field
+- **THEN** KSML writes the `Struct`, and reads it back as `{"a": 1.0, "b": [True, None]}`
+
+#### Scenario: Integer that a double can not hold
+- **WHEN** a Python function returns `{"n": 2**53 + 1}` for a `Struct` field
+- **THEN** the write fails with an error that names the field path
+
+#### Scenario: Timestamp from text
+- **WHEN** a Python function returns `"2026-11-28T10:00:00.5Z"` for a `Timestamp` field
+- **THEN** KSML writes the seconds and 500000000 nanos
+
 ### Requirement: Each member of a oneof is a field
 A `oneof` SHALL show in KSML data as one field for each of its members, under the name of the member. A member that is not set SHALL NOT be in the dict that Python gets. A write with two set members of one `oneof` SHALL fail.
 

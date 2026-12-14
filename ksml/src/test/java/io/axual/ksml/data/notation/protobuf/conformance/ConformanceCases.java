@@ -39,7 +39,6 @@ import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceFlavou
  */
 final class ConformanceCases {
     static final String UINT64 = "AXPD-12714";
-    static final String PYTHON_VIEW = "AXPD-12715";
     static final String SCHEMA_FROM_SUBJECT = "AXPD-12725";
     static final String REGISTERED_OPTIONS = "AXPD-13015";
 
@@ -109,8 +108,7 @@ final class ConformanceCases {
                         .expect(APICURIO, Expect.works("{'plain': 5, 'text': ''}").withoutConsumer(APICURIO_OPTIONAL)),
                 of("imports and well-known types", "imports", "Order", """
                         {"id":"o1","total":{"currency":"EUR","cents":"100"},"created":"2026-01-01T00:00:00Z","timeout":"3.500s","retries":"0","note":"hi","attributes":{"a":1,"b":[true,null]}}""")
-                        .expect(Expect.works("{'attributes': {'a': 1.0, 'b': [True, None]}, 'created': {'nanos': 0, 'seconds': 1767225600}, 'id': 'o1', 'note': 'hi', 'retries': 0, 'timeout': {'nanos': 500000000, 'seconds': 3}, 'total': {'cents': 100, 'currency': 'EUR'}}"))
-                        .gap(PYTHON_VIEW, Expect.works("{'attributes': {'fields': {'a': {'number_value': 1.0}, 'b': {'list_value': {'values': [{'bool_value': True}, {'null_value': 'NULL_VALUE'}]}}}}, 'created': {'nanos': 0, 'seconds': 1767225600}, 'id': 'o1', 'note': {'value': 'hi'}, 'retries': {'value': 0}, 'timeout': {'nanos': 500000000, 'seconds': 3}, 'total': {'cents': 100, 'currency': 'EUR'}}")),
+                        .expect(Expect.works("{'attributes': {'a': 1.0, 'b': [True, None]}, 'created': {'nanos': 0, 'seconds': 1767225600}, 'id': 'o1', 'note': 'hi', 'retries': 0, 'timeout': {'nanos': 500000000, 'seconds': 3}, 'total': {'cents': 100, 'currency': 'EUR'}}")),
                 of("well-known types not set", "imports", "Order", """
                         {"id":"o1"}""")
                         .expect(Expect.works("{'id': 'o1'}")),
@@ -200,8 +198,84 @@ final class ConformanceCases {
                         .settings(Map.of(NotationSettings.EXTRA_FIELDS, "drop"))
                         .python("str(value['i32'])")
                         .output("{**value, 'nope': 1}")
-                        .expect(Expect.works("0").withOutput(Output.reader("{}")))
+                        .expect(Expect.works("0").withOutput(Output.reader("{}"))),
+                of("all well-known types", "wellknown", "WellKnown", """
+                        {"d":1.5,"f":0.5,"i64":"5","u64":"7","i32":0,"u32":3,"b":false,"s":"x","by":"AQ==","attrs":{"a":"t","n":[1,null]},"v":null,"list":[1,"a"],"at":"2026-01-01T00:00:00.5Z","took":"1.5s","mask":"a.b","nothing":{},"counts":["1","2"],"values":[null,true]}""")
+                        .expect(Expect.works("{'at': {'nanos': 500000000, 'seconds': 1767225600}, 'attrs': {'a': 't', 'n': [1.0, None]}, 'b': False, 'by': b'\\x01', 'counts': [1, 2], 'd': 1.5, 'f': 0.5, 'i32': 0, 'i64': 5, 'list': [1.0, 'a'], 'mask': {'paths': ['a.b']}, 'nothing': {}, 's': 'x', 'took': {'nanos': 500000000, 'seconds': 1}, 'u32': 3, 'u64': 7, 'v': None, 'values': [None, True]}")),
+                of("well-known types from Python", "wellknown", "WellKnown", "{}")
+                        .output("{**value, 'i64': 0, 's': 'hi', 'b': False, 'attrs': {'n': 1, 'l': [None, 'x']}, 'v': None, 'list': [True], 'at': '2026-11-28T10:00:00.5Z', 'took': '-1.5s', 'values': [1, None]}")
+                        .expect(Expect.works("{'counts': [], 'values': []}").withOutput(Output.reader("""
+                                {"i64":"0","s":"hi","b":false,"attrs":{"n":1,"l":[null,"x"]},"v":null,"list":[true],"at":"2026-11-28T10:00:00.500Z","took":"-1.500s","values":[1,null]}"""))),
+                of("wrapper from Python in the old dict form", "wellknown", "WellKnown", "{}")
+                        .output("{**value, 'i64': {'value': 3}}")
+                        .expect(Expect.works("{'counts': [], 'values': []}").withOutput(Output.reader("""
+                                {"i64":"3"}"""))),
+                of("integer above 2^53 in a Struct from Python", "wellknown", "WellKnown", "{}")
+                        .output("{**value, 'attrs': {'n': 2**53 + 1}}")
+                        .expect(Expect.fails("attrs[n]")),
+                of("Timestamp from Python text that is not a time", "wellknown", "WellKnown", "{}")
+                        .output("{**value, 'at': 'yesterday'}")
+                        .expect(Expect.fails("field 'at'")),
+                // One strict value rule: a value of the wrong type fails and names the field
+                strict("int32 from a division", "{**value, 'i32': 7 / 2}", "field 'i32'"),
+                strict("int32 from a float with no fraction", "{**value, 'i32': 3.0}", "field 'i32'"),
+                strict("int32 from text", "{**value, 'i32': '5'}", "field 'i32'"),
+                strict("int32 from a bool", "{**value, 'i32': True}", "field 'i32'"),
+                strict("string from a number", "{**value, 's': 5}", "field 's'"),
+                strict("string from a dict", "{**value, 's': {'a': 1}}", "field 's'"),
+                strict("string from bytes", "{**value, 's': b'abc'}", "field 's'"),
+                strict("bool from text", "{**value, 'b': 'true'}", "field 'b'"),
+                strict("float out of range", "{**value, 'f': 1e40}", "field 'f'"),
+                of("float that loses precision from Python", "scalars3", "Scalars3", "{}")
+                        .python("str(value['f'])")
+                        .output("{**value, 'f': 16777217}")
+                        .expect(Expect.works("0.0").withOutput(Output.reader("""
+                                {"f":16777216}"""))),
+                of("None in a list of messages from Python", "nested", "Nested", "{}")
+                        .python("str(value['inners'])")
+                        .output("{**value, 'inners': [None]}")
+                        .expect(Expect.fails("inners")),
+                of("None in a list of numbers from Python", "scalars2", "Scalars2", """
+                        {"id":"a"}""")
+                        .python("str(value['values'])")
+                        .output("{**value, 'values': [1, None]}")
+                        .expect(Expect.fails("values")),
+                of("unknown enum name from Python", "nested", "Nested", "{}")
+                        .python("str(value['level'])")
+                        .output("{**value, 'level': 'HIGHEST'}")
+                        .expect(Expect.fails("level")),
+                of("fields set to zero from Python", "optional3", "Optional3", """
+                        {"plain":5}""")
+                        .python("str(value['plain'])")
+                        .output("{**value, 'count': 0, 'flag': False, 'plain': 0}")
+                        .expect(CONFLUENT, Expect.works("5").withOutput(Output.reader("""
+                                {"count":0,"flag":false}""")))
+                        .expect(APICURIO, Expect.works("5").withOutput(Output.reader("""
+                                {"count":0,"flag":false}""")).withoutConsumer(APICURIO_OPTIONAL)),
+                of("None for optional fields from Python", "optional3", "Optional3", """
+                        {"plain":5,"count":1}""")
+                        .python("str(value['plain'])")
+                        .output("{**value, 'count': None, 'name': None}")
+                        .expect(CONFLUENT, Expect.works("5").withOutput(Output.reader("""
+                                {"plain":5}""")))
+                        .expect(APICURIO, Expect.works("5").withOutput(Output.reader("""
+                                {"plain":5}""")).withoutConsumer(APICURIO_OPTIONAL)),
+                of("oneof members of the same type from Python", "oneofs", "SameType", "{}")
+                        .python("str(sorted(k for k in value if not k.startswith('@')))")
+                        .output("{**value, 'work': {'city': 'c'}, 'second': 's'}")
+                        .expect(Expect.works("[]").withOutput(Output.reader("""
+                                {"work":{"city":"c"},"second":"s"}"""))),
+                of("two oneof members of the same type from Python", "oneofs", "SameType", "{}")
+                        .output("{**value, 'home': {'city': 'h'}, 'work': {'city': 'w'}}")
+                        .expect(Expect.fails("target"))
         );
+    }
+
+    /** A Python function returns a value of the wrong type for a Scalars3 field. */
+    private static ConformanceCase strict(String name, String output, String field) {
+        return of(name + " from Python", "scalars3", "Scalars3", "{}")
+                .output(output)
+                .expect(Expect.fails(field));
     }
 
     static List<ConformanceCase> schemaChanges() {
