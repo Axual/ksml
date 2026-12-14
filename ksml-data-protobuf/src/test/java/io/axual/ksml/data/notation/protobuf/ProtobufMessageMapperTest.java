@@ -38,11 +38,16 @@ import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.schema.DataSchema;
+import io.axual.ksml.data.schema.ListSchema;
+import io.axual.ksml.data.schema.StructSchema;
+import io.axual.ksml.data.schema.UnionSchema;
 import io.axual.ksml.data.util.HiddenKeys;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -341,6 +346,102 @@ class ProtobufMessageMapperTest {
         top.put("nmae", new DataString("typo"));
         assertThatThrownBy(() -> mapper.toMessage(top, MSG))
                 .hasMessage(ERROR + "Protobuf message pp.mapper.Msg has no fields [nmae]");
+    }
+
+    @Test
+    void dropsFieldsThatTheMessageDoesNotHaveWhenSetToDrop() {
+        final var warnings = new ArrayList<String>();
+        final var counted = new ArrayList<Map<String, String>>();
+        final var dropping = new ProtobufMessageMapper(new ProtobufDroppedExtraFields("protobuf_lenient",
+                (name, tags) -> counted.add(tags), () -> 0L, warnings::add));
+        final var inner = new DataStruct();
+        inner.put("v", new DataString("x"));
+        inner.put("w", new DataString("extra"));
+        final var struct = new DataStruct();
+        struct.put("name", new DataString("n"));
+        struct.put("cnt", new DataInteger(3));
+        struct.put("inner", inner);
+
+        final var message = dropping.toMessage(struct, MSG);
+        dropping.check(struct, MSG);
+
+        assertThat(message.getField(MSG.findFieldByName("name"))).isEqualTo("n");
+        assertThat(message.getUnknownFields().asMap()).isEmpty();
+        assertThat(warnings).containsExactly("Notation protobuf_lenient dropped the fields [cnt, inner.w], "
+                + "because Protobuf message pp.mapper.Msg does not have them (extraFields: drop)");
+        assertThat(counted).containsExactly(Map.of("target", "pp.mapper.Msg", "notation", "protobuf_lenient", "reason", "extra-field"));
+    }
+
+    @Test
+    void logsDroppedFieldsInListsAndMapsAsOnePatternWithoutIndexesOrKeys() {
+        final var order = ProtoFileParser.parse(Map.of("order.proto", """
+                syntax = "proto3";
+                package pp.order;
+                message Order { repeated Item items = 1; map<string, Item> by_customer = 2; }
+                message Item { string v = 1; }
+                """), "order.proto").findMessageTypeByName("Order");
+        final var warnings = new ArrayList<String>();
+        final var dropping = new ProtobufMessageMapper(new ProtobufDroppedExtraFields("protobuf_lenient",
+                (name, tags) -> { }, () -> 0L, warnings::add));
+
+        for (int size = 1; size <= 3; size++) {
+            final var items = new DataList();
+            final var byCustomer = new DataMap();
+            for (int i = 0; i < size; i++) {
+                final var item = new DataStruct();
+                item.put("v", new DataString("x"));
+                item.put("note", new DataString("extra"));
+                items.add(item);
+                byCustomer.put("cust-" + i, item);
+            }
+            final var struct = new DataStruct();
+            struct.put("items", items);
+            struct.put("by_customer", byCustomer);
+            final var message = dropping.toMessage(struct, order);
+            assertThat(message.getRepeatedFieldCount(order.findFieldByName("items"))).isEqualTo(size);
+            // An error keeps the full path
+            assertThatThrownBy(() -> mapper.toMessage(struct, order)).isInstanceOf(ProtobufWriteException.class)
+                    .hasMessage(ERROR + "Protobuf message pp.order.Order, field 'items[0]': message pp.order.Item has no fields [note]");
+        }
+
+        assertThat(warnings).containsExactly("Notation protobuf_lenient dropped the fields [items[].note, by_customer[].note], "
+                + "because Protobuf message pp.order.Order does not have them (extraFields: drop)");
+    }
+
+    @Test
+    void dropsANoneFieldThatTheMessageDoesNotHaveWithoutReportingIt() {
+        final var warnings = new ArrayList<String>();
+        final var counted = new ArrayList<Map<String, String>>();
+        final var dropping = new ProtobufMessageMapper(new ProtobufDroppedExtraFields("protobuf_lenient",
+                (name, tags) -> counted.add(tags), () -> 0L, warnings::add));
+        final var struct = new DataStruct();
+        struct.put("name", new DataString("n"));
+        struct.put("other", DataNull.INSTANCE);
+
+        final var message = dropping.toMessage(struct, MSG);
+
+        assertThat(message.getField(MSG.findFieldByName("name"))).isEqualTo("n");
+        assertThat(warnings).isEmpty();
+        assertThat(counted).isEmpty();
+        final var none = new DataStruct();
+        none.put("other", DataNull.INSTANCE);
+        assertThatThrownBy(() -> mapper.toMessage(none, MSG))
+                .hasMessage(ERROR + "Protobuf message pp.mapper.Msg has no fields [other]");
+    }
+
+    @Test
+    void listsTheFieldsOfASchemaThatTheMessageDoesNotHave() {
+        final var inner = new StructSchema("x", "InnerAvro", null, List.of(
+                new StructSchema.Field("v", DataSchema.STRING_SCHEMA), new StructSchema.Field("w", DataSchema.STRING_SCHEMA)));
+        final var optionalInner = new UnionSchema(new UnionSchema.Member(DataSchema.NULL_SCHEMA), new UnionSchema.Member(inner));
+        final var source = new StructSchema("x", "MsgAvro", null, List.of(
+                new StructSchema.Field("name", DataSchema.STRING_SCHEMA),
+                new StructSchema.Field("cnt", DataSchema.LONG_SCHEMA),
+                new StructSchema.Field("inner", optionalInner),
+                new StructSchema.Field("inners", new ListSchema(inner))));
+
+        assertThat(ProtobufMessageMapper.extraFields(source, MSG)).containsExactly("cnt", "inner.w", "inners[].w");
+        assertThat(ProtobufMessageMapper.extraFields(new ProtobufDescriptorSchemaMapper().toDataSchema(MSG), MSG)).isEmpty();
     }
 
     @Test

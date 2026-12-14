@@ -358,10 +358,10 @@ Configure data format serializers and deserializers. Each notation entry defines
 | `schemaRegistry` | String | No       | Schema registry to use (if applicable)   |
 | `config`         | Object | No       | Additional properties for the serializer |
 | `wireFormat`     | String | No       | Only for `apicurio_protobuf`: the format of the records, `apicurio` (default) or `confluent`. This version accepts only `apicurio` |
-| `extraFields`    | String | No       | Only for Protobuf: what to do with a field that the message does not have, `fail` (default) or `drop`. This version accepts only `fail` |
+| `extraFields`    | String | No       | Only for Protobuf: what to do with a field that the message does not have, `fail` (default) or `drop`. See [Fields that the message does not have](data-and-formats-reference.md#fields-that-the-message-does-not-have) |
 | `writerSchemaCheck` | String | No    | Only for Protobuf: what to do when a record was written with a schema that KSML can not read exactly with the schema of the stream, `fail` (default) or `warn`. See [The writer schema check](data-and-formats-reference.md#the-writer-schema-check) |
 
-A value of `wireFormat` or `extraFields` that this version does not accept stops KSML at startup, and so does an unknown value of `writerSchemaCheck`. See
+A value of `wireFormat` that this version does not accept stops KSML at startup, and so does an unknown value of `extraFields` or `writerSchemaCheck`. See
 [Protobuf parts that are not in this version yet](../migration-to-2.0.0.md#protobuf-parts-that-are-not-in-this-version-yet).
 
 ```yaml

@@ -311,21 +311,21 @@ class StoreProxyDeclaredTypesTest {
     }
 
     @Test
-    @DisplayName("Bytes store: bytes, bytearray, and lists or tuples of ints from -128 to 255, work; other values raise a Python error")
+    @DisplayName("Bytes store: bytes, bytearray, and lists or tuples of ints from 0 to 255, work; other values raise a Python error")
     void bytesStoreValues() {
         final KeyValueStore<Object, Object> delegate = mock(KeyValueStore.class);
         when(delegate.name()).thenReturn("blobs");
         final var proxy = new KeyValueStoreProxy(delegate, LONG, DataBytes.DATATYPE);
 
         assertThat(run(proxy, "store.put(1, b'ab')")).isEqualTo("ok");
-        assertThat(run(proxy, "store.put(1, [-128, 255])")).isEqualTo("ok");
+        assertThat(run(proxy, "store.put(1, [0, 255])")).isEqualTo("ok");
         assertThat(run(proxy, "store.put(1, (1, 2))")).isEqualTo("ok");
         assertThat(run(proxy, "store.put(1, bytearray(b'ab'))")).isEqualTo("ok");
         verify(delegate, times(4)).put(any(), any());
 
-        final var outOfRange = "ValueError: Store blobs: value has an int out of range for bytes (-128 to 255)";
+        final var outOfRange = "ValueError: Store blobs: value has an int out of range for bytes (0 to 255)";
         assertThat(run(proxy, "store.put(1, [300])")).isEqualTo(outOfRange);
-        assertThat(run(proxy, "store.put(1, [-129])")).isEqualTo(outOfRange);
+        assertThat(run(proxy, "store.put(1, [-1])")).isEqualTo(outOfRange);
         assertThat(run(proxy, "store.put(1, [2 ** 40])")).isEqualTo(outOfRange);
         assertThat(run(proxy, "store.put(1, ['a'])")).isEqualTo("TypeError: Store blobs: value must be bytes, got list");
         assertThat(run(proxy, "store.put(1, {'a': 1})")).isEqualTo("TypeError: Store blobs: value must be bytes, got dict");
@@ -339,7 +339,7 @@ class StoreProxyDeclaredTypesTest {
         assertThat(run(proxy, "store.put(1, [1.0])")).isEqualTo("TypeError: Store blobs: value must be bytes, got list");
         assertThat(run(proxy, "store.put(1, (1, True))")).isEqualTo("TypeError: Store blobs: value must be bytes, got tuple");
         assertThat(run(proxy, "store.putAll([(1, [300])])"))
-                .isEqualTo("ValueError: Store blobs: putAll entry 0 value has an int out of range for bytes (-128 to 255)");
+                .isEqualTo("ValueError: Store blobs: putAll entry 0 value has an int out of range for bytes (0 to 255)");
         verify(delegate, times(4)).put(any(), any());
         verify(delegate, never()).putAll(anyList());
     }

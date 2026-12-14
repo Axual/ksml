@@ -54,23 +54,20 @@ final class ConformanceCases {
         return List.of(
                 of("scalars3", "scalars3", "Scalars3", """
                         {"d":1.5,"f":2.5,"i32":-3,"i64":"-4","u32":4000000000,"u64":"5","s32":-7,"s64":"-8","f32":9,"f64":"10","sf32":-11,"sf64":"-12","b":true,"s":"text","by":"AQID"}""")
-                        .expect(Expect.works("{'b': True, 'by': b'\\x01\\x02\\x03', 'd': 1.5, 'f': 2.5, 'f32': 9, 'f64': 10, 'i32': -3, 'i64': -4, 's': 'text', 's32': -7, 's64': -8, 'sf32': -11, 'sf64': -12, 'u32': 4000000000, 'u64': 5}"))
-                        .gap(PYTHON_VIEW, Expect.works("{'b': True, 'by': [1, 2, 3], 'd': 1.5, 'f': 2.5, 'f32': 9, 'f64': 10, 'i32': -3, 'i64': -4, 's': 'text', 's32': -7, 's64': -8, 'sf32': -11, 'sf64': -12, 'u32': 4000000000, 'u64': 5}")),
+                        .expect(Expect.works("{'b': True, 'by': b'\\x01\\x02\\x03', 'd': 1.5, 'f': 2.5, 'f32': 9, 'f64': 10, 'i32': -3, 'i64': -4, 's': 'text', 's32': -7, 's64': -8, 'sf32': -11, 'sf64': -12, 'u32': 4000000000, 'u64': 5}")),
                 of("scalars3 edge values", "scalars3", "Scalars3", """
                         {"d":"NaN","f":"-Infinity","i32":-2147483648,"i64":"-9223372036854775808","u32":4294967295,"u64":"9223372036854775807","s32":2147483647,"s64":"9223372036854775807","f32":4294967295,"f64":"18446744073709551615","sf32":-2147483648,"sf64":"-9223372036854775808","b":true,"s":"\u00fc\u20ac\ud83d\ude00","by":"/w=="}""")
                         .expect(Expect.works("{'b': True, 'by': b'\\xff', 'd': nan, 'f': -inf, 'f32': 4294967295, 'f64': 18446744073709551615, 'i32': -2147483648, 'i64': -9223372036854775808, 's': '\u00fc\u20ac\ud83d\ude00', 's32': 2147483647, 's64': 9223372036854775807, 'sf32': -2147483648, 'sf64': -9223372036854775808, 'u32': 4294967295, 'u64': 9223372036854775807}"))
-                        .gap(UINT64 + ", " + PYTHON_VIEW, Expect.works("{'b': True, 'by': [255], 'd': nan, 'f': -inf, 'f32': 4294967295, 'f64': -1, 'i32': -2147483648, 'i64': -9223372036854775808, 's': '\u00fc\u20ac\ud83d\ude00', 's32': 2147483647, 's64': 9223372036854775807, 'sf32': -2147483648, 'sf64': -9223372036854775808, 'u32': 4294967295, 'u64': 9223372036854775807}")),
+                        .gap(UINT64, Expect.works("{'b': True, 'by': b'\\xff', 'd': nan, 'f': -inf, 'f32': 4294967295, 'f64': -1, 'i32': -2147483648, 'i64': -9223372036854775808, 's': '\u00fc\u20ac\ud83d\ude00', 's32': 2147483647, 's64': 9223372036854775807, 'sf32': -2147483648, 'sf64': -9223372036854775808, 'u32': 4294967295, 'u64': 9223372036854775807}")),
                 of("scalars3 uint64 above 2^63", "scalars3", "Scalars3", """
                         {"u64":"18446744073709551615"}""")
                         .expect(Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': 18446744073709551615}"))
-                        .gap(UINT64 + ", " + PYTHON_VIEW, Expect.works("{'b': False, 'by': [], 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': -1}")),
+                        .gap(UINT64, Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': -1}")),
                 of("scalars3 defaults", "scalars3", "Scalars3", "{}")
-                        .expect(Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': 0}"))
-                        .gap(PYTHON_VIEW, Expect.works("{'b': False, 'by': [], 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': 0}")),
+                        .expect(Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': 0}")),
                 of("scalars2 proto2", "scalars2", "Scalars2", """
                         {"id":"a","ratio":0.5,"flag":false,"data":"AQI=","values":["-1","2"],"packed":[1,2,3]}""")
-                        .expect(Expect.works("{'data': b'\\x01\\x02', 'flag': False, 'id': 'a', 'packed': [1, 2, 3], 'ratio': 0.5, 'values': [-1, 2]}"))
-                        .gap(PYTHON_VIEW, Expect.works("{'data': [1, 2], 'flag': False, 'id': 'a', 'packed': [1, 2, 3], 'ratio': 0.5, 'values': [-1, 2]}")),
+                        .expect(Expect.works("{'data': b'\\x01\\x02', 'flag': False, 'id': 'a', 'packed': [1, 2, 3], 'ratio': 0.5, 'values': [-1, 2]}")),
                 of("scalars2 proto2 not set", "scalars2", "Scalars2", """
                         {"id":"a"}""")
                         .expect(Expect.works("{'id': 'a', 'packed': [], 'values': []}")),
@@ -82,8 +79,7 @@ final class ConformanceCases {
                         .expect(Expect.works("{'shade': 'DARK', 'shades': ['LIGHT']}")),
                 of("maps", "maps", "Maps", """
                         {"counts":{"a":1},"items":{"7":{"name":"x"}},"tones":{"t":"COLD"},"flags":{"true":"AQ=="}}""")
-                        .expect(Expect.works("{'counts': {'a': 1}, 'flags': {'true': b'\\x01'}, 'items': {'7': {'name': 'x'}}, 'tones': {'t': 'COLD'}}"))
-                        .gap(PYTHON_VIEW, Expect.works("{'counts': {'a': 1}, 'flags': {'true': [1]}, 'items': {'7': {'name': 'x'}}, 'tones': {'t': 'COLD'}}")),
+                        .expect(Expect.works("{'counts': {'a': 1}, 'flags': {'true': b'\\x01'}, 'items': {'7': {'name': 'x'}}, 'tones': {'t': 'COLD'}}")),
                 of("maps empty", "maps", "Maps", "{}")
                         .expect(Expect.works("{'counts': {}, 'flags': {}, 'items': {}, 'tones': {}}")),
                 of("nested", "nested", "Nested", """
@@ -120,8 +116,7 @@ final class ConformanceCases {
                         .expect(Expect.works("{'id': 'o1'}")),
                 of("any", "any", "WithAny", """
                         {"id":"a","payload":{"@type":"type.googleapis.com/conformance.WithAny","id":"inner"}}""")
-                        .expect(Expect.works("{'id': 'a', 'payload': {'type_url': 'type.googleapis.com/conformance.WithAny', 'value': b'\\n\\x05inner'}}"))
-                        .gap(PYTHON_VIEW, Expect.works("{'id': 'a', 'payload': {'type_url': 'type.googleapis.com/conformance.WithAny', 'value': [10, 5, 105, 110, 110, 101, 114]}}")),
+                        .expect(Expect.works("{'id': 'a', 'payload': {'type_url': 'type.googleapis.com/conformance.WithAny', 'value': b'\\n\\x05inner'}}")),
                 of("recursion", "recursive", "Tree", """
                         {"name":"r","child":{"name":"c","child":{"name":"g"}},"children":[{"name":"x"}]}""")
                         .expect(Expect.works("{'child': {'child': {'children': [], 'name': 'g'}, 'children': [], 'name': 'c'}, 'children': [{'children': [], 'name': 'x'}], 'name': 'r'}")),
@@ -190,7 +185,7 @@ final class ConformanceCases {
                         .output("{**value, 'u64': 18446744073709551615}")
                         .expect(Expect.works("0").withOutput(Output.reader("""
                                 {"u64":"18446744073709551615"}""")))
-                        .gap(UINT64, Expect.fails("Can not convert value to DataObject: BigInteger")),
+                        .gap(UINT64, Expect.fails("does not fit in a long")),
                 of("negative uint64 from Python", "scalars3", "Scalars3", "{}")
                         .python("str(value['u64'])")
                         .output("{**value, 'u64': -1}")
@@ -206,7 +201,6 @@ final class ConformanceCases {
                         .python("str(value['i32'])")
                         .output("{**value, 'nope': 1}")
                         .expect(Expect.works("0").withOutput(Output.reader("{}")))
-                        .gap(PYTHON_VIEW, Expect.startup("'extraFields' is not supported yet"))
         );
     }
 

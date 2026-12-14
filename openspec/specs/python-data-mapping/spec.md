@@ -27,3 +27,29 @@ When a Python function returns a dict that KSML converts to a struct, KSML SHALL
 - **WHEN** a Python function with `resultType: json` returns `{"city": "Leiden", "@type": "Settings"}`
 - **THEN** the resulting struct contains the fields `city` and `@type`
 
+### Requirement: Values inside a returned dict or list keep their Python type
+When a Python function returns a dict or a list, KSML SHALL convert each value inside it by its Python type: `None`, `bool`, `int`, `float`, `str`, a buffer (`bytes`, `bytearray`, `memoryview`), a dict, and a list or tuple. Any other value, such as an object of a Python class, a `set` or a `datetime`, SHALL fail with an error that names its Python type. A dict key that is not a string SHALL become the text of its converted value, and a `None` key SHALL become `null`.
+
+#### Scenario: Object of a Python class inside a dict
+- **WHEN** a Python function returns `{"obj": Foo()}`, where `Foo` is a Python class
+- **THEN** the record fails with an error that contains `Can not convert Python value of type Foo`
+
+#### Scenario: Keys that are not strings
+- **WHEN** a Python function returns `{(1, 2): "a", None: "b"}`
+- **THEN** the resulting struct has the fields `[1, 2]` and `null`
+
+
+### Requirement: Bytes are Python bytes
+When KSML passes a `bytes` value to a Python function, for every format and for the values of a `bytes` state store, Python SHALL get a `bytes` object, built in one step. When a Python function returns a value for a `bytes` type, KSML SHALL take a `bytes` object, a `bytearray` or a `memoryview` (read through its buffer), or a list or tuple of numbers from 0 to 255. Any other value SHALL fail with an error that names the value.
+
+#### Scenario: Bytes field read
+- **WHEN** a Python function receives a Protobuf value with a `bytes` field holding `hi`
+- **THEN** `value["by"]` is the Python object `b'hi'`, and `hashlib`, `base64` and `.decode()` work on it
+
+#### Scenario: Returned bytearray
+- **WHEN** a Python function with a Protobuf `resultType` returns a `bytearray` for a `bytes` field
+- **THEN** KSML writes its bytes
+
+#### Scenario: Number out of range in a list
+- **WHEN** a Python function returns `[1, 256]` for a `bytes` value
+- **THEN** the record fails with an error that says the value is not a byte

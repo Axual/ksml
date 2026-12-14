@@ -1,0 +1,10 @@
+{
+  "type": "record",
+  "name": "KeyedOrderNoteAvro",
+  "namespace": "conformance",
+  "fields": [
+    {"name": "item", "type": "string"},
+    {"name": "amount", "type": "long"},
+    {"name": "note", "type": ["null", "string"], "default": null}
+  ]
+}

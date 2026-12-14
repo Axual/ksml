@@ -45,7 +45,7 @@ public record NotationDefinition(
         String wireFormat,
 
         @JsonSchema(yamlName = KSMLTestDSL.Notations.EXTRA_FIELDS,
-                description = "What to do with fields that are not in the schema. This version accepts only fail",
+                description = "What to do with fields that the target message does not have, fail or drop",
                 defaultValue = "fail", allowedValues = {"fail", "drop"})
         String extraFields,
 

@@ -34,10 +34,8 @@ import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.data.util.HiddenKeys;
 import lombok.extern.slf4j.Slf4j;
 
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -53,23 +51,10 @@ import java.util.function.LongSupplier;
 final class ProtobufLostUnknownFields {
     static final String METRIC = "protobuf_dropped_fields";
     static final String REASON = "unknown-fields";
-    static final long LOG_INTERVAL = Duration.ofMinutes(1).toNanos();
-    static final int MAX_PATTERNS = 10_000;
+    static final long LOG_INTERVAL = ProtobufPatternLog.LOG_INTERVAL;
     private final String entryName;
     private final NotationMetrics metrics;
-    private final LongSupplier clock;
-    private final Consumer<String> warnings;
-    private final Map<String, Pattern> patterns = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Pattern> eldest) {
-            return size() > MAX_PATTERNS;
-        }
-    };
-
-    private static final class Pattern {
-        private long lastLog;
-        private long count;
-    }
+    private final ProtobufPatternLog patternLog;
 
     ProtobufLostUnknownFields(String entryName, NotationMetrics metrics) {
         this(entryName, metrics, System::nanoTime, log::warn);
@@ -78,8 +63,7 @@ final class ProtobufLostUnknownFields {
     ProtobufLostUnknownFields(String entryName, NotationMetrics metrics, LongSupplier clock, Consumer<String> warnings) {
         this.entryName = entryName;
         this.metrics = metrics != null ? metrics : NotationMetrics.NONE;
-        this.clock = clock;
-        this.warnings = warnings;
+        this.patternLog = new ProtobufPatternLog(clock, warnings);
     }
 
     /**
@@ -136,25 +120,7 @@ final class ProtobufLostUnknownFields {
 
     private void report(String function, String message, Set<Integer> numbers) {
         metrics.increment(METRIC, Map.of("target", message, "notation", entryName, "reason", REASON));
-        final var key = function + "\n" + message + "\n" + numbers;
-        final long now = clock.getAsLong();
-        final long since;
-        synchronized (patterns) {
-            final var pattern = patterns.get(key);
-            if (pattern == null) {
-                final var created = new Pattern();
-                created.lastLog = now;
-                patterns.put(key, created);
-                since = 0;
-            } else {
-                pattern.count++;
-                if (now - pattern.lastLog < LOG_INTERVAL) return;
-                since = pattern.count;
-                pattern.count = 0;
-                pattern.lastLog = now;
-            }
-        }
-        warnings.accept(since == 0
+        patternLog.log(function + "\n" + message + "\n" + numbers, since -> since == 0
                 ? "Python function %s returned %s without the unknown fields %s of its input; they are not written. Change the dict that the function got to keep them"
                 .formatted(function, message, numbers)
                 : "Python function %s returned %s without the unknown fields %s of its input, %d times since the last line; they are not written"

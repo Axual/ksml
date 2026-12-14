@@ -186,6 +186,17 @@ public interface Notation {
     }
 
     /**
+     * Checks at startup that this notation can write data of a known source type with the given type, for example an
+     * Avro stream that is written to a Protobuf topic. The default accepts every source type.
+     *
+     * @param type   the data type that is written
+     * @param source the data type of the data that comes in
+     * @throws io.axual.ksml.data.exception.DataException when the notation can not write data of the source type
+     */
+    default void checkWriteFrom(DataType type, DataType source) {
+    }
+
+    /**
      * Checks that a value, for example the result of a Python function, can be written with the given type. The
      * default accepts every value.
      *

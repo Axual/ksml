@@ -287,6 +287,11 @@ public class AvroDataObjectMapper implements DataObjectMapper<Object> {
         return CONVERTER.convert(expected, result);
     }
 
+    // The Avro writer takes a ByteBuffer for a bytes field, not a byte[]
+    private static ByteBuffer wrap(byte[] value) {
+        return value == null ? null : ByteBuffer.wrap(value);
+    }
+
     private static byte[] toByteArray(ByteBuffer buffer) {
         final var dup = buffer.duplicate();
         final var arr = new byte[dup.remaining()];
@@ -382,7 +387,7 @@ public class AvroDataObjectMapper implements DataObjectMapper<Object> {
             // DataDouble → float is range-checked (finite overflow would clamp to ±Infinity).
             // Int/long precision loss is accepted to match Java's (float) cast semantics.
             case FLOAT -> convertNumericToAvroFloat(value, schema);
-            case BYTES -> value instanceof DataBytes val ? val.value() : schemaMismatch(value, schema);
+            case BYTES -> value instanceof DataBytes val ? wrap(val.value()) : schemaMismatch(value, schema);
             case FIXED -> value instanceof DataBytes val ? new GenericData.Fixed(schema, val.value()) : schemaMismatch(value, schema);
             case STRING -> value instanceof DataString val ? val.value() : schemaMismatch(value, schema);
             case ENUM -> convertDataObjectToAvroEnum(value, schema);

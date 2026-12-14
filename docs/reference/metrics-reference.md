@@ -132,14 +132,18 @@ have. Each schema id is counted once.
 | Type     | Counter |
 | Labels   | `topic` |
 
-`ksml_protobuf_dropped_fields_total` counts the records that a Python function returned without the unknown fields of
-its input, see [Fields that the .proto does not have](data-and-formats-reference.md#fields-that-the-proto-does-not-have).
+`ksml_protobuf_dropped_fields_total` counts the records that lost fields on write. The `reason` label says why:
+
+| Reason           | When |
+|------------------|------|
+| `unknown-fields` | A Python function returned a dict without the unknown fields of its input, see [Fields that the .proto does not have](data-and-formats-reference.md#fields-that-the-proto-does-not-have). |
+| `extra-field`    | `extraFields: drop` dropped fields that the message does not have, see [Fields that the message does not have](data-and-formats-reference.md#fields-that-the-message-does-not-have). |
 
 | Property | Value |
 |----------|-------|
 | Metric   | `ksml_protobuf_dropped_fields_total` |
 | Type     | Counter |
-| Labels   | `target` (the full name of the message), `notation`, `reason` (`unknown-fields`) |
+| Labels   | `target` (the full name of the message), `notation`, `reason` (`unknown-fields`, `extra-field`) |
 
 ## Pipeline Labels of Processor Nodes
 
