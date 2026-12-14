@@ -29,6 +29,7 @@ Before you upgrade, check each item below:
 * If you read an Avro `decimal` field in Python, change the code to expect a string instead of bytes.
 * Remove Python code that deletes, reads or sets the `@type` or `@schema` keys of a dict. See [Python dicts no longer have `@type` and `@schema`](#python-dicts-no-longer-have-type-and-schema).
 * If Python code reads a `bytes` value as a list of ints, or changes it in place, change it to work with Python `bytes`. See [`bytes` values are Python `bytes`](#bytes-values-are-python-bytes).
+* If a Python function returns a dict or a list that holds an object of a Python class, a `set` or a `datetime`, convert that value first. See [Values inside a returned dict or list](#values-inside-a-returned-dict-or-list).
 * If a `streamPartitioner`, `valueJoiner` or `foreignKeyExtractor` function uses a global variable called `headers`, `mappedKey` or `key`, rename it.
 * If a `foreignKeyExtractor` declares its own parameter called `key`, rename it. KSML now fills it with the record key.
 * If Python code calls a `streamPartitioner` function by position, pass `headers` before `numPartitions`, or call it by name.
@@ -893,6 +894,18 @@ if isinstance(value, bytes):
 A function can return `bytes`, a `bytearray` or a list of numbers from 0 to 255 for a `bytes` value. Any other value fails, also a number from -128 to -1, which 1.x took as a signed byte. The same rule holds for `put` on a `bytes` store. `str(value)` and log lines show the value in the `b'...'` form now. `json.dumps` fails on a `bytes` value, also inside a dict, so convert the value first, for example with `base64.b64encode(value).decode()`.
 
 A `bytes` value that a function returns for a `json` topic, also inside a dict, is now written as base64 text, for example `"AH+A/w=="`. In 1.x it was a JSON array of numbers. A function that returns a `bytes` value with `resultType: '[int]'` now fails. In both cases, return `list(value)` to keep the 1.x result.
+
+## Values inside a returned dict or list
+
+Breaking change. KSML now converts each value inside a dict or a list that a Python function returns by its Python type, for every format. A value that is not `None`, a `bool`, a number, a string, `bytes`, a `bytearray`, a dict, a list or a tuple fails the record with an error such as `Can not convert Python value of type Foo`. In 1.x these values gave odd results:
+
+* An object of a Python class became a dict of its attributes and its methods, and each method became an empty dict, for example `{"x": 1, "total": {}}`.
+* A `set` became a dict with the names of its methods, not its items.
+* A `datetime` stopped the function with a `StackOverflowError`.
+
+Convert such a value before you return it, for example with `vars(obj)` for an object, `sorted(tags)` for a set, and `at.isoformat()` for a `datetime`.
+
+A dict key that is not a string becomes text. A `None` key becomes `"null"`, where 1.x failed with a `NullPointerException`, and the tuple key `(1, 2)` becomes `"[1, 2]"`, where 1.x wrote `"(1, 2)"`. Use string keys if you need other text.
 
 ## Avro logical types
 

@@ -256,7 +256,8 @@ public class PythonNativeMapper {
             for (var index = 0; index < object.getArraySize(); index++) result.add(nestedToNative(object.getArrayElement(index)));
             return result;
         }
-        throw new DataException("Can not convert Python value of type " + typeName(object));
+        throw new DataException("Can not convert Python value of type " + typeName(object)
+                + ": convert it to a dict, list, str, number, bool or bytes first, for example with vars(obj) for an object");
     }
 
     private static String typeName(Value object) {

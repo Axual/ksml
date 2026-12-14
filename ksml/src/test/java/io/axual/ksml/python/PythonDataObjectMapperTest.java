@@ -272,6 +272,29 @@ class PythonDataObjectMapperTest {
         assertThat(((DataStruct) result.get("d")).get("n")).isEqualTo(new DataInteger(7));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"{'obj': Foo()}", "{'tags': {'x', 'y'}}", "{'at': datetime.datetime(2026, 12, 14)}", "{'l': [Foo()]}"})
+    @DisplayName("toDataObject - An object, a set or a datetime inside a dict or list fails with its Python type")
+    void toDataObjectFailsOnValuesWithoutADataType(String python) {
+        context.eval("python", "import datetime\nclass Foo:\n    def __init__(self):\n        self.x = 1\n    def total(self):\n        return self.x\n");
+        final var val = context.eval("python", python);
+        assertThatCode(() -> mapper.toDataObject(val))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Can not convert Python value of type")
+                .hasMessageContaining("vars(obj)");
+    }
+
+    @Test
+    @DisplayName("toDataObject - Dict keys that are not strings become text, a None key becomes null")
+    void toDataObjectTurnsKeysIntoText() {
+        final var val = context.eval("python", "{(1, 2): 'a', None: 'b', 3: 'c', 'd': (4, 5)}");
+        final var result = (DataStruct) mapper.toDataObject(val);
+        assertThat(result.get("[1, 2]")).isEqualTo(new DataString("a"));
+        assertThat(result.get("null")).isEqualTo(new DataString("b"));
+        assertThat(result.get("3")).isEqualTo(new DataString("c"));
+        assertThat(((DataList) result.get("d")).get(1)).isEqualTo(new DataInteger(5));
+    }
+
     @Test
     @DisplayName("PythonNativeMapper.fromPython(DataType, Value): GraalVM overflow wrapped as DataException")
     void fromPython_typedNumeric_overflowFailsLoudly() {
