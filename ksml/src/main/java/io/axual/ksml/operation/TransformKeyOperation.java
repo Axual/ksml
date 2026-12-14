@@ -58,12 +58,13 @@ public class TransformKeyOperation extends BaseOperation {
         final var map = userFunctionOf(context, MAPPER_NAME, mapper, kr, superOf(k), superOf(v.flatten()));
         final var userMap = new UserKeyTransformer(map, tags);
         final var named = namedOf();
+        final var stream = withoutSchemaIdHeadersBeforeKeyChange(input.stream, kr, v, context);
 
         // Without stores, use selectKey, so the optimizer sees the key change (see BaseOperation.markKeyChange)
         if (mapper.storeNames().isEmpty()) {
             final KStream<Object, Object> output = named != null
-                    ? input.stream.selectKey(userMap, named)
-                    : input.stream.selectKey(userMap);
+                    ? stream.selectKey(userMap, named)
+                    : stream.selectKey(userMap);
             return new KStreamWrapper(output, kr, v);
         }
 
@@ -75,8 +76,8 @@ public class TransformKeyOperation extends BaseOperation {
                 storeNames,
                 storeDefinitions(context, storeNames));
         final KStream<Object, Object> output = markKeyChange(named != null
-                ? input.stream.process(supplier, named, storeNames)
-                : input.stream.process(supplier, storeNames), context);
+                ? stream.process(supplier, named, storeNames)
+                : stream.process(supplier, storeNames), context);
         return new KStreamWrapper(output, kr, v);
     }
 }

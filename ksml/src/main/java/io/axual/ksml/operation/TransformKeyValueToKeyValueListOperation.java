@@ -70,12 +70,13 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
             final var vr = streamDataTypeOf(mapperResultListTupleValueType.getUserType(1), false);
             final var userMap = new UserKeyValueToKeyValueListTransformer(map, tags);
             final var named = namedOf();
+            final var stream = withoutSchemaIdHeadersBeforeKeyChange(input.stream, kr, vr, context);
 
             // Without stores, use flatMap, so the optimizer sees the key change (see BaseOperation.markKeyChange)
             if (mapper.storeNames().isEmpty()) {
                 final KStream<Object, Object> output = named != null
-                        ? input.stream.flatMap(userMap, named)
-                        : input.stream.flatMap(userMap);
+                        ? stream.flatMap(userMap, named)
+                        : stream.flatMap(userMap);
                 return new KStreamWrapper(output, kr, vr);
             }
 
@@ -87,8 +88,8 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
                     storeNames,
                     storeDefinitions(context, storeNames));
             final var output = markKeyChange(named != null
-                    ? input.stream.process(supplier, named, storeNames)
-                    : input.stream.process(supplier, storeNames), context);
+                    ? stream.process(supplier, named, storeNames)
+                    : stream.process(supplier, storeNames), context);
             return new KStreamWrapper(output, kr, vr);
         }
         throw new ExecutionException("ResultType of keyValueToKeyValueListTransformer not correctly specified");

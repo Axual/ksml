@@ -67,12 +67,13 @@ public class TransformKeyValueOperation extends BaseOperation {
             final var vr = streamDataTypeOf(userTupleType.getUserType(1), false);
             final var userMap = new UserKeyValueTransformer(map, tags);
             final var named = namedOf();
+            final var stream = withoutSchemaIdHeadersBeforeKeyChange(input.stream, kr, vr, context);
 
             // Without stores, use map, so the optimizer sees the key change (see BaseOperation.markKeyChange)
             if (mapper.storeNames().isEmpty()) {
                 final KStream<Object, Object> output = named != null
-                        ? input.stream.map(userMap, named)
-                        : input.stream.map(userMap);
+                        ? stream.map(userMap, named)
+                        : stream.map(userMap);
                 return new KStreamWrapper(output, kr, vr);
             }
 
@@ -84,8 +85,8 @@ public class TransformKeyValueOperation extends BaseOperation {
                     storeNames,
                     storeDefinitions(context, storeNames));
             final KStream<Object, Object> output = markKeyChange(named != null
-                    ? input.stream.process(supplier, named, storeNames)
-                    : input.stream.process(supplier, storeNames), context);
+                    ? stream.process(supplier, named, storeNames)
+                    : stream.process(supplier, storeNames), context);
             return new KStreamWrapper(output, kr, vr);
         }
         throw new ExecutionException("ResultType of keyValueTransformer not defined as a tuple of key and value");

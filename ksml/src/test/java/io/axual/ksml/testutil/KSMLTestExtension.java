@@ -194,7 +194,7 @@ public class KSMLTestExtension implements ExecutionCondition, BeforeAllCallback,
 
         topologyGenerator = new TopologyGenerator(
                 methodName + ".app",
-                null,
+                ksmlTest.topologyOptimization().isEmpty() ? null : ksmlTest.topologyOptimization(),
                 PythonContextConfig.builder()
                         .modulePath(modulesDirectory)
                         .allowHostFileAccess(ksmlTest.allowHostFileAccess())

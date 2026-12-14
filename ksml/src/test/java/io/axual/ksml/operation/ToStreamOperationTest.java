@@ -43,17 +43,21 @@ import static org.mockito.Mockito.when;
 class ToStreamOperationTest extends OperationTestBase {
 
     @Test
-    @DisplayName("toStream with a key-value mapper converts a table to a KStream using the mapper")
+    @DisplayName("toStream with a key-value mapper converts a table to a KStream and selects the key with the mapper")
     @SuppressWarnings("unchecked")
     void applyWithMapperReturnsStream() {
         final KTable<Object, Object> table = mock(KTable.class);
         final KStream<Object, Object> stream = mock(KStream.class);
-        when(table.toStream(any(KeyValueMapper.class), any(Named.class))).thenReturn(stream);
+        final KStream<Object, Object> rekeyed = mock(KStream.class);
+        when(table.toStream(any(Named.class))).thenReturn(stream);
+        when(stream.selectKey(any(KeyValueMapper.class))).thenReturn(rekeyed);
         final var input = new KTableWrapper(table, key(), value());
         final var operation = new ToStreamOperation(operationConfig("toStream"), keyValueMapper());
 
-        assertThat(operation.apply(input, mockContext())).isInstanceOf(KStreamWrapper.class);
-        verify(table).toStream(any(KeyValueMapper.class), any(Named.class));
+        final var result = operation.apply(input, mockContext());
+        assertThat(result).isInstanceOf(KStreamWrapper.class);
+        assertThat(((KStreamWrapper) result).stream).isSameAs(rekeyed);
+        verify(table).toStream(any(Named.class));
     }
 
     @Test

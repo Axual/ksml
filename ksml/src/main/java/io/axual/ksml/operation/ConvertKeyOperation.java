@@ -54,9 +54,10 @@ public class ConvertKeyOperation extends BaseOperation {
         };
 
         // Inject the mapper into the topology
+        final var stream = withoutSchemaIdHeadersBeforeKeyChange(input.stream, kr, v, context);
         final var output = name != null
-                ? input.stream.selectKey(converter, Named.as(name))
-                : input.stream.selectKey(converter);
+                ? stream.selectKey(converter, Named.as(name))
+                : stream.selectKey(converter);
 
         return new KStreamWrapper(output, kr, v);
     }

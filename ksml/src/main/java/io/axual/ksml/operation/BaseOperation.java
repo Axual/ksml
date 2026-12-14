@@ -486,6 +486,23 @@ public abstract class BaseOperation implements StreamOperation {
     }
 
     /**
+     * Same as {@link #withoutSchemaIdHeaders(KStream, StreamDataType, StreamDataType)}, for a step that changes the
+     * key, before the key change. With optimization 'all', Kafka Streams moves the steps between a key change and its
+     * repartition topic behind the topic, also the step that removes the headers before a {@code groupByKey} or a
+     * join. It does not move a step before the key change. Without that optimization there is no step.
+     *
+     * @param stream    the stream before the key change
+     * @param keyType   the type of the new key
+     * @param valueType the type of the value after the key change
+     * @param context   the context of the topology
+     * @return the stream without the copied schema id headers, or the same stream
+     */
+    protected KStream<Object, Object> withoutSchemaIdHeadersBeforeKeyChange(KStream<Object, Object> stream, StreamDataType keyType, StreamDataType valueType, TopologyBuildContext context) {
+        if (!context.markKeyChanges()) return stream;
+        return withoutSchemaIdHeaders(stream, keyType, valueType);
+    }
+
+    /**
      * Same as {@link #withoutSchemaIdHeaders(KStream, StreamDataType, StreamDataType)}, for the other stream of a
      * join, which needs a step name of its own. A join of a stream with itself gets the cleaned input stream, so the
      * join keeps one parent and {@code topology.optimization: all} can still use one store for it.

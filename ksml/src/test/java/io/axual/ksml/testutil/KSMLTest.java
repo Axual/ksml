@@ -37,6 +37,7 @@ public @interface KSMLTest {
 
     String NO_SCHEMAS = "";
     String NO_MODULES = "";
+    String NO_OPTIMIZATION = "";
 
     /** Classpath relative reference to the pipeline definition under test. */
     String topology();
@@ -52,5 +53,8 @@ public @interface KSMLTest {
 
     /** Optional boolean to build declared stores in the headers-aware format, as dsl.store.format: HEADERS does; default false. */
     boolean headersStoreFormat() default false;
+
+    /** Optional topology.optimization to build the topology with, for example StreamsConfig.OPTIMIZE; default none is set. */
+    String topologyOptimization() default NO_OPTIMIZATION;
 
 }

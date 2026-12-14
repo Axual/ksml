@@ -46,16 +46,13 @@ public class ToStreamOperation extends BaseOperation {
         final var map = mapper != null ? userFunctionOf(context, MAPPER_NAME, mapper, kr, superOf(k), superOf(v)) : null;
         final var userMap = map != null ? new UserKeyTransformer(map, tags) : null;
         final var named = namedOf();
-        final KStream<Object, Object> output;
-        if (userMap != null) {
-            output = named != null
-                    ? input.table.toStream(userMap, named)
-                    : input.table.toStream(userMap);
-        } else {
-            output = named != null
-                    ? input.table.toStream(named)
-                    : input.table.toStream();
-        }
+        final KStream<Object, Object> stream = named != null
+                ? input.table.toStream(named)
+                : input.table.toStream();
+        if (userMap == null) return new KStreamWrapper(stream, kr, v);
+
+        // The same steps as KTable.toStream(mapper), with room for the header step before the key change
+        final var output = withoutSchemaIdHeadersBeforeKeyChange(stream, kr, v, context).selectKey(userMap);
         return new KStreamWrapper(output, kr, v);
     }
 }

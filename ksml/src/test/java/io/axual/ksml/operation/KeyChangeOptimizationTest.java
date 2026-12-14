@@ -225,6 +225,16 @@ class KeyChangeOptimizationTest {
     }
 
     @Test
+    void ksmlRemovesTheSchemaIdHeadersBeforeTheKeyChange() throws Exception {
+        // F28: the optimizer moves the header step of groupByKey behind the repartition topic, so KSML adds one
+        // before the key change, which stays before the topic
+        withKsmlTopology("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.OPTIMIZE,
+                topology -> assertThat(sourceTopicsOf(topology, "test_rekey-remove-schema-id-headers")).containsExactly("in"));
+        withKsmlTopology("pipelines/test-select-key-two-aggregations.yaml", StreamsConfig.NO_OPTIMIZATION,
+                topology -> assertThat(nodeNamesOf(topology)).doesNotContain("test_rekey-remove-schema-id-headers"));
+    }
+
+    @Test
     void ksmlKeyOperationWithStoreAfterSelectKeyRunsBeforeTheRepartitionTopic() throws Exception {
         // Without the marker, Kafka Streams fails to build this topology ("Found a null keyChangingChild node"), and
         // with one aggregation it moves the second key change behind the repartition topic, which is then
