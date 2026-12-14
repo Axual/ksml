@@ -45,7 +45,7 @@ public class FatalError {
             messageBuilder.append(LOG_ITEM_SEPARATOR).append(NEW_LINE);
             messageBuilder.append("Above error caused: ").append(t.getMessage()).append(NEW_LINE);
         } else {
-            messageBuilder.append("Description: ").append(t.getMessage()).append(NEW_LINE);
+            messageBuilder.append("Description: ").append(ErrorHandling.messageOf(t)).append(NEW_LINE);
         }
         messageBuilder.append("Stack trace: ").append(NEW_LINE);
         for (var ste : t.getStackTrace()) {
