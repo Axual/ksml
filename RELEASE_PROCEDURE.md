@@ -71,6 +71,7 @@ Still on `main` branch:
         - Correct version appears: `Starting KSML Runner x.x.x (2025-...)`
         - Wait ~2 minutes for examples to run without errors
         - Stop the script after verification
+    - Do the [extra checks before a release](#extra-checks-before-a-release)
 
 5. Update `docs/release-notes.md`:
    - Add the new version entry (e.g. `## 1.1.0 (YYYY-MM-DD)`) at the top of the list
@@ -246,6 +247,8 @@ This script will:
   mvn verify -pl ksml-integration-tests -am -Pupgrade-tests -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
   ```
   All tests must pass. See [Upgrade tests](developerdocs/upgrade-tests.md).
+- When the patch changes serdes, schema registry clients, Python value handling or the docs examples: do the
+  [extra checks before a release](#extra-checks-before-a-release)
 
 ### Step 6: Update Release Notes
 
@@ -331,6 +334,35 @@ skopeo list-tags docker://registry.axual.io/opensource/charts/ksml
    git commit -m "Prepare for next development iteration"
    git push origin main
    ```
+
+## Extra checks before a release
+
+The Docker Compose check in "Test the Release" runs only a few examples against one registry. For a major or minor
+release, and for a patch release that changes serdes, schema registry clients, Python value handling or the docs
+examples, also do these checks with the image you built (`axual/ksml:local`) or with the RC image. Write the result
+of each check in the release PR.
+
+1. Run the docs examples. Run each producer and processor in `ksml/src/test/resources/docs-examples/` with the Docker
+   Compose setup in `docs/local-docker-compose-setup-with-sr`. Each example must start, write or process records, and
+   log no errors. The error handling examples must send bad records to their error topics, as their docs page says.
+   An example that does not work is a docs bug or a KSML bug: fix it, or mention it in the release notes.
+2. Test the oldest and the newest schema registry version that the release supports, for example Apicurio Registry
+   3.0.0 and 3.4.0. For each version, run an Avro, a JSON Schema and a Protobuf producer and processor with the
+   Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`), and an Avro producer and processor
+   with `confluent_avro` (through the Apicurio `ccompat` API). Also read Avro without a schema name with both notations.
+3. Test the secure connections to the registry, with Avro, JSON Schema and Protobuf:
+    - TLS with a trust store in JKS, PKCS12 and PEM format.
+    - Mutual TLS with a key store (JKS and PKCS12), and with a PEM client certificate and key.
+    - Basic auth, and OIDC client credentials (for example with Keycloak).
+    - The wrong cases must stop KSML with a clear message: no trust store, a wrong password, no client certificate,
+      and configuration keys that were removed.
+4. Test a schema change: run the docs example `avro-schema-evolution-type-promo-tests-phase1`, then
+   `avro-schema-evolution-type-promo-tests-phase2` (in
+   `ksml-integration-tests/src/test/resources/docs-examples/beginner-tutorial/different-data-formats/`).
+   Phase 2 changes `reading` from `int` to `long`, and must read the records of phase 1 without errors.
+5. Test an upgrade: run a definition with a state store on the previous release, stop it, and start it again with the
+   new image. The state must still be there. For a 1.x release, do this by hand. For 2.0.0 and later, the upgrade
+   tests in "Test the Release" of the patch process do this.
 
 ## Version Numbering
 
