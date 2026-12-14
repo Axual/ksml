@@ -49,6 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class PythonNativeMapper {
     // The type names of floating point numbers: a Python float, or a Java Double or Float
     private static final Set<String> FLOATING_POINT_TYPES = Set.of("float", "Double", "Float");
+    private static final String PYTHON_LIST_APPEND = "append";
     private final Map<Context, PythonTypes> typesByContext = new ConcurrentHashMap<>();
 
     private record PythonTypes(Value dict, Value list, Value tuple, Value none) {
@@ -232,17 +233,17 @@ public class PythonNativeMapper {
         return switch (object) {
             case byte[] value -> {
                 final var pyList = types.list().execute();
-                for (byte b : value) pyList.invokeMember("append", b >= 0 ? (short) b : (short) (256 + b));
+                for (byte b : value) pyList.invokeMember(PYTHON_LIST_APPEND, b >= 0 ? (short) b : (short) (256 + b));
                 yield pyList;
             }
             case List<?> value -> {
                 final var pyList = types.list().execute();
-                for (var element : value) pyList.invokeMember("append", toRealPythonValue(context, element));
+                for (var element : value) pyList.invokeMember(PYTHON_LIST_APPEND, toRealPythonValue(context, element));
                 yield pyList;
             }
             case Tuple<?> value -> {
                 final var pyList = types.list().execute();
-                for (var element : value.elements()) pyList.invokeMember("append", toRealPythonValue(context, element));
+                for (var element : value.elements()) pyList.invokeMember(PYTHON_LIST_APPEND, toRealPythonValue(context, element));
                 yield types.tuple().execute(pyList);
             }
             case Map<?, ?> value -> {
