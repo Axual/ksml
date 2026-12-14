@@ -2280,6 +2280,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#bytes-values-are-python-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bytes values are Python bytes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#values-inside-a-returned-dict-or-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Values inside a returned dict or list
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#avro-logical-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2943,6 +2965,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#bytes-values-are-python-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bytes values are Python bytes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#values-inside-a-returned-dict-or-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Values inside a returned dict or list
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#avro-logical-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3088,7 +3132,7 @@
 <li>Remove <code>apicurio.registry.as-confluent</code>, and replace <code>Legacy4ByteIdHandler</code> with <code>Default4ByteIdHandler</code> if you set <code>apicurio.registry.id-handler</code> yourself.</li>
 <li>If a consumer of an output topic, a <code>toTopicNameExtractor</code> function or the <code>partitioner</code> of a <code>to</code>, <code>toTopicNameExtractor</code> or <code>repartition</code> step reads a schema id header such as <code>__value_schema_id</code> or <code>apicurio.value.globalId</code> of the input record, change it: KSML no longer writes these headers. See <a href="#schema-id-headers-of-the-input-are-not-written">Schema id headers of the input are not written</a>.</li>
 <li>If a stream reads <code>apicurio_protobuf</code> with a local <code>.proto</code> schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See <a href="#protobuf-records-are-read-with-the-local-schema">Protobuf records are read with the local schema</a>.</li>
-<li>If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns <code>"5"</code> into a number), that the data has no fields that the message does not have, and that no pipeline writes one Protobuf message to a topic of another. See <a href="#protobuf-records-are-written-with-stricter-checks">Protobuf records are written with stricter checks</a>.</li>
+<li>If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns <code>"5"</code> into a number), that the data has no fields that the message does not have (or set <code>extraFields: drop</code>), and that no pipeline writes one Protobuf message to a topic of another. See <a href="#protobuf-records-are-written-with-stricter-checks">Protobuf records are written with stricter checks</a>.</li>
 <li>If Python code reads or writes a Protobuf <code>oneof</code> by its name, use the names of its members instead. See <a href="#a-oneof-shows-under-the-names-of-its-members">A oneof shows under the names of its members</a>.</li>
 <li>If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</a>.</li>
 <li>If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no <code>find-latest: true</code> and no <code>artifact.version</code>), check that the subject of each output topic has a version with the same fields as the <code>.proto</code> file of KSML. See <a href="#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version">Protobuf topics that KSML does not own get the id of the matching version</a>.</li>
@@ -3100,6 +3144,8 @@
 <li>Fix any unknown or misspelled fields in your KSML definitions, because they now fail at startup too.</li>
 <li>If you read an Avro <code>decimal</code> field in Python, change the code to expect a string instead of bytes.</li>
 <li>Remove Python code that deletes, reads or sets the <code>@type</code> or <code>@schema</code> keys of a dict. See <a href="#python-dicts-no-longer-have-type-and-schema">Python dicts no longer have <code>@type</code> and <code>@schema</code></a>.</li>
+<li>If Python code reads a <code>bytes</code> value as a list of ints, or changes it in place, change it to work with Python <code>bytes</code>. See <a href="#bytes-values-are-python-bytes"><code>bytes</code> values are Python <code>bytes</code></a>.</li>
+<li>If a Python function returns a dict or a list that holds an object of a Python class, a <code>set</code> or a <code>datetime</code>, convert that value first. See <a href="#values-inside-a-returned-dict-or-list">Values inside a returned dict or list</a>.</li>
 <li>If a <code>streamPartitioner</code>, <code>valueJoiner</code> or <code>foreignKeyExtractor</code> function uses a global variable called <code>headers</code>, <code>mappedKey</code> or <code>key</code>, rename it.</li>
 <li>If a <code>foreignKeyExtractor</code> declares its own parameter called <code>key</code>, rename it. KSML now fills it with the record key.</li>
 <li>If Python code calls a <code>streamPartitioner</code> function by position, pass <code>headers</code> before <code>numPartitions</code>, or call it by name.</li>
@@ -3229,7 +3275,7 @@
 <h3 id="protobuf-records-are-written-with-stricter-checks">Protobuf records are written with stricter checks</h3>
 <p>Breaking change. KSML now also writes these keys and values itself, with the message of the stream. Data that wrote without an error in 1.x can now fail:</p>
 <ul>
-<li>A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with <code>@</code> are skipped.</li>
+<li>A field that the message does not have fails, also inside a nested message. Before, KSML dropped it without a word. Keys that start with <code>@</code> are skipped. Set <code>extraFields: drop</code> on the notation to drop such fields with a log line and a count, and a field of a newer version of the same message is written as an unknown field. See <a href="../reference/data-and-formats-reference/#fields-that-the-message-does-not-have">Fields that the message does not have</a>.</li>
 <li>A number that does not fit the field, for example <code>-1</code> in a <code>uint32</code> field or <code>3000000000</code> in an <code>int32</code> field, fails. So does a value of the wrong type, such as a string in an <code>int64</code> field. KSML no longer changes the type of a value before it writes it: the string <code>"5"</code> does not become a number, a number, bool, list or dict does not become a string, and a float fails in an integer field, also <code>3.0</code>. Two cases are allowed, because JSON holds these values as text: a <code>bytes</code> field takes base64 text, and a <code>double</code> or <code>float</code> field takes the text <code>NaN</code>, <code>Infinity</code> and <code>-Infinity</code>. So a record converted from Protobuf to JSON and back keeps its values. Text that is not valid base64 fails, and so does other text in a number field.</li>
 <li>Two set members of one <code>oneof</code> fail, and so does data with both the name and the JSON name of a field, for example <code>by_u32</code> and <code>byU32</code>.</li>
 <li>The name of a <code>oneof</code> is no longer a field, see <a href="#a-oneof-shows-under-the-names-of-its-members">A oneof shows under the names of its members</a>.</li>
@@ -3337,7 +3383,6 @@
 <ul>
 <li>A <code>uint64</code> value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.</li>
 <li>The Confluent wire format: <code>wireFormat: confluent</code> stops KSML at startup.</li>
-<li>The setting <code>extraFields: drop</code> stops KSML at startup.</li>
 </ul>
 <h3 id="the-helm-chart-mounts-an-in-memory-tmp">The Helm chart mounts an in-memory <code>/tmp</code></h3>
 <p>The KSML Helm chart now mounts an in-memory <code>emptyDir</code> on <code>/tmp</code>, limited to <code>tmp.sizeLimit</code> (<code>64Mi</code>). RocksDB, the JVM and the Apicurio client write temporary files there, about 15 MB in total. The volume counts towards the memory of the container. If you mount your own volume on <code>/tmp</code> with <code>volumes</code> and <code>volumeMounts</code>, remove it, because Kubernetes does not allow two volumes on one path.</p>
@@ -3821,6 +3866,29 @@ topology log of 2.0.0 and its generated names, for example:</p>
 </code></pre></div>
 <p>If the same code must also run on 1.x, use <code>value.pop("@type", None)</code> and <code>value.pop("@schema", None)</code>, which do not fail when the key is missing.</p>
 <p>A key called <code>@type</code> or <code>@schema</code> that your code adds to a dict is now an ordinary field, so for example a <code>json</code> value gets it on the topic. KSML 1.x removed these keys, but 2.0.0 keeps them and logs nothing, so only a consumer of the topic notices the extra field, for example one with a strict JSON schema. To choose the type of the output, set the <code>resultType</code> of the function.</p>
+<h2 id="bytes-values-are-python-bytes"><code>bytes</code> values are Python <code>bytes</code></h2>
+<p>Breaking change. A <code>bytes</code> value now reaches Python as a <code>bytes</code> object, for every format: a <code>bytes</code> stream, a <code>bytes</code> field of Protobuf, Avro or JSON Schema, a header value that is not text, and the value of a <code>bytes</code> store. In 1.x it was a list of ints. <code>hashlib</code>, <code>base64</code> and <code>.decode()</code> now work on the value as it comes, and large values are much faster, because KSML builds the value in one step.</p>
+<p>Code that treats the value as a list must change:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="c1"># Before (KSML 1.x)</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>    <span class="n">value</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="c1"># After (KSML 2.0.0): bytes can not be changed, so copy them first</span>
+<a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a><span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">):</span>
+<a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a>    <span class="n">value</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+<a id="__codelineno-25-8" name="__codelineno-25-8" href="#__codelineno-25-8"></a>    <span class="n">value</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>
+</code></pre></div>
+<p>A function can return <code>bytes</code>, a <code>bytearray</code> or a list of numbers from 0 to 255 for a <code>bytes</code> value. Any other value fails, also a number from -128 to -1, which 1.x took as a signed byte. The same rule holds for <code>put</code> on a <code>bytes</code> store. <code>str(value)</code> and log lines show the value in the <code>b'...'</code> form now. <code>json.dumps</code> fails on a <code>bytes</code> value, also inside a dict, so convert the value first, for example with <code>base64.b64encode(value).decode()</code>.</p>
+<p>A <code>bytes</code> value that a function returns for a <code>json</code> topic, also inside a dict, is now written as base64 text, for example <code>"AH+A/w=="</code>. In 1.x it was a JSON array of numbers. A function that returns a <code>bytes</code> value with <code>resultType: '[int]'</code> now fails. In both cases, return <code>list(value)</code> to keep the 1.x result.</p>
+<h2 id="values-inside-a-returned-dict-or-list">Values inside a returned dict or list</h2>
+<p>Breaking change. KSML now converts each value inside a dict or a list that a Python function returns by its Python type, for every format. A value that is not <code>None</code>, a <code>bool</code>, a number, a string, <code>bytes</code>, a <code>bytearray</code>, a dict, a list or a tuple fails the record with an error such as <code>Can not convert Python value of type Foo</code>. In 1.x these values gave odd results:</p>
+<ul>
+<li>An object of a Python class became a dict of its attributes and its methods, and each method became an empty dict, for example <code>{"x": 1, "total": {}}</code>.</li>
+<li>A <code>set</code> became a dict with the names of its methods, not its items.</li>
+<li>A <code>datetime</code> stopped the function with a <code>StackOverflowError</code>.</li>
+</ul>
+<p>Convert such a value before you return it, for example with <code>vars(obj)</code> for an object, <code>sorted(tags)</code> for a set, and <code>at.isoformat()</code> for a <code>datetime</code>.</p>
+<p>A dict key that is not a string becomes text. A <code>None</code> key becomes <code>"null"</code>, where 1.x failed with a <code>NullPointerException</code>, and the tuple key <code>(1, 2)</code> becomes <code>"[1, 2]"</code>, where 1.x wrote <code>"(1, 2)"</code>. Use string keys if you need other text.</p>
 <h2 id="avro-logical-types">Avro logical types</h2>
 <p>KSML now understands Avro logical types (<code>uuid</code>, <code>decimal</code>, <code>date</code>, <code>time-millis</code>, <code>time-micros</code>,
 <code>timestamp-millis</code>, <code>timestamp-micros</code>, <code>local-timestamp-millis</code>, <code>local-timestamp-micros</code>). It keeps
@@ -3828,11 +3896,11 @@ the logical type when it reads and writes a record. One of these changes what yo
 <h3 id="a-decimal-is-now-a-string">A decimal is now a string</h3>
 <p>An Avro <code>decimal</code> used to arrive in Python as raw bytes, because KSML treated it as its base <code>bytes</code>
 type. It is now a string holding the exact number.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>
-<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
-<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="c1"># Before (KSML 1.x): amount was bytes, and you had to decode it yourself</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># b'\x30\x39'</span>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="c1"># After (KSML 2.0.0): amount is the number as text</span>
+<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="n">amount</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span>          <span class="c1"># "123.45"</span>
 </code></pre></div>
 <p>What you need to do: if a Python function reads a <code>decimal</code> field, treat it as a string. Use
 <code>float(value["amount"])</code> or Python's <code>decimal.Decimal</code> when you need to calculate with it. When you

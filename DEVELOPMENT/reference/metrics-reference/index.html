@@ -2378,8 +2378,25 @@ have. Each schema id is counted once.</p>
 </tr>
 </tbody>
 </table>
-<p><code>ksml_protobuf_dropped_fields_total</code> counts the records that a Python function returned without the unknown fields of
-its input, see <a href="../data-and-formats-reference/#fields-that-the-proto-does-not-have">Fields that the .proto does not have</a>.</p>
+<p><code>ksml_protobuf_dropped_fields_total</code> counts the records that lost fields on write. The <code>reason</code> label says why:</p>
+<table>
+<thead>
+<tr>
+<th>Reason</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>unknown-fields</code></td>
+<td>A Python function returned a dict without the unknown fields of its input, see <a href="../data-and-formats-reference/#fields-that-the-proto-does-not-have">Fields that the .proto does not have</a>.</td>
+</tr>
+<tr>
+<td><code>extra-field</code></td>
+<td><code>extraFields: drop</code> dropped fields that the message does not have, see <a href="../data-and-formats-reference/#fields-that-the-message-does-not-have">Fields that the message does not have</a>.</td>
+</tr>
+</tbody>
+</table>
 <table>
 <thead>
 <tr>
@@ -2398,7 +2415,7 @@ its input, see <a href="../data-and-formats-reference/#fields-that-the-proto-doe
 </tr>
 <tr>
 <td>Labels</td>
-<td><code>target</code> (the full name of the message), <code>notation</code>, <code>reason</code> (<code>unknown-fields</code>)</td>
+<td><code>target</code> (the full name of the message), <code>notation</code>, <code>reason</code> (<code>unknown-fields</code>, <code>extra-field</code>)</td>
 </tr>
 </tbody>
 </table>

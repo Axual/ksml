@@ -3815,11 +3815,11 @@ that <code>store.put(5, ...)</code> wrote.</p>
 </tr>
 <tr>
 <td><code>bytes</code></td>
-<td><code>bytes</code>, or a list or tuple of ints from -128 to 255</td>
+<td><code>bytes</code>, a <code>bytearray</code>, or a list or tuple of ints from 0 to 255</td>
 </tr>
 </tbody>
 </table>
-<p>Reads return the value of a <code>bytes</code> store as a list of ints.</p>
+<p>Reads return the value of a <code>bytes</code> store as Python <code>bytes</code>.</p>
 <p>This is stricter than the conversion of a function result to its <code>resultType</code>, on purpose: a function with
 <code>resultType: long</code> may return <code>5.0</code>, but <code>store.put(key, 5.0)</code> on a <code>long</code> store raises <code>TypeError</code>, so a value of the
 wrong kind is never stored by accident.</p>

@@ -2607,7 +2607,7 @@ graph LR
     %% Reading and writing
     In[("Input topic&lt;br/&gt;bytes")]
     Read["&lt;b&gt;Read&lt;/b&gt;&lt;br/&gt;input stream's&lt;br/&gt;keyType / valueType"]
-    Python["&lt;b&gt;Your Python code&lt;/b&gt;&lt;br/&gt;json, avro, jsonschema, csv, xml: dict&lt;br/&gt;string: str&lt;br/&gt;bytes: list of numbers"]
+    Python["&lt;b&gt;Your Python code&lt;/b&gt;&lt;br/&gt;json, avro, jsonschema, csv, xml: dict&lt;br/&gt;string: str&lt;br/&gt;bytes: bytes"]
     Write["&lt;b&gt;Write&lt;/b&gt;&lt;br/&gt;output stream's&lt;br/&gt;keyType / valueType"]
     Out[("Output topic&lt;br/&gt;bytes")]
 
@@ -3917,8 +3917,9 @@ graph TB
 </code></pre></div>
 </details>
 <ul>
-<li>Binary data is represented as arrays of integers where each value corresponds to a single byte</li>
-<li>Each byte can store values from 0-255, allowing for compact encoding of various data types</li>
+<li>Python gets binary data as a <code>bytes</code> object, so <code>hashlib</code>, <code>base64</code> and <code>.decode()</code> work on it</li>
+<li>A function can return <code>bytes</code>, a <code>bytearray</code> or a list of numbers from 0 to 255</li>
+<li>To change single bytes, copy the value into a <code>bytearray</code> first, because <code>bytes</code> can not be changed</li>
 <li>Binary processing enables direct byte manipulation, bit-level operations, and efficient handling of structured binary formats</li>
 </ul>
 <p>This producer creates simple binary messages as byte arrays (7-byte messages with counter, random bytes, and ASCII "KSML"):</p>
@@ -3981,8 +3982,8 @@ graph TB
 <a id="__codelineno-31-15" name="__codelineno-31-15" href="#__codelineno-31-15"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">valueTransformer</span>
 <a id="__codelineno-31-16" name="__codelineno-31-16" href="#__codelineno-31-16"></a><span class="w">    </span><span class="nt">code</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
 <a id="__codelineno-31-17" name="__codelineno-31-17" href="#__codelineno-31-17"></a><span class="w">      </span><span class="no"># Simple binary manipulation: increment the first data byte</span>
-<a id="__codelineno-31-18" name="__codelineno-31-18" href="#__codelineno-31-18"></a><span class="w">      </span><span class="no">if isinstance(value, list) and len(value) &gt; 0:</span>
-<a id="__codelineno-31-19" name="__codelineno-31-19" href="#__codelineno-31-19"></a><span class="w">        </span><span class="no">modified = list(value)</span>
+<a id="__codelineno-31-18" name="__codelineno-31-18" href="#__codelineno-31-18"></a><span class="w">      </span><span class="no">if isinstance(value, bytes) and len(value) &gt; 0:</span>
+<a id="__codelineno-31-19" name="__codelineno-31-19" href="#__codelineno-31-19"></a><span class="w">        </span><span class="no">modified = bytearray(value)  # bytes can not be changed, a bytearray can</span>
 <a id="__codelineno-31-20" name="__codelineno-31-20" href="#__codelineno-31-20"></a><span class="w">        </span><span class="no">modified[0] = (modified[0] + 1) % 256  # Increment and wrap at 256</span>
 <a id="__codelineno-31-21" name="__codelineno-31-21" href="#__codelineno-31-21"></a><span class="w">        </span><span class="no">result = modified</span>
 <a id="__codelineno-31-22" name="__codelineno-31-22" href="#__codelineno-31-22"></a><span class="w">      </span><span class="no">else:</span>
