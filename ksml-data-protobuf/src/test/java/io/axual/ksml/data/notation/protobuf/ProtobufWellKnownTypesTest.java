@@ -273,6 +273,8 @@ class ProtobufWellKnownTypesTest {
     void failsOnTextThatIsNotATimestampOrDuration() {
         assertWriteFails("at", new DataString("yesterday"), "field 'at': 'yesterday' is not a valid google.protobuf.Timestamp, write it like 2026-11-28T10:00:00Z");
         assertWriteFails("at", new DataString("2026-01-01T00:00Z"), "field 'at': '2026-01-01T00:00Z' is not a valid google.protobuf.Timestamp, write it like 2026-11-28T10:00:00Z");
+        assertWriteFails("at", new DataString("2026-02-30T00:00:00Z"), "field 'at': '2026-02-30T00:00:00Z' is not a valid google.protobuf.Timestamp, write it like 2026-11-28T10:00:00Z");
+        assertWriteFails("at", new DataString("2026-01-01T24:00:00Z"), "field 'at': '2026-01-01T24:00:00Z' is not a valid google.protobuf.Timestamp, write it like 2026-11-28T10:00:00Z");
         assertWriteFails("took", new DataString("90"), "field 'took': '90' is not a valid google.protobuf.Duration, write it like 1.5s");
         assertWriteFails("took", new DataString("315576000001s"), "field 'took': '315576000001s' is out of range of a google.protobuf.Duration");
     }

@@ -49,6 +49,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoField;
 import java.util.Map;
 import java.util.Set;
@@ -84,7 +85,8 @@ final class ProtobufWellKnownTypes {
             .appendPattern("HH:mm:ss")
             .optionalStart().appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true).optionalEnd()
             .appendOffset("+HH:MM", "Z")
-            .toFormatter();
+            .toFormatter()
+            .withResolverStyle(ResolverStyle.STRICT);
     private static final Pattern DURATION_TEXT = Pattern.compile("(-)?(\\d+)(?:\\.(\\d{1,9}))?s");
 
     /**
