@@ -95,6 +95,10 @@ public class ProtobufNotation extends BaseNotation {
         return (namePrefix != null && !namePrefix.isEmpty() ? namePrefix + "_" : "") + NOTATION_NAME;
     }
 
+    private static String side(boolean isKey) {
+        return isKey ? "key" : "value";
+    }
+
     @Override
     public SchemaUsage schemaUsage() {
         return SchemaUsage.SCHEMA_REQUIRED;
@@ -104,7 +108,7 @@ public class ProtobufNotation extends BaseNotation {
     public Serde<Object> serde(DataType type, boolean isKey) {
         if (defaultType().isAssignableFrom(type).isNotAssignable()) throw noSerdeFor(type);
         if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) {
-            throw new DataException("Notation " + entryName() + " has no Protobuf message for the " + (isKey ? "key" : "value")
+            throw new DataException("Notation " + entryName() + " has no Protobuf message for the " + side(isKey)
                     + " type " + type + ". Name a message from a .proto file in the schema directory, such as \""
                     + entryName() + ":SensorData\"");
         }
@@ -127,7 +131,7 @@ public class ProtobufNotation extends BaseNotation {
         if (descriptor != null && descriptor.getContainingType() != null
                 && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier && !protobufSupplier.writesNestedMessages()) {
             throw new DataException("Notation " + entryName() + " can not write the nested message " + descriptor.getFullName()
-                    + " as the " + (isKey ? "key" : "value") + " of a record, because the Apicurio wire format holds only the simple message name."
+                    + " as the " + side(isKey) + " of a record, because the Apicurio wire format holds only the simple message name."
                     + " Use a message that is not nested, or set wireFormat to confluent");
         }
         // Checked on the local schema too, because the registry check runs only when KSML picks the version itself
@@ -135,7 +139,7 @@ public class ProtobufNotation extends BaseNotation {
                 && protobufSupplier.writesNestedMessages() ? ProtobufMessageIndexes.mismatch(descriptor) : null;
         if (mismatch != null) {
             throw new DataException("Notation " + entryName() + " can not write " + descriptor.getFullName() + " as the "
-                    + (isKey ? "key" : "value") + " of a record: " + mismatch);
+                    + side(isKey) + " of a record: " + mismatch);
         }
     }
 
