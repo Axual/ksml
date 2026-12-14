@@ -33,7 +33,7 @@ A Protobuf key or value type SHALL name a message, not a file. At startup KSML S
 - **THEN** KSML stops at startup with an error that says the notation has no Protobuf message for the value type, and to name a message from a `.proto` file in the schema directory
 
 ### Requirement: Records are read with the message of the stream
-KSML SHALL read a Protobuf key or value itself, with the message of the stream, and SHALL call the schema registry for a read only once per schema id, for the check of the producer's schema. With `apicurio_protobuf`, a record SHALL hold the magic byte `0x00`, the 4-byte content id, the message name and the message. With `wireFormat: confluent`, the message indexes of the Confluent format SHALL take the place of the message name, and KSML SHALL write the indexes `[0]` as the single byte `0x00`. A record without this header SHALL fail. A record with another message name than the message of the stream SHALL fail with `writerSchemaCheck: fail`, and with `warn` SHALL be read with the message of the stream, with one warning for each name.
+KSML SHALL read a Protobuf key or value itself, with the message of the stream, and SHALL call the schema registry for a read only once per schema id, for the check of the producer's schema. With `apicurio_protobuf`, a record SHALL hold the magic byte `0x00`, the 4-byte content id, the message name and the message. With `wireFormat: confluent`, the message indexes of the Confluent format SHALL take the place of the message name, and KSML SHALL write the indexes `[0]` as the single byte `0x00`. When a reader would find another message at the indexes that the serializer writes (a part of the package name is also the name of a top-level message), KSML SHALL stop at startup, with every registry setting. A record without this header SHALL fail. A record with another message name than the message of the stream SHALL fail with `writerSchemaCheck: fail`, and with `warn` SHALL be read with the message of the stream, with one warning for each name.
 
 #### Scenario: Record in the Apicurio format
 - **WHEN** a stream of the message `SensorData` gets a record with the magic byte, a 4-byte content id, the message name `SensorData` and a valid message
@@ -46,6 +46,10 @@ KSML SHALL read a Protobuf key or value itself, with the message of the stream, 
 #### Scenario: Confluent wire format
 - **WHEN** a notation of type `apicurio_protobuf` sets `wireFormat: confluent`, and a pipeline writes the nested message `Order.Line`
 - **THEN** the record holds the magic byte, the content id and the message indexes of `Order.Line`, and a Confluent deserializer reads it through the Confluent API of Apicurio
+
+#### Scenario: Package name hides the message
+- **WHEN** a notation with the Confluent wire format writes `Order.Item` of a schema with `package Order;` and the top-level messages `Item` and `Order`, also with `apicurio.registry.auto-register: true`
+- **THEN** KSML stops at startup with an error that names the indexes and the message that a reader finds there
 
 #### Scenario: Another message name
 - **WHEN** a stream of the message `SensorData` gets a record with the message name `Order`, and the notation has `writerSchemaCheck: fail`

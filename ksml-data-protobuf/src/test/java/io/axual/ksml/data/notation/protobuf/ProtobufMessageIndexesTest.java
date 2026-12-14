@@ -20,9 +20,13 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
+import com.google.protobuf.Descriptors.Descriptor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -90,5 +94,34 @@ class ProtobufMessageIndexesTest {
                 .endsWith("Rename the package or the message");
         assertThat(ProtobufMessageIndexes.mismatch(ProtobufMessageIndexes.parse("shop.proto", SHOP), "shop.Missing"))
                 .contains("[] for message shop.Missing, but a reader finds message shop.Order");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"shop, shop.Order", "shop, shop.Address", "shop, shop.Order.Item", "shop, shop.Order.Line",
+            "clash, Order.Item", "clash, Order.Order"})
+    void checksALocalMessageAsTheRegisteredText(String schemaName, String fullName) {
+        final var text = "shop".equals(schemaName) ? SHOP : PACKAGE_CLASH;
+        final var message = find(ProtoFileParser.parse(Map.of("main.proto", text), "main.proto").getMessageTypes(), fullName);
+
+        assertThat(ProtobufMessageIndexes.mismatch(message))
+                .isEqualTo(ProtobufMessageIndexes.mismatch(ProtobufMessageIndexes.parse("main.proto", text), fullName));
+    }
+
+    @Test
+    void namesTheMessageThatAReaderFindsForALocalMessage() {
+        final var file = ProtoFileParser.parse(Map.of("main.proto", PACKAGE_CLASH), "main.proto");
+
+        assertThat(ProtobufMessageIndexes.mismatch(file.findMessageTypeByName("Order"))).isNull();
+        assertThat(ProtobufMessageIndexes.mismatch(file.findMessageTypeByName("Item")))
+                .startsWith("the serializer writes the message indexes [1] for message Order.Item, but a reader finds message Order.Order");
+    }
+
+    private static Descriptor find(List<Descriptor> messages, String fullName) {
+        for (final var message : messages) {
+            if (message.getFullName().equals(fullName)) return message;
+            final var nested = find(message.getNestedTypes(), fullName);
+            if (nested != null) return nested;
+        }
+        return null;
     }
 }

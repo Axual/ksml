@@ -140,7 +140,19 @@ class ApicurioProtobufHeaderReaderTest {
         final var data = new byte[]{0, 0, 0, 0, 1, 0, 0x0a, 0x01, 0x41};
         assertThatThrownBy(() -> reader.read(data, null))
                 .hasMessageContaining("the message name at offset 5 is empty")
-                .hasMessageContaining("send-indexes");
+                .hasMessageContaining("send-indexes")
+                .hasMessageContaining("set wireFormat: confluent");
+    }
+
+    @Test
+    void namesWireFormatWhenAConfluentReaderGetsTheApicurioFormat() {
+        final var indexReader = new ApicurioProtobufHeaderReader(false, true);
+        // The type ref length 7 reads as the zigzag index count -4
+        final var data = recordBytes(1, "Order");
+        assertThatThrownBy(() -> indexReader.read(data, null))
+                .isInstanceOf(ProtobufHeaderException.class)
+                .hasMessageContaining("not message indexes")
+                .hasMessageEndingWith("The topic may have the Apicurio wire format: then remove wireFormat from this notation");
     }
 
     @Test

@@ -130,6 +130,13 @@ public class ProtobufNotation extends BaseNotation {
                     + " as the " + (isKey ? "key" : "value") + " of a record, because the Apicurio wire format holds only the simple message name."
                     + " Use a message that is not nested, or set wireFormat to confluent");
         }
+        // Checked on the local schema too, because the registry check runs only when KSML picks the version itself
+        final var mismatch = descriptor != null && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier
+                && protobufSupplier.writesNestedMessages() ? ProtobufMessageIndexes.mismatch(descriptor) : null;
+        if (mismatch != null) {
+            throw new DataException("Notation " + entryName() + " can not write " + descriptor.getFullName() + " as the "
+                    + (isKey ? "key" : "value") + " of a record: " + mismatch);
+        }
     }
 
     @Override

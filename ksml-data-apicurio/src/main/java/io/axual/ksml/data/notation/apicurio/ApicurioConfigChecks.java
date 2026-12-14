@@ -67,8 +67,8 @@ public final class ApicurioConfigChecks {
     }
 
     /**
-     * Stop when the settings put the schema id anywhere but in the record value as a 4-byte content id.
-     * KSML reads ids only from there, so another format would only fail at the first record.
+     * Stop when the settings put the schema id anywhere but in the record value as a 4-byte content id,
+     * the only format that the other Axual services read.
      *
      * @param entryName the name of the notation entry, for the error
      * @param configs   the serde configuration to inspect (nullable)

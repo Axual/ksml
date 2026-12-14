@@ -63,7 +63,15 @@ public class MagicByteCheckingDeserializer implements Deserializer<Object> {
 
     @Override
     public Object deserialize(String topic, Headers headers, byte[] data) {
-        if (data != null && (data.length == 0 || data[0] != 0)) {
+        if (data == null) return delegate.deserialize(topic, headers, data);
+        // A value can start with 0x00 by chance, so a record with the id in a header is refused first
+        final var idHeader = idHeader(headers);
+        if (idHeader != null) {
+            throw new DataException("Apicurio " + format + " " + where + " (" + data.length + " bytes) has the Kafka header " + idHeader
+                    + ": the producer wrote the schema id in a header, which KSML does not read. The producer must use "
+                    + PRODUCER_SETTINGS + ".");
+        }
+        if (data.length == 0 || data[0] != 0) {
             final var first = data.length == 0 ? "the " + where + " is empty" : String.format("the first byte is 0x%02x", data[0]);
             throw new DataException("Apicurio " + format + " " + where + " (" + data.length + " bytes): " + first
                     + ", not the magic byte 0x00. " + hint(headers));
@@ -74,6 +82,16 @@ public class MagicByteCheckingDeserializer implements Deserializer<Object> {
     @Override
     public void close() {
         delegate.close();
+    }
+
+    // The header of the side that is read, such as apicurio.value.contentId or apicurio.value.globalId
+    private String idHeader(Headers headers) {
+        if (headers == null) return null;
+        final var prefix = "record key".equals(where) ? "apicurio.key." : "apicurio.value.";
+        for (final Header header : headers) {
+            if (header.key().startsWith(prefix) && header.key().endsWith("Id")) return header.key();
+        }
+        return null;
     }
 
     private static String hint(Headers headers) {

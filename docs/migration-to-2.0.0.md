@@ -146,7 +146,7 @@ Breaking change. KSML 2.0 reads and writes the Apicurio schema id only in the re
 * An `apicurio.registry.id-handler` other than `io.apicurio.registry.serde.Default4ByteIdHandler`, such as the 8-byte handler.
 * An `apicurio.registry.use-id` other than `contentId`, such as `globalId`.
 
-Remove the setting. If an app wrote header mode in 1.x, its readers must now read the id from the value.
+KSML 1.x wrote and read these formats for Avro and JSON Schema, but the other Axual services read only a 4-byte content id in the value. Remove the setting. KSML 2.0 can not read records that were already written in one of these formats: they fail and follow `errorHandling.consume`, which stops the app by default. Let the readers finish those records with 1.x first, or set `errorHandling.consume` to go on for them.
 
 A record without the magic byte `0x00`, for example of an Apicurio 2 producer with its defaults or of an Apicurio 3 producer with headers on, fails and follows `errorHandling.consume`. The error names the producer settings to change: `apicurio.registry.headers.enabled=false`, `apicurio.registry.use-id=contentId` and `io.apicurio.registry.serde.Default4ByteIdHandler` for `apicurio.registry.id-handler`. The Confluent header `__value_schema_id` keeps working with the Confluent notations.
 

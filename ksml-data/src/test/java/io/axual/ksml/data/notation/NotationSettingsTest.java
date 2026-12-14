@@ -54,8 +54,17 @@ class NotationSettingsTest {
         assertThatThrownBy(() -> NotationSettings.checkAccepted("pb", "confluent_protobuf", SETTINGS, accepted))
                 .isInstanceOf(DataException.class)
                 .hasMessageEndingWith("Notation 'pb' of type 'confluent_protobuf' does not accept the setting 'wireFormat'."
-                        + " wireFormat is a setting of apicurio_protobuf only; confluent_protobuf always uses the Confluent"
+                        + " wireFormat is a setting of apicurio_protobuf only. confluent_protobuf always uses the Confluent"
                         + " wire format. Remove wireFormat from this notation");
+    }
+
+    @Test
+    void refusedWireFormatOnOtherTypeSkipsTheConfluentNote() {
+        final Set<String> accepted = Set.of();
+        assertThatThrownBy(() -> NotationSettings.checkAccepted("n", "apicurio_avro", SETTINGS, accepted))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("Notation 'n' of type 'apicurio_avro' does not accept the setting 'wireFormat'."
+                        + " wireFormat is a setting of apicurio_protobuf only. Remove wireFormat from this notation");
     }
 
     @Test

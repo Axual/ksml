@@ -23,6 +23,7 @@ package io.axual.ksml.data.notation.protobuf.apicurio;
 import io.apicurio.registry.serde.config.SerdeConfig;
 import io.apicurio.registry.serde.kafka.config.KafkaSerdeConfig;
 import io.axual.ksml.data.notation.protobuf.ProtobufHeaderCursor;
+import io.axual.ksml.data.notation.protobuf.ProtobufHeaderException;
 import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
 import io.axual.ksml.data.notation.protobuf.ProtobufRecordHeader;
 import org.apache.kafka.common.header.Header;
@@ -32,6 +33,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Reads the Apicurio wire format: the magic byte {@code 00}, a 4-byte content id (big endian), then the type ref (a
@@ -45,7 +47,9 @@ public final class ApicurioProtobufHeaderReader implements ProtobufHeaderReader 
     private static final String PRODUCER_SETTINGS = KafkaSerdeConfig.ENABLE_HEADERS + "=false, "
             + SerdeConfig.USE_ID + "=contentId and " + SerdeConfig.ID_HANDLER + "=io.apicurio.registry.serde.Default4ByteIdHandler";
     private static final String REF_HINT = "The bytes after the content id are not an Apicurio message name; the producer may have used "
-            + SerdeConfig.SEND_TYPE_REF + "=false or " + SerdeConfig.SEND_INDEXES + "=true.";
+            + SerdeConfig.SEND_TYPE_REF + "=false or " + SerdeConfig.SEND_INDEXES + "=true, or the topic has the Confluent wire format:"
+            + " then set wireFormat: confluent on this notation.";
+    private static final String INDEXES_HINT = ". The topic may have the Apicurio wire format: then remove wireFormat from this notation";
 
     private final String where;
     private final boolean messageIndexes;
@@ -79,7 +83,12 @@ public final class ApicurioProtobufHeaderReader implements ProtobufHeaderReader 
                     + "the producer must use " + PRODUCER_SETTINGS + ".");
         }
         if (messageIndexes) {
-            final var indexes = cursor.readMessageIndexes();
+            final List<Integer> indexes;
+            try {
+                indexes = cursor.readMessageIndexes();
+            } catch (ProtobufHeaderException e) {
+                throw new ProtobufHeaderException(e.detail() + INDEXES_HINT);
+            }
             return new ProtobufRecordHeader(Integer.toUnsignedLong(id), null, null, indexes, cursor.position(), cursor.remaining());
         }
         final var name = readRef(cursor);

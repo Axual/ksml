@@ -20,6 +20,7 @@ package io.axual.ksml.data.notation.protobuf;
  * =========================LICENSE_END==================================
  */
 
+import com.google.protobuf.Descriptors.Descriptor;
 import com.squareup.wire.schema.Location;
 import com.squareup.wire.schema.internal.parser.MessageElement;
 import com.squareup.wire.schema.internal.parser.ProtoFileElement;
@@ -119,6 +120,39 @@ public final class ProtobufMessageIndexes {
         final var indexes = serializerIndexes(file, fullName);
         final var found = messageNameAt(file, indexes);
         return fullName.equals(found) ? null : mismatchText(fullName, indexes, found);
+    }
+
+    /**
+     * Checks a message of a local schema, as {@link #mismatch(ProtoFileElement, String)} does for a registered one. A
+     * serializer that registers the schema itself prints it from this file, so the messages keep their order.
+     *
+     * @param message the message to write
+     * @return null when a reader finds the message, otherwise the problem in words
+     */
+    public static String mismatch(Descriptor message) {
+        final var file = message.getFile();
+        final var fullName = message.getFullName();
+        final var indexes = new ArrayList<Integer>();
+        var types = file.getMessageTypes();
+        for (final var part : fullName.split("\\.")) {
+            for (var index = 0; index < types.size(); index++) {
+                if (types.get(index).getName().equals(part)) {
+                    indexes.add(index);
+                    types = types.get(index).getNestedTypes();
+                    break;
+                }
+            }
+        }
+        final var path = indexes.isEmpty() ? List.of(0) : indexes;
+        final var name = new StringBuilder(file.getPackage());
+        types = file.getMessageTypes();
+        for (final int index : path) {
+            if (index >= types.size()) return mismatchText(fullName, indexes, null);
+            if (!name.isEmpty()) name.append('.');
+            name.append(types.get(index).getName());
+            types = types.get(index).getNestedTypes();
+        }
+        return fullName.contentEquals(name) ? null : mismatchText(fullName, List.copyOf(indexes), name.toString());
     }
 
     /**

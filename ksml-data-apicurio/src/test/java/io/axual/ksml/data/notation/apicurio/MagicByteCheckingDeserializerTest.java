@@ -54,6 +54,26 @@ class MagicByteCheckingDeserializerTest {
     }
 
     @Test
+    void stopsARecordWithTheIdInAHeaderAlsoWhenItStartsWithZero() {
+        final var deserializer = new MagicByteCheckingDeserializer("Avro", ECHO);
+        deserializer.configure(Map.of(), false);
+        // An Avro union with null first starts with 0x00
+        final var headers = new RecordHeaders().add("apicurio.value.contentId", new byte[8]);
+        assertThatThrownBy(() -> deserializer.deserialize("t", headers, new byte[]{0, 4, 0x34, 0x32}))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Apicurio Avro record value (4 bytes) has the Kafka header apicurio.value.contentId")
+                .hasMessageContaining("apicurio.registry.headers.enabled=false");
+    }
+
+    @Test
+    void passesARecordWithAHeaderOfTheOtherSide() {
+        final var deserializer = new MagicByteCheckingDeserializer("Avro", ECHO);
+        deserializer.configure(Map.of(), false);
+        final var headers = new RecordHeaders().add("apicurio.key.contentId", new byte[8]);
+        assertThat(deserializer.deserialize("t", headers, new byte[]{0, 0, 0, 0, 1, 2})).isEqualTo("read 6");
+    }
+
+    @Test
     void stopsAnEmptyRecordWithoutHeaders() {
         final var deserializer = new MagicByteCheckingDeserializer("JSON Schema", ECHO);
         assertThatThrownBy(() -> deserializer.deserialize("t", new byte[0]))

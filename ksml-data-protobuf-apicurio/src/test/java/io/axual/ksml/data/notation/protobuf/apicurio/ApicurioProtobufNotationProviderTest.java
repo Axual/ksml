@@ -209,6 +209,27 @@ class ApicurioProtobufNotationProviderTest {
     }
 
     @Test
+    @DisplayName("With the Confluent wire format, a message that a reader finds at other indexes fails at startup without a registry")
+    void checkWrite_failsWhenThePackageNameHidesTheMessage() {
+        final var file = ProtoFileParser.parse(Map.of("order.proto", """
+                syntax = "proto3";
+                package Order;
+                message Item { string sku = 1; }
+                message Order { string id = 1; }
+                """), "order.proto");
+        final var item = new StructType(new ProtobufDescriptorSchemaMapper().toDataSchema(file.findMessageTypeByName("Item")));
+        final var confluent = new ApicurioProtobufNotationProvider().createNotation(
+                new NotationContext("protobuf_cf", Map.of(NotationSettings.WIRE_FORMAT, "confluent"), null, null, null, null));
+        final var apicurio = new ApicurioProtobufNotationProvider().createNotation(new NotationContext("protobuf_ap", Map.of(), null, null, null, null));
+
+        assertThatThrownBy(() -> confluent.checkWrite(item, false))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("Notation protobuf_cf can not write Order.Item as the value of a record: the serializer writes"
+                        + " the message indexes [1] for message Order.Item, but a reader finds message Order.Order");
+        apicurio.checkWrite(item, false);
+    }
+
+    @Test
     @DisplayName("checkValue fails for a struct that does not fit the message, and names the notation entry")
     void checkValue_failsForAStructThatDoesNotFit() {
         final var file = ProtoFileParser.parse(Map.of("shop.proto", """
