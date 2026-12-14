@@ -66,12 +66,24 @@ class FatalErrorTest {
     }
 
     @Test
-    @DisplayName("report describes an Apicurio ProblemDetails by its detail and status, as its message is empty")
+    @DisplayName("report describes an Apicurio ProblemDetails by its status, title and detail, as its message is empty")
     void reportDescribesProblemDetails() throws Exception {
         final var problem = new ProblemDetails();
-        problem.setDetail("Unauthorized");
+        problem.setTitle("Unauthorized");
+        problem.setDetail("Invalid credentials");
         problem.setStatus(401);
-        assertThat(stderrOf(() -> FatalError.report(problem))).contains("Description: Unauthorized(401)");
+        assertThat(stderrOf(() -> FatalError.report(problem))).contains("Description: HTTP 401, Unauthorized, Invalid credentials");
+    }
+
+    @Test
+    @DisplayName("report describes a ProblemDetails that the registry client wrapped in an error that only names its class")
+    void reportDescribesWrappedProblemDetails() throws Exception {
+        final var problem = new ProblemDetails();
+        problem.setTitle("Unauthorized");
+        problem.setDetail("Invalid credentials");
+        problem.setStatus(401);
+        final var wrapper = new RuntimeException(problem);
+        assertThat(stderrOf(() -> FatalError.report(wrapper))).contains("Description: HTTP 401, Unauthorized, Invalid credentials");
     }
 
     @Test
