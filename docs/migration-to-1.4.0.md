@@ -2,7 +2,7 @@
 
 KSML 1.4.0 moves the Apicurio notations (`apicurio_avro`, `apicurio_jsonschema`, `apicurio_protobuf`) from the Apicurio Registry 2 client to the Apicurio Registry 3 client. To make this possible, it also upgrades Protobuf to 4.x and Wire to 6.x. It also upgrades GraalVM from 25.0.2 to 25.6.5.1 for security fixes, which moves your Python code from Python 3.12 to 3.13. KSML 1.4.0 has the same Kafka version as 1.3.x. It upgrades Jackson from 2.22.0 to 2.22.4 for security fixes.
 
-If you do not use an Apicurio notation, only the Python and `errorHandling` changes below can affect you.
+If you do not use an Apicurio notation, only the Python, `errorHandling` and state store changes below can affect you.
 
 ## What to change
 
@@ -17,6 +17,7 @@ If you do not use an Apicurio notation, only the Python and `errorHandling` chan
 * If you set `errorHandling.produce.handler: continueOnFail`, check that you can lose records: KSML now skips a record that it can not serialize, where 1.3 stopped. See [Records that KSML can not write](reference/configuration-reference.md#records-that-ksml-can-not-write).
 * If you set `errorHandling.process.handler: continueOnFail`, check that you can lose records: KSML now skips a record when a function or an operation in a pipeline fails, where 1.3 stopped. See [Errors in functions and operations](reference/configuration-reference.md#errors-in-functions-and-operations).
 * If you set `processing.exception.handler` in the `kafka` section, move it to `errorHandling.process`: KSML now sets this Kafka Streams setting itself, and logs a warning that it ignores yours. For example, `LogAndContinueProcessingExceptionHandler` becomes `handler: continueOnFail`.
+* If a store has no changelog topic (`logging: false`, the default), expect it to start empty after the upgrade. KSML 1.3.x does not close Kafka Streams when it stops, so the data of such a store is not saved to disk. A store with `logging: true` is restored from its changelog topic. From 1.4.0 on, KSML closes Kafka Streams when it stops, so the state of both kinds of store is kept.
 
 ## Apicurio Registry 3 in detail
 
