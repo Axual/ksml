@@ -31,11 +31,13 @@ import io.axual.ksml.stream.KTableWrapper;
 import io.axual.ksml.stream.StreamWrapper;
 import io.axual.ksml.user.UserForeignKeyExtractor;
 import io.axual.ksml.user.UserStreamPartitioner;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.KTable;
 
 import java.time.Duration;
 
+@Slf4j
 public class LeftJoinWithTableOperation extends StoreOperation {
     private static final String FOREIGN_KEY_EXTRACTOR_NAME = "ForeignKeyExtractor";
     private static final String PARTITIONER_NAME = "Partitioner";
@@ -67,6 +69,10 @@ public class LeftJoinWithTableOperation extends StoreOperation {
          */
 
         checkNotNull(valueJoiner, VALUEJOINER_NAME.toLowerCase());
+        // Kafka Streams has no foreign-key join for a stream, so the extractor is not used
+        if (foreignKeyExtractor != null) {
+            log.warn("{} has a \"foreignKeyExtractor\", but its input is a stream. The extractor is ignored and the leftJoin uses the record key. Add \"toTable\" before the leftJoin for a foreign-key join, or remove \"foreignKeyExtractor\"", this);
+        }
         final var k = input.keyType();
         final var v = input.valueType();
         final var otherTable = context.getStreamWrapper(joinTable);
@@ -92,8 +98,8 @@ public class LeftJoinWithTableOperation extends StoreOperation {
         final var ko = otherTable.keyType();
         final var vo = otherTable.valueType();
         final var vr = streamDataTypeOf(firstSpecificType(valueJoiner, vo, v), false);
-        checkType("Join table keyType", ko, equalTo(k));
-        final var fkExtract = userFunctionOf(context, FOREIGN_KEY_EXTRACTOR_NAME, foreignKeyExtractor, v, equalTo(ko));
+        // The foreignKeyExtractor gets a value of this table and returns a key of the other table
+        final var fkExtract = userFunctionOf(context, FOREIGN_KEY_EXTRACTOR_NAME, foreignKeyExtractor, ko, superOf(v));
         if (fkExtract != null) {
             /*    Kafka Streams method signature:
              *    <VO, VR> KTable<K, VR> leftJoin(
@@ -109,8 +115,9 @@ public class LeftJoinWithTableOperation extends StoreOperation {
             final var userJoiner = valueJoiner(joiner, tags);
             final var part = userFunctionOf(context, PARTITIONER_NAME, partitioner, UserStreamPartitioner.EXPECTED_RESULT_TYPE, equalTo(DataString.DATATYPE), superOf(k), superOf(v), equalTo(DataInteger.DATATYPE));
             final var userPart = part != null ? new UserStreamPartitioner(part, tags) : null;
-            final var otherPart = userFunctionOf(context, PARTITIONER_NAME, otherPartitioner, UserStreamPartitioner.EXPECTED_RESULT_TYPE, equalTo(DataString.DATATYPE), superOf(k), superOf(v), equalTo(DataInteger.DATATYPE));
-            final var userOtherPart = part != null ? new UserStreamPartitioner(otherPart, tags) : null;
+            // TableJoined calls the other partitioner with keys of the other table
+            final var otherPart = userFunctionOf(context, PARTITIONER_NAME, otherPartitioner, UserStreamPartitioner.EXPECTED_RESULT_TYPE, equalTo(DataString.DATATYPE), superOf(ko), superOf(v), equalTo(DataInteger.DATATYPE));
+            final var userOtherPart = otherPart != null ? new UserStreamPartitioner(otherPart, tags) : null;
             final var tableJoined = tableJoinedOf(userPart, userOtherPart);
             final var kvStore = validateKeyValueStore(store(), k, vr);
             final var mat = materializedOf(context, kvStore);
@@ -126,6 +133,8 @@ public class LeftJoinWithTableOperation extends StoreOperation {
             }
             return new KTableWrapper(output, k, vr);
         } else {
+            // Only a primary-key join needs both tables to have the same key type
+            checkType("Join table keyType", ko, equalTo(k));
             /*    Kafka Streams method signature:
              *    <VO, VR> KTable<K, VR> leftJoin(
              *          final KTable<K, VO> other,
