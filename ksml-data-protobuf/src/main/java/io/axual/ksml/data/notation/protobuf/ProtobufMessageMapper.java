@@ -302,6 +302,7 @@ public final class ProtobufMessageMapper {
     private record Writer(String messageName, List<String> dropped) {
         private static final int MAX_DEPTH = 100;
         private static final String VALUE = ProtobufWriteException.REASON_VALUE;
+        private static final String VALUE_PREFIX = "value ";
 
         private DynamicMessage.Builder message(String path, String pattern, DataObject value, Descriptor descriptor, int depth) {
             if (depth > MAX_DEPTH) throw fail(path, "the message is nested deeper than " + MAX_DEPTH + " levels", VALUE);
@@ -597,7 +598,7 @@ public final class ProtobufMessageMapper {
             if (value instanceof DataString t && NUMBERS_AS_TEXT.containsKey(t.value())) return NUMBERS_AS_TEXT.get(t.value()).floatValue();
             if (value instanceof DataDouble d) {
                 if (Double.isFinite(d.value()) && Math.abs(d.value()) > Float.MAX_VALUE) {
-                    throw fail(path, "value " + d.value() + " out of range of a float", VALUE);
+                    throw fail(path, VALUE_PREFIX + d.value() + " out of range of a float", VALUE);
                 }
                 return (float) (double) d.value();
             }
@@ -640,13 +641,13 @@ public final class ProtobufMessageMapper {
         private long unsigned64(String path, FieldDescriptor field, DataObject value) {
             if (value instanceof DataUInt64 u) return u.value();
             final var result = integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
-            if (result < 0) throw fail(path, "value " + result + " out of range [0, " + DataUInt64.MAX_VALUE + "]", VALUE);
+            if (result < 0) throw fail(path, VALUE_PREFIX + result + " out of range [0, " + DataUInt64.MAX_VALUE + "]", VALUE);
             return result;
         }
 
         private long integral(String path, FieldDescriptor field, DataObject value, long min, long max) {
             if (value instanceof DataUInt64 u && u.value() < 0) {
-                throw fail(path, "value " + u + " out of range [" + min + ", " + max + "]", VALUE);
+                throw fail(path, VALUE_PREFIX + u + " out of range [" + min + ", " + max + "]", VALUE);
             }
             final long result = switch (value) {
                 case DataLong l -> l.value();
@@ -656,7 +657,7 @@ public final class ProtobufMessageMapper {
                 case null, default -> throw wrongType(path, field, value);
             };
             if (result < min || result > max) {
-                throw fail(path, "value " + result + " out of range [" + min + ", " + max + "]", VALUE);
+                throw fail(path, VALUE_PREFIX + result + " out of range [" + min + ", " + max + "]", VALUE);
             }
             return result;
         }
