@@ -176,7 +176,7 @@ class KSMLSchemaIdHeadersTest {
         assertThat(output.value()).isNotEmpty();
     }
 
-    @KSMLTest(topology = "pipelines/test-schema-id-headers-key-change.yaml", schemaDirectory = "schemas")
+    @KSMLTest(topology = "pipelines/test-schema-id-headers-key-change.yaml", schemaDirectory = "schemas", topologyOptimization = StreamsConfig.NO_OPTIMIZATION)
     void repartitionTopicAfterKeyChangeGetsNoCopiedSchemaIdHeaders() {
         checkRepartitionTopicsAfterKeyChange();
     }
