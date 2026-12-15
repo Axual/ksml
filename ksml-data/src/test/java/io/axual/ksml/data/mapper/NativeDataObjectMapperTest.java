@@ -38,6 +38,7 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.type.DataType;
@@ -53,6 +54,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -910,5 +912,28 @@ class NativeDataObjectMapperTest {
         public Equality equals(Object obj, EqualityFlags flags) {
             return Equality.notEqual("Fake error");
         }
+    }
+
+    @Test
+    @DisplayName("A number above 2^63 - 1 becomes a uint64 value and back")
+    void uint64ValuesAboveLongRange() {
+        final var max = new BigInteger("18446744073709551615");
+        final var result = mapper.toDataObject(max);
+        assertThat(result).isInstanceOf(DataUInt64.class).returns(-1L, value -> ((DataUInt64) value).value());
+        assertThat(mapper.fromDataObject(result)).isEqualTo(max);
+        assertThat(mapper.fromDataObject(new DataUInt64(7L))).isEqualTo(7L);
+        assertThat(mapper.toDataObject(DataDouble.DATATYPE, max)).isEqualTo(new DataDouble(max.doubleValue()));
+        final var list = new DataList(DataLong.DATATYPE);
+        list.add(new DataUInt64(-1L));
+        assertThat(mapper.fromDataObject(list)).isEqualTo(List.of(max));
+    }
+
+    @Test
+    @DisplayName("A number above 2^64 - 1 fails")
+    void numberAboveUint64RangeFails() {
+        final var tooLarge = BigInteger.ONE.shiftLeft(64);
+        assertThatCode(() -> mapper.toDataObject(tooLarge))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("does not fit in an unsigned 64-bit number");
     }
 }

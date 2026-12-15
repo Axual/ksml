@@ -53,3 +53,18 @@ When KSML passes a `bytes` value to a Python function, for every format and for 
 #### Scenario: Number out of range in a list
 - **WHEN** a Python function returns `[1, 256]` for a `bytes` value
 - **THEN** the record fails with an error that says the value is not a byte
+
+### Requirement: uint64 values are positive Python ints
+When KSML passes a Protobuf `uint64` or `fixed64` value to a Python function, Python SHALL get a positive `int` from 0 to 2^64 - 1, in a plain field, a list, a `oneof`, a map value and a `UInt64Value`. A map key of such a type SHALL stay a positive text. When a Python function returns a value for such a field, KSML SHALL take an `int` from 0 to 2^64 - 1, and SHALL fail with an error that names the field for any other `int`. A Python `int` above 2^63 - 1 in a returned dict or list SHALL keep its value: a `uint64` field takes it, a JSON value gets the same number, a `double` field takes it rounded, and a signed or Avro `long` field fails.
+
+#### Scenario: Largest uint64 read
+- **WHEN** a Python function receives a Protobuf value whose `uint64` field holds 18446744073709551615
+- **THEN** `value["u"]` is the Python `int` 18446744073709551615
+
+#### Scenario: Negative uint64 written
+- **WHEN** a Python function returns `-1` for a `uint64` field
+- **THEN** the record fails with an error that names the field
+
+#### Scenario: Number above 2^64 - 1
+- **WHEN** a Python function returns `2**64` for a `uint64` field
+- **THEN** the record fails with an error that says the value does not fit in a long or an unsigned 64-bit number

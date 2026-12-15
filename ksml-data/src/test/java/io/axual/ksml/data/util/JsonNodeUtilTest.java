@@ -27,6 +27,7 @@ import io.axual.ksml.data.exception.DataException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,5 +105,14 @@ class JsonNodeUtilTest {
 
         assertThatThrownBy(() -> JsonNodeUtil.convertJsonNodeToNative(scalar))
                 .isInstanceOf(DataException.class);
+    }
+
+    @Test
+    @DisplayName("A number above 2^63 - 1 is read and written as a BigInteger")
+    void bigIntegerRoundTrip() {
+        final var max = new BigInteger("18446744073709551615");
+        final var map = JsonNodeUtil.convertStringToMap("{\"u\":18446744073709551615,\"l\":[18446744073709551615]}");
+        assertThat(map).containsEntry("u", max).containsEntry("l", List.of(max));
+        assertThat(JsonNodeUtil.convertNativeToJsonNode(map)).hasToString("{\"u\":18446744073709551615,\"l\":[18446744073709551615]}");
     }
 }

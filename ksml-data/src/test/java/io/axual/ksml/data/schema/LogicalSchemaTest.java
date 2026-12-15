@@ -137,4 +137,14 @@ class LogicalSchemaTest {
         assertThat(d10.isAssignableFrom(d12).isAssignable()).as("narrowing precision").isFalse();
         assertThat(d12s3.isAssignableFrom(d12).isAssignable()).as("changing scale").isFalse();
     }
+
+    @Test
+    @DisplayName("A uint64 schema takes any integer schema, because the notation checks the range of each value")
+    void uint64AssignableFromIntegerSchemas() {
+        final var uint64 = new LogicalSchema(LogicalTypeConstants.UINT64_TYPE);
+        assertThat(uint64.isAssignableFrom(DataSchema.LONG_SCHEMA).isAssignable()).isTrue();
+        assertThat(uint64.isAssignableFrom(DataSchema.INTEGER_SCHEMA).isAssignable()).isTrue();
+        assertThat(uint64.isAssignableFrom(new LogicalSchema(LogicalTypeConstants.UINT64_TYPE)).isAssignable()).isTrue();
+        assertThat(uint64.isAssignableFrom(DataSchema.STRING_SCHEMA).isAssignable()).isFalse();
+    }
 }

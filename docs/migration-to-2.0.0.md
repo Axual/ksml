@@ -19,6 +19,7 @@ Before you upgrade, check each item below:
 * If a stream reads `apicurio_protobuf` with a local `.proto` schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See [Protobuf records are read with the local schema](#protobuf-records-are-read-with-the-local-schema).
 * If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns `"5"` into a number), that the data has no fields that the message does not have (or set `extraFields: drop`), and that no pipeline writes one Protobuf message to a topic of another. See [Protobuf records are written with stricter checks](#protobuf-records-are-written-with-stricter-checks).
 * If Python code reads or writes a Protobuf `oneof` by its name, use the names of its members instead. See [A oneof shows under the names of its members](#a-oneof-shows-under-the-names-of-its-members).
+* If Python code adds `2**64` to a negative Protobuf `uint64` or `fixed64` value, remove that. See [A uint64 value is a positive Python int](#a-uint64-value-is-a-positive-python-int).
 * If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See [Protobuf internal topics and stores do not use the registry](#protobuf-internal-topics-and-stores-do-not-use-the-registry).
 * If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no `find-latest: true` and no `artifact.version`), check that the subject of each output topic has a version with the same fields as the `.proto` file of KSML. See [Protobuf topics that KSML does not own get the id of the matching version](#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version).
 * If Python code loops over all keys of a Protobuf dict or compares whole dicts, skip the keys that start with `@`. If a producer may change the type of a field, choose between `writerSchemaCheck: fail` and `warn`. See [Protobuf records written with another schema are checked](#protobuf-records-written-with-another-schema-are-checked).
@@ -263,6 +264,10 @@ message Event {
 
 Code that still reads `value["payload"]` fails with a Python `KeyError`. Code that still writes `payload` fails with an error that names the members: `Protobuf message Event has no fields [payload]. 'payload' is a oneof: set one of its members [text, count]`.
 
+### A uint64 value is a positive Python int
+
+A `uint64` or `fixed64` value above `9223372036854775807` reached Python in 1.x as a negative number, such as `-1` for `18446744073709551615`, and Python could not write it. Now Python gets the positive number and can write it. Code that turned the negative number into the real value itself, for example with `value["id"] & 0xFFFFFFFFFFFFFFFF` or `value["id"] + 2**64`, still works with `&`, but must drop the `+ 2**64`. A negative number for such a field now fails the record with the name of the field. See [Protobuf](reference/data-and-formats-reference.md#protobuf).
+
 ### The old Protobuf classes are removed
 
 Breaking change for Java code that extends KSML. KSML now reads each `.proto` file once per notation entry and keeps one descriptor per message, so these classes are removed: `ProtobufSchema`, `ProtobufSchemaParser`, `ProtobufSchemaMapper`, `ProtobufDataObjectMapper`, `ProtobufFileElementSchemaMapper`, `ProtobufFileElementDescriptorMapper`, `DescriptorToFileElementConverter`, `ProtobufConstants`, and the Apicurio and Confluent versions of `ProtobufSchemaParser` and `ProtobufFileElementDescriptorMapper`. The `ProtobufNotation` constructor no longer takes a schema parser. Use `ProtoFileParser` to parse a `.proto` file and `ProtobufDescriptorSchemaMapper` to get the KSML schema of a message.
@@ -339,10 +344,6 @@ Breaking change. Before, KSML read every Protobuf record with the `.proto` of th
 
 * KSML checks the schema of each schema id once, before the first record with that id. When it can not read the records exactly with the `.proto` of the stream, for example because a field changed its type, the records of that id fail and follow the error handler. Set `writerSchemaCheck: warn` on the notation to log the difference once and read the records as before. See [The writer schema check](reference/data-and-formats-reference.md#the-writer-schema-check).
 * KSML keeps the fields that the `.proto` of the stream does not have, and writes them back when a function changes the dict it got. Python dicts of Protobuf messages now have the key `@descriptor`, and `@unknown` when there are such fields. Code that loops over all keys or compares a whole dict, including test runner asserts such as `assert value == {...}`, must skip the keys that start with `@`. A Protobuf key does not keep its unknown fields, so that two keys with the same fields stay one key. See [Fields that the .proto does not have](reference/data-and-formats-reference.md#fields-that-the-proto-does-not-have).
-
-### Protobuf parts that are not in this version yet
-
-* A `uint64` value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.
 
 ### The Helm chart mounts an in-memory `/tmp`
 

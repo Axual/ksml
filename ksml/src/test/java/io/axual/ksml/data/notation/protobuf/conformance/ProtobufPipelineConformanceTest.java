@@ -44,7 +44,6 @@ import java.util.List;
 import java.util.Map;
 
 import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceCases.SCHEMA_FROM_SUBJECT;
-import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceCases.UINT64;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -404,9 +403,8 @@ class ProtobufPipelineConformanceTest {
     @ParameterizedTest
     @EnumSource(ConformanceFlavour.class)
     void protobufToJson(ConformanceFlavour flavour) throws IOException {
-        final var today = """
-                {"b":false,"by":"/w==","d":"NaN","f":"Infinity","f32":0,"f64":0,"i32":0,"i64":-5,"s":"t","s32":0,"s64":0,"sf32":0,"sf64":0,"u32":0,"u64":-1}""";
-        final var design = today.replace("\"u64\":-1", "\"u64\":18446744073709551615");
+        final var expected = """
+                {"b":false,"by":"/w==","d":"NaN","f":"Infinity","f32":0,"f64":0,"i32":0,"i64":-5,"s":"t","s32":0,"s64":0,"sf32":0,"sf64":0,"u32":0,"u64":18446744073709551615}""";
         try (var run = start(flavour, "scalars3", """
                 streams:
                   input:
@@ -429,7 +427,7 @@ class ProtobufPipelineConformanceTest {
                     {"d":"NaN","f":"Infinity","by":"/w==","u64":"18446744073709551615","i64":"-5","s":"t"}"""));
             final var json = run.strings("json_out");
 
-            gap(UINT64, AssertionError.class, () -> assertThat(json).containsExactly(design), () -> assertThat(json).containsExactly(today));
+            assertThat(json).containsExactly(expected);
         }
     }
 

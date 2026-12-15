@@ -39,7 +39,6 @@ import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceFlavou
  * Python sees", the schema-change table and the writer schema check); a gap holds what {@code main} does today.
  */
 final class ConformanceCases {
-    static final String UINT64 = "AXPD-12714";
     static final String SCHEMA_FROM_SUBJECT = "AXPD-12725";
     static final String REGISTERED_OPTIONS = "AXPD-13015";
 
@@ -57,12 +56,10 @@ final class ConformanceCases {
                         .expect(Expect.works("{'b': True, 'by': b'\\x01\\x02\\x03', 'd': 1.5, 'f': 2.5, 'f32': 9, 'f64': 10, 'i32': -3, 'i64': -4, 's': 'text', 's32': -7, 's64': -8, 'sf32': -11, 'sf64': -12, 'u32': 4000000000, 'u64': 5}")),
                 of("scalars3 edge values", "scalars3", "Scalars3", """
                         {"d":"NaN","f":"-Infinity","i32":-2147483648,"i64":"-9223372036854775808","u32":4294967295,"u64":"9223372036854775807","s32":2147483647,"s64":"9223372036854775807","f32":4294967295,"f64":"18446744073709551615","sf32":-2147483648,"sf64":"-9223372036854775808","b":true,"s":"\u00fc\u20ac\ud83d\ude00","by":"/w=="}""")
-                        .expect(Expect.works("{'b': True, 'by': b'\\xff', 'd': nan, 'f': -inf, 'f32': 4294967295, 'f64': 18446744073709551615, 'i32': -2147483648, 'i64': -9223372036854775808, 's': '\u00fc\u20ac\ud83d\ude00', 's32': 2147483647, 's64': 9223372036854775807, 'sf32': -2147483648, 'sf64': -9223372036854775808, 'u32': 4294967295, 'u64': 9223372036854775807}"))
-                        .gap(UINT64, Expect.works("{'b': True, 'by': b'\\xff', 'd': nan, 'f': -inf, 'f32': 4294967295, 'f64': -1, 'i32': -2147483648, 'i64': -9223372036854775808, 's': '\u00fc\u20ac\ud83d\ude00', 's32': 2147483647, 's64': 9223372036854775807, 'sf32': -2147483648, 'sf64': -9223372036854775808, 'u32': 4294967295, 'u64': 9223372036854775807}")),
+                        .expect(Expect.works("{'b': True, 'by': b'\\xff', 'd': nan, 'f': -inf, 'f32': 4294967295, 'f64': 18446744073709551615, 'i32': -2147483648, 'i64': -9223372036854775808, 's': '\u00fc\u20ac\ud83d\ude00', 's32': 2147483647, 's64': 9223372036854775807, 'sf32': -2147483648, 'sf64': -9223372036854775808, 'u32': 4294967295, 'u64': 9223372036854775807}")),
                 of("scalars3 uint64 above 2^63", "scalars3", "Scalars3", """
                         {"u64":"18446744073709551615"}""")
-                        .expect(Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': 18446744073709551615}"))
-                        .gap(UINT64, Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': -1}")),
+                        .expect(Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': 18446744073709551615}")),
                 of("scalars3 defaults", "scalars3", "Scalars3", "{}")
                         .expect(Expect.works("{'b': False, 'by': b'', 'd': 0.0, 'f': 0.0, 'f32': 0, 'f64': 0, 'i32': 0, 'i64': 0, 's': '', 's32': 0, 's64': 0, 'sf32': 0, 'sf64': 0, 'u32': 0, 'u64': 0}")),
                 of("scalars2 proto2", "scalars2", "Scalars2", """
@@ -184,14 +181,31 @@ final class ConformanceCases {
                         .python("str(value['u64'])")
                         .output("{**value, 'u64': 18446744073709551615}")
                         .expect(Expect.works("0").withOutput(Output.reader("""
-                                {"u64":"18446744073709551615"}""")))
-                        .gap(UINT64, Expect.fails("does not fit in a long")),
+                                {"u64":"18446744073709551615"}"""))),
                 of("negative uint64 from Python", "scalars3", "Scalars3", "{}")
                         .python("str(value['u64'])")
                         .output("{**value, 'u64': -1}")
-                        .expect(Expect.fails("u64"))
-                        .gap(UINT64, Expect.works("0").withOutput(Output.reader("""
-                                {"u64":"18446744073709551615"}"""))),
+                        .expect(Expect.fails("u64")),
+                // A uint64 or fixed64 is a positive int in Python, in every shape, also above 2^63 - 1
+                of("uint64 in every shape", "uint64", "Uint64s", """
+                        {"u":"18446744073709551615","f":"9223372036854775808","list":["0","9223372036854775807","18446744073709551615"],"one":"18446744073709551615","values":{"a":"18446744073709551615"},"names":{"18446744073709551615":"max"},"wrapped":"18446744073709551615"}""")
+                        .expect(Expect.works("{'f': 9223372036854775808, 'list': [0, 9223372036854775807, 18446744073709551615], 'names': {'18446744073709551615': 'max'}, 'one': 18446744073709551615, 'u': 18446744073709551615, 'values': {'a': 18446744073709551615}, 'wrapped': 18446744073709551615}")),
+                of("uint64 in every shape from Python", "uint64", "Uint64s", "{}")
+                        .output("{'u': 2**64 - 1, 'f': 2**63, 'list': [0, 2**63 - 1, 2**64 - 1], 'one': 2**64 - 1, 'values': {'a': 2**64 - 1}, 'names': {str(2**64 - 1): 'max'}, 'wrapped': 2**64 - 1}")
+                        .expect(Expect.works("{'f': 0, 'list': [], 'names': {}, 'u': 0, 'values': {}}").withOutput(Output.reader("""
+                                {"u":"18446744073709551615","f":"9223372036854775808","list":["0","9223372036854775807","18446744073709551615"],"one":"18446744073709551615","values":{"a":"18446744073709551615"},"names":{"18446744073709551615":"max"},"wrapped":"18446744073709551615"}"""))),
+                of("negative uint64 in a list from Python", "uint64", "Uint64s", "{}")
+                        .output("{**value, 'list': [1, -1]}")
+                        .expect(Expect.fails("list")),
+                of("negative fixed64 from Python", "uint64", "Uint64s", "{}")
+                        .output("{**value, 'f': -1}")
+                        .expect(Expect.fails("field 'f'")),
+                of("negative UInt64Value from Python", "uint64", "Uint64s", "{}")
+                        .output("{**value, 'wrapped': -1}")
+                        .expect(Expect.fails("wrapped")),
+                of("uint64 above 2^64 - 1 from Python", "uint64", "Uint64s", "{}")
+                        .output("{**value, 'u': 2**64}")
+                        .expect(Expect.fails("does not fit in a long or an unsigned 64-bit number")),
                 of("key that is not a field", "scalars3", "Scalars3", "{}")
                         .python("str(value['i32'])")
                         .output("{**value, 'nope': 1}")

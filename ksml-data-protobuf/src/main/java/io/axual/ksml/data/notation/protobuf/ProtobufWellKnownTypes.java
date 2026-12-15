@@ -38,6 +38,7 @@ import io.axual.ksml.data.object.DataPrimitive;
 import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.ListSchema;
 import io.axual.ksml.data.schema.MapSchema;
@@ -232,6 +233,7 @@ final class ProtobufWellKnownTypes {
             case DataEnum e -> builder.setField(descriptor.findFieldByName("string_value"), e.value());
             case DataDouble d -> builder.setField(descriptor.findFieldByName("number_value"), d.value());
             case DataFloat f -> builder.setField(descriptor.findFieldByName("number_value"), (double) f.value());
+            case DataUInt64 u when u.value() < 0 -> throw failure.fail(path, "the number " + u + " does not fit a " + VALUE + " exactly, because it holds numbers as doubles");
             case DataLong l -> builder.setField(descriptor.findFieldByName("number_value"), exactDouble(path, l.value(), failure));
             case DataInteger i -> builder.setField(descriptor.findFieldByName("number_value"), (double) i.value());
             case DataShort s -> builder.setField(descriptor.findFieldByName("number_value"), (double) s.value());

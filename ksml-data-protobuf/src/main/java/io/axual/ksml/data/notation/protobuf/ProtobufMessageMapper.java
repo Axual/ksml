@@ -46,6 +46,7 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.DataSchemaConstants;
 import io.axual.ksml.data.schema.EnumSchema;
@@ -180,7 +181,8 @@ public final class ProtobufMessageMapper {
         return switch (field.getType()) {
             case INT32, SINT32, SFIXED32 -> new DataInteger((Integer) value);
             case UINT32, FIXED32 -> new DataLong(Integer.toUnsignedLong((Integer) value));
-            case INT64, SINT64, SFIXED64, UINT64, FIXED64 -> new DataLong((Long) value);
+            case INT64, SINT64, SFIXED64 -> new DataLong((Long) value);
+            case UINT64, FIXED64 -> new DataUInt64((Long) value);
             case FLOAT -> new DataFloat((Float) value);
             case DOUBLE -> new DataDouble((Double) value);
             case BOOL -> new DataBoolean((Boolean) value);
@@ -541,12 +543,12 @@ public final class ProtobufMessageMapper {
                 case INT32, SINT32, SFIXED32 -> (int) integral(path, field, value, Integer.MIN_VALUE, Integer.MAX_VALUE);
                 case UINT32, FIXED32 -> (int) integral(path, field, value, 0, 0xFFFFFFFFL);
                 case INT64, SINT64, SFIXED64 -> integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
-                // Written as signed bits, the way they are read
-                case UINT64, FIXED64 -> integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
+                case UINT64, FIXED64 -> unsigned64(path, field, value);
                 case FLOAT -> floatValue(path, field, value);
                 case DOUBLE -> switch (value) {
                     case DataDouble d -> d.value();
                     case DataFloat f -> (double) f.value();
+                    case DataUInt64 u -> u.doubleValue();
                     case DataString t when NUMBERS_AS_TEXT.containsKey(t.value()) -> NUMBERS_AS_TEXT.get(t.value());
                     default -> (double) integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
                 };
@@ -591,6 +593,7 @@ public final class ProtobufMessageMapper {
 
         private float floatValue(String path, FieldDescriptor field, DataObject value) {
             if (value instanceof DataFloat f) return f.value();
+            if (value instanceof DataUInt64 u) return (float) u.doubleValue();
             if (value instanceof DataString t && NUMBERS_AS_TEXT.containsKey(t.value())) return NUMBERS_AS_TEXT.get(t.value()).floatValue();
             if (value instanceof DataDouble d) {
                 if (Double.isFinite(d.value()) && Math.abs(d.value()) > Float.MAX_VALUE) {
@@ -633,7 +636,18 @@ public final class ProtobufMessageMapper {
             return enumType.findValueByNumberCreatingIfUnknown(number);
         }
 
+        // The bits of a value from 0 to 2^64 - 1. A DataUInt64 already holds them; any other number must be 0 or more
+        private long unsigned64(String path, FieldDescriptor field, DataObject value) {
+            if (value instanceof DataUInt64 u) return u.value();
+            final var result = integral(path, field, value, Long.MIN_VALUE, Long.MAX_VALUE);
+            if (result < 0) throw fail(path, "value " + result + " out of range [0, " + DataUInt64.MAX_VALUE + "]", VALUE);
+            return result;
+        }
+
         private long integral(String path, FieldDescriptor field, DataObject value, long min, long max) {
+            if (value instanceof DataUInt64 u && u.value() < 0) {
+                throw fail(path, "value " + u + " out of range [" + min + ", " + max + "]", VALUE);
+            }
             final long result = switch (value) {
                 case DataLong l -> l.value();
                 case DataInteger i -> i.value();

@@ -42,7 +42,6 @@ constants in `ConformanceCases`:
 
 | Constant | Ticket | What the ticket adds |
 |---|---|---|
-| `UINT64` | AXPD-12714 | `uint64` and `fixed64` values above 2^63 - 1 are positive numbers in Python |
 | `SCHEMA_FROM_SUBJECT` | AXPD-12725 | The schema is loaded from the registry when no schema name is given |
 | `REGISTERED_OPTIONS` | AXPD-13015 | The registered schema keeps custom options and `extend` blocks |
 

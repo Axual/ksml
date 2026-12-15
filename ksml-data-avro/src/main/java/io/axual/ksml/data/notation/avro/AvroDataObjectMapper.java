@@ -39,6 +39,7 @@ import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.schema.logical.DecimalLogicalType;
 import io.axual.ksml.data.schema.logical.LogicalType;
@@ -165,6 +166,8 @@ public class AvroDataObjectMapper implements DataObjectMapper<Object> {
             case DataByte val -> val.value() == null ? null : val.value().intValue();
             case DataShort val -> val.value() == null ? null : val.value().intValue();
             case DataInteger val -> val.value();
+            // Avro has no unsigned long, so a value above 2^63 - 1 fails
+            case DataUInt64 val when val.value() != null -> val.signedValue();
             case DataLong val -> val.value();
             case DataDouble val -> val.value();
             case DataFloat val -> val.value();
@@ -409,6 +412,7 @@ public class AvroDataObjectMapper implements DataObjectMapper<Object> {
             case DataByte val -> val.value() == null ? null : val.value().intValue();
             case DataShort val -> val.value() == null ? null : val.value().intValue();
             case DataInteger val -> val.value();
+            case DataUInt64 val when val.value() != null -> NumericRangeChecker.convertLongToInt(val.signedValue());
             case DataLong val -> val.value() == null ? null : NumericRangeChecker.convertLongToInt(val.value());
             case DataFloat val -> val.value() == null ? null : NumericRangeChecker.convertDoubleToInt(val.value().doubleValue());
             case DataDouble val -> val.value() == null ? null : NumericRangeChecker.convertDoubleToInt(val.value());
@@ -421,6 +425,7 @@ public class AvroDataObjectMapper implements DataObjectMapper<Object> {
             case DataByte val -> val.value() == null ? null : val.value().longValue();
             case DataShort val -> val.value() == null ? null : val.value().longValue();
             case DataInteger val -> val.value() == null ? null : val.value().longValue();
+            case DataUInt64 val when val.value() != null -> val.signedValue();
             case DataLong val -> val.value();
             case DataFloat val -> val.value() == null ? null : NumericRangeChecker.convertDoubleToLong(val.value().doubleValue());
             case DataDouble val -> val.value() == null ? null : NumericRangeChecker.convertDoubleToLong(val.value());
@@ -433,6 +438,7 @@ public class AvroDataObjectMapper implements DataObjectMapper<Object> {
             case DataByte val -> val.value() == null ? null : val.value().doubleValue();
             case DataShort val -> val.value() == null ? null : val.value().doubleValue();
             case DataInteger val -> val.value() == null ? null : val.value().doubleValue();
+            case DataUInt64 val when val.value() != null -> val.doubleValue();
             case DataLong val -> val.value() == null ? null : val.value().doubleValue();
             case DataFloat val -> val.value() == null ? null : val.value().doubleValue();
             case DataDouble val -> val.value();
@@ -445,6 +451,7 @@ public class AvroDataObjectMapper implements DataObjectMapper<Object> {
             case DataByte val -> val.value() == null ? null : val.value().floatValue();
             case DataShort val -> val.value() == null ? null : val.value().floatValue();
             case DataInteger val -> val.value() == null ? null : val.value().floatValue();
+            case DataUInt64 val when val.value() != null -> (float) val.doubleValue();
             case DataLong val -> val.value() == null ? null : val.value().floatValue();
             case DataFloat val -> val.value();
             case DataDouble val -> val.value() == null ? null : NumericRangeChecker.convertDoubleToFloat(val.value());

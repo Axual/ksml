@@ -5,6 +5,7 @@ The `ksml` module has JMH benchmarks in its test classes. They do not run in the
 | Benchmark | What it measures |
 |-----------|------------------|
 | `io.axual.ksml.python.PythonBytesBenchmark` | A `bytes` value into Python and back, for 100 bytes, 1 KB and 1 MB |
+| `io.axual.ksml.python.PythonUInt64Benchmark` | A `uint64` value into Python and back, for a value that fits a long and one above 2^63 - 1 |
 
 ## How to run
 
@@ -30,3 +31,12 @@ The defaults are 3 forks, 3 warm-up and 5 measured rounds of 2 seconds. For a qu
 | 1 MB | 82 µs | 711 µs |
 
 Before KSML 2.0, the value was a Python list of ints, built and read one item at a time: about 4.5 µs into Python and 4.7 µs back for 100 bytes, and about 200 ms into Python for 1 MB.
+
+`PythonUInt64Benchmark` on a MacBook (GraalVM 25.6, one fork, so only as a rough guide):
+
+| Value | Into Python | Back from Python |
+|-------|-------------|------------------|
+| 42 | 0.01 µs | 0.01 µs |
+| 2^64 - 1 | 0.4 µs | 0.3 µs |
+
+A struct of 10 fields takes about 8 µs into Python, so a large `uint64` field adds a few percent.

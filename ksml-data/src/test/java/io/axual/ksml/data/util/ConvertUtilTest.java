@@ -40,6 +40,7 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.StructSchema;
@@ -550,5 +551,19 @@ class ConvertUtilTest {
         expected.add(new DataDouble(1.0), new DataDouble(2.5));
 
         assertThat(converter.convert(new ListType(DataDouble.DATATYPE), tuple, false)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("A uint64 value above 2^63 - 1 converts to a double, and fails for smaller integer types")
+    void convertsLargeUint64Values() {
+        final var large = new DataUInt64(-1L);
+        assertThat(converter.convert(DataDouble.DATATYPE, large)).isEqualTo(new DataDouble(Math.pow(2, 64)));
+        assertThat(converter.convert(DataFloat.DATATYPE, large)).isEqualTo(new DataFloat((float) Math.pow(2, 64)));
+        assertThat(converter.convert(DataLong.DATATYPE, large)).isSameAs(large);
+        assertThat(converter.convert(DataString.DATATYPE, large)).isEqualTo(new DataString("18446744073709551615"));
+        assertThatThrownBy(() -> converter.convert(DataInteger.DATATYPE, large))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("18446744073709551615 does not fit in a long");
+        assertThat(converter.convert(DataInteger.DATATYPE, new DataUInt64(42L))).isEqualTo(new DataInteger(42));
     }
 }

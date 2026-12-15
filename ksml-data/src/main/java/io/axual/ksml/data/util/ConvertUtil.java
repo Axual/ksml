@@ -40,6 +40,7 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchemaConstants;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.EnumType;
@@ -296,6 +297,13 @@ public class ConvertUtil {
     }
 
     private DataObject convertLongToTargetType(DataLong val, DataType targetType) {
+        if (val instanceof DataUInt64 unsigned && unsigned.value() != null && unsigned.value() < 0) {
+            if (targetType == DataType.UNKNOWN || targetType == DataLong.DATATYPE) return val;
+            if (targetType == DataDouble.DATATYPE) return new DataDouble(unsigned.doubleValue());
+            if (targetType == DataFloat.DATATYPE) return new DataFloat((float) unsigned.doubleValue());
+            // Fails, because the value is above 2^63 - 1
+            unsigned.signedValue();
+        }
         if (targetType == DataByte.DATATYPE) return new DataByte(NumericRangeChecker.convertLongToByte(val.value()));
         if (targetType == DataShort.DATATYPE) return new DataShort(NumericRangeChecker.convertLongToShort(val.value()));
         if (targetType == DataInteger.DATATYPE) return new DataInteger(NumericRangeChecker.convertLongToInt(val.value()));

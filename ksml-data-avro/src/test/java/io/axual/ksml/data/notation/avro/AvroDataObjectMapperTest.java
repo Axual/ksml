@@ -40,6 +40,7 @@ import io.axual.ksml.data.object.DataShort;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.ListSchema;
 import io.axual.ksml.data.schema.StructSchema;
@@ -1120,4 +1121,33 @@ class AvroDataObjectMapperTest {
                 .isEqualTo(expectedKsmlStruct);
     }
 
+    @Test
+    @DisplayName("fromDataObject: a uint64 value fits an Avro long only up to 2^63 - 1, and a double takes it rounded")
+    void fromDataObject_uint64Value() {
+        var structSchema = StructSchema.builder()
+                .namespace("io.axual.test")
+                .name("Uint64Test")
+                .field(new StructSchema.Field("l", DataSchema.LONG_SCHEMA))
+                .field(new StructSchema.Field("d", DataSchema.DOUBLE_SCHEMA))
+                .additionalFieldsAllowed(false)
+                .build();
+
+        var small = new DataStruct(structSchema);
+        small.put("l", new DataUInt64(5L));
+        small.put("d", new DataUInt64(-1L));
+        var smallRecord = (GenericRecord) mapper.fromDataObject(small);
+        assertThat(smallRecord.get("l")).isEqualTo(5L);
+        assertThat(smallRecord.get("d")).isEqualTo(Math.pow(2, 64));
+
+        var large = new DataStruct(structSchema);
+        large.put("l", new DataUInt64(-1L));
+        large.put("d", new DataUInt64(0L));
+        assertThatCode(() -> mapper.fromDataObject(large))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("18446744073709551615 does not fit in a long");
+        var largeValue = new DataUInt64(-1L);
+        assertThatCode(() -> mapper.fromDataObject(largeValue))
+                .isInstanceOf(DataException.class)
+                .hasMessageContaining("18446744073709551615 does not fit in a long");
+    }
 }

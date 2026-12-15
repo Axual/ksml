@@ -28,6 +28,7 @@ import io.axual.ksml.data.object.DataFloat;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataShort;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.data.type.ListType;
 import io.axual.ksml.data.type.TupleType;
@@ -37,6 +38,7 @@ import io.axual.ksml.proxy.base.AbstractProxy;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
 
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -143,7 +145,7 @@ public class PythonNativeMapper {
             // asLong() rejects an int too large for a long, instead of losing precision as a double.
             // Not a ternary: that would turn the long into a double too
             if (isFloatingPoint(object)) return object.asDouble();
-            return object.asLong();
+            return integerToNative(object);
         } catch (ClassCastException | UnsupportedOperationException e) {
             throw new DataException("Python value " + object + " does not fit in expected type "
                     + (expected != null ? expected : DataLong.DATATYPE), e);
@@ -165,6 +167,16 @@ public class PythonNativeMapper {
             return object.fitsInFloat() ? object.asFloat() : NumericRangeChecker.convertDoubleToFloat(object.asDouble());
         if (expected == DataDouble.DATATYPE) return object.asDouble();
         return null;
+    }
+
+    // A long, or a BigInteger for a uint64 value from 2^63 to 2^64 - 1
+    private static Object integerToNative(Value object) {
+        if (object.fitsInLong()) return object.asLong();
+        if (object.fitsInBigInteger()) {
+            final var value = object.asBigInteger();
+            if (value.signum() > 0 && value.compareTo(DataUInt64.MAX_VALUE) <= 0) return value;
+        }
+        throw new DataException("Python value " + object + " does not fit in a long or an unsigned 64-bit number");
     }
 
     private Object polyglotArrayToNative(DataType expected, Value object) {
@@ -245,8 +257,7 @@ public class PythonNativeMapper {
         if (object.isNumber()) {
             if (isFloatingPoint(object)) return object.asDouble();
             if (object.fitsInInt()) return object.asInt();
-            if (object.fitsInLong()) return object.asLong();
-            throw new DataException("Python value " + object + " does not fit in a long");
+            return integerToNative(object);
         }
         if (object.isString()) return object.asString();
         if (object.hasBufferElements()) return bufferToByteArray(object);
@@ -287,6 +298,7 @@ public class PythonNativeMapper {
         final var types = TYPES_BY_CONTEXT.computeIfAbsent(context, PythonTypes::of);
         if (object == null) return types.none();
         return switch (object) {
+            case BigInteger value -> types.unsigned64(value.longValue());
             case byte[] value -> types.bytes(value);
             case List<?> value -> {
                 final var pyList = types.list().execute();
@@ -320,14 +332,20 @@ public class PythonNativeMapper {
         return TYPES_BY_CONTEXT.computeIfAbsent(context, PythonTypes::of).bytes(value);
     }
 
-    private record PythonTypes(Value dict, Value list, Value tuple, Value latin1Encode, Value none) {
+    private record PythonTypes(Value dict, Value list, Value tuple, Value latin1Encode, Value unsigned64, Value none) {
         static PythonTypes of(Context context) {
             return new PythonTypes(
                     context.eval(PythonContext.PYTHON, "dict"),
                     context.eval(PythonContext.PYTHON, "list"),
                     context.eval(PythonContext.PYTHON, "tuple"),
                     context.eval(PythonContext.PYTHON, "lambda text: text.encode('latin-1')"),
+                    context.eval(PythonContext.PYTHON, "lambda bits: bits & 0xFFFFFFFFFFFFFFFF"),
                     context.eval(PythonContext.PYTHON, "type(None)").execute());
+        }
+
+        // A Python int from 0 to 2^64 - 1, made from the signed bits of a uint64
+        Value unsigned64(long bits) {
+            return unsigned64.execute(bits);
         }
 
         // Latin-1 maps each char to one byte, so this builds the Python bytes in one step, also for large values
