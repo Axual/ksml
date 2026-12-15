@@ -3315,7 +3315,7 @@ do not support them.</p>
 <td><code>wireFormat</code></td>
 <td>String</td>
 <td>No</td>
-<td>Only for <code>apicurio_protobuf</code>: the format of the records, <code>apicurio</code> (default) or <code>confluent</code>. This version accepts only <code>apicurio</code></td>
+<td>Only for <code>apicurio_protobuf</code>: the format of the records, <code>apicurio</code> (default) or <code>confluent</code>. With <code>confluent</code> the records have the message indexes of the Confluent format after the content id, instead of the message name</td>
 </tr>
 <tr>
 <td><code>extraFields</code></td>
@@ -3331,8 +3331,7 @@ do not support them.</p>
 </tr>
 </tbody>
 </table>
-<p>A value of <code>wireFormat</code> that this version does not accept stops KSML at startup, and so does an unknown value of <code>extraFields</code> or <code>writerSchemaCheck</code>. See
-<a href="../../migration-to-2.0.0/#protobuf-parts-that-are-not-in-this-version-yet">Protobuf parts that are not in this version yet</a>.</p>
+<p>An unknown value of <code>wireFormat</code>, <code>extraFields</code> or <code>writerSchemaCheck</code> stops KSML at startup. Use <code>wireFormat: confluent</code> when Confluent clients read or write the topic through the Confluent API of Apicurio (<code>/apis/ccompat/v7</code>), or to write a nested message. Apicurio's own Java deserializer can not read this format. Run Apicurio without legacy-id mode (<code>apicurio.ccompat.legacy-id-mode.enabled=false</code>, the default): in that mode the Confluent API uses global ids, and KSML uses content ids.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nt">ksml</span><span class="p">:</span>
 <a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">notations</span><span class="p">:</span>
 <a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="c1"># Avro with Confluent implementation, registered as notation "avro" for use in KSML definitions</span>
@@ -3424,7 +3423,7 @@ The default was changed due to issue <a href="https://github.com/Axual/ksml/issu
 <p>When a Protobuf notation may not register schemas, another app owns the subjects of the topics that KSML writes. KSML then writes the schema id of a version that the owner registered:</p>
 <ul>
 <li><code>apicurio_protobuf</code> with <code>apicurio.registry.auto-register: false</code> (the default), without <code>apicurio.registry.find-latest: true</code> and without <code>apicurio.registry.artifact.version</code>.</li>
-<li><code>confluent_protobuf</code>, in Java code that uses the Confluent Protobuf module (the runner has no <code>confluent_protobuf</code> type yet), with <code>auto.register.schemas: false</code>, without <code>use.latest.version</code>, <code>use.schema.id</code>, <code>use.schema.guid</code> and <code>use.latest.with.metadata</code>.</li>
+<li><code>confluent_protobuf</code>, with <code>auto.register.schemas: false</code>, without <code>use.latest.version</code>, <code>use.schema.id</code>, <code>use.schema.guid</code> and <code>use.latest.with.metadata</code>.</li>
 </ul>
 <p>At startup, KSML reads the versions of the subject of each output topic. For a topic that a topic name extractor gives, it does this at the first record of that topic. KSML takes the newest version that has the same shape as the message of its local <code>.proto</code> file, and writes the id of that version in every record. The same shape means the same field numbers, field types, labels, <code>optional</code> fields, <code>oneof</code> members, enum numbers, map types, names and syntax. Comments, layout, the order of nested types and most options do not count. KSML skips versions that it can not read: versions that it can not parse, versions that are disabled, and versions that the registry does not have, for example when a schema that the version imports was deleted. When the registry can not be reached, KSML stops.</p>
 <p>So the owner can add a new version, for example with one more field, while KSML runs or before a restart. KSML keeps writing the id of the version that has its shape, and readers that decode with the schema of the id read the records right.</p>

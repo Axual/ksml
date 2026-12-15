@@ -2725,7 +2725,7 @@ Confluent wire format rather than Apicurio's.</p>
 </tr>
 </tbody>
 </table>
-<p>This version accepts only the default value of <code>wireFormat</code>, <code>fail</code> or <code>drop</code> for <code>extraFields</code>, and <code>fail</code> or <code>warn</code> for <code>writerSchemaCheck</code>, as the runner does. Another value, or a setting that the type does not have (such as <code>wireFormat</code> on <code>confluent_protobuf</code>), gives an ERROR result that names the setting. An unknown field or type in the <code>notations:</code> map is refused when the file is read.</p>
+<p>This version accepts <code>apicurio</code> or <code>confluent</code> for <code>wireFormat</code>, <code>fail</code> or <code>drop</code> for <code>extraFields</code>, and <code>fail</code> or <code>warn</code> for <code>writerSchemaCheck</code>, as the runner does. Another value, or a setting that the type does not have (such as <code>wireFormat</code> on <code>confluent_protobuf</code>), gives an ERROR result that names the setting. An unknown field or type in the <code>notations:</code> map is refused when the file is read.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">notations</span><span class="p">:</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">sensor_protobuf</span><span class="p">:</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">confluent_protobuf</span>

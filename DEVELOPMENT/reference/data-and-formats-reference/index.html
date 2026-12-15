@@ -4646,7 +4646,7 @@ too. Some more rules:</p>
   instead: a <code>.desc</code> file made with <code>protoc --include_imports --descriptor_set_out=Name.desc</code>. When a <code>.proto</code> file
   has the same path as a file in a descriptor set, KSML uses the descriptor set. A descriptor set with an Edition
   stops KSML.</li>
-<li>With the Apicurio wire format, KSML can not write a nested message to a topic. When a stream writes a message that
+<li>With the Apicurio wire format, KSML can not write a nested message to a topic. Set <code>wireFormat: confluent</code> on the notation to write one. When a stream writes a message that
   an imported file declares, the subject in the registry must hold that imported file.</li>
 </ul>
 <p>A Protobuf type without a message name, such as <code>valueType: protobuf</code>, stops KSML at startup.</p>
