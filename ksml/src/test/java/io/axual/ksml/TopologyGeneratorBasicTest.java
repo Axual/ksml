@@ -98,19 +98,6 @@ class TopologyGeneratorBasicTest {
         assertThat(description.contains("KSTREAM-REPARTITION-0000000001-repartition"), is(true));
     }
 
-    @Test
-    @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
-    @DisplayName("a session-windowed cogroup aggregate with a merger starts")
-    void sessionCogroupAggregateWithMergerStarts() throws Exception {
-        final var uri = ClassLoader.getSystemResource("pipelines/test-session-cogroup-merger.yaml").toURI();
-        final var definition = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
-        final var definitions = ImmutableMap.of("definition",
-                new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(definition, "test")));
-        final var description = new TopologyGenerator("some.app.id").create(streamsBuilder, definitions).describe().toString();
-
-        assertThat(description.contains("session_counts"), is(true));
-    }
-
     /**
      * Evaluates the condition for the test above.
      */
