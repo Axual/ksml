@@ -26,6 +26,7 @@ import io.apicurio.registry.resolver.client.RegistryClientFacade;
 import io.apicurio.registry.serde.config.IdOption;
 import io.apicurio.registry.serde.config.SerdeConfig;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
+import io.axual.ksml.data.notation.protobuf.ProtobufMessageIndexes;
 import io.axual.ksml.data.notation.protobuf.ProtobufRecordHeader;
 import io.axual.ksml.data.notation.protobuf.ProtobufWriterSchemas;
 import io.axual.ksml.data.notation.protobuf.UnparsableSchemaException;
@@ -42,6 +43,11 @@ final class ApicurioWriterSchemas implements ProtobufWriterSchemas {
     // The name of the fetched file when it is parsed. Its imports keep the names of their references.
     static final String MAIN_FILE = "ksml-registered-version.proto";
     static final String DEFAULT_GROUP = "default";
+    // An Apicurio 2 producer writes a global id, or an 8-byte id, by default
+    private static final String UNKNOWN_ID_HINT = "The id in the record may be a global id or an 8-byte id, for example of an Apicurio 2 producer."
+            + " KSML reads only a 4-byte content id in the record value, so the producer must use apicurio.registry.headers.enabled=false,"
+            + " apicurio.registry.use-id=contentId and apicurio.registry.id-handler=io.apicurio.registry.serde.Default4ByteIdHandler."
+            + " A Confluent client writes a global id when Apicurio runs with apicurio.ccompat.legacy-id-mode.enabled=true";
 
     private final RegistryClientFacade client;
     private final boolean globalId;
@@ -63,16 +69,38 @@ final class ApicurioWriterSchemas implements ProtobufWriterSchemas {
         files.put(MAIN_FILE, globalId ? client.getSchemaByGlobalId(id, false) : client.getSchemaByContentId(id));
         addReferences(client, files, globalId ? client.getReferencesByGlobalId(id) : client.getReferencesByContentId(id));
         final List<Descriptor> messages;
+        final String indexedName;
         try {
             messages = ProtoFileParser.parse(files, MAIN_FILE).getMessageTypes();
+            // A Confluent reader finds the message at the indexes in the registered text
+            indexedName = header.messageIndexes() != null
+                    ? ProtobufMessageIndexes.messageNameAt(ProtobufMessageIndexes.parse(MAIN_FILE, files.get(MAIN_FILE)), header.messageIndexes())
+                    : null;
         } catch (RuntimeException e) {
             throw new UnparsableSchemaException("schema id " + id + " can not be parsed: " + e.getMessage(), e);
         }
-        // The Apicurio wire format holds only the simple name, also of a nested message
         final var found = new ArrayList<Descriptor>();
+        if (header.messageIndexes() != null) {
+            if (indexedName == null) return null;
+            findFullName(messages, indexedName, found);
+            return found.isEmpty() ? null : found.getFirst();
+        }
+        // The Apicurio wire format holds only the simple name, also of a nested message
         find(messages, header.messageName(), found);
         return found.stream().filter(m -> m.getFullName().equals(local)).findFirst()
                 .orElse(found.isEmpty() ? null : found.getFirst());
+    }
+
+    @Override
+    public String unknownIdHint() {
+        return UNKNOWN_ID_HINT;
+    }
+
+    private static void findFullName(List<Descriptor> messages, String fullName, List<Descriptor> found) {
+        for (final var message : messages) {
+            if (message.getFullName().equals(fullName)) found.add(message);
+            findFullName(message.getNestedTypes(), fullName, found);
+        }
     }
 
     private static void find(List<Descriptor> messages, String name, List<Descriptor> found) {

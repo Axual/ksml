@@ -40,16 +40,38 @@ class NotationSettingsTest {
 
     @Test
     void refusedSettingNamesTheAcceptedSettingsInOrder() {
+        final var accepted = Set.of(NotationSettings.WRITER_SCHEMA_CHECK, NotationSettings.WIRE_FORMAT);
+        final var settings = Map.of(NotationSettings.EXTRA_FIELDS, "drop");
+        assertThatThrownBy(() -> NotationSettings.checkAccepted("pb", "some_protobuf", settings, accepted))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("Notation 'pb' of type 'some_protobuf' does not accept the setting 'extraFields'."
+                        + " Settings this type accepts: wireFormat, writerSchemaCheck");
+    }
+
+    @Test
+    void refusedWireFormatSaysItIsForApicurioProtobufOnly() {
         final var accepted = Set.of(NotationSettings.WRITER_SCHEMA_CHECK, NotationSettings.EXTRA_FIELDS);
         assertThatThrownBy(() -> NotationSettings.checkAccepted("pb", "confluent_protobuf", SETTINGS, accepted))
                 .isInstanceOf(DataException.class)
                 .hasMessageEndingWith("Notation 'pb' of type 'confluent_protobuf' does not accept the setting 'wireFormat'."
-                        + " Settings this type accepts: extraFields, writerSchemaCheck");
+                        + " wireFormat is a setting of apicurio_protobuf only. confluent_protobuf always uses the Confluent"
+                        + " wire format. Remove wireFormat from this notation");
+    }
+
+    @Test
+    void refusedWireFormatOnOtherTypeSkipsTheConfluentNote() {
+        final Set<String> accepted = Set.of();
+        assertThatThrownBy(() -> NotationSettings.checkAccepted("n", "apicurio_avro", SETTINGS, accepted))
+                .isInstanceOf(DataException.class)
+                .hasMessageEndingWith("Notation 'n' of type 'apicurio_avro' does not accept the setting 'wireFormat'."
+                        + " wireFormat is a setting of apicurio_protobuf only. Remove wireFormat from this notation");
     }
 
     @Test
     void typeWithoutSettingsSaysNone() {
-        assertThatThrownBy(() -> NotationSettings.checkAccepted("j", "json", SETTINGS, Set.of()))
+        final Map<String, String> settings = Map.of(NotationSettings.EXTRA_FIELDS, "drop");
+        final Set<String> accepted = Set.of();
+        assertThatThrownBy(() -> NotationSettings.checkAccepted("j", "json", settings, accepted))
                 .isInstanceOf(DataException.class)
                 .hasMessageEndingWith("Settings this type accepts: none");
     }

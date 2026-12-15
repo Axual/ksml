@@ -60,6 +60,7 @@ public class ApicurioJsonSchemaNotationProvider extends VendorNotationProvider {
     public Notation createNotation(NotationContext context) {
         if (context == null) context = new NotationContext();
         ApicurioConfigChecks.rejectV2Configs(context.serdeConfigs());
+        ApicurioConfigChecks.requireIdInValue(context.entryName() != null ? context.entryName() : name(), context.serdeConfigs());
         final var srClient = registryClient != null ? registryClient : createSrClient(MapUtil.stringKeys(context.serdeConfigs()));
         return new JsonSchemaNotation(
                 new VendorNotationContext(

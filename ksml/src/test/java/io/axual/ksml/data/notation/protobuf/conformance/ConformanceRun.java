@@ -86,6 +86,16 @@ final class ConformanceRun implements AutoCloseable {
      * @return the started run; close it when done
      */
     static ConformanceRun start(ConformanceFlavour flavour, Path schemaDirectory, Map<String, String> settings, String definition, Path stateDirectory) {
+        return start(flavour, schemaDirectory, settings, Map.of(), definition, stateDirectory);
+    }
+
+    /**
+     * Starts a run with more notation entries of the same flavour, on the same registry.
+     *
+     * @param extraEntries the settings of each extra notation entry, by entry name
+     */
+    static ConformanceRun start(ConformanceFlavour flavour, Path schemaDirectory, Map<String, String> settings,
+                                Map<String, Map<String, String>> extraEntries, String definition, Path stateDirectory) {
         final var registry = flavour.newRegistry();
         final var context = ExecutionContext.INSTANCE;
         context.schemaLibrary().schemaDirectory(schemaDirectory.toString());
@@ -99,6 +109,8 @@ final class ConformanceRun implements AutoCloseable {
         try {
             context.notationLibrary().register(ProtobufNotation.NOTATION_NAME,
                     registry.notation(ProtobufNotation.NOTATION_NAME, settings, context.internalTopicNames()));
+            extraEntries.forEach((name, entrySettings) ->
+                    context.notationLibrary().register(name, registry.notation(name, entrySettings, context.internalTopicNames())));
             generator = new TopologyGenerator(APP_ID, null, PythonContextConfig.builder().build());
             final var topology = generator.create(new StreamsBuilder(), Map.<String, TopologyDefinition>of("definition", parse(definition)));
             context.internalTopicNames().set(InternalTopics.serdeNamesOf(topology.describe(), APP_ID));

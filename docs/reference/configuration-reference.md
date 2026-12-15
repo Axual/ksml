@@ -357,12 +357,11 @@ Configure data format serializers and deserializers. Each notation entry defines
 | `type`           | String | Yes      | Serializer implementation type           |
 | `schemaRegistry` | String | No       | Schema registry to use (if applicable)   |
 | `config`         | Object | No       | Additional properties for the serializer |
-| `wireFormat`     | String | No       | Only for `apicurio_protobuf`: the format of the records, `apicurio` (default) or `confluent`. This version accepts only `apicurio` |
+| `wireFormat`     | String | No       | Only for `apicurio_protobuf`: the format of the records, `apicurio` (default) or `confluent`. With `confluent` the records have the message indexes of the Confluent format after the content id, instead of the message name |
 | `extraFields`    | String | No       | Only for Protobuf: what to do with a field that the message does not have, `fail` (default) or `drop`. See [Fields that the message does not have](data-and-formats-reference.md#fields-that-the-message-does-not-have) |
 | `writerSchemaCheck` | String | No    | Only for Protobuf: what to do when a record was written with a schema that KSML can not read exactly with the schema of the stream, `fail` (default) or `warn`. See [The writer schema check](data-and-formats-reference.md#the-writer-schema-check) |
 
-A value of `wireFormat` that this version does not accept stops KSML at startup, and so does an unknown value of `extraFields` or `writerSchemaCheck`. See
-[Protobuf parts that are not in this version yet](../migration-to-2.0.0.md#protobuf-parts-that-are-not-in-this-version-yet).
+An unknown value of `wireFormat`, `extraFields` or `writerSchemaCheck` stops KSML at startup. Use `wireFormat: confluent` when Confluent clients read or write the topic through the Confluent API of Apicurio (`/apis/ccompat/v7`), or to write a nested message. Apicurio's own Java deserializer can not read this format. Run Apicurio without legacy-id mode (`apicurio.ccompat.legacy-id-mode.enabled=false`, the default): in that mode the Confluent API uses global ids, and KSML uses content ids.
 
 ```yaml
 ksml:
@@ -430,7 +429,7 @@ Built-in serializers (no configuration needed):
 When a Protobuf notation may not register schemas, another app owns the subjects of the topics that KSML writes. KSML then writes the schema id of a version that the owner registered:
 
 * `apicurio_protobuf` with `apicurio.registry.auto-register: false` (the default), without `apicurio.registry.find-latest: true` and without `apicurio.registry.artifact.version`.
-* `confluent_protobuf`, in Java code that uses the Confluent Protobuf module (the runner has no `confluent_protobuf` type yet), with `auto.register.schemas: false`, without `use.latest.version`, `use.schema.id`, `use.schema.guid` and `use.latest.with.metadata`.
+* `confluent_protobuf`, with `auto.register.schemas: false`, without `use.latest.version`, `use.schema.id`, `use.schema.guid` and `use.latest.with.metadata`.
 
 At startup, KSML reads the versions of the subject of each output topic. For a topic that a topic name extractor gives, it does this at the first record of that topic. KSML takes the newest version that has the same shape as the message of its local `.proto` file, and writes the id of that version in every record. The same shape means the same field numbers, field types, labels, `optional` fields, `oneof` members, enum numbers, map types, names and syntax. Comments, layout, the order of nested types and most options do not count. KSML skips versions that it can not read: versions that it can not parse, versions that are disabled, and versions that the registry does not have, for example when a schema that the version imports was deleted. When the registry can not be reached, KSML stops.
 

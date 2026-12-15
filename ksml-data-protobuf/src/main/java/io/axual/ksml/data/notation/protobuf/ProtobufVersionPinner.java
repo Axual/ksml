@@ -128,6 +128,11 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
         });
         if (found instanceof NoMatch) return found;
         final var version = (RegisteredVersion) found;
+        final var mismatch = (String) registryCall(prefix, () -> indexMismatch(subject, version, local.getFullName()));
+        if (mismatch != null) {
+            throw new DataException(prefix + "in version " + version.version() + " (schema id " + version.id() + ") of "
+                    + describe(subject) + ", " + mismatch);
+        }
         log.info("Notation {} writes the {} of topic {} with version {} (schema id {}) of {}",
                 entryName, isKey ? "key" : "value", topic, version.version(), version.id(), describe(subject));
         final var serializer = serializers.computeIfAbsent(new SerializerKey(subject, version.id(), isKey),
@@ -237,6 +242,20 @@ public abstract class ProtobufVersionPinner<S> implements ProtobufVersionPinning
      */
     @SuppressWarnings("java:S112") // the Apicurio and Confluent clients throw checked exceptions
     protected RegisteredVersion lookup(S subject, Descriptor local) throws Exception {
+        return null;
+    }
+
+    /**
+     * Checks the message indexes of the Confluent wire format, once for each topic. The default does no check.
+     *
+     * @param subject  the subject
+     * @param version  the version that KSML writes
+     * @param fullName the full name of the message
+     * @return null when a reader finds the message at the indexes that the serializer writes, otherwise the problem
+     * @throws Exception when the call fails
+     */
+    @SuppressWarnings("java:S112")
+    protected String indexMismatch(S subject, RegisteredVersion version, String fullName) throws Exception {
         return null;
     }
 

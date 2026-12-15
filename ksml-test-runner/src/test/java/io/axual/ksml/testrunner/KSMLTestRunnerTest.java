@@ -133,7 +133,7 @@ class KSMLTestRunnerTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "protobuf-notation-setting-unknown-value.yaml | the value 'keep' of setting 'extraFields' is not known. Use 'fail' or 'drop'.",
-            "protobuf-notation-setting-not-accepted.yaml | does not accept the setting 'wireFormat'. Settings this type accepts: extraFields, writerSchemaCheck"
+            "protobuf-notation-setting-not-accepted.yaml | does not accept the setting 'wireFormat'. wireFormat is a setting of apicurio_protobuf only"
     })
     void protobufNotationSettingErrorNamesTheSetting(String testFile, String expected) {
         var runner = new KSMLTestRunner();

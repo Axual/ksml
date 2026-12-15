@@ -28,6 +28,7 @@ import io.apicurio.registry.serde.jsonschema.JsonSchemaKafkaDeserializer;
 import io.apicurio.registry.serde.jsonschema.JsonSchemaKafkaSerializer;
 import io.apicurio.registry.serde.kafka.config.KafkaSerdeConfig;
 import io.apicurio.registry.serde.strategy.TopicIdStrategy;
+import io.axual.ksml.data.notation.apicurio.MagicByteCheckingDeserializer;
 import io.axual.ksml.data.notation.jsonschema.JsonSchemaSerdeSupplier;
 import io.axual.ksml.data.serde.ConfigInjectionSerde;
 import io.axual.ksml.data.type.DataType;
@@ -78,7 +79,8 @@ public class ApicurioJsonSchemaSerdeSupplier implements JsonSchemaSerdeSupplier 
         public ApicurioJsonSchemaSerde(RegistryClientFacade registryClient) {
             this(Serdes.serdeFrom(
                     registryClient != null ? new JsonSchemaKafkaSerializer<>(registryClient) : new JsonSchemaKafkaSerializer<>(),
-                    registryClient != null ? new JsonSchemaKafkaDeserializer<>(registryClient) : new JsonSchemaKafkaDeserializer<>()));
+                    new MagicByteCheckingDeserializer("JSON Schema",
+                            registryClient != null ? new JsonSchemaKafkaDeserializer<>(registryClient) : new JsonSchemaKafkaDeserializer<>())));
         }
 
         public ApicurioJsonSchemaSerde(Serde<Object> delegate) {
@@ -87,15 +89,12 @@ public class ApicurioJsonSchemaSerdeSupplier implements JsonSchemaSerdeSupplier 
 
         @Override
         protected Map<String, Object> modifyConfigs(Map<String, Object> configs, boolean isKey) {
-            if (configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, false) == Boolean.FALSE ||
-                    configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, "false").equals("false")) {
-                // Encode the schema id in the payload in the Confluent-compatible way.
-                configs.putIfAbsent(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, TopicIdStrategy.class.getCanonicalName());
-                configs.putIfAbsent(KafkaSerdeConfig.ENABLE_HEADERS, false);
-                configs.putIfAbsent(SerdeConfig.USE_ID, "contentId");
-                configs.putIfAbsent(SerdeConfig.ID_HANDLER, Default4ByteIdHandler.class.getCanonicalName());
-                configs.putIfAbsent("apicurio.registry.serdes.json-schema.validation-enabled", true);
-            }
+            // The schema id goes in the value as a 4-byte content id; the provider stops on other settings.
+            configs.putIfAbsent(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, TopicIdStrategy.class.getCanonicalName());
+            configs.putIfAbsent(KafkaSerdeConfig.ENABLE_HEADERS, false);
+            configs.putIfAbsent(SerdeConfig.USE_ID, "contentId");
+            configs.putIfAbsent(SerdeConfig.ID_HANDLER, Default4ByteIdHandler.class.getCanonicalName());
+            configs.putIfAbsent("apicurio.registry.serdes.json-schema.validation-enabled", true);
             return configs;
         }
     }

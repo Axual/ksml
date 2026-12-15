@@ -34,41 +34,57 @@ import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinning;
 import io.axual.ksml.data.notation.protobuf.ProtobufWriterSchemas;
 import io.axual.ksml.data.serde.ConfigInjectionSerde;
 import io.axual.ksml.data.type.DataType;
+import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
-import org.apache.kafka.common.serialization.Serdes;
+import org.apache.kafka.common.serialization.Serializer;
 
 import java.util.Map;
 
 public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
     private final RegistryClientFacade registryClient;
     private final ApicurioVersionLister versionLister;
+    private final boolean confluentWireFormat;
 
     public ApicurioProtobufSerdeSupplier() {
         this(null);
     }
 
     public ApicurioProtobufSerdeSupplier(RegistryClientFacade registryClient) {
-        this(registryClient, null);
+        this(registryClient, false);
     }
 
-    ApicurioProtobufSerdeSupplier(RegistryClientFacade registryClient, ApicurioVersionLister versionLister) {
+    /**
+     * @param registryClient      the registry client, or null to let the serdes make one
+     * @param confluentWireFormat whether the records have message indexes (the Confluent wire format) instead of a type ref
+     */
+    public ApicurioProtobufSerdeSupplier(RegistryClientFacade registryClient, boolean confluentWireFormat) {
+        this(registryClient, null, confluentWireFormat);
+    }
+
+    /**
+     * @param registryClient      the guarded registry client, or null to let the serdes make one
+     * @param versionLister       the guarded version lister, or null when the versions can not be listed
+     * @param confluentWireFormat whether the records have message indexes (the Confluent wire format) instead of a type ref
+     */
+    ApicurioProtobufSerdeSupplier(RegistryClientFacade registryClient, ApicurioVersionLister versionLister, boolean confluentWireFormat) {
         this.registryClient = registryClient;
         this.versionLister = versionLister;
+        this.confluentWireFormat = confluentWireFormat;
     }
 
     @Override
     public Serde<Object> get(DataType type, boolean isKey) {
-        return new ApicurioProtobufSerde(registryClient);
+        return new ApicurioProtobufSerde(registryClient, confluentWireFormat);
     }
 
     @Override
     public ProtobufHeaderReader headerReader(boolean isKey) {
-        return new ApicurioProtobufHeaderReader(isKey);
+        return new ApicurioProtobufHeaderReader(isKey, confluentWireFormat);
     }
 
     @Override
     public ProtobufVersionPinning versionPinner(String entryName, Map<String, ?> serdeConfigs) {
-        return ApicurioProtobufVersionPinner.create(entryName, registryClient, versionLister, serdeConfigs);
+        return ApicurioProtobufVersionPinner.create(entryName, registryClient, versionLister, serdeConfigs, confluentWireFormat);
     }
 
     @Override
@@ -78,7 +94,8 @@ public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
 
     @Override
     public boolean writesNestedMessages() {
-        return false;
+        // Message indexes point to nested messages too; a type ref holds only the simple name
+        return confluentWireFormat;
     }
 
     /**
@@ -88,32 +105,42 @@ public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
      * uses {@code putIfAbsent}, so user-supplied configuration always wins.
      */
     static class ApicurioProtobufSerde extends ConfigInjectionSerde {
+        private final boolean confluentWireFormat;
+
         @SuppressWarnings("unchecked")
-        ApicurioProtobufSerde(RegistryClientFacade registryClient) {
-            super((Serde<Object>) (Serde<?>) Serdes.serdeFrom(
-                    registryClient != null ? new ProtobufKafkaSerializer<>(registryClient) : new ProtobufKafkaSerializer<>(),
-                    registryClient != null ? new ProtobufKafkaDeserializer<>(registryClient) : new ProtobufKafkaDeserializer<>()));
+        ApicurioProtobufSerde(RegistryClientFacade registryClient, boolean confluentWireFormat) {
+            this(serializer(registryClient, confluentWireFormat),
+                    (Deserializer<Object>) (Deserializer<?>) (registryClient != null ? new ProtobufKafkaDeserializer<>(registryClient) : new ProtobufKafkaDeserializer<>()),
+                    confluentWireFormat);
         }
 
         // Delegate constructor, used by tests to verify the injected defaults without a real Apicurio serde.
         ApicurioProtobufSerde(Serde<Object> delegate) {
-            super(delegate);
+            this(delegate.serializer(), delegate.deserializer(), false);
+        }
+
+        ApicurioProtobufSerde(Serializer<Object> serializer, Deserializer<Object> deserializer, boolean confluentWireFormat) {
+            super(serializer, deserializer);
+            this.confluentWireFormat = confluentWireFormat;
+        }
+
+        @SuppressWarnings("unchecked")
+        private static Serializer<Object> serializer(RegistryClientFacade registryClient, boolean confluentWireFormat) {
+            final var serializer = (Serializer<Object>) (Serializer<?>) (registryClient != null ? new ProtobufKafkaSerializer<>(registryClient) : new ProtobufKafkaSerializer<>());
+            return confluentWireFormat ? ApicurioProtobufWireFormat.shortFirstIndex(serializer) : serializer;
         }
 
         @Override
         protected Map<String, Object> modifyConfigs(Map<String, Object> configs, boolean isKey) {
-            return withDefaults(configs);
+            return ApicurioProtobufWireFormat.withSettings(withDefaults(configs), confluentWireFormat);
         }
 
         static Map<String, Object> withDefaults(Map<String, Object> configs) {
-            if (configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, false) == Boolean.FALSE ||
-                    configs.getOrDefault(KafkaSerdeConfig.ENABLE_HEADERS, "false").equals("false")) {
-                // Encode the schema id in the payload in the Confluent-compatible way.
-                configs.putIfAbsent(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, TopicIdStrategy.class.getCanonicalName());
-                configs.putIfAbsent(KafkaSerdeConfig.ENABLE_HEADERS, false);
-                configs.putIfAbsent(SerdeConfig.USE_ID, "contentId");
-                configs.putIfAbsent(SerdeConfig.ID_HANDLER, Default4ByteIdHandler.class.getCanonicalName());
-            }
+            // The schema id goes in the value as a 4-byte content id; the provider stops on other settings.
+            configs.putIfAbsent(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, TopicIdStrategy.class.getCanonicalName());
+            configs.putIfAbsent(KafkaSerdeConfig.ENABLE_HEADERS, false);
+            configs.putIfAbsent(SerdeConfig.USE_ID, "contentId");
+            configs.putIfAbsent(SerdeConfig.ID_HANDLER, Default4ByteIdHandler.class.getCanonicalName());
             return configs;
         }
     }

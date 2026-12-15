@@ -32,6 +32,7 @@ import java.util.TreeSet;
  */
 public final class NotationSettings {
     public static final String WIRE_FORMAT = "wireFormat";
+    private static final String CONFLUENT_PROTOBUF = "confluent_protobuf";
     public static final String EXTRA_FIELDS = "extraFields";
     public static final String WRITER_SCHEMA_CHECK = "writerSchemaCheck";
 
@@ -50,6 +51,13 @@ public final class NotationSettings {
      */
     public static void checkAccepted(String notationName, String notationType, Map<String, String> settings, Set<String> accepted) {
         for (final var setting : settings.keySet()) {
+            if (!accepted.contains(setting) && WIRE_FORMAT.equals(setting)) {
+                throw new DataException("Notation '" + notationName + "' of type '" + notationType
+                        + "' does not accept the setting '" + WIRE_FORMAT + "'. " + WIRE_FORMAT
+                        + " is a setting of apicurio_protobuf only."
+                        + (CONFLUENT_PROTOBUF.equals(notationType) ? " confluent_protobuf always uses the Confluent wire format." : "")
+                        + " Remove " + WIRE_FORMAT + " from this notation");
+            }
             if (!accepted.contains(setting)) {
                 final var allowed = accepted.isEmpty() ? "none" : String.join(", ", new TreeSet<>(accepted));
                 throw new DataException("Notation '" + notationName + "' of type '" + notationType

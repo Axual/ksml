@@ -67,6 +67,30 @@ class ApicurioProtobufHeaderReaderTest {
     }
 
     @Test
+    void readsMessageIndexesWithTheConfluentWireFormat() {
+        final var indexReader = new ApicurioProtobufHeaderReader(false, true);
+        // [1, 0] as a zigzag count and zigzag indexes, then the message
+        final var nested = indexReader.read(new byte[]{0, 0, 0, 0, 7, 0x04, 0x02, 0x00, 0x0a, 0x01, 0x41}, null);
+        assertThat(nested.schemaId()).isEqualTo(7L);
+        assertThat(nested.messageName()).isNull();
+        assertThat(nested.messageIndexes()).containsExactly(1, 0);
+        assertThat(nested.payloadOffset()).isEqualTo(8);
+        assertThat(nested.payloadLength()).isEqualTo(3);
+        // The single byte 00 and the long form 02 00 both mean the first message
+        assertThat(indexReader.read(new byte[]{0, 0, 0, 0, 7, 0x00, 0x0a, 0x01, 0x41}, null).messageIndexes()).containsExactly(0);
+        assertThat(indexReader.read(new byte[]{0, 0, 0, 0, 7, 0x02, 0x00, 0x0a, 0x01, 0x41}, null).messageIndexes()).containsExactly(0);
+    }
+
+    @Test
+    void failsOnATypeRefWithTheConfluentWireFormat() {
+        final var indexReader = new ApicurioProtobufHeaderReader(true, true);
+        final var data = recordBytes(5, "Sensor", (byte) 0x0a, (byte) 0x01, (byte) 0x41);
+        assertThatThrownBy(() -> indexReader.read(data, null))
+                .isInstanceOf(ProtobufHeaderException.class)
+                .hasMessageContaining("Apicurio Protobuf record key");
+    }
+
+    @Test
     void readsAnEmptyMessage() {
         final var header = reader.read(recordBytes(5, "Sensor"), null);
         assertThat(header.payloadLength()).isZero();
@@ -116,7 +140,19 @@ class ApicurioProtobufHeaderReaderTest {
         final var data = new byte[]{0, 0, 0, 0, 1, 0, 0x0a, 0x01, 0x41};
         assertThatThrownBy(() -> reader.read(data, null))
                 .hasMessageContaining("the message name at offset 5 is empty")
-                .hasMessageContaining("send-indexes");
+                .hasMessageContaining("send-indexes")
+                .hasMessageContaining("set wireFormat: confluent");
+    }
+
+    @Test
+    void namesWireFormatWhenAConfluentReaderGetsTheApicurioFormat() {
+        final var indexReader = new ApicurioProtobufHeaderReader(false, true);
+        // The type ref length 7 reads as the zigzag index count -4
+        final var data = recordBytes(1, "Order");
+        assertThatThrownBy(() -> indexReader.read(data, null))
+                .isInstanceOf(ProtobufHeaderException.class)
+                .hasMessageContaining("not message indexes")
+                .hasMessageEndingWith("The topic may have the Apicurio wire format: then remove wireFormat from this notation");
     }
 
     @Test

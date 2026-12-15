@@ -61,10 +61,15 @@ public class ApicurioProtobufNotationProvider extends VendorNotationProvider {
     public Notation createNotation(NotationContext context) {
         if (context == null) context = new NotationContext();
         ApicurioConfigChecks.rejectV2Configs(context.serdeConfigs());
+        final var entryName = context.entryName() != null ? context.entryName() : name();
+        ApicurioConfigChecks.requireIdInValue(entryName, context.serdeConfigs());
+        final var confluentWireFormat = ApicurioProtobufWireFormat.isConfluent(context.settings());
+        ApicurioProtobufWireFormat.check(entryName, context.serdeConfigs(), confluentWireFormat);
         final var serdeConfigs = MapUtil.stringKeys(context.serdeConfigs());
         final var srClient = registryClient != null ? registryClient : createSrClient(context.entryName(), serdeConfigs);
         final var versionLister = registryClient != null ? null : createVersionLister(context.entryName(), serdeConfigs, srClient);
-        return new ProtobufNotation(new VendorNotationContext(vendorName(), context, new ApicurioProtobufSerdeSupplier(srClient, versionLister), null));
+        return new ProtobufNotation(new VendorNotationContext(vendorName(), context,
+                new ApicurioProtobufSerdeSupplier(srClient, versionLister, confluentWireFormat), null));
     }
 
     // Created here rather than by the serde, so it uses the notation's serde configs and wrong settings fail at startup

@@ -21,9 +21,13 @@ package io.axual.ksml.data.notation.protobuf.conformance;
  */
 
 import io.apicurio.registry.resolver.client.RegistryArtifactReference;
+import io.apicurio.registry.serde.Default4ByteIdHandler;
+import io.apicurio.registry.serde.config.SerdeConfig;
+import io.apicurio.registry.serde.kafka.config.KafkaSerdeConfig;
 import io.axual.ksml.data.notation.InternalTopicNames;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.NotationSettings;
 import io.axual.ksml.data.notation.confluent.MockConfluentSchemaRegistryClient;
 import io.axual.ksml.data.notation.protobuf.ProtobufHeaderReader;
 import io.axual.ksml.data.notation.protobuf.ProtobufNotation;
@@ -44,29 +48,40 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The two notations of the conformance suite, each with its own registry in memory. Every case runs once for each.
+ * The notations of the conformance suite, each with its own registry in memory. Every case runs once for each.
+ * {@link #APICURIO_CONFLUENT_WIRE} is {@code apicurio_protobuf} with {@code wireFormat: confluent}.
  */
 enum ConformanceFlavour {
-    APICURIO("apicurio_protobuf"),
-    CONFLUENT("confluent_protobuf");
+    APICURIO("apicurio_protobuf", false),
+    APICURIO_CONFLUENT_WIRE("apicurio_protobuf", true),
+    CONFLUENT("confluent_protobuf", false);
 
     private final String notationType;
+    private final boolean confluentWire;
 
-    ConformanceFlavour(String notationType) {
+    ConformanceFlavour(String notationType, boolean confluentWire) {
         this.notationType = notationType;
+        this.confluentWire = confluentWire;
     }
 
     String notationType() {
         return notationType;
     }
 
+    /**
+     * @return the notation type, with the wire format when it is not the default of the type
+     */
+    String fileName() {
+        return confluentWire ? notationType + "-confluent-wire" : notationType;
+    }
+
     @Override
     public String toString() {
-        return notationType;
+        return confluentWire ? notationType + " wireFormat confluent" : notationType;
     }
 
     Registry newRegistry() {
-        return this == APICURIO ? new ApicurioRegistry() : new ConfluentRegistry();
+        return this == CONFLUENT ? new ConfluentRegistry() : new ApicurioRegistry(confluentWire);
     }
 
     /**
@@ -125,6 +140,11 @@ enum ConformanceFlavour {
 
     static final class ApicurioRegistry extends Registry {
         private final MockApicurioSchemaRegistryClient client = new MockApicurioSchemaRegistryClient();
+        private final boolean confluentWire;
+
+        ApicurioRegistry(boolean confluentWire) {
+            this.confluentWire = confluentWire;
+        }
 
         @Override
         Map<String, String> configs() {
@@ -133,12 +153,35 @@ enum ConformanceFlavour {
 
         @Override
         ProtobufSerdeSupplier serdeSupplier() {
-            return new ApicurioProtobufSerdeSupplier(client);
+            return new ApicurioProtobufSerdeSupplier(client, confluentWire);
         }
 
         @Override
         Notation notation(String entryName, Map<String, String> settings, InternalTopicNames internal) {
-            return new ApicurioProtobufNotationProvider(client).createNotation(context(entryName, settings, configs(), internal));
+            final var withWireFormat = new HashMap<>(settings);
+            if (confluentWire) withWireFormat.putIfAbsent(NotationSettings.WIRE_FORMAT, "confluent");
+            return new ApicurioProtobufNotationProvider(client).createNotation(context(entryName, withWireFormat, configs(), internal));
+        }
+
+        /**
+         * @return the header reader of the other wire format, for a second notation entry
+         */
+        ProtobufHeaderReader otherWireHeaderReader(boolean isKey) {
+            return new ApicurioProtobufSerdeSupplier(client, !confluentWire).headerReader(isKey);
+        }
+
+        @Override
+        Deserializer<Object> consumer(boolean isKey) {
+            if (!confluentWire) return super.consumer(isKey);
+            final var deserializer = IndexReadingApicurioDeserializer.create(client);
+            final var configs = new HashMap<String, Object>(configs());
+            configs.put(SerdeConfig.READ_TYPE_REF, false);
+            configs.put(SerdeConfig.READ_INDEXES, true);
+            configs.put(KafkaSerdeConfig.ENABLE_HEADERS, false);
+            configs.put(SerdeConfig.USE_ID, "contentId");
+            configs.put(SerdeConfig.ID_HANDLER, Default4ByteIdHandler.class.getName());
+            deserializer.configure(configs, isKey);
+            return deserializer;
         }
 
         @Override

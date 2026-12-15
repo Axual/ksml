@@ -81,15 +81,6 @@ class ApicurioProtobufSerdeSupplierTest {
                 .containsEntry(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, "my.custom.Strategy");
     }
 
-    @Test
-    @DisplayName("When the user enables headers, the payload id config is not injected")
-    @SuppressWarnings("unchecked")
-    void headersEnabledSkipsPayloadIdConfig() {
-        final Map<String, Object> configs = new HashMap<>();
-        configs.put(KafkaSerdeConfig.ENABLE_HEADERS, true);
-        assertThat(configureAndCapture(configs)).doesNotContainKey(SerdeConfig.USE_ID);
-    }
-
     @SuppressWarnings("unchecked")
     private static Map<String, Object> configureAndCapture(Map<String, Object> configs) {
         final Serializer<Object> serializer = mock(Serializer.class);

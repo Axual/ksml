@@ -41,6 +41,10 @@ public final class ApicurioConfigChecks {
     private static final String V2_AUTH_USERNAME = "apicurio.auth.username";
     private static final String V2_AUTH_PASSWORD = "apicurio.auth.password";
     private static final String V2_AS_CONFLUENT = "apicurio.registry.as-confluent";
+    /** Same key as {@code KafkaSerdeConfig.ENABLE_HEADERS}, which is not on this module's class path. */
+    public static final String HEADERS_ENABLED = "apicurio.registry.headers.enabled";
+    public static final String CONTENT_ID = "contentId";
+    static final String ID_IN_VALUE_DOCS = "See \"Apicurio schema ids are read from the record value\" in the KSML guide \"Upgrading to 2.0.0\".";
 
     private ApicurioConfigChecks() {
     }
@@ -60,6 +64,39 @@ public final class ApicurioConfigChecks {
         rejectRemovedValue(configs, SerdeConfig.ID_HANDLER,
                 LEGACY_4_BYTE_ID_HANDLER, Default4ByteIdHandler.class.getCanonicalName());
         rejectRemovedPrefix(configs, "apicurio.registry.request.ssl.", "use apicurio.registry.tls.* instead");
+    }
+
+    /**
+     * Stop when the settings put the schema id anywhere but in the record value as a 4-byte content id,
+     * the only format that the other Axual services read.
+     *
+     * @param entryName the name of the notation entry, for the error
+     * @param configs   the serde configuration to inspect (nullable)
+     * @throws DataException if headers are on, or the id handler or the id kind differ
+     */
+    public static void requireIdInValue(String entryName, Map<String, ?> configs) {
+        if (configs == null) return;
+        final var headers = configs.get(HEADERS_ENABLED);
+        if (headers != null && Boolean.parseBoolean(String.valueOf(headers)))
+            throw idInValueError(entryName, HEADERS_ENABLED, "true", "Remove it or set it to false");
+        final var idHandler = className(configs.get(SerdeConfig.ID_HANDLER));
+        if (idHandler != null && !Default4ByteIdHandler.class.getName().equals(idHandler))
+            throw idInValueError(entryName, SerdeConfig.ID_HANDLER, idHandler,
+                    "Remove it or set it to " + Default4ByteIdHandler.class.getName());
+        final var useId = configs.get(SerdeConfig.USE_ID);
+        if (useId != null && !CONTENT_ID.equalsIgnoreCase(String.valueOf(useId)))
+            throw idInValueError(entryName, SerdeConfig.USE_ID, String.valueOf(useId), "Remove it or set it to " + CONTENT_ID);
+    }
+
+    private static DataException idInValueError(String entryName, String key, String value, String advice) {
+        return new DataException("Notation '" + entryName + "' sets " + key + "=" + value
+                + ". KSML reads and writes the Apicurio schema id only in the record value, as a 4-byte content id. "
+                + advice + ". " + ID_IN_VALUE_DOCS);
+    }
+
+    private static String className(Object value) {
+        if (value instanceof Class<?> type) return type.getName();
+        return value != null ? String.valueOf(value) : null;
     }
 
     // A renamed key would be ignored, so dropped credentials would only surface later as a 401.

@@ -290,6 +290,37 @@ class ProtobufPipelineConformanceTest {
     }
 
     @Test
+    void oneAppReadsOneWireFormatAndWritesTheOther() throws IOException {
+        final var definition = """
+                streams:
+                  input:
+                    topic: input
+                    keyType: string
+                    valueType: protobuf:KeyedOrder
+                  output:
+                    topic: output
+                    keyType: string
+                    valueType: protobuf_ap:KeyedOrder
+                pipelines:
+                  pass:
+                    from: input
+                    to: output
+                """;
+        // protobuf reads the Confluent wire format, protobuf_ap writes the Apicurio wire format
+        try (var run = ConformanceRun.start(ConformanceFlavour.APICURIO_CONFLUENT_WIRE, ConformanceSchemas.directory(KEYS), Map.of(),
+                Map.of("protobuf_ap", Map.of(NotationSettings.WIRE_FORMAT, "apicurio")), definition, Files.createTempDirectory(state, "state"))) {
+            run.produce("input", "k", order("apple", 3));
+
+            final var output = run.records("output").getFirst();
+            final var registry = (ConformanceFlavour.ApicurioRegistry) run.registry();
+            final var header = registry.otherWireHeaderReader(false).read(output.value(), output.headers());
+            assertThat(header.messageName()).isEqualTo("KeyedOrder");
+            assertThat(header.messageIndexes()).isNull();
+            assertThat(DynamicMessage.parseFrom(ORDER, header.payloadInput(output.value()))).isEqualTo(order("apple", 3));
+        }
+    }
+
+    @Test
     void apicurioReadsANestedMessage() throws IOException {
         final var nested = ConformanceSchemas.message("nested", "conformance.Nested");
         final var inner = ConformanceSchemas.message("nested", "conformance.Nested.Inner");

@@ -145,4 +145,20 @@ class ApicurioAvroNotationProviderTest {
                 .isInstanceOf(DataException.class)
                 .hasMessageContaining("Default4ByteIdHandler");
     }
+
+    @Test
+    @DisplayName("createNotation stops when the schema id is not a 4-byte content id in the value")
+    void createNotation_withIdOutsideTheValue_throws() {
+        final var prov = new ApicurioAvroNotationProvider();
+        for (final var setting : Map.of(
+                "apicurio.registry.headers.enabled", "true",
+                "apicurio.registry.id-handler", "io.apicurio.registry.serde.Legacy8ByteIdHandler",
+                "apicurio.registry.use-id", "globalId").entrySet()) {
+            final var ctx = new NotationContext("my_entry", null, null, null, null, Map.of(setting.getKey(), setting.getValue()));
+            assertThatThrownBy(() -> prov.createNotation(ctx))
+                    .isInstanceOf(DataException.class)
+                    .hasMessageContaining("Notation 'my_entry' sets " + setting.getKey() + "=" + setting.getValue())
+                    .hasMessageContaining("Upgrading to 2.0.0");
+        }
+    }
 }

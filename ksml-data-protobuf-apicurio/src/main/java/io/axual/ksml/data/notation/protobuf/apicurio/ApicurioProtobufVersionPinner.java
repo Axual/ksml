@@ -35,6 +35,7 @@ import io.apicurio.registry.serde.kafka.data.KafkaSerdeMetadata;
 import io.apicurio.registry.serde.protobuf.ProtobufKafkaSerializer;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
+import io.axual.ksml.data.notation.protobuf.ProtobufMessageIndexes;
 import io.axual.ksml.data.notation.protobuf.ProtobufVersionPinner;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.Serializer;
@@ -65,9 +66,11 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
     private final Map<String, Object> serdeConfigs;
     private final SerdeConfig config;
     private final ArtifactReferenceResolverStrategy<?, Object> strategy;
+    private final boolean confluentWireFormat;
 
-    private ApicurioProtobufVersionPinner(String entryName, RegistryClientFacade client, ApicurioVersionLister lister, Map<String, Object> serdeConfigs) {
+    private ApicurioProtobufVersionPinner(String entryName, RegistryClientFacade client, ApicurioVersionLister lister, Map<String, Object> serdeConfigs, boolean confluentWireFormat) {
         super(entryName);
+        this.confluentWireFormat = confluentWireFormat;
         this.client = client;
         this.lister = lister;
         this.serdeConfigs = serdeConfigs;
@@ -81,17 +84,19 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
      * @param entryName    the name of the notation entry
      * @param client       the guarded registry client, or null when no registry is set
      * @param lister       the guarded version lister, or null when the versions can not be listed
-     * @param serdeConfigs the serde settings of the notation
+     * @param serdeConfigs        the serde settings of the notation
+     * @param confluentWireFormat whether the records have message indexes (the Confluent wire format) instead of a type ref
      * @return the picker, or null when the notation registers schemas, or when the settings pick the version
      */
-    static ApicurioProtobufVersionPinner create(String entryName, RegistryClientFacade client, ApicurioVersionLister lister, Map<String, ?> serdeConfigs) {
+    static ApicurioProtobufVersionPinner create(String entryName, RegistryClientFacade client, ApicurioVersionLister lister, Map<String, ?> serdeConfigs, boolean confluentWireFormat) {
         if (client == null || lister == null || serdeConfigs == null) return null;
-        final var configs = ApicurioProtobufSerdeSupplier.ApicurioProtobufSerde.withDefaults(new HashMap<>(serdeConfigs));
+        final var configs = ApicurioProtobufWireFormat.withSettings(
+                ApicurioProtobufSerdeSupplier.ApicurioProtobufSerde.withDefaults(new HashMap<>(serdeConfigs)), confluentWireFormat);
         // The serializer adds the same default
         configs.putIfAbsent(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, SerdeConfig.ARTIFACT_RESOLVER_STRATEGY_DEFAULT);
         final var config = new SerdeConfig(configs);
         if (config.autoRegisterArtifact() || config.findLatest() || config.getExplicitArtifactVersion() != null) return null;
-        return new ApicurioProtobufVersionPinner(entryName, client, lister, configs);
+        return new ApicurioProtobufVersionPinner(entryName, client, lister, configs, confluentWireFormat);
     }
 
     @SuppressWarnings("unchecked")
@@ -156,6 +161,13 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
     }
 
     @Override
+    protected String indexMismatch(Artifact subject, RegisteredVersion version, String fullName) {
+        if (!confluentWireFormat) return null;
+        final var text = client.getSchemaByGAV(subject.groupId(), subject.artifactId(), version.version());
+        return ProtobufMessageIndexes.mismatch(ProtobufMessageIndexes.parse(MAIN_FILE, text), fullName);
+    }
+
+    @Override
     protected String failureText(Exception error) {
         // The Apicurio client leaves the message empty and puts the answer of the registry in the problem details
         if (error instanceof ApiException apiException && apiException.getResponseStatusCode() > 0
@@ -200,6 +212,6 @@ final class ApicurioProtobufVersionPinner extends ProtobufVersionPinner<Apicurio
         final var serializer = new ProtobufKafkaSerializer<>(client);
         serializer.configure(configs, isKey);
         @SuppressWarnings("unchecked") final var result = (Serializer<Object>) (Serializer<?>) serializer;
-        return result;
+        return confluentWireFormat ? ApicurioProtobufWireFormat.shortFirstIndex(result) : result;
     }
 }

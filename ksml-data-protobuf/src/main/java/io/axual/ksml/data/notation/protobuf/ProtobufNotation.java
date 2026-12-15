@@ -46,6 +46,8 @@ public class ProtobufNotation extends BaseNotation {
     public static final DataType DEFAULT_TYPE = new StructType();
     static final String EXTRA_FIELDS_FAIL = "fail";
     static final String EXTRA_FIELDS_DROP = "drop";
+    static final String WIRE_FORMAT_APICURIO = "apicurio";
+    static final String WIRE_FORMAT_CONFLUENT = "confluent";
     // ProtobufSerde maps between messages and KSML data itself, so the outer serde passes its data through
     private static final DataObjectMapper<Object> SERDE_MAPPER = new DataObjectMapper<>() {
         @Override
@@ -72,7 +74,7 @@ public class ProtobufNotation extends BaseNotation {
         super(context);
         this.serdeSupplier = context != null ? context.serdeSupplier() : null;
         this.namePrefix = context != null ? context.vendorName() : null;
-        requireDefault(NotationSettings.WIRE_FORMAT, namePrefix);
+        requireOneOf(NotationSettings.WIRE_FORMAT, WIRE_FORMAT_APICURIO, WIRE_FORMAT_CONFLUENT);
         requireOneOf(NotationSettings.WRITER_SCHEMA_CHECK, ProtobufWriterSchemaCheck.FAIL, ProtobufWriterSchemaCheck.WARN);
         requireOneOf(NotationSettings.EXTRA_FIELDS, EXTRA_FIELDS_FAIL, EXTRA_FIELDS_DROP);
         this.messageMapper = EXTRA_FIELDS_DROP.equals(context().settings().get(NotationSettings.EXTRA_FIELDS))
@@ -88,18 +90,13 @@ public class ProtobufNotation extends BaseNotation {
         }
     }
 
-    // The settings are known already, but only their default values work in this version
-    private void requireDefault(String setting, String defaultValue) {
-        final var value = context().settings().get(setting);
-        if (value != null && !value.equals(defaultValue)) {
-            throw new DataException("Notation '" + context().entryName() + "': the value '" + value + "' of setting '" + setting
-                    + "' is not supported yet. Remove the setting or set it to '" + defaultValue + "'.");
-        }
-    }
-
     @Override
     public String name() {
         return (namePrefix != null && !namePrefix.isEmpty() ? namePrefix + "_" : "") + NOTATION_NAME;
+    }
+
+    private static String side(boolean isKey) {
+        return isKey ? "key" : "value";
     }
 
     @Override
@@ -111,7 +108,7 @@ public class ProtobufNotation extends BaseNotation {
     public Serde<Object> serde(DataType type, boolean isKey) {
         if (defaultType().isAssignableFrom(type).isNotAssignable()) throw noSerdeFor(type);
         if (!(type instanceof StructType structType && structType.schema() instanceof ProtobufStructSchema schema)) {
-            throw new DataException("Notation " + entryName() + " has no Protobuf message for the " + (isKey ? "key" : "value")
+            throw new DataException("Notation " + entryName() + " has no Protobuf message for the " + side(isKey)
                     + " type " + type + ". Name a message from a .proto file in the schema directory, such as \""
                     + entryName() + ":SensorData\"");
         }
@@ -134,8 +131,15 @@ public class ProtobufNotation extends BaseNotation {
         if (descriptor != null && descriptor.getContainingType() != null
                 && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier && !protobufSupplier.writesNestedMessages()) {
             throw new DataException("Notation " + entryName() + " can not write the nested message " + descriptor.getFullName()
-                    + " as the " + (isKey ? "key" : "value") + " of a record, because the Apicurio wire format holds only the simple message name."
-                    + " Use a message that is not nested");
+                    + " as the " + side(isKey) + " of a record, because the Apicurio wire format holds only the simple message name."
+                    + " Use a message that is not nested, or set wireFormat to confluent");
+        }
+        // Checked on the local schema too, because the registry check runs only when KSML picks the version itself
+        final var mismatch = descriptor != null && serdeSupplier instanceof ProtobufSerdeSupplier protobufSupplier
+                && protobufSupplier.writesNestedMessages() ? ProtobufMessageIndexes.mismatch(descriptor) : null;
+        if (mismatch != null) {
+            throw new DataException("Notation " + entryName() + " can not write " + descriptor.getFullName() + " as the "
+                    + side(isKey) + " of a record: " + mismatch);
         }
     }
 

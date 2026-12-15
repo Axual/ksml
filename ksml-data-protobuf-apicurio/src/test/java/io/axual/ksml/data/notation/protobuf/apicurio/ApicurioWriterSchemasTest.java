@@ -129,6 +129,34 @@ class ApicurioWriterSchemasTest {
     }
 
     @Test
+    void findsTheMessageAtTheMessageIndexes() {
+        when(client.getSchemaByContentId(6L)).thenReturn("""
+                syntax = "proto3";
+                package pp.writer;
+                enum Kind { A = 0; }
+                message Order { string id = 1; }
+                message Outer { message Skip { string s = 1; } message Line { string sku = 1; } }
+                """);
+        final var schemas = new ApicurioWriterSchemas(client, Map.of());
+
+        assertThat(schemas.message(indexes(6, 1, 1), "pp.writer.Order").getFullName()).isEqualTo("pp.writer.Outer.Line");
+        assertThat(schemas.message(indexes(6, 0), "pp.writer.Outer.Line").getFullName()).isEqualTo("pp.writer.Order");
+        assertThat(schemas.message(indexes(6, 2), "pp.writer.Order")).isNull();
+    }
+
+    private static ProtobufRecordHeader indexes(long id, Integer... indexes) {
+        return new ProtobufRecordHeader(id, null, null, List.of(indexes), 0, 0);
+    }
+
+    @Test
+    void hintsAtAGlobalIdOrAnEightByteId() {
+        assertThat(new ApicurioWriterSchemas(client, Map.of()).unknownIdHint())
+                .contains("global id or an 8-byte id")
+                .contains("apicurio.registry.use-id=contentId")
+                .contains("apicurio.ccompat.legacy-id-mode.enabled=true");
+    }
+
+    @Test
     void returnsNullWhenTheSchemaHasNoMessageWithTheName() {
         when(client.getSchemaByContentId(4L)).thenReturn(ORDER);
 

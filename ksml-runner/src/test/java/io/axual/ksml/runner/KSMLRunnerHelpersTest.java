@@ -320,8 +320,9 @@ class KSMLRunnerHelpersTest {
         assertThatThrownBy(() -> KSMLRunner.checkNotationSettings("pb", "confluent_protobuf", settings, accepted))
                 .hasRootCauseInstanceOf(ConfigException.class)
                 .hasMessageStartingWith("Notation 'pb' of type 'confluent_protobuf' does not accept the setting 'wireFormat'.")
-                .hasMessageEndingWith("Settings this type accepts: extraFields, writerSchemaCheck");
-        assertThatThrownBy(() -> KSMLRunner.checkNotationSettings("pb", "csv", settings, Set.of()))
+                .hasMessageEndingWith("Remove wireFormat from this notation");
+        final var extraFields = Map.of(NotationSettings.EXTRA_FIELDS, "drop");
+        assertThatThrownBy(() -> KSMLRunner.checkNotationSettings("pb", "csv", extraFields, Set.of()))
                 .hasMessageEndingWith("Settings this type accepts: none");
     }
 

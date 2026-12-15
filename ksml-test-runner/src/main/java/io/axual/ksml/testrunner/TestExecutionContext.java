@@ -147,7 +147,7 @@ public class TestExecutionContext {
             configs = registryClient.configs();
         } else {
             provider = new ApicurioProtobufNotationProvider(apicurioClient);
-            serdeSupplier = new ApicurioProtobufSerdeSupplier(apicurioClient);
+            serdeSupplier = new ApicurioProtobufSerdeSupplier(apicurioClient, "confluent".equals(settings.get(NotationSettings.WIRE_FORMAT)));
             configs = apicurioClient.configs();
         }
 

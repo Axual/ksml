@@ -202,7 +202,7 @@
         },
         "wireFormat" : {
           "$ref" : "#/$defs/WireFormat",
-          "description" : "Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. This version accepts only apicurio, another value stops KSML at startup"
+          "description" : "Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. With confluent, KSML reads and writes message indexes after the schema id, as the Confluent clients do"
         },
         "writerSchemaCheck" : {
           "$ref" : "#/$defs/WriterSchemaCheck",
@@ -222,7 +222,7 @@
     },
     "NotationType" : {
       "type" : "string",
-      "enum" : [ "apicurio_avro", "confluent_avro", "apicurio_jsonschema", "apicurio_protobuf", "csv", "xml", "json", "binary" ],
+      "enum" : [ "apicurio_avro", "confluent_avro", "apicurio_jsonschema", "apicurio_protobuf", "confluent_protobuf", "csv", "xml", "json", "binary" ],
       "description" : "Supported notation serializer implementations."
     },
     "PrometheusConfig" : {

@@ -49,7 +49,7 @@ public record NotationConfig(
         @JsonPropertyDescription("Additional properties for the serializer, these will be added to any configuration options defined for the the schema registry")
         StringMap config,
         @JsonProperty(value = "wireFormat", required = false)
-        @JsonPropertyDescription("Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. This version accepts only apicurio, another value stops KSML at startup")
+        @JsonPropertyDescription("Only for apicurio_protobuf: the wire format of the records, apicurio (default) or confluent. With confluent, KSML reads and writes message indexes after the schema id, as the Confluent clients do")
         WireFormat wireFormat,
         @JsonProperty(value = "extraFields", required = false)
         @JsonPropertyDescription("Only for Protobuf: what to do with fields that the target message does not have, fail (default) or drop. With drop, KSML writes the record without them and logs them")
@@ -68,6 +68,7 @@ public record NotationConfig(
         CONFLUENT_AVRO("confluent_avro"),
         APICURIO_JSONSCHEMA("apicurio_jsonschema"),
         APICURIO_PROTOBUF("apicurio_protobuf"),
+        CONFLUENT_PROTOBUF("confluent_protobuf"),
         // Built-in notations (csv, xml are loaded via ServiceLoader; json, binary are hardcoded
         // in NotationFactories). The reference docs treat these as "no configuration needed",
         // but the runtime accepts them in the notations block, so the schema mirrors that.
@@ -75,11 +76,9 @@ public record NotationConfig(
         XML("xml"),
         JSON("json"),
         BINARY("binary");
-        // TODO: ConfluentJsonSchemaNotationProvider and ConfluentProtobufNotationProvider exist
-        // in ksml-data-jsonschema-confluent and ksml-data-protobuf-confluent but their
-        // META-INF/services files are empty, so they are not loaded via ServiceLoader. Once
-        // those providers are registered, add "confluent_jsonschema" and "confluent_protobuf"
-        // here so the schema accepts them.
+        // TODO: ConfluentJsonSchemaNotationProvider exists in ksml-data-jsonschema-confluent but its
+        // META-INF/services file is empty, so it is not loaded via ServiceLoader. Once that provider
+        // is registered, add "confluent_jsonschema" here so the schema accepts it.
 
         private final String jsonValue;
 
