@@ -152,7 +152,8 @@ class ApicurioWriterSchemasTest {
     void hintsAtAGlobalIdOrAnEightByteId() {
         assertThat(new ApicurioWriterSchemas(client, Map.of()).unknownIdHint())
                 .contains("global id or an 8-byte id")
-                .contains("apicurio.registry.use-id=contentId");
+                .contains("apicurio.registry.use-id=contentId")
+                .contains("apicurio.ccompat.legacy-id-mode.enabled=true");
     }
 
     @Test

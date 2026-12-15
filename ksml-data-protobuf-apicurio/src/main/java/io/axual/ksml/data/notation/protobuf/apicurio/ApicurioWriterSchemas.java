@@ -46,7 +46,8 @@ final class ApicurioWriterSchemas implements ProtobufWriterSchemas {
     // An Apicurio 2 producer writes a global id, or an 8-byte id, by default
     private static final String UNKNOWN_ID_HINT = "The id in the record may be a global id or an 8-byte id, for example of an Apicurio 2 producer."
             + " KSML reads only a 4-byte content id in the record value, so the producer must use apicurio.registry.headers.enabled=false,"
-            + " apicurio.registry.use-id=contentId and apicurio.registry.id-handler=io.apicurio.registry.serde.Default4ByteIdHandler";
+            + " apicurio.registry.use-id=contentId and apicurio.registry.id-handler=io.apicurio.registry.serde.Default4ByteIdHandler."
+            + " A Confluent client writes a global id when Apicurio runs with apicurio.ccompat.legacy-id-mode.enabled=true";
 
     private final RegistryClientFacade client;
     private final boolean globalId;

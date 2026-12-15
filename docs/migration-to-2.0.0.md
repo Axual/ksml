@@ -150,6 +150,8 @@ KSML 1.x wrote and read these formats for Avro and JSON Schema, but the other Ax
 
 A record without the magic byte `0x00`, for example of an Apicurio 2 producer with its defaults or of an Apicurio 3 producer with headers on, fails and follows `errorHandling.consume`. The error names the producer settings to change: `apicurio.registry.headers.enabled=false`, `apicurio.registry.use-id=contentId` and `io.apicurio.registry.serde.Default4ByteIdHandler` for `apicurio.registry.id-handler`. The Confluent header `__value_schema_id` keeps working with the Confluent notations.
 
+A record with an `apicurio.key.*Id` or `apicurio.value.*Id` header fails too, also when its value starts with the magic byte, because KSML can not tell which id is right. KSML 2.0 does not copy these headers to its output (see [Schema id headers of the input are not written](#schema-id-headers-of-the-input-are-not-written)), but KSML 1.x and other Kafka Streams apps do. Records like this that are already in a topic follow `errorHandling.consume`.
+
 ### Resolving pre-registered schemas (issue #290)
 
 KSML keeps defaulting `apicurio.registry.find-latest` to `true` for `apicurio_avro` (Avro only), so that with auto-register disabled and a pre-registered schema, the serializer resolves the artifact by its coordinates instead of by its content. This is the same default that was introduced in KSML 1.3.0, and it keeps working on Apicurio v3. You do not need to change anything for this. If you had set `find-latest` yourself, KSML still respects your value.

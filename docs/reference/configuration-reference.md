@@ -361,7 +361,7 @@ Configure data format serializers and deserializers. Each notation entry defines
 | `extraFields`    | String | No       | Only for Protobuf: what to do with a field that the message does not have, `fail` (default) or `drop`. See [Fields that the message does not have](data-and-formats-reference.md#fields-that-the-message-does-not-have) |
 | `writerSchemaCheck` | String | No    | Only for Protobuf: what to do when a record was written with a schema that KSML can not read exactly with the schema of the stream, `fail` (default) or `warn`. See [The writer schema check](data-and-formats-reference.md#the-writer-schema-check) |
 
-An unknown value of `wireFormat`, `extraFields` or `writerSchemaCheck` stops KSML at startup. Use `wireFormat: confluent` when Confluent clients read or write the topic through the Confluent API of Apicurio (`/apis/ccompat/v7`), or to write a nested message. Apicurio's own Java deserializer can not read this format.
+An unknown value of `wireFormat`, `extraFields` or `writerSchemaCheck` stops KSML at startup. Use `wireFormat: confluent` when Confluent clients read or write the topic through the Confluent API of Apicurio (`/apis/ccompat/v7`), or to write a nested message. Apicurio's own Java deserializer can not read this format. Run Apicurio without legacy-id mode (`apicurio.ccompat.legacy-id-mode.enabled=false`, the default): in that mode the Confluent API uses global ids, and KSML uses content ids.
 
 ```yaml
 ksml:
