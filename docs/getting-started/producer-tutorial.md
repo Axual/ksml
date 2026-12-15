@@ -198,4 +198,4 @@ Understanding when a producer starts and stops is crucial. Here's the complete b
 
 ## Working with Different Data Formats
 
-To learn about producing messages in different formats like JSON, Avro, Protobuf, XML, CSV, and Binary, see the [Different Data Formats](../tutorials/beginner/data-formats.md) tutorial.
+To learn about producing messages in different formats like JSON, Avro, XML, CSV, and Binary, see the [Different Data Formats](../tutorials/beginner/data-formats.md) tutorial. For Protobuf, see [Protobuf](../reference/data-and-formats-reference.md#protobuf) in the data and formats reference.

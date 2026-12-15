@@ -731,7 +731,7 @@ timestamp = str(time.time())      # ~20 bytes + overhead
 | **long/int**              | Fastest | Excellent | None | Counters, timestamps, numeric keys |
 | **avro**                  | Fast | Excellent | Excellent | Complex schemas, production systems |
 | **json**                  | Moderate | Good | Good | Development, debugging, flexible data |
-| **protobuf(coming soon)** | Fast | Excellent | Good | High-performance, cross-language |
+| **protobuf**              | Fast | Excellent | Good | High-performance, cross-language |
 | **xml**                   | Slow | Poor | Limited | Legacy systems, specific protocols |
 
 ## Monitoring Performance
