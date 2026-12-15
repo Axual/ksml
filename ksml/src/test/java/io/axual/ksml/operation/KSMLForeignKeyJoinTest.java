@@ -47,6 +47,12 @@ class KSMLForeignKeyJoinTest {
     @KSMLTopic(topic = "left_joined_orders_topic", keySerde = KSMLTopic.SerdeType.LONG)
     TestOutputTopic<Long, String> leftJoined;
 
+    @KSMLTopic(topic = "joined_orders_partitioner_only_topic", keySerde = KSMLTopic.SerdeType.LONG)
+    TestOutputTopic<Long, String> joinedPartitionerOnly;
+
+    @KSMLTopic(topic = "left_joined_orders_partitioner_only_topic", keySerde = KSMLTopic.SerdeType.LONG)
+    TestOutputTopic<Long, String> leftJoinedPartitionerOnly;
+
     @KSMLTopic(topic = "stream_orders_topic")
     TestInputTopic<String, String> streamOrders;
 
@@ -57,7 +63,7 @@ class KSMLForeignKeyJoinTest {
     TestOutputTopic<String, String> streamLeftJoined;
 
     @KSMLTest(topology = "pipelines/test-join-foreign-key.yaml")
-    @DisplayName("join and leftJoin find the other table's row by the key that the foreignKeyExtractor returns, with an otherPartitioner for that key")
+    @DisplayName("join and leftJoin find the other table's row by the key that the foreignKeyExtractor returns, with a partitioner for the order key and an otherPartitioner for the customer key")
     void testForeignKeyJoins() {
         customers.pipeInput("cust1", "Alice");
         orders.pipeInput(1L, "{\"customer_id\": \"cust1\", \"item\": \"book\"}");
@@ -65,6 +71,10 @@ class KSMLForeignKeyJoinTest {
 
         assertThat(joined.readKeyValuesToList()).containsExactly(new KeyValue<>(1L, "book@Alice"));
         assertThat(leftJoined.readKeyValuesToList()).containsExactly(
+                new KeyValue<>(1L, "book@Alice"),
+                new KeyValue<>(2L, "pen@unknown"));
+        assertThat(joinedPartitionerOnly.readKeyValuesToList()).containsExactly(new KeyValue<>(1L, "book@Alice"));
+        assertThat(leftJoinedPartitionerOnly.readKeyValuesToList()).containsExactly(
                 new KeyValue<>(1L, "book@Alice"),
                 new KeyValue<>(2L, "pen@unknown"));
     }
