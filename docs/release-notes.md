@@ -41,6 +41,7 @@
 * Fixed the labels of the `ksml_app` Prometheus metric. The `name`, `version` and `build-time` labels had extra quotes and a trailing `><` in their values. The values are now clean, and the build time label is now named `build_time`, because Prometheus does not allow a `-` in a label name.
 * Fixed: a `cogroup` with `windowBySession` and then `aggregate` with a `merger` stopped KSML at startup with "Merger is expected to take at least 3 parameters". KSML now passes the key and value types to the merger check, as it already did for `aggregate` on a session-windowed grouped stream.
 * Updated the `ubi9/ubi-minimal` base image to 1796753607.
+* Updated dependencies to their latest patch versions: Kafka 4.3.2, Confluent 8.3.3, Apicurio Registry 3.3.6, Avro 1.12.2, Jersey 4.0.3, Dropwizard Metrics 4.2.40, XmlSchema 2.3.3 and org.json 20261213.
 
 ## 1.4.0 (2026-12-14)
 
