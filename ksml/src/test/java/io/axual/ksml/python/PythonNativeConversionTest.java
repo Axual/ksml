@@ -20,11 +20,13 @@ package io.axual.ksml.python;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.object.DataDouble;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataList;
 import io.axual.ksml.data.object.DataNull;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
+import io.axual.ksml.data.object.DataTuple;
 import io.axual.ksml.data.type.DataType;
 import io.axual.ksml.definition.FunctionDefinition;
 import io.axual.ksml.definition.ParameterDefinition;
@@ -33,6 +35,7 @@ import io.axual.ksml.dsl.KSMLDSL;
 import io.axual.ksml.type.UserType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -119,5 +122,20 @@ class PythonNativeConversionTest {
                         assert backup["nested"]["tag"] == "changed"
                         """)
         );
+    }
+
+    @Test
+    void tuplePassedToPythonIsGenuineTuple() {
+        var def = FunctionDefinition.as(KSMLDSL.Functions.TYPE_GENERIC, "ns", "checkTuple", new ParameterDefinition[]{valueParam},
+                PythonSource.of(null, new String[]{
+                        "assert type(value) is tuple, f\"expected real tuple, got {type(value)}\"",
+                        "assert value == (1.5, 'x', [1, 2]), f\"unexpected value {value!r}\""},
+                        new String[]{"'OK'"}), stringResultType, null, null);
+        var fn = PythonFunction.forFunction(context, def);
+        var numbers = new DataList(DataInteger.DATATYPE);
+        numbers.add(new DataInteger(1), new DataInteger(2));
+
+        var result = fn.call(new DataTuple(new DataDouble(1.5), new DataString("x"), numbers));
+        assertThat(result).isEqualTo(new DataString("OK"));
     }
 }
