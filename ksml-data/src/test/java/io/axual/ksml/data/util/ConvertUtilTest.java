@@ -29,7 +29,13 @@ import io.axual.ksml.data.object.DataFloat;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataBoolean;
 import io.axual.ksml.data.object.DataLong;
+import io.axual.ksml.data.object.DataList;
 import io.axual.ksml.data.object.DataShort;
+import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.type.ListType;
+import io.axual.ksml.data.type.StructType;
+import io.axual.ksml.data.type.UnionType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -248,5 +254,27 @@ class ConvertUtilTest {
                 .isInstanceOf(DataException.class)
                 .hasMessageContaining("BOOLEAN");
         assertThat(converter.convertStringToDataObject(DataBoolean.DATATYPE, "yes", true)).isNull();
+    }
+
+    @Test
+    @DisplayName("convert: a tuple becomes a list when a list or a JSON value (struct or list) is expected")
+    void convert_tupleToList() {
+        final var tuple = new DataTuple(new DataDouble(1.5), new DataString("x"));
+        final var expected = new DataList();
+        expected.add(new DataDouble(1.5), new DataString("x"));
+        final var jsonType = new UnionType(new UnionType.Member(new StructType()), new UnionType.Member(new ListType()));
+
+        assertThat(converter.convert(new ListType(), tuple, false)).isEqualTo(expected);
+        assertThat(converter.convert(jsonType, tuple, false)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("convert: the elements of a tuple are converted to the value type of the list")
+    void convert_tupleToTypedList() {
+        final var tuple = new DataTuple(new DataInteger(1), new DataDouble(2.5));
+        final var expected = new DataList(DataDouble.DATATYPE);
+        expected.add(new DataDouble(1.0), new DataDouble(2.5));
+
+        assertThat(converter.convert(new ListType(DataDouble.DATATYPE), tuple, false)).isEqualTo(expected);
     }
 }

@@ -20,6 +20,8 @@ package io.axual.ksml.execution;
  * =========================LICENSE_END==================================
  */
 
+import com.microsoft.kiota.ApiException;
+import io.apicurio.registry.rest.client.models.ProblemDetails;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -36,7 +38,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
@@ -277,6 +281,32 @@ public class ErrorHandling {
         while (cause.getCause() != null) {
             cause = cause.getCause();
         }
-        return cause.getClass().getSimpleName() + (cause.getMessage() != null ? ": " + cause.getMessage() : "");
+        final var message = messageOf(cause);
+        return cause.getClass().getSimpleName() + (message != null ? ": " + message : "");
+    }
+
+    /**
+     * Returns the message of an error. An error of the Apicurio registry client often has no message, so for it
+     * the HTTP status, the title and the detail of the registry's answer are returned instead.
+     *
+     * @param error the error
+     * @return the message, or null when the error has none
+     */
+    static String messageOf(Throwable error) {
+        if (!(error instanceof ApiException apiError)) return error.getMessage();
+        final var parts = new ArrayList<String>();
+        var status = apiError.getResponseStatusCode();
+        if (error instanceof ProblemDetails problem) {
+            if (problem.getStatus() != null) status = problem.getStatus();
+            addText(parts, problem.getTitle());
+            addText(parts, problem.getDetail());
+        }
+        addText(parts, error.getMessage());
+        if (status > 0) parts.addFirst("HTTP " + status);
+        return parts.isEmpty() ? null : String.join(", ", parts);
+    }
+
+    private static void addText(List<String> parts, String text) {
+        if (text != null && !text.isBlank() && !parts.contains(text)) parts.add(text);
     }
 }

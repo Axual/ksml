@@ -1,0 +1,50 @@
+# A stream with a foreignKeyExtractor. Kafka Streams has no foreign-key join for a stream, so KSML logs a warning,
+# ignores the extractor and joins on the record key.
+streams:
+  orders:
+    topic: stream_orders_topic
+    keyType: string
+    valueType: json
+  joined_orders:
+    topic: stream_joined_orders_topic
+    keyType: string
+    valueType: string
+  left_joined_orders:
+    topic: stream_left_joined_orders_topic
+    keyType: string
+    valueType: string
+
+tables:
+  customers:
+    topic: customers_topic
+    keyType: string
+    valueType: string
+
+functions:
+  customer_of_order:
+    type: foreignKeyExtractor
+    expression: value["customer_id"]
+    resultType: string
+  order_with_customer:
+    type: valueJoiner
+    expression: value1["item"] + "@" + (value2 if value2 is not None else "unknown")
+    resultType: string
+
+pipelines:
+  stream_join:
+    from: orders
+    via:
+      - type: join
+        table: customers
+        foreignKeyExtractor: customer_of_order
+        valueJoiner: order_with_customer
+    to: joined_orders
+
+  stream_left_join:
+    from: orders
+    via:
+      - type: leftJoin
+        table: customers
+        foreignKeyExtractor: customer_of_order
+        valueJoiner: order_with_customer
+    to: left_joined_orders

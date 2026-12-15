@@ -592,7 +592,7 @@ namely when you say `keyType: xml` you refer to a schemaless XML type. See the t
 | csv        | No         | Always      | n/a                                  | Loads Schema.csv from disk   |
 | json       | No         | Never       | Schemaless JSON                      | n/a                          |
 | jsonschema | No         | Always      | Loads latest JSON Schema from SR     | Loads Schema.json from disk  |
-| protobuf   | No         | Always      | Loads latest Protobuf schema from SR | Loads Schema.proto from disk |
+| protobuf   | No         | Always      | n/a (stops at startup)               | Loads Schema.proto from disk |
 | xml        | No         | Optional    | Schemaless XML                       | Loads Schema.xsd from disk   |
 
 ### Format Selection Guide
@@ -817,17 +817,17 @@ streams:
 ### Protobuf
 
 Protobuf is a popular encoding format developed by Google. Make sure to specify
-the [correct notation configuration](configuration-reference.md#notation-configuration) in `ksml-runner.yaml` to select
-the correct implementation (Apicurio or Confluent).
+the [correct notation configuration](configuration-reference.md#notation-configuration) in `ksml-runner.yaml`. The only
+Protobuf implementation is `apicurio_protobuf`.
 
 **Syntax:**
 
 ```yaml
 # Loads schema_name.proto from the local schema directory
 keyType: protobuf:<schema_name>
-# Or for the dynamic lookup in the configured schema registry
-valueType: protobuf
 ```
+
+A Protobuf type always needs a schema name. A type without one, such as `valueType: protobuf`, stops KSML at startup.
 
 **Example:**
 
@@ -837,10 +837,6 @@ streams:
     topic: user-profiles
     keyType: string
     valueType: protobuf:UserProfile
-  orders:
-    topic: orders
-    keyType: string
-    valueType: protobuf
 ```
 
 ### XML
