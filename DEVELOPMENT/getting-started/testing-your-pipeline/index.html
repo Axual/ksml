@@ -2550,6 +2550,7 @@
 <li>Reports pass/fail results</li>
 </ol>
 <p>Since the test runner is using Kafka's topology test driver, there is no infrastructure needed: no Kafka broker, no Schema Registry. Tests can be run on any machine.</p>
+<p>The test runner builds the topology with <code>topology.optimization: all</code>, the default of the KSML runner, so the steps run in the same place as in production. If you set another <code>topology.optimization</code> in the runner configuration, the test runner does not use it.</p>
 <p>A test definition file is a <em>suite</em> — it describes one pipeline plus one or more named tests that share the suite's configuration. Each test runs against a fresh <code>TopologyTestDriver</code>, so tests in the same suite are hermetic and do not share state.</p>
 <h2 id="test-definition-format">Test Definition Format</h2>
 <p>A test definition is a flat YAML document referencing one KSML definition, the streams it touches, and one or more named tests:</p>

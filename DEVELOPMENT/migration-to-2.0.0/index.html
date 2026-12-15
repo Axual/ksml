@@ -2374,6 +2374,50 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#repartition-topics-after-a-key-change-are-shared" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repartition topics after a key change are shared
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steps with a store after a key change move behind the repartition topic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#value-steps-after-convertkey-stay-before-the-repartition-topic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value steps after convertKey stay before the repartition topic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value steps with a store that change the value type need a repartition step
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#kafka-streams-error-handlers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3070,6 +3114,50 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#repartition-topics-after-a-key-change-are-shared" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repartition topics after a key change are shared
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steps with a store after a key change move behind the repartition topic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#value-steps-after-convertkey-stay-before-the-repartition-topic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value steps after convertKey stay before the repartition topic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value steps with a store that change the value type need a repartition step
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#kafka-streams-error-handlers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3195,6 +3283,9 @@
 <li>Check consumers of topics that get empty <code>json</code> or union keys or values, and <code>valueJoiner</code>s that read such a table: an empty key or value is no longer a <code>null</code> key or a tombstone.</li>
 <li>Add a <code>store</code> to a table (<code>store: {type: keyValue}</code>) when any of these holds: you read it through <code>ksml-query</code>; or a <code>filter</code>, <code>mapValues</code> or <code>toStream</code> on it feeds Python code that must not get <code>None</code> for non-matching records. A table without a <code>store</code> is no longer materialized. See <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>.</li>
 <li>If you set <code>topology.optimization: none</code>, add a <code>store</code> to each table that a join or <code>groupBy</code> uses. Without one, KSML does not start. See <a href="#source-tables-are-only-materialized-when-they-have-a-store">Source tables are only materialized when they have a store</a>.</li>
+<li>If a pipeline changes the key and has steps between the key change and a <code>groupByKey</code> or join, or reads the stream in two or more <code>groupByKey</code> or join steps, wait until the application has no consumer lag before you stop it. Records left in a repartition topic would be lost, or run through moved steps again. See <a href="#repartition-topics-after-a-key-change-are-shared">Repartition topics after a key change are shared</a> and the three sections after it.</li>
+<li>If a pipeline has a step with a store between a key change and a <code>groupByKey</code> or join, choose how to handle that store's 1.x state before you upgrade. KSML does not check for this state. If the step is a <code>transformValue</code> or <code>flatMapValues</code> that changes the value type, also add a <code>repartition</code> step before it, or the application stops on the first record with a <code>ClassCastException</code>. See <a href="#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic">Steps with a store after a key change move behind the repartition topic</a> and <a href="#value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step">Value steps with a store that change the value type need a <code>repartition</code> step</a>.</li>
+<li>Run your KSML test runner tests again. The test runner now builds with <code>topology.optimization: all</code>, the default of the runner, so a test can now fail where it passed in 1.x, for example after a key change. See <a href="../getting-started/testing-your-pipeline/#how-it-works">Testing your pipeline</a>.</li>
 <li>Check your Python code and <code>modulePath</code> modules for modules that Python 3.13 removed, such as <code>cgi</code>, <code>telnetlib</code>, <code>imghdr</code> and <code>pipes</code>.</li>
 <li>If you set <code>allowNativeAccess: true</code>, check that only one definition file imports C extension modules such as <code>ctypes</code>, and that this file does not have both pipelines and producers.</li>
 <li>If you build your own code on top of the KSML libraries, update the Jackson package names.</li>
@@ -3202,7 +3293,7 @@
 <li>If you extend <code>OperationProcessor</code> or <code>FixedKeyOperationProcessor</code>, implement <code>processRecord</code> instead of <code>process</code>.</li>
 <li>If you create a <code>TimestampedKeyValueStoreProxy</code> or <code>TimestampedWindowStoreProxy</code> yourself, pass a <code>LongSupplier</code> that gives the timestamp of the record that is being processed.</li>
 <li>If you use <code>NativeDataObjectMapperWithSchema</code> or <code>new PythonDataObjectMapper(true)</code>, use <code>PythonDataObjectMapper</code> with the constructor without a <code>boolean</code>.</li>
-<li>If you create a <code>TopologyBuildContext</code> yourself, or call <code>StoreUtil.getStoreBuilder</code>, <code>StoreUtil.materialize</code> or <code>StoreUtil.validatedWindowStore</code>, pass <code>headersStoreFormat</code>: <code>true</code> when <code>dsl.store.format</code> is <code>HEADERS</code>, and the same value for the whole topology. If you call <code>BaseOperation.streamJoinedOf</code> in a subclass, pass the <code>TopologyBuildContext</code> first, and last whether the join has a shared store: <code>true</code> for a <code>leftJoin</code> or <code>outerJoin</code>, <code>false</code> for a <code>join</code>.</li>
+<li>If you create a <code>TopologyBuildContext</code> yourself, or call <code>StoreUtil.getStoreBuilder</code>, <code>StoreUtil.materialize</code> or <code>StoreUtil.validatedWindowStore</code>, pass <code>headersStoreFormat</code>: <code>true</code> when <code>dsl.store.format</code> is <code>HEADERS</code>, and the same value for the whole topology. A <code>TopologyBuildContext</code> also needs <code>mergesRepartitionTopics</code>: <code>true</code> when <code>topology.optimization</code> includes <code>merge.repartition.topics</code>, as <code>all</code> does. If you call <code>BaseOperation.streamJoinedOf</code> in a subclass, pass the <code>TopologyBuildContext</code> first, and last whether the join has a shared store: <code>true</code> for a <code>leftJoin</code> or <code>outerJoin</code>, <code>false</code> for a <code>join</code>.</li>
 <li>If you call <code>StateStoreDefinition.caching()</code>, handle <code>null</code>: it means the definition does not set <code>caching</code>.</li>
 <li>If you call <code>TimestampedWindowStoreProxy.put(key, ValueAndTimestamp, windowStart)</code>, call <code>put(key, value, windowStart, timestamp)</code> instead. A <code>ValueAndTimestamp</code> still compiles as the value, but is then stored inside another <code>ValueAndTimestamp</code>.</li>
 </ul>
@@ -3294,6 +3385,7 @@
 <li>A <code>toTopicNameExtractor</code> function and the <code>partitioner</code> of a <code>to</code>, <code>toTopicNameExtractor</code> or <code>repartition</code> step no longer see these headers. If one of them reads a schema id header, read it in an earlier step instead.</li>
 </ul>
 <p>The steps that write the records of a stream to a repartition topic or a state store remove the headers too: <code>groupBy</code> and <code>groupByKey</code> on a stream, <code>repartition</code>, <code>toTable</code>, the <code>join</code>, <code>leftJoin</code> and <code>outerJoin</code> of two streams (on both streams), and the <code>join</code> and <code>leftJoin</code> of a stream with a table (on the stream). Without this, when the input record has a <code>__value_schema_id</code> header and a step before the repartition changes the value into another <code>confluent_avro</code> schema, the step after the repartition reads the value with the schema of the input record and KSML stops. Stores with <code>dsl.store.format: HEADERS</code> and their changelog topics would have the same problem.</p>
+<p>With <code>topology.optimization: all</code> (the runner default), Kafka Streams moves the steps between a key change and the <code>groupByKey</code> or join behind the repartition topic, also the step that removes the headers. So KSML removes them before the key change too: before <code>selectKey</code>, <code>transformKey</code>, <code>mapKey</code>, <code>map</code>, <code>flatMap</code>, <code>convertKey</code>, <code>convertKeyValue</code> and <code>toStream</code> with a <code>mapper</code>. The steps after the key change then no longer see these headers. Other headers stay.</p>
 <p>Kafka Streams writes some internal topics and stores without a KSML step before them, and these keep the headers: the store and changelog topic of a table that is read from a topic, the repartition topic of <code>groupBy</code> on a table, and the stores of a join of two tables. After a <code>groupBy</code> on a table or a join of two tables that changes the value into another schema, a reader of these topics and stores can still use the schema of the input record. Producers of the input topic that write the schema id in the payload, the Confluent default, are not affected.</p>
 <h2 id="protobuf-records-are-read-with-the-local-schema">Protobuf records are read with the local schema</h2>
 <p>Breaking change. When a stream has a Protobuf type with a local <code>.proto</code> schema, for example <code>valueType: protobuf:sensor_data</code>, KSML now reads its keys and values itself, with the message of that schema. A read calls the schema registry only once per schema id, to check the schema of the producer (see <a href="#protobuf-records-written-with-another-schema-are-checked">Protobuf records written with another schema are checked</a>). With <code>apicurio_protobuf</code>, KSML reads the Apicurio format: the magic byte <code>0x00</code>, the 4-byte content id, the message name (or the message indexes with <code>wireFormat: confluent</code>), then the message. These records now fail:</p>
@@ -3955,6 +4047,87 @@ because both can lose digits.</p>
 <li>Logical types come from the schema, so they work when the schema is loaded from a <code>.avsc</code> file or
   from the schema registry. An inline KSML schema cannot express one.</li>
 </ul>
+<h2 id="repartition-topics-after-a-key-change-are-shared">Repartition topics after a key change are shared</h2>
+<p>In this section and the three after it, <em>key operations</em> are <code>selectKey</code>, <code>transformKey</code>, <code>mapKey</code>, <code>map</code> and <code>flatMap</code>, and their long names. <code>convertKey</code>, <code>convertKeyValue</code> and <code>toStream</code> with a <code>mapper</code> also change the key, but KSML 1.x already built them so that Kafka Streams saw the key change. All four sections are about <code>topology.optimization: all</code>, the default of the runner. With <code>topology.optimization: none</code>, nothing changes.</p>
+<p>A <code>groupByKey</code> or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. Kafka Streams gives all steps after one key change a single repartition topic. It only does that for steps that it knows change the key.</p>
+<p>KSML 1.x built its key operations so that Kafka Streams did not see the key change. Two aggregations after one <code>selectKey</code> got two repartition topics, and each record was written twice. KSML 2.0.0 builds them so that Kafka Streams sees the key change, so these aggregations share one repartition topic, as in Kafka Streams. A key operation whose function uses stores gets a pass-through step named <code>&lt;step&gt;-key</code> after it, which shows Kafka Streams the key change.</p>
+<p>What changes for a running application:</p>
+<ul>
+<li>Kafka Streams keeps the repartition topic of the first step and stops reading the others. Records that are still unread in those topics are lost.</li>
+<li>The sub-topologies and tasks get other numbers, so Kafka Streams rebuilds local state from the changelog topics after the upgrade. This takes time for large stores. The changelog topics keep their names.</li>
+<li>KSML warns on every start about the repartition topics that no step reads anymore. You can delete them, see <a href="#delete-the-old-topics">Delete the old topics</a>.</li>
+</ul>
+<p>What you need to do: wait until the application has no consumer lag before you stop it for the upgrade, for example by stopping the producers first. This also protects the records of the steps that move, see the next sections.</p>
+<h2 id="steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic">Steps with a store after a key change move behind the repartition topic</h2>
+<p>Kafka Streams puts the repartition topic directly after the step that changes the key. The steps between a key operation and the <code>groupByKey</code> or join then run after the repartition topic, as in Kafka Streams. This includes <code>filter</code>, <code>peek</code> and steps whose function uses a store. The results are the same, but a <code>filter</code> now runs after the topic, so the records it drops are still written to it. For a <code>filter</code> that drops many records, add a <code>repartition</code> step directly after it: the <code>filter</code> then runs before that topic, and only the records it keeps are written. Records that are still in the repartition topic at the upgrade already went through these steps in 1.x, and 2.0.0 runs them through these steps again, so wait for no consumer lag as above.</p>
+<p>For a step with a store, this also changes which records its store sees. In 1.x the step ran before the repartition topic, on records that were still partitioned by the old key. The state of one new key could then be spread over several partitions. For example, a running total per user was split into parts. In 2.0.0 the step runs after the repartition topic, where all records of a key are in one partition, so its state is correct from now on.</p>
+<p>The state that 1.x wrote is still in the old partitions. KSML can not move it, because a store holds results, not the records that made them. KSML does not check for this state either: Kafka Streams restores it from the changelog topic into the moved store, in the wrong partitions, without an error. The changelog topic keeps its name, so this also happens with an empty state directory, for example on a new instance, or with the KSML Helm chart when <code>store.spec</code> is not set (the default).</p>
+<p>After <code>convertKey</code>, <code>convertKeyValue</code> and <code>toStream</code> with a <code>mapper</code>, the steps already ran after the repartition topic in 1.x, and nothing changes for them. In two cases a step with a store after such a key change moves anyway:</p>
+<ul>
+<li>A key operation follows before the <code>groupByKey</code> or join. The repartition topic now comes after that key operation. A step with a store between the two key changes, also the key operation itself, now runs before the topic. A step with a store after them runs behind it, on records partitioned by the later key.</li>
+<li>A <code>transformValue</code> or <code>flatMapValues</code> without stores is between the key change and the <code>groupByKey</code> or join. Kafka Streams now sees that it changes the value, so it keeps the repartition topic directly before the <code>groupByKey</code> or join, and the steps with a store run before it. See <a href="#value-steps-after-convertkey-stay-before-the-repartition-topic">Value steps after <code>convertKey</code> stay before the repartition topic</a>.</li>
+</ul>
+<p>A <code>convertValue</code> was a value change in 1.x too, so after it nothing changes.</p>
+<p>What you need to do: before the upgrade, look for steps with a store between a key change and a <code>groupByKey</code> or join, and choose one of these for each of their stores.</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>What to do</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>History does not matter, or the store fills itself again (a cache, the last value of a key)</td>
+<td>Delete the state of the store: its changelog topic <code>&lt;application.id&gt;-&lt;store&gt;-changelog</code>, and its local directory in each task</td>
+<td>The store starts empty, in the right partitions</td>
+</tr>
+<tr>
+<td>The state must be complete, such as a total since the start</td>
+<td>Reset the application with the Kafka Streams application reset tool (<code>kafka-streams-application-reset</code>), with the input topics from the earliest offset, and start 2.0.0</td>
+<td>The input is processed again, and the state is correct for the first time. The input topics must still have all records, and the output topics get the results again</td>
+</tr>
+<tr>
+<td>You can not change the state now, or the input topic has one partition, so the 1.x state is already in the right place</td>
+<td>Set <code>topology.optimization: reuse.ktable.source.topics,single.store.self.join</code> in the <code>kafka</code> section of the runner configuration, but first read the notes below</td>
+<td>The steps keep their 1.x place, with one repartition topic per step, and the store keeps its 1.x behavior</td>
+</tr>
+</tbody>
+</table>
+<p>Notes on the last row:</p>
+<ul>
+<li>The setting turns off only <code>merge.repartition.topics</code>, the optimization that moves steps. Do not use <code>none</code>: it also turns off the other optimizations, and then tables need a <code>store</code>.</li>
+<li>Do not use the setting when the application also has a step with a store after <code>convertKey</code>, <code>convertKeyValue</code> or <code>toStream</code> with a <code>mapper</code>, before a <code>groupByKey</code> or join. KSML 1.x ran that step behind the repartition topic, and the setting moves it before the topic, so its store would read its 1.x state from the wrong partitions. KSML does not check this.</li>
+<li>If you switch back to <code>topology.optimization: all</code> later, stop the application and reset it first, as Kafka Streams requires when you turn on optimization for an existing application (<a href="https://docs.confluent.io/platform/current/streams/developer-guide/optimizing-streams.html">Optimizing Kafka Streams topologies</a>). KSML does not check this switch.</li>
+</ul>
+<h2 id="value-steps-after-convertkey-stay-before-the-repartition-topic">Value steps after <code>convertKey</code> stay before the repartition topic</h2>
+<p>In 1.x, Kafka Streams moved a <code>transformValue</code> or <code>flatMapValues</code> between <code>convertKey</code> and the step that repartitions, such as <code>groupByKey</code>, behind the repartition topic, because it does not see that these steps change the value (<a href="https://issues.apache.org/jira/browse/KAFKA-19668">KAFKA-19668</a>). When the step changed the value type, KSML failed with a <code>ClassCastException</code> on the repartition topic.</p>
+<p>KSML 2.0.0 builds these steps with the Kafka Streams <code>mapValues</code> and <code>flatMapValues</code> when the function uses no state stores, so they run before the repartition topic again. A step whose function uses stores still runs behind it, see the next section. But when a <code>transformValue</code> or <code>flatMapValues</code> without stores is between <code>convertKey</code> and the <code>groupByKey</code> or join, all steps there run before the repartition topic, also the steps with a store. Their 1.x state is then in the wrong partitions, see <a href="#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic">Steps with a store after a key change move behind the repartition topic</a>.</p>
+<p>What you need to do: if such a pipeline ran on 1.x, because its step kept the value type, wait until the application has no consumer lag before you stop it. Records that are still in the repartition topic were written before the step, and 2.0.0 no longer runs the step after the topic.</p>
+<h2 id="value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step">Value steps with a store that change the value type need a <code>repartition</code> step</h2>
+<p>Kafka Streams moves a <code>transformValue</code> or <code>flatMapValues</code> whose function uses stores behind the repartition topic of a later <code>groupByKey</code> or join, because it does not see that the step changes the value (<a href="https://issues.apache.org/jira/browse/KAFKA-19668">KAFKA-19668</a>). When the step changes the value type, the repartition topic gets the values from before the step, written with the serde of the new type. The application stops on the first such record, and again after every restart, with an error like this:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>StreamsException: ClassCastException while producing data to topic &lt;application.id&gt;-&lt;step&gt;-repartition.
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>The value serializer ... is not compatible to the actual value type: ...
+</code></pre></div>
+<p>Plain Kafka Streams fails in the same way. After <code>convertKey</code> and <code>convertKeyValue</code> this also happened in 1.x. After a key operation it is new in 2.0.0: 1.x built key operations so that Kafka Streams did not see the key change, and the step ran before the repartition topic. A step that keeps the value type is moved too, but works.</p>
+<p>What you need to do: add a <code>repartition</code> step directly before the step. The step then runs behind that topic, on records partitioned by the new key, and the topic gets the values with their own serde:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">selectKey</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="nt">mapper</span><span class="p">:</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">    </span><span class="nt">resultType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="w">    </span><span class="nt">expression</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">value["user"]</span>
+<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">repartition</span><span class="w">            </span><span class="c1"># added</span>
+<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">by_user</span>
+<a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">transformValue</span><span class="w">         </span><span class="c1"># uses a store, json -&gt; string</span>
+<a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a><span class="w">  </span><span class="nt">mapper</span><span class="p">:</span>
+<a id="__codelineno-28-9" name="__codelineno-28-9" href="#__codelineno-28-9"></a><span class="w">    </span><span class="nt">resultType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span>
+<a id="__codelineno-28-10" name="__codelineno-28-10" href="#__codelineno-28-10"></a><span class="w">    </span><span class="nt">code</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">last_order.put(key, value)</span>
+<a id="__codelineno-28-11" name="__codelineno-28-11" href="#__codelineno-28-11"></a><span class="w">    </span><span class="nt">expression</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">str(value["amount"])</span>
+<a id="__codelineno-28-12" name="__codelineno-28-12" href="#__codelineno-28-12"></a><span class="w">    </span><span class="nt">stores</span><span class="p">:</span>
+<a id="__codelineno-28-13" name="__codelineno-28-13" href="#__codelineno-28-13"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">last_order</span>
+<a id="__codelineno-28-14" name="__codelineno-28-14" href="#__codelineno-28-14"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">groupByKey</span>
+</code></pre></div>
+<p>The store moves behind the new topic, so after a key operation its 1.x state is in the old partitions. Handle that state as in the table of <a href="#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic">Steps with a store after a key change move behind the repartition topic</a>. To keep the 1.x placement of the step instead, set <code>topology.optimization: reuse.ktable.source.topics,single.store.self.join</code>, but first read the notes below that table.</p>
 <h2 id="kafka-streams-error-handlers">Kafka Streams error handlers</h2>
 <p>For pipeline authors who write KSML YAML, there is nothing to change here.</p>
 <p>KSML did move off the Kafka Streams handler methods that 4.x deprecated. If you implement your own Kafka Streams error handler against the KSML libraries, <code>handle</code> became <code>handleError</code>, and the enum results were replaced by <code>Response.resume()</code>, <code>Response.fail()</code> and <code>Response.retry()</code>.</p>

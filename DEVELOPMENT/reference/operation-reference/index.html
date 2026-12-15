@@ -2174,6 +2174,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#repartition-topics-after-a-key-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repartition topics after a key change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#groupby" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4013,6 +4024,17 @@
   
     <nav class="md-nav" aria-label="Grouping &amp; Partitioning Operations">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#repartition-topics-after-a-key-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repartition topics after a key change
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#groupby" class="md-nav__link">
@@ -5971,6 +5993,16 @@
 </ul>
 <h2 id="grouping-partitioning-operations">Grouping &amp; Partitioning Operations</h2>
 <p>Grouping and partitioning operations organize data by keys and control how records are distributed across partitions, preparing data for aggregation or improving processing parallelism.</p>
+<h3 id="repartition-topics-after-a-key-change">Repartition topics after a key change</h3>
+<p>A <code>groupByKey</code> or a join after a key change needs a repartition topic, so that all records with the same new key are in the same partition. With <code>topology.optimization: all</code>, the default of the KSML runner, Kafka Streams handles this as follows:</p>
+<ul>
+<li>All <code>groupByKey</code> and join steps after one key change share a single repartition topic, so each record is written once.</li>
+<li>The repartition topic comes directly after the key change. Steps between the key change and the <code>groupByKey</code> or join, such as <code>filter</code>, <code>peek</code> or a step with a store, run after the repartition topic, on records partitioned by the new key. The next point is an exception.</li>
+<li>When a <code>convertValue</code>, or a <code>transformValue</code> or <code>flatMapValues</code> without stores, is between the key change and the <code>groupByKey</code> or join, Kafka Streams does not move the repartition topic: it stays directly before the <code>groupByKey</code> or join, all steps before it stay before it, and it is not shared.</li>
+<li>A <code>transformValue</code> or <code>flatMapValues</code> with stores runs after the repartition topic. When it changes the value type, the application stops with a <code>ClassCastException</code> on the topic, as in Kafka Streams. Add a <a href="#repartition"><code>repartition</code></a> step before it.</li>
+</ul>
+<p>Turning on <code>topology.optimization: all</code> for an existing application changes its topology in this way. Kafka Streams requires a stop and an application reset for that change (<a href="https://docs.confluent.io/platform/current/streams/developer-guide/optimizing-streams.html">Optimizing Kafka Streams topologies</a>), because records can be left in the repartition topics that are no longer read, and the state of moved steps is in other partitions.</p>
+<p>The key operations are <code>selectKey</code>, <code>transformKey</code>, <code>mapKey</code>, <code>map</code>, <code>flatMap</code> and their long names. With <code>topology.optimization: all</code>, a key operation whose function uses stores gets a pass-through step named <code>&lt;step&gt;-key</code> after it, so that Kafka Streams sees the key change. A <code>punctuate</code> step is not a key operation, see <a href="#punctuate"><code>punctuate</code></a>.</p>
 <h3 id="groupby"><code>groupBy</code></h3>
 <p>Groups records by a new key derived from the record. On a stream, KSML first removes the schema id headers that the record got from the input record, see <a href="../../migration-to-2.0.0/#schema-id-headers-of-the-input-are-not-written">Upgrading to 2.0.0</a>.</p>
 <h4 id="parameters_11">Parameters</h4>
@@ -7536,6 +7568,8 @@ stream.</p>
 </ul>
 <p>Kafka Streams schedules the punctuator once for each stream task. With an input topic of 3 partitions, it runs in
 each of the 3 tasks, each with that task's stores.</p>
+<p>Kafka Streams does not know which keys a punctuator forwards. When it forwards records with another key and a
+<code>groupByKey</code> or join follows, add a <a href="#repartition"><code>repartition</code></a> step after <code>punctuate</code>.</p>
 <h4 id="forwarding-records">Forwarding records</h4>
 <p><code>context.forward(key, value)</code> sends a record to the next operation, or, when <code>punctuate</code> is the last operation, to
 the end of the pipeline, such as <code>to</code>. Later operations process it like a record from the input.</p>
@@ -7755,11 +7789,13 @@ repartitioning operation, or to an operation before it, and let the record flow 
 <p>KSML operations are YAML-based wrappers around Kafka Streams topology operations. Understanding this relationship helps you leverage Kafka Streams documentation and concepts:</p>
 <h3 id="direct-mappings">Direct Mappings</h3>
 <h4 id="stateless-transformation-operations_1">Stateless Transformation Operations</h4>
+<p>The Kafka Streams method depends on whether the function of the step uses state stores.</p>
 <table>
 <thead>
 <tr>
 <th>KSML Operation</th>
-<th>Kafka Streams Method</th>
+<th>Without stores</th>
+<th>With stores</th>
 <th>Purpose</th>
 </tr>
 </thead>
@@ -7767,50 +7803,66 @@ repartitioning operation, or to an operation before it, and let the record flow 
 <tr>
 <td>filter</td>
 <td><code>KStream.processValues()</code> / <code>KTable.filter()</code></td>
+<td><code>KStream.processValues()</code> / <code>KTable.filter()</code></td>
 <td>Filter records based on conditions</td>
 </tr>
 <tr>
 <td>filterNot</td>
 <td><code>KStream.processValues()</code> / <code>KTable.filterNot()</code></td>
+<td><code>KStream.processValues()</code> / <code>KTable.filterNot()</code></td>
 <td>Filter out matching records</td>
 </tr>
 <tr>
 <td>flatMap</td>
+<td><code>KStream.flatMap()</code></td>
 <td><code>KStream.process()</code></td>
 <td>Transform one record to multiple records</td>
 </tr>
 <tr>
+<td>flatMapValues</td>
+<td><code>KStream.flatMapValues()</code></td>
+<td><code>KStream.processValues()</code></td>
+<td>Transform one value to multiple values</td>
+</tr>
+<tr>
 <td>map</td>
+<td><code>KStream.map()</code></td>
 <td><code>KStream.process()</code></td>
 <td>Transform both key and value</td>
 </tr>
 <tr>
 <td>mapKey</td>
+<td><code>KStream.selectKey()</code></td>
 <td><code>KStream.process()</code></td>
 <td>Transform only the key</td>
 </tr>
 <tr>
 <td>mapValues</td>
+<td><code>KStream.mapValues()</code> / <code>KTable.transformValues()</code></td>
 <td><code>KStream.processValues()</code> / <code>KTable.transformValues()</code></td>
 <td>Transform only the value</td>
 </tr>
 <tr>
 <td>selectKey</td>
+<td><code>KStream.selectKey()</code></td>
 <td><code>KStream.process()</code></td>
 <td>Select new key from record content</td>
 </tr>
 <tr>
 <td>transformKey</td>
+<td><code>KStream.selectKey()</code></td>
 <td><code>KStream.process()</code></td>
 <td>Transform key using custom function</td>
 </tr>
 <tr>
 <td>transformValue</td>
-<td><code>KStream.processValues()</code></td>
+<td><code>KStream.mapValues()</code> / <code>KTable.transformValues()</code></td>
+<td><code>KStream.processValues()</code> / <code>KTable.transformValues()</code></td>
 <td>Transform value using custom function</td>
 </tr>
 </tbody>
 </table>
+<p>With <code>topology.optimization: all</code>, a key operation with stores also gets a pass-through <code>KStream.selectKey()</code> step named <code>&lt;step&gt;-key</code>, so that Kafka Streams sees the key change. See <a href="#repartition-topics-after-a-key-change">Repartition topics after a key change</a>.</p>
 <h4 id="format-conversion-operations_1">Format Conversion Operations</h4>
 <table>
 <thead>
@@ -7823,12 +7875,12 @@ repartitioning operation, or to an operation before it, and let the record flow 
 <tbody>
 <tr>
 <td>convertKey</td>
-<td><code>KStream.processValues()</code></td>
+<td><code>KStream.selectKey()</code></td>
 <td>Convert key data format</td>
 </tr>
 <tr>
 <td>convertValue</td>
-<td><code>KStream.processValues()</code></td>
+<td><code>KStream.mapValues()</code></td>
 <td>Convert value data format</td>
 </tr>
 </tbody>
