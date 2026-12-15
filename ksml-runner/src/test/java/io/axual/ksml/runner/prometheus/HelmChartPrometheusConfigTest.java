@@ -32,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,9 +63,10 @@ class HelmChartPrometheusConfigTest {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("README has no prometheus.config row"));
         // The default is the JSON between the first "`{" and the last "}`"; Markdown tables escape "|" as "\|"
-        final var json = row.substring(row.indexOf("`{") + 1, row.lastIndexOf("}`") + 1).replace("\\|", "|");
+        final var escapedJson = row.substring(row.indexOf("`{") + 1, row.lastIndexOf("}`") + 1);
+        assertFalse(escapedJson.replace("\\|", "").contains("|"), "README row has a \"|\" that is not escaped as \"\\|\", which breaks the table");
 
-        assertEquals(builtInConfig(), JSON.readTree(json));
+        assertEquals(builtInConfig(), JSON.readTree(escapedJson.replace("\\|", "|")));
     }
 
     private JsonNode builtInConfig() throws IOException {
