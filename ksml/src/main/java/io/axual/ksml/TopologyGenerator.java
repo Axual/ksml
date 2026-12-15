@@ -319,7 +319,9 @@ public class TopologyGenerator implements AutoCloseable {
             // KSML checks the step names, but not the names that it or Kafka Streams derives from them. Kafka Streams
             // also says "Source store ... is already added", which a step name does not cause
             if (e.getMessage() != null && e.getMessage().contains("Processor ") && e.getMessage().contains("is already added")) {
-                throw new TopologyException("Two steps got the same name. KSML and Kafka Streams name some steps after another step, with a suffix such as \"-key\", \"-next\" or \"-repartition\". Rename the step. " + e.getMessage());
+                throw new TopologyException("A step has the same name as a step that KSML or Kafka Streams adds after another step, with a suffix such as \"-key\", \"-next\" or \"-repartition\"."
+                        + " The name in the Kafka Streams message at the end starts with the namespace of the definition, its key under \"definitions\" in the runner configuration, for example \"processor_\"."
+                        + " Rename the step. " + e.getMessage());
             }
             throw e;
         }
