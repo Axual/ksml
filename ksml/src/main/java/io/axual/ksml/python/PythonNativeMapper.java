@@ -142,7 +142,7 @@ public class PythonNativeMapper {
                     return result;
             }
             // Without a numeric expected type, a float becomes a double and an int a long, whatever its value.
-            // asLong() rejects an int too large for a long, instead of losing precision as a double.
+            // An int above 2^63 - 1 becomes a uint64, instead of losing precision as a double.
             // Not a ternary: that would turn the long into a double too
             if (isFloatingPoint(object)) return object.asDouble();
             return integerToNative(object);

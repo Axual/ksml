@@ -266,7 +266,7 @@ Code that still reads `value["payload"]` fails with a Python `KeyError`. Code th
 
 ### A uint64 value is a positive Python int
 
-A `uint64` or `fixed64` value above `9223372036854775807` reached Python in 1.x as a negative number, such as `-1` for `18446744073709551615`, and Python could not write it. Now Python gets the positive number and can write it. Code that turned the negative number into the real value itself, for example with `value["id"] & 0xFFFFFFFFFFFFFFFF` or `value["id"] + 2**64`, still works with `&`, but must drop the `+ 2**64`. A negative number for such a field now fails the record with the name of the field. See [Protobuf](reference/data-and-formats-reference.md#protobuf).
+A `uint64` or `fixed64` value above `9223372036854775807` reached Python in 1.x as a negative number, such as `-1` for `18446744073709551615`, and Python could not write it. Now Python gets the positive number and can write it. Code that turned the negative number into the real value itself, for example with `value["id"] & 0xFFFFFFFFFFFFFFFF` or `value["id"] + 2**64`, still works with `&`, but must drop the `+ 2**64`. A negative number for such a field now fails the record with the name of the field. Keys and texts made from such a value change too: `str(value["id"])` gives the positive number, so a key built from it differs from 1.x, the record can go to another partition, and state stored under the old key is not found. A value above `9223372036854775807` that Python writes to a `long` (an Avro `long`, a signed Protobuf field or `resultType: long`) now fails the record, where 1.x wrote the negative number. See [Protobuf](reference/data-and-formats-reference.md#protobuf).
 
 ### The old Protobuf classes are removed
 
