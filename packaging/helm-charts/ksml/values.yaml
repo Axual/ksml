@@ -390,7 +390,8 @@ prometheus:
     lowercaseOutputName: true
     lowercaseOutputLabelNames: true
     rules:
-      - pattern: 'ksml<type=app-info, app-id=(.+), app-name=(.+), app-version=(.+), build-time=(.+)>Value:'
+      # Keep these rules the same as ksml-runner/src/main/resources/prometheus/default_config.yaml
+      - pattern: 'ksml<type=app-info, app-id=(.+), app-name="(.+)", app-version="(.*)", build-time="(.*)"><>Value:'
         name: ksml_app
         labels:
           app_id: "$1"
@@ -401,6 +402,25 @@ prometheus:
         value: 1
         cached: true
       - pattern: 'ksml<type=user_defined_counter, .*>'
+        type: COUNTER
+      - pattern: 'ksml<type=protobuf_errors, direction=(.+), reason=(.+), topic=(.*)><>Count'
+        name: ksml_protobuf_errors_total
+        labels:
+          direction: "$1"
+          reason: "$2"
+          topic: "$3"
+        type: COUNTER
+      - pattern: 'ksml<type=protobuf_dropped_fields, notation=(.+), reason=(.+), target=(.*)><>Count'
+        name: ksml_protobuf_dropped_fields_total
+        labels:
+          notation: "$1"
+          reason: "$2"
+          target: "$3"
+        type: COUNTER
+      - pattern: 'ksml<type=protobuf_(writer_schema_differences|newer_schemas), topic=(.*)><>Count'
+        name: ksml_protobuf_$1_total
+        labels:
+          topic: "$2"
         type: COUNTER
       - pattern: 'ksml<type=.+, .*>'
         type: GAUGE
