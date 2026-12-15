@@ -35,6 +35,8 @@
 
 ## 1.4.1 (unreleased)
 
+* Fixed `repartition` without `numberOfPartitions` and `partitioner`. It did not pass the serdes of the stream, so Kafka Streams failed at startup with "Please specify a key serde" unless the runner set default serdes. The repartition topic keeps its generated name, so state is kept on upgrade.
+
 ## 1.4.0 (2026-12-14)
 
 This release moves the Apicurio notations to Apicurio Registry 3. Some changes below are breaking, so please read the [Upgrading to 1.4.0](migration-to-1.4.0.md) guide before you upgrade.

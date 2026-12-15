@@ -85,6 +85,19 @@ class TopologyGeneratorBasicTest {
         assertThat(cleanDescription(description.toString()), is(reference));
     }
 
+    @Test
+    @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
+    @DisplayName("repartition without options keeps the generated topic name")
+    void repartitionWithoutOptionsKeepsGeneratedName() throws Exception {
+        final var uri = ClassLoader.getSystemResource("pipelines/test-repartition-no-options.yaml").toURI();
+        final var definition = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
+        final var definitions = ImmutableMap.of("definition",
+                new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(definition, "test")));
+        final var description = new TopologyGenerator("some.app.id").create(streamsBuilder, definitions).describe().toString();
+
+        assertThat(description.contains("KSTREAM-REPARTITION-0000000001-repartition"), is(true));
+    }
+
     /**
      * Evaluates the condition for the test above.
      */
