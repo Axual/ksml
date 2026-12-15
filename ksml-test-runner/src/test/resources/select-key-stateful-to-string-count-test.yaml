@@ -1,0 +1,28 @@
+name: "Step with a store after selectKey runs behind the repartition topic"
+definition: pipelines/test-select-key-stateful-to-string-count.yaml
+
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: long
+
+tests:
+  count_users:
+    description: "With optimization all, the transformValue moves behind the repartition topic and fails"
+    produce:
+      - to: input
+        messages:
+          - key: "o1"
+            value:
+              user: "alice"
+              amount: 10
+
+    assert:
+      - on: output
+        code: |
+          assert len(records) == 1, f"Expected 1 record, got {len(records)}"

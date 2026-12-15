@@ -1,0 +1,56 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  out_count:
+    topic: out_count
+    keyType: string
+    valueType: long
+  out_total:
+    topic: out_total
+    keyType: string
+    valueType: json
+
+stores:
+  seen:
+    type: keyValue
+    keyType: string
+    valueType: json
+
+pipelines:
+  rekey:
+    from: input
+    via:
+      - type: selectKey
+        name: rekey
+        mapper:
+          resultType: string
+          code: seen.put(value["user"], value)
+          expression: value["user"]
+          stores:
+            - seen
+    as: rekeyed
+  count:
+    from: rekeyed
+    via:
+      - type: groupByKey
+        name: count_group
+      - type: count
+        name: count
+      - type: toStream
+        name: count_to_stream
+    to: out_count
+  total:
+    from: rekeyed
+    via:
+      - type: groupByKey
+        name: total_group
+      - type: reduce
+        name: total
+        reducer:
+          resultType: json
+          expression: '{"amount": value1["amount"] + value2["amount"]}'
+      - type: toStream
+        name: total_to_stream
+    to: out_total

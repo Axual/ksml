@@ -1,0 +1,34 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: json
+    valueType: long
+
+pipelines:
+  count_users:
+    from: input
+    via:
+      - type: convertKey
+        name: rekey
+        into: json
+      - type: transformMetadata
+        name: stamp
+        mapper:
+          code: |
+            metadata["timestamp"] = metadata["timestamp"] + 500
+            metadata["headers"] = metadata.get("headers", []) + [{"key": "stamped", "value": "yes"}]
+          expression: metadata
+      - type: groupByKey
+        name: group
+      - type: count
+        name: count
+        store:
+          name: count_store
+          type: keyValue
+      - type: toStream
+        name: to_stream
+    to: output

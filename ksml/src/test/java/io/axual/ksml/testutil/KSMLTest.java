@@ -20,6 +20,7 @@ package io.axual.ksml.testutil;
  * =========================LICENSE_END==================================
  */
 
+import org.apache.kafka.streams.StreamsConfig;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.ElementType;
@@ -52,5 +53,8 @@ public @interface KSMLTest {
 
     /** Optional boolean to build declared stores in the headers-aware format, as dsl.store.format: HEADERS does; default false. */
     boolean headersStoreFormat() default false;
+
+    /** Optional topology.optimization to build the topology with, for example StreamsConfig.NO_OPTIMIZATION; default StreamsConfig.OPTIMIZE, the default of the runner. */
+    String topologyOptimization() default StreamsConfig.OPTIMIZE;
 
 }

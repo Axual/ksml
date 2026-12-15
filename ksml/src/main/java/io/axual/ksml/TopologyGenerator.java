@@ -221,7 +221,7 @@ public class TopologyGenerator implements AutoCloseable {
                     definition.version() != null ? definition.version() : UNDEFINED,
                     definition.namespace() != null ? definition.namespace() : UNDEFINED);
 
-            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, headersStoreFormat);
+            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, headersStoreFormat, mergesRepartitionTopics());
             buildContexts.add(context);
             generate(definition, context);
             protobufTopics.addAll(context.protobufInternalTopics());
@@ -315,6 +315,13 @@ public class TopologyGenerator implements AutoCloseable {
             // Without optimization, each cogroup adds its own repartition, which clashes with other uses
             if (e.getMessage() != null && e.getMessage().contains("-repartition-filter is already added")) {
                 throw new TopologyException("A grouped stream that needs a repartition, for example after groupBy, can not be used in a cogroup and also in another operation when topology.optimization is not all. Use a separate groupBy for each. " + e.getMessage());
+            }
+            // KSML checks the step names, but not the names that it or Kafka Streams derives from them. Kafka Streams
+            // also says "Source store ... is already added", which a step name does not cause
+            if (e.getMessage() != null && e.getMessage().contains("Processor ") && e.getMessage().contains("is already added")) {
+                throw new TopologyException("A step has the same name as a step that KSML or Kafka Streams adds after another step, with a suffix such as \"-key\", \"-next\" or \"-repartition\"."
+                        + " The name in the Kafka Streams message at the end starts with the namespace of the definition, its key under \"definitions\" in the runner configuration, for example \"processor_\"."
+                        + " Rename the step. " + e.getMessage());
             }
             throw e;
         }
@@ -517,10 +524,19 @@ public class TopologyGenerator implements AutoCloseable {
         });
     }
 
-    // Parsed as Kafka Streams does when it builds the topology
+    // Only this optimization moves steps behind a repartition topic
+    private boolean mergesRepartitionTopics() {
+        return hasOptimization(StreamsConfig.MERGE_REPARTITION_TOPICS);
+    }
+
     private boolean reusesTableSourceTopics() {
+        return hasOptimization(StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS);
+    }
+
+    // Parsed as Kafka Streams does when it builds the topology
+    private boolean hasOptimization(String name) {
         final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
-        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.REUSE_KTABLE_SOURCE_TOPICS);
+        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(name);
     }
 
     private static void addDualStoreNames(DualStoreOperation operation, Set<String> names) {

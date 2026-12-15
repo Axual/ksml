@@ -172,9 +172,10 @@ public class KSMLTestRunner {
             // Closing the generator after the driver frees the Python contexts, which otherwise stay in memory for
             // every test
             var applicationId = topologyName + ".test";
+            // The same default optimization as the runner, so steps run in the same place as in production
             try (var topologyGenerator = new TopologyGenerator(
                     applicationId,
-                    null,
+                    StreamsConfig.OPTIMIZE,
                     PythonContextConfig.builder()
                             .modulePath(modulesDirectory)
                             .build()

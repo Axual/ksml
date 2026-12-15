@@ -1,0 +1,146 @@
+# $schema: https://raw.githubusercontent.com/Axual/ksml/refs/heads/main/docs/ksml-language-spec.json
+
+# Each key change is followed by a groupByKey, which writes to a repartition topic. With topology.optimization all,
+# Kafka Streams moves the steps between the key change and the groupByKey behind that topic, so KSML removes the
+# copied schema id headers before the key change. The test registers the notation prefix_avro.
+
+streams:
+  events:
+    topic: events
+    keyType: string
+    valueType: string
+  groupedOutput:
+    topic: groupedOutput
+    keyType: string
+    valueType: prefix_avro:SensorData
+  countOutput:
+    topic: countOutput
+    keyType: string
+    valueType: long
+
+tables:
+  eventsTable:
+    topic: eventsTable
+    keyType: string
+    valueType: string
+
+stores:
+  seen:
+    type: keyValue
+    keyType: string
+    valueType: string
+
+pipelines:
+  to_avro:
+    from: events
+    via:
+      - type: mapValues
+        mapper:
+          expression: "{'name': key, 'timestamp': 1, 'value': value, 'type': 'AREA', 'unit': 'm2'}"
+          resultType: prefix_avro:SensorData
+    as: sensors
+
+  select_key:
+    from: sensors
+    via:
+      - type: selectKey
+        mapper:
+          expression: "key + '-selectKey'"
+          resultType: string
+      # Runs behind the repartition topic with optimization all
+      - type: filter
+        if:
+          expression: "True"
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput
+
+  transform_key_with_store:
+    from: sensors
+    via:
+      - type: transformKey
+        mapper:
+          code: seen.put(key, key)
+          expression: "key + '-transformKey'"
+          resultType: string
+          stores:
+            - seen
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput
+
+  map:
+    from: sensors
+    via:
+      - type: map
+        mapper:
+          expression: "(key + '-map', value)"
+          resultType: (string, prefix_avro:SensorData)
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput
+
+  flat_map:
+    from: sensors
+    via:
+      - type: flatMap
+        mapper:
+          expression: "[(key + '-flatMap', value)]"
+          resultType: "[(string, prefix_avro:SensorData)]"
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput
+
+  convert_key:
+    from: sensors
+    via:
+      - type: convertKey
+        into: string
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput
+
+  convert_key_value:
+    from: sensors
+    via:
+      - type: convertKeyValue
+        into: (string, prefix_avro:SensorData)
+      - type: groupByKey
+      - type: reduce
+        reducer:
+          expression: value2
+          resultType: prefix_avro:SensorData
+      - type: toStream
+    to: groupedOutput
+
+  table_to_stream:
+    from: eventsTable
+    via:
+      - type: toStream
+        mapper:
+          expression: "key + '-toStream'"
+          resultType: string
+      - type: groupByKey
+      - type: count
+      - type: toStream
+    to: countOutput

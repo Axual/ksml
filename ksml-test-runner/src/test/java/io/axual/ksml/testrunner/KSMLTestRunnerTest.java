@@ -151,6 +151,17 @@ class KSMLTestRunnerTest {
     }
 
     @Test
+    void buildsWithTheOptimizationOfTheRunner() {
+        // With optimization 'all', the default of the runner, a transformValue with a store after selectKey moves
+        // behind the repartition topic, which then gets the json value with the string serde (KAFKA-19668)
+        var runner = new KSMLTestRunner();
+        var result = runner.runTestFile(resource("select-key-stateful-to-string-count-test.yaml")).getFirst();
+        assertEquals(TestResult.Status.ERROR, result.status(), () -> "Expected ERROR, got: " + result);
+        assertTrue(result.message().contains("ClassCastException"),
+                () -> "Expected a ClassCastException, got: " + result.message());
+    }
+
+    @Test
     void pythonErrorShowsCorrectCause() {
         var runner = new KSMLTestRunner();
         var results = runner.runTestFile(resource("generator-with-python-error.yaml"));

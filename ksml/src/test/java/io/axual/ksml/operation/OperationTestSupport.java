@@ -195,6 +195,11 @@ final class OperationTestSupport {
 
     /** A minimal, fully typed base function definition with the given result type. */
     static FunctionDefinition genericFunction(UserType resultType) {
+        return genericFunction(resultType, List.of());
+    }
+
+    /** Like {@link #genericFunction(UserType)}, for a function that uses the given state stores. */
+    static FunctionDefinition genericFunction(UserType resultType, List<String> storeNames) {
         return FunctionDefinition.as(
                 "generic",
                 "ns",
@@ -203,7 +208,7 @@ final class OperationTestSupport {
                 PythonSource.of(null, null, (String) null),
                 resultType,
                 List.of(),
-                List.of());
+                storeNames);
     }
 
     static FunctionDefinition genericFunction() {
@@ -251,12 +256,24 @@ final class OperationTestSupport {
         return new KeyTransformerDefinition(genericFunction());
     }
 
+    static KeyTransformerDefinition keyTransformerWithStore(String storeName) {
+        return new KeyTransformerDefinition(genericFunction(UNKNOWN_TYPE, List.of(storeName)));
+    }
+
     static ValueTransformerDefinition valueTransformer() {
         return new ValueTransformerDefinition(genericFunction());
     }
 
+    static ValueTransformerDefinition valueTransformerWithStore(String storeName) {
+        return new ValueTransformerDefinition(genericFunction(UNKNOWN_TYPE, List.of(storeName)));
+    }
+
     static KeyValueTransformerDefinition keyValueTransformer() {
         return new KeyValueTransformerDefinition(genericFunction(new UserType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE))));
+    }
+
+    static KeyValueTransformerDefinition keyValueTransformerWithStore(String storeName) {
+        return new KeyValueTransformerDefinition(genericFunction(new UserType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE)), List.of(storeName)));
     }
 
     static KeyValueToKeyValueListTransformerDefinition keyValueToKeyValueListTransformer() {
@@ -264,8 +281,17 @@ final class OperationTestSupport {
                 genericFunction(new UserType(new ListType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE)))));
     }
 
+    static KeyValueToKeyValueListTransformerDefinition keyValueToKeyValueListTransformerWithStore(String storeName) {
+        return new KeyValueToKeyValueListTransformerDefinition(
+                genericFunction(new UserType(new ListType(new UserTupleType(UNKNOWN_TYPE, UNKNOWN_TYPE))), List.of(storeName)));
+    }
+
     static KeyValueToValueListTransformerDefinition keyValueToValueListTransformer() {
         return new KeyValueToValueListTransformerDefinition(genericFunction(new UserType(new ListType(DataType.UNKNOWN))));
+    }
+
+    static KeyValueToValueListTransformerDefinition keyValueToValueListTransformerWithStore(String storeName) {
+        return new KeyValueToValueListTransformerDefinition(genericFunction(new UserType(new ListType(DataType.UNKNOWN)), List.of(storeName)));
     }
 
     static MetadataTransformerDefinition metadataTransformer() {

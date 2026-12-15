@@ -53,7 +53,7 @@ class GeneratedStoreTest {
     @BeforeEach
     void createContext() {
         resources = new TopologyResources("myapp");
-        context = new TopologyBuildContext(new StreamsBuilder(), resources, PythonContextConfig.builder().build(), false);
+        context = new TopologyBuildContext(new StreamsBuilder(), resources, PythonContextConfig.builder().build(), false, false);
     }
 
     @AfterEach

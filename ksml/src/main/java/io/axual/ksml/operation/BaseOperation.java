@@ -98,6 +98,7 @@ public abstract class BaseOperation implements StreamOperation {
     private static final String PARTITIONER_NAME = "Partitioner";
     private static final int MAX_NAME_LENGTH = 249;
     private static final String REMOVE_SCHEMA_ID_HEADERS_SUFFIX = "-remove-schema-id-headers";
+    private static final String KEY_CHANGE_SUFFIX = "-key";
 
     private static final DataObjectFlattener DATA_OBJECT_FLATTENER = new DataObjectFlattener();
     protected final String name;
@@ -431,6 +432,19 @@ public abstract class BaseOperation implements StreamOperation {
         return name != null ? Named.as(name) : null;
     }
 
+    /**
+     * Marks a key change made in a {@code process} step, which a key operation uses when its function uses state
+     * stores. Kafka Streams doesn't see a key change in {@code process} (KAFKA-19668), so with optimization 'all' it
+     * would put the repartition topic before the step, partitioned by an older key, or fail to build the topology. The
+     * marker is a {@code selectKey} that keeps the key, so the repartition topic comes after the step. Without that
+     * optimization each repartition topic comes after its own key change already, so there is no marker.
+     */
+    protected KStream<Object, Object> markKeyChange(KStream<Object, Object> stream, TopologyBuildContext context) {
+        if (!context.mergesRepartitionTopics()) return stream;
+        // The parser names every operation
+        return stream.selectKey((key, value) -> key, Named.as(keyChangeStepName(name)));
+    }
+
     protected Grouped<Object, Object> groupedOf(StreamDataType k, StreamDataType v, KeyValueStateStoreDefinition store) {
         var grouped = Grouped.with(k.serde(), v.serde());
         if (name != null) grouped = grouped.withName(name);
@@ -473,6 +487,23 @@ public abstract class BaseOperation implements StreamOperation {
     }
 
     /**
+     * Same as {@link #withoutSchemaIdHeaders(KStream, StreamDataType, StreamDataType)}, for a step that changes the
+     * key, before the key change. With optimization 'all', Kafka Streams moves the steps between a key change and its
+     * repartition topic behind the topic, also the step that removes the headers before a {@code groupByKey} or a
+     * join. It does not move a step before the key change. Without that optimization there is no step.
+     *
+     * @param stream    the stream before the key change
+     * @param keyType   the type of the new key
+     * @param valueType the type of the value after the key change
+     * @param context   the context of the topology
+     * @return the stream without the copied schema id headers, or the same stream
+     */
+    protected KStream<Object, Object> withoutSchemaIdHeadersBeforeKeyChange(KStream<Object, Object> stream, StreamDataType keyType, StreamDataType valueType, TopologyBuildContext context) {
+        if (!context.mergesRepartitionTopics()) return stream;
+        return withoutSchemaIdHeaders(stream, keyType, valueType);
+    }
+
+    /**
      * Same as {@link #withoutSchemaIdHeaders(KStream, StreamDataType, StreamDataType)}, for the other stream of a
      * join, which needs a step name of its own. A join of a stream with itself gets the cleaned input stream, so the
      * join keeps one parent and {@code topology.optimization: all} can still use one store for it.
@@ -498,12 +529,18 @@ public abstract class BaseOperation implements StreamOperation {
 
     // Kafka Streams allows names of at most 249 characters. A cut name gets a hash of the full name, so two long
     // names that start the same still give two step names.
-    static String removeSchemaIdHeadersStepName(String name) {
-        if (name.length() + REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length() <= MAX_NAME_LENGTH)
-            return name + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
+    private static String derivedStepName(String name, String suffix) {
+        if (name.length() + suffix.length() <= MAX_NAME_LENGTH) return name + suffix;
         final var hash = "-" + String.format("%08x", name.hashCode());
-        return name.substring(0, MAX_NAME_LENGTH - REMOVE_SCHEMA_ID_HEADERS_SUFFIX.length() - hash.length())
-                + hash + REMOVE_SCHEMA_ID_HEADERS_SUFFIX;
+        return name.substring(0, MAX_NAME_LENGTH - suffix.length() - hash.length()) + hash + suffix;
+    }
+
+    static String removeSchemaIdHeadersStepName(String name) {
+        return derivedStepName(name, REMOVE_SCHEMA_ID_HEADERS_SUFFIX);
+    }
+
+    static String keyChangeStepName(String name) {
+        return derivedStepName(name, KEY_CHANGE_SUFFIX);
     }
 
     private static boolean isBytes(StreamDataType type) {

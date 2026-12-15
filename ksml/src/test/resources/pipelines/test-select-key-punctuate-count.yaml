@@ -1,0 +1,49 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: long
+
+stores:
+  countries:
+    type: keyValue
+    keyType: string
+    valueType: string
+
+functions:
+  emit_countries:
+    type: punctuator
+    stores:
+      - countries
+    code: |
+      for e in countries.all():
+        context.forward(e["value"], {"country": e["value"]})
+
+pipelines:
+  count_countries:
+    from: input
+    via:
+      - type: selectKey
+        name: by_user
+        mapper:
+          resultType: string
+          expression: value["user"]
+      - type: punctuate
+        name: emit
+        interval: 1m
+        punctuationType: wallClockTime
+        punctuator: emit_countries
+      - type: groupByKey
+        name: group
+      - type: count
+        name: count
+        store:
+          name: count_store
+          type: keyValue
+      - type: toStream
+        name: to_stream
+    to: output

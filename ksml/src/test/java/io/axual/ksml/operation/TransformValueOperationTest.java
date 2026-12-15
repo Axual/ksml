@@ -22,6 +22,10 @@ package io.axual.ksml.operation;
 
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.KTableWrapper;
+import org.apache.kafka.streams.kstream.KStream;
+import org.apache.kafka.streams.kstream.Named;
+import org.apache.kafka.streams.kstream.ValueMapperWithKey;
+import org.apache.kafka.streams.processor.api.FixedKeyProcessorSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,8 +34,13 @@ import static io.axual.ksml.operation.OperationTestSupport.kStream;
 import static io.axual.ksml.operation.OperationTestSupport.kTable;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
 import static io.axual.ksml.operation.OperationTestSupport.storeConfig;
+import static io.axual.ksml.operation.OperationTestSupport.key;
+import static io.axual.ksml.operation.OperationTestSupport.value;
 import static io.axual.ksml.operation.OperationTestSupport.valueTransformer;
+import static io.axual.ksml.operation.OperationTestSupport.valueTransformerWithStore;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 class TransformValueOperationTest extends OperationTestBase {
@@ -44,6 +53,25 @@ class TransformValueOperationTest extends OperationTestBase {
     @DisplayName("transform value on a stream produces a KStream result")
     void applyToStreamReturnsStream() {
         assertThat(operation().apply(kStream(), mockContext())).isInstanceOf(KStreamWrapper.class);
+    }
+
+    @Test
+    @DisplayName("transform value on a stream without stores uses mapValues")
+    @SuppressWarnings("unchecked")
+    void applyToStreamWithoutStoresUsesMapValues() {
+        final KStream<Object, Object> stream = mock(KStream.class);
+        operation().apply(new KStreamWrapper(stream, key(), value()), mockContext());
+        verify(stream).mapValues(any(ValueMapperWithKey.class), any(Named.class));
+    }
+
+    @Test
+    @DisplayName("transform value on a stream with stores processes values via a fixed-key processor supplier")
+    @SuppressWarnings("unchecked")
+    void applyToStreamWithStoresUsesProcessValues() {
+        final KStream<Object, Object> stream = mock(KStream.class);
+        new TransformValueOperation(storeConfig("mapValues"), valueTransformerWithStore("store"))
+                .apply(new KStreamWrapper(stream, key(), value()), mockContext());
+        verify(stream).processValues(any(FixedKeyProcessorSupplier.class), any(Named.class), any(String[].class));
     }
 
     @Test

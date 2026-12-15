@@ -52,6 +52,7 @@ import org.apache.kafka.common.serialization.Serializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.StreamsBuilder;
+import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
 import org.graalvm.home.Version;
@@ -192,7 +193,8 @@ public class KSMLTopologyTestExtension implements ExecutionCondition, BeforeEach
         PythonContextConfig pythonContextConfig = PythonContextConfig.builder()
                 .modulePath(modulesDirectoryAbsolute)
                 .build();
-        topologyGenerator = new TopologyGenerator(methodName + ".app", null,
+        // Build with optimization 'all', the default of the runner
+        topologyGenerator = new TopologyGenerator(methodName + ".app", StreamsConfig.OPTIMIZE,
                 pythonContextConfig);
         final var topology = topologyGenerator.create(streamsBuilder, definitions);
         final var description = topology.describe();
