@@ -52,7 +52,7 @@ public class RepartitionOperation extends BaseOperation {
         final var part = userFunctionOf(context, PARTITIONER_NAME, partitioner, UserStreamPartitioner.EXPECTED_RESULT_TYPE, equalTo(DataString.DATATYPE), superOf(k), superOf(v), equalTo(DataInteger.DATATYPE));
         final var userPart = part != null ? new UserStreamPartitioner(part, tags) : null;
         final var repartitioned = repartitionedOf(k, v, numberOfPartitions, userPart);
-        final KStream<Object, Object> output = input.stream.repartition(repartitioned);
+        final KStream<Object, Object> output = withoutSchemaIdHeaders(input.stream, k, v).repartition(repartitioned);
         return new KStreamWrapper(output, k, v);
     }
 }

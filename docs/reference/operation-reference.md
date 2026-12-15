@@ -387,7 +387,7 @@ Grouping and partitioning operations organize data by keys and control how recor
 
 ### `groupBy`
 
-Groups records by a new key derived from the record.
+Groups records by a new key derived from the record. On a stream, KSML first removes the schema id headers that the record got from the input record, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 
@@ -411,7 +411,7 @@ The `keySelector` can be defined using:
 
 ### `groupByKey`
 
-Groups records by their existing key for subsequent aggregation operations.
+Groups records by their existing key for subsequent aggregation operations. KSML first removes the schema id headers that the record got from the input record, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 
@@ -429,7 +429,7 @@ None. This operation is typically followed by an aggregation operation.
 
 ### `repartition`
 
-Redistributes records across partitions, optionally using custom partitioning logic. This operation allows you to control data distribution for performance optimization or to meet specific processing requirements.
+Redistributes records across partitions, optionally using custom partitioning logic. This operation allows you to control data distribution for performance optimization or to meet specific processing requirements. KSML first removes the schema id headers that the record got from the input record, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 Records with a `null` key are dropped without a log line, as in Kafka Streams.
 
@@ -597,7 +597,7 @@ Join operations combine data from multiple streams or tables based on matching k
 
 ### `join`
 
-Performs an inner join between two streams.
+Performs an inner join with a stream, table or global table. When the input is a stream and the join is with a stream or table, KSML first removes the schema id headers that the records got from their input records, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 
@@ -624,7 +624,7 @@ Performs an inner join between two streams.
 
 ### `leftJoin`
 
-Performs a left join between two streams.
+Performs a left join with a stream, table or global table. When the input is a stream and the join is with a stream or table, KSML first removes the schema id headers that the records got from their input records, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 
@@ -708,7 +708,7 @@ Both streams flow through the unified pipeline after merging, demonstrating how 
 
 ### `outerJoin`
 
-Performs an outer join between two streams.
+Performs an outer join with a stream or table. When the input is a stream, KSML first removes the schema id headers that the records got from their input records, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 
@@ -787,7 +787,7 @@ Output operations represent the end of a processing pipeline, sending records to
 
 ### `to`
 
-Sends records to a specific Kafka topic.
+Sends records to a specific Kafka topic. Before the write, KSML removes the schema id headers that the record got from the input record, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 
@@ -820,7 +820,7 @@ Sends records to a specific Kafka topic.
 
 ### `toTopicNameExtractor`
 
-Sends records to topics determined dynamically based on the record content. This operation enables content-based routing, allowing you to distribute messages to different topics based on their attributes, priorities, or business logic.
+Sends records to topics determined dynamically based on the record content. This operation enables content-based routing, allowing you to distribute messages to different topics based on their attributes, priorities, or business logic. Before the write, KSML removes the schema id headers that the record got from the input record, see [Schema id headers of the input are not written](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 
 #### Parameters
 

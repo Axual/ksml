@@ -1,0 +1,41 @@
+ksml:
+  definitions:
+    processor: processor.yaml
+  schemaRegistries:
+    apicurio:
+      config:
+        apicurio.registry.url: http://schema-registry:8081/apis/registry/v3
+        apicurio.registry.auto-register: true
+        apicurio.registry.auto-register.if-exists: FIND_OR_CREATE_VERSION
+    confluent:
+      config:
+        schema.registry.url: http://schema-registry:8081/apis/ccompat/v7
+  notations:
+    ap_avro:
+      type: apicurio_avro
+      schemaRegistry: apicurio
+    ap_avro_headers:
+      type: apicurio_avro
+      schemaRegistry: apicurio
+      config:
+        apicurio.registry.headers.enabled: true
+    ap_jsonschema:
+      type: apicurio_jsonschema
+      schemaRegistry: apicurio
+    ap_protobuf:
+      type: apicurio_protobuf
+      schemaRegistry: apicurio
+    cf_avro:
+      type: confluent_avro
+      schemaRegistry: confluent
+      config:
+        auto.register.schemas: true
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.schema.id.headers.test
+  security.protocol: PLAINTEXT
+  acks: all
+  auto.offset.reset: earliest

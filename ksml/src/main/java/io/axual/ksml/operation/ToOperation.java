@@ -63,10 +63,11 @@ public class ToOperation extends BaseOperation {
         final var part = userFunctionOf(context, PARTITIONER_NAME, partitioner, UserStreamPartitioner.EXPECTED_RESULT_TYPE, equalTo(DataString.DATATYPE), superOf(k), superOf(v), equalTo(DataInteger.DATATYPE));
         final var userPart = part != null ? new UserStreamPartitioner(part, tags) : null;
         final var produced = producedOf(kt, vt, userPart);
+        final var output = withoutSchemaIdHeaders(input.stream, kt, vt);
         if (produced != null)
-            input.stream.to(topic.topic(), produced);
+            output.to(topic.topic(), produced);
         else
-            input.stream.to(topic.topic());
+            output.to(topic.topic());
         return null;
     }
 }

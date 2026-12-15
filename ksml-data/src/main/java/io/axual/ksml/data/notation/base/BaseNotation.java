@@ -23,8 +23,11 @@ package io.axual.ksml.data.notation.base;
 import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.Notation;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.notation.SchemaIdHeaders;
 import io.axual.ksml.data.type.DataType;
 import lombok.Getter;
+
+import java.util.Set;
 
 /**
  * Base implementation for Notation that stores common context and helpers.
@@ -54,6 +57,11 @@ public abstract class BaseNotation implements Notation {
     @Override
     public String name() {
         return notationName();
+    }
+
+    @Override
+    public Set<String> renamedSchemaIdHeaders(boolean isKey) {
+        return SchemaIdHeaders.renamedNames(context.serdeConfigs(), isKey);
     }
 
     protected RuntimeException noSerdeFor(DataType type) {

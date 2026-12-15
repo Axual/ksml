@@ -28,6 +28,8 @@ import org.apache.kafka.common.serialization.Serde;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -96,5 +98,14 @@ class BaseNotationTest {
         assertThatThrownBy(() -> notation.serde(wrongType, true))
                 .hasMessageEndingWith("dummy serde not available for data type: " + wrongType)
                 .isInstanceOf(io.axual.ksml.data.exception.DataException.class);
+    }
+
+    @Test
+    @DisplayName("renamedSchemaIdHeaders() comes from the Apicurio header name settings of the context")
+    void renamedSchemaIdHeaders() {
+        final var notation = new DummyNotation(new NotationContext(Map.of("apicurio.registry.headers.value.globalId.name", "my.value.id")));
+        assertThat(notation.renamedSchemaIdHeaders(false)).containsExactly("my.value.id");
+        assertThat(notation.renamedSchemaIdHeaders(true)).isEmpty();
+        assertThat(new DummyNotation(new NotationContext()).renamedSchemaIdHeaders(false)).isEmpty();
     }
 }
