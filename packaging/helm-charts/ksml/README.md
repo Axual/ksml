@@ -157,7 +157,7 @@ The following table lists the configurable parameters of the `ksml` chart and th
 | podAnnotations                                     | object | `{}` | Extra annotations to add to the Pods.                                                                                                                                                                                                                     |
 | podLabels                                          | object | `{}` | Extra labels to add to the Pods.                                                                                                                                                                                                                          |
 | podSecurityContext                                 | object | `{}` | Pod-level security attributes and common container settings.                                                                                                                                                                                              |
-| prometheus.config                                  | object | `{"lowercaseOutputLabelNames":true,"lowercaseOutputName":true,"rules":[{"cached":true,"labels":{"app_id":"$1","build_time":"$4","name":"$2","version":"$3"},"name":"ksml_app","pattern":"ksml<type=app-info, app-id=(.+), app-name=(.+), app-version=(.+), build-time=(.+)>Value:","type":"GAUGE","value":1},{"pattern":"ksml<type=user_defined_counter, .*>","type":"COUNTER"},{"pattern":"ksml<type=.+, .*>","type":"GAUGE"},{"pattern":"kafka.streams<type=stream-(.+-)?metrics, .*>","type":"GAUGE"},{"pattern":"kafka.producer<type=producer-(.+-)?metrics, .*>","type":"GAUGE"},{"pattern":"kafka.consumer<type=consumer-(.+-)?metrics, .*>","type":"GAUGE"},{"pattern":"kafka.admin.client<type=admin-client-(.+-)?metrics, .*>","type":"GAUGE"},{"attrNameSnakeCase":true,"name":"os_$1_bytes","pattern":"java.lang<type=OperatingSystem><>(committed_virtual_memory| free_physical_memory                                                                                                                                                                                                                                      |free_swap_space|total_physical_memory|total_swap_space)_size:","type":"GAUGE"},{"attrNameSnakeCase":true,"name":"os_$1","pattern":"java.lang<type=OperatingSystem><>((?!process_cpu_time)\\w+):","type":"GAUGE"}]}` | Contents of the JMX exporter config file. |
+| prometheus.config                                  | object | `{"lowercaseOutputLabelNames":true,"lowercaseOutputName":true,"rules":[{"cached":true,"labels":{"app_id":"$1","build_time":"$4","name":"$2","version":"$3"},"name":"ksml_app","pattern":"ksml<type=app-info, app-id=(.+), app-name=\"(.+)\", app-version=\"(.*)\", build-time=\"(.*)\"><>Value:","type":"GAUGE","value":1},{"pattern":"ksml<type=user_defined_counter, .*>","type":"COUNTER"},{"labels":{"direction":"$1","reason":"$2","topic":"$3"},"name":"ksml_protobuf_errors_total","pattern":"ksml<type=protobuf_errors, direction=(.+), reason=(.+), topic=(.*)><>Count","type":"COUNTER"},{"labels":{"notation":"$1","reason":"$2","target":"$3"},"name":"ksml_protobuf_dropped_fields_total","pattern":"ksml<type=protobuf_dropped_fields, notation=(.+), reason=(.+), target=(.*)><>Count","type":"COUNTER"},{"labels":{"topic":"$2"},"name":"ksml_protobuf_$1_total","pattern":"ksml<type=protobuf_(writer_schema_differences\|newer_schemas), topic=(.*)><>Count","type":"COUNTER"},{"pattern":"ksml<type=.+, .*>","type":"GAUGE"},{"pattern":"kafka.streams<type=stream-(.+-)?metrics, .*>","type":"GAUGE"},{"pattern":"kafka.producer<type=producer-(.+-)?metrics, .*>","type":"GAUGE"},{"pattern":"kafka.consumer<type=consumer-(.+-)?metrics, .*>","type":"GAUGE"},{"pattern":"kafka.admin.client<type=admin-client-(.+-)?metrics, .*>","type":"GAUGE"},{"attrNameSnakeCase":true,"name":"os_$1_bytes","pattern":"java.lang<type=OperatingSystem><>(committed_virtual_memory\|free_physical_memory\|free_swap_space\|total_physical_memory\|total_swap_space)_size:","type":"GAUGE"},{"attrNameSnakeCase":true,"name":"os_$1","pattern":"java.lang<type=OperatingSystem><>((?!process_cpu_time)\\w+):","type":"GAUGE"}]}` | Contents of the JMX exporter config file. |
 | prometheus.enabled                                 | bool | `false` | KSML prometheus server port defined in the StatefulSet/Job. Note that this must match the port defined in ksmlRunnerConfig.                                                                                                                               |
 | prometheus.port                                    | string | `"9999"` | Port on which Prometheus metrics endpoint should be initialized.                                                                                                                                                                                          |
 | prometheusRule.defaultRules.enabled                | bool | `true` | Enables the default prometheusRules. The `{{ include "ksml.fullname" . }} is down` rule requires the `serviceMonitor.enabled=true` to function.                                                                                                           |
@@ -307,7 +307,7 @@ prometheus:
     lowercaseOutputName: true
     lowercaseOutputLabelNames: true
     rules:
-      - pattern: 'ksml<type=app-info, app-id=(.+), app-name=(.+), app-version=(.+), build-time=(.+)>Value:'
+      - pattern: 'ksml<type=app-info, app-id=(.+), app-name="(.+)", app-version="(.*)", build-time="(.*)"><>Value:'
         name: ksml_app_info
         labels:
           app_id: "$1"
@@ -432,7 +432,7 @@ prometheus:
     lowercaseOutputName: true
     lowercaseOutputLabelNames: true
     rules:
-      - pattern: 'ksml<type=app-info, app-id=(.+), app-name=(.+), app-version=(.+), build-time=(.+)>Value:'
+      - pattern: 'ksml<type=app-info, app-id=(.+), app-name="(.+)", app-version="(.*)", build-time="(.*)"><>Value:'
         name: ksml_app_info
         labels:
           app_id: "$1"
@@ -565,7 +565,7 @@ prometheus:
     lowercaseOutputName: true
     lowercaseOutputLabelNames: true
     rules:
-      - pattern: 'ksml<type=app-info, app-id=(.+), app-name=(.+), app-version=(.+), build-time=(.+)>Value:'
+      - pattern: 'ksml<type=app-info, app-id=(.+), app-name="(.+)", app-version="(.*)", build-time="(.*)"><>Value:'
         name: ksml_app_info
         labels:
           app_id: "$1"
