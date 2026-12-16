@@ -80,4 +80,12 @@ class DataUInt64Test {
         assertThat(DataUInt64.of(TWO_TO_63.add(BigInteger.valueOf(1025))).doubleValue())
                 .isEqualTo(TWO_TO_63.add(BigInteger.valueOf(1025)).doubleValue());
     }
+
+    @Test
+    void isNeverEqualToALongWithTheSameBits() {
+        assertThat(new DataUInt64(-1L)).isNotEqualTo(new DataLong(-1L));
+        assertThat(new DataLong(-1L)).isNotEqualTo(new DataUInt64(-1L));
+        assertThat(new DataUInt64(-1L)).isEqualTo(new DataUInt64(-1L)).hasSameHashCodeAs(new DataUInt64(-1L));
+        assertThat(new DataUInt64(-1L)).isNotEqualTo(new DataUInt64(1L));
+    }
 }

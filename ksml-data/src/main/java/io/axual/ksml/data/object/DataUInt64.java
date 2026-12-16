@@ -21,6 +21,7 @@ package io.axual.ksml.data.object;
  */
 
 import io.axual.ksml.data.exception.DataException;
+import lombok.EqualsAndHashCode;
 
 import java.math.BigInteger;
 
@@ -29,6 +30,7 @@ import java.math.BigInteger;
  * {@code UINT64}). It keeps the value as a {@code long} with the same bits, so code that handles a
  * {@link DataLong} passes it on unchanged, but it means 0 to 2^64 - 1: the bits of -1 are 2^64 - 1.
  */
+@EqualsAndHashCode
 public class DataUInt64 extends DataLong {
     /** The largest value, 2^64 - 1. */
     public static final BigInteger MAX_VALUE = BigInteger.ONE.shiftLeft(64).subtract(BigInteger.ONE);

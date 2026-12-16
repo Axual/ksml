@@ -27,6 +27,7 @@ import io.axual.ksml.data.object.DataEnum;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.ListSchema;
@@ -241,7 +242,7 @@ class ProtobufDescriptorSchemaMapperTest {
         final var schema = mapper.toDataSchema(file.findMessageTypeByName("Msg"));
 
         assertThat(schema.field("u32").defaultValue()).isEqualTo(new DataLong(4294967295L));
-        assertThat(schema.field("u64").defaultValue()).isEqualTo(new DataLong(7L));
+        assertThat(schema.field("u64").defaultValue()).isEqualTo(new DataUInt64(7L));
     }
 
     @Test
