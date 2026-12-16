@@ -641,7 +641,7 @@ public abstract class BaseOperation implements StreamOperation {
 
     private static void warnJoinStoreLoggingWithoutEffect(WindowStateStoreDefinition store, WindowStateStoreDefinition otherStore, boolean hasSharedStore) {
         if (hasSharedStore) {
-            final var other = otherStore != null ? "'" + otherStore.name() + "'" : "the other join store";
+            final var other = otherStore != null ? "'" + otherStore.name() + "'" : "a declared otherStore";
             log.warn("Join store '{}' sets 'logging: false', which has no effect unless {} sets it too: Kafka Streams always gives join stores a changelog topic, and only then turns off the one of the shared store (see 'For Stream-Stream Joins' in the state store reference)",
                     store.name(), other);
         } else {
