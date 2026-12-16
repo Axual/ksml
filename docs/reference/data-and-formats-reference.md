@@ -965,6 +965,12 @@ set is not in the record, so read a member with `value.get("text")`, which gives
 A whole number written to a `float` or `double` field is rounded when the field can not hold it exactly. For example,
 `9007199254740993` becomes `9007199254740992` in a `double` field.
 
+A `uint64` or `fixed64` field reaches Python as a positive `int` from 0 to `18446744073709551615` (2^64 - 1), also in a
+list, a `oneof`, a map value and a `UInt64Value`. A map key of such a type stays a positive text. Python may write an
+`int` in the same range; a negative number fails the record with the name of the field. When such a value goes to
+another format, JSON gets the same number, a `double` gets it rounded, and an Avro `long` fails for a value above
+`9223372036854775807`.
+
 The Google well-known types show in Python as plain values, like in the JSON form of Protobuf. Python can write them
 in the same form:
 

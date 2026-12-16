@@ -27,11 +27,14 @@ import io.axual.ksml.data.object.DataEnum;
 import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.ListSchema;
+import io.axual.ksml.data.schema.LogicalSchema;
 import io.axual.ksml.data.schema.MapSchema;
 import io.axual.ksml.data.schema.StructSchema;
+import io.axual.ksml.data.schema.logical.LogicalTypeConstants;
 import io.axual.ksml.data.type.EnumType;
 import org.junit.jupiter.api.Test;
 
@@ -86,8 +89,10 @@ class ProtobufDescriptorSchemaMapperTest {
         assertThat(schema.additionalFieldsAllowed()).isFalse();
         for (final var name : new String[]{"i32", "s32", "sf32"})
             assertThat(schema.field(name).schema()).as(name).isEqualTo(DataSchema.INTEGER_SCHEMA);
-        for (final var name : new String[]{"u32", "f32", "i64", "s64", "sf64", "u64", "f64"})
+        for (final var name : new String[]{"u32", "f32", "i64", "s64", "sf64"})
             assertThat(schema.field(name).schema()).as(name).isEqualTo(DataSchema.LONG_SCHEMA);
+        for (final var name : new String[]{"u64", "f64"})
+            assertThat(schema.field(name).schema()).as(name).isEqualTo(new LogicalSchema(LogicalTypeConstants.UINT64_TYPE));
         assertThat(schema.field("fl").schema()).isEqualTo(DataSchema.FLOAT_SCHEMA);
         assertThat(schema.field("db").schema()).isEqualTo(DataSchema.DOUBLE_SCHEMA);
         assertThat(schema.field("b").schema()).isEqualTo(DataSchema.BOOLEAN_SCHEMA);
@@ -237,7 +242,7 @@ class ProtobufDescriptorSchemaMapperTest {
         final var schema = mapper.toDataSchema(file.findMessageTypeByName("Msg"));
 
         assertThat(schema.field("u32").defaultValue()).isEqualTo(new DataLong(4294967295L));
-        assertThat(schema.field("u64").defaultValue()).isEqualTo(new DataLong(7L));
+        assertThat(schema.field("u64").defaultValue()).isEqualTo(new DataUInt64(7L));
     }
 
     @Test

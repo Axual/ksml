@@ -34,11 +34,14 @@ import io.axual.ksml.data.object.DataInteger;
 import io.axual.ksml.data.object.DataLong;
 import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.EnumSchema;
 import io.axual.ksml.data.schema.ListSchema;
+import io.axual.ksml.data.schema.LogicalSchema;
 import io.axual.ksml.data.schema.MapSchema;
 import io.axual.ksml.data.schema.StructSchema;
+import io.axual.ksml.data.schema.logical.LogicalTypeConstants;
 import io.axual.ksml.data.type.EnumType;
 
 import java.util.ArrayList;
@@ -53,6 +56,8 @@ import java.util.Set;
  * the source of truth, and no descriptor is ever built from a KSML schema.
  */
 public class ProtobufDescriptorSchemaMapper {
+    private static final LogicalSchema UINT64_SCHEMA = new LogicalSchema(LogicalTypeConstants.UINT64_TYPE);
+
     /**
      * Maps a message descriptor to a struct schema. Each oneof member becomes its own optional field, a map becomes a
      * map schema of its value type, and a message that contains itself is cut at the point of recursion, because a KSML
@@ -103,7 +108,8 @@ public class ProtobufDescriptorSchemaMapper {
         private DataSchema singleSchema(FieldDescriptor field) {
             return switch (field.getType()) {
                 case INT32, SINT32, SFIXED32 -> DataSchema.INTEGER_SCHEMA;
-                case UINT32, FIXED32, INT64, SINT64, SFIXED64, UINT64, FIXED64 -> DataSchema.LONG_SCHEMA;
+                case UINT32, FIXED32, INT64, SINT64, SFIXED64 -> DataSchema.LONG_SCHEMA;
+                case UINT64, FIXED64 -> UINT64_SCHEMA;
                 case FLOAT -> DataSchema.FLOAT_SCHEMA;
                 case DOUBLE -> DataSchema.DOUBLE_SCHEMA;
                 case BOOL -> DataSchema.BOOLEAN_SCHEMA;
@@ -135,7 +141,8 @@ public class ProtobufDescriptorSchemaMapper {
             return switch (field.getType()) {
                 case INT32, SINT32, SFIXED32 -> new DataInteger((Integer) value);
                 case UINT32, FIXED32 -> new DataLong(Integer.toUnsignedLong((Integer) value));
-                case INT64, SINT64, SFIXED64, UINT64, FIXED64 -> new DataLong((Long) value);
+                case INT64, SINT64, SFIXED64 -> new DataLong((Long) value);
+                case UINT64, FIXED64 -> new DataUInt64((Long) value);
                 case FLOAT -> new DataFloat((Float) value);
                 case DOUBLE -> new DataDouble((Double) value);
                 case BOOL -> new DataBoolean((Boolean) value);

@@ -30,6 +30,7 @@ import io.axual.ksml.data.value.Tuple;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.annotation.Nullable;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -140,6 +141,7 @@ public class JsonNodeUtil {
         if (value instanceof Short val) return node.add(val);
         if (value instanceof Integer val) return node.add(val);
         if (value instanceof Long val) return node.add(val);
+        if (value instanceof BigInteger val) return node.add(val);
         if (value instanceof Double val) return node.add(val);
         if (value instanceof Float val) return node.add(val);
         if (value instanceof byte[] val) return node.add(val);
@@ -158,6 +160,7 @@ public class JsonNodeUtil {
         if (value instanceof Short val) return node.put(key, val);
         if (value instanceof Integer val) return node.put(key, val);
         if (value instanceof Long val) return node.put(key, val);
+        if (value instanceof BigInteger val) return node.put(key, val);
         if (value instanceof Double val) return node.put(key, val);
         if (value instanceof Float val) return node.put(key, val);
         if (value instanceof byte[] val) return node.put(key, val);
@@ -205,6 +208,8 @@ public class JsonNodeUtil {
             if (value.isShort()) return value.shortValue();
             if (value.isInt()) return value.intValue();
             if (value.isLong()) return value.longValue();
+            // A uint64 value above 2^63 - 1
+            if (value.isBigInteger()) return value.bigIntegerValue();
             if (value.isDouble()) return value.doubleValue();
             if (value.isFloat()) return value.floatValue();
             if (value.isBinary()) return value.binaryValue();

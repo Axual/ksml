@@ -38,6 +38,7 @@ import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.ListSchema;
 import io.axual.ksml.data.schema.StructSchema;
@@ -98,7 +99,7 @@ class ProtobufMessageMapperTest {
     }
 
     @Test
-    void readsUnsignedNumbersAsLongs() {
+    void readsUnsignedNumbersAsPositiveNumbers() {
         final var message = DynamicMessage.newBuilder(MSG)
                 .setField(MSG.findFieldByName("u32"), -1)
                 .setField(MSG.findFieldByName("u64"), -1L)
@@ -107,7 +108,7 @@ class ProtobufMessageMapperTest {
         final var struct = mapper.toDataObject(message, schemaMapper.toDataSchema(MSG));
 
         assertThat(struct.get("u32")).isEqualTo(new DataLong(4294967295L));
-        assertThat(struct.get("u64")).isEqualTo(new DataLong(-1L));
+        assertThat(struct.get("u64")).isEqualTo(new DataUInt64(-1L));
         assertThat(((DataMap) struct.get("by_u32")).get("4294967295")).isEqualTo(new DataString("max"));
     }
 

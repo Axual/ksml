@@ -52,6 +52,7 @@ public final class LogicalTypeConstants {
     public static final String TIMESTAMP_MICROS = "timestamp-micros";
     public static final String LOCAL_TIMESTAMP_MILLIS = "local-timestamp-millis";
     public static final String LOCAL_TIMESTAMP_MICROS = "local-timestamp-micros";
+    public static final String UINT64 = "uint64";
 
     // Shared instances
     public static final LogicalType UUID_TYPE = simple(UUID, DataSchema.STRING_SCHEMA, DataString.DATATYPE, LogicalTypeConstants::validateUuid);
@@ -62,6 +63,9 @@ public final class LogicalTypeConstants {
     public static final LogicalType TIMESTAMP_MICROS_TYPE = simple(TIMESTAMP_MICROS, DataSchema.LONG_SCHEMA, DataLong.DATATYPE, LogicalTypeConstants::noValidation);
     public static final LogicalType LOCAL_TIMESTAMP_MILLIS_TYPE = simple(LOCAL_TIMESTAMP_MILLIS, DataSchema.LONG_SCHEMA, DataLong.DATATYPE, LogicalTypeConstants::noValidation);
     public static final LogicalType LOCAL_TIMESTAMP_MICROS_TYPE = simple(LOCAL_TIMESTAMP_MICROS, DataSchema.LONG_SCHEMA, DataLong.DATATYPE, LogicalTypeConstants::noValidation);
+
+    // A Protobuf uint64 or fixed64; its values are DataUInt64. Not in BY_NAME, because Avro has no such name
+    public static final LogicalType UINT64_TYPE = simple(UINT64, DataSchema.LONG_SCHEMA, DataLong.DATATYPE, LogicalTypeConstants::noValidation);
 
     private static final Map<String, LogicalType> BY_NAME = Map.of(
             UUID, UUID_TYPE,

@@ -20,7 +20,9 @@ package io.axual.ksml.data.notation.binary;
  * =========================LICENSE_END==================================
  */
 
+import io.axual.ksml.data.exception.DataException;
 import io.axual.ksml.data.notation.NotationContext;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.type.SimpleType;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Tests for Binary Serde ensuring correct round-trip serialization/deserialization
@@ -356,6 +359,24 @@ class BinarySerdeTest {
             // Then: should have incremented value
             assertThat(finalResult).isEqualTo(modifiedValue);
             assertThat((Byte) finalResult).isEqualTo((byte) 43);
+        }
+    }
+
+    @Test
+    @DisplayName("A uint64 value is written as a long only up to 2^63 - 1")
+    void uint64ToLong() {
+        final var longType = new SimpleType(Long.class, "long");
+        final var notation = new BinaryNotation(new NotationContext(), null);
+        final var small = new DataUInt64(42L);
+        final var large = new DataUInt64(-1L);
+
+        try (var serde = notation.serde(longType, false)) {
+            final var serializer = serde.serializer();
+            final var bytes = serializer.serialize("test-topic", small);
+            assertThat(serde.deserializer().deserialize("test-topic", bytes)).isEqualTo(42L);
+            assertThatThrownBy(() -> serializer.serialize("test-topic", large))
+                    .isInstanceOf(DataException.class)
+                    .hasMessageContaining("18446744073709551615 does not fit in a long");
         }
     }
 }

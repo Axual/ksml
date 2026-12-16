@@ -43,6 +43,7 @@ import io.axual.ksml.data.object.DataObject;
 import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.object.DataStruct;
 import io.axual.ksml.data.object.DataTuple;
+import io.axual.ksml.data.object.DataUInt64;
 import io.axual.ksml.data.schema.DataSchema;
 import io.axual.ksml.data.schema.StructSchema;
 import io.axual.ksml.data.type.DataType;
@@ -74,6 +75,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -681,5 +683,27 @@ class PythonDataObjectMapperTest {
         assertThat(converted).isEqualTo(result);
         ((DataStruct) result).forEach((field, value) ->
                 assertThat(((DataStruct) converted).get(field).type()).as(field).isEqualTo(value.type()));
+    }
+
+    @Test
+    @DisplayName("A uint64 value above 2^63 - 1 is a positive int in Python and comes back the same")
+    void uint64RoundTrip() {
+        final var max = new BigInteger("18446744073709551615");
+        final var python = mapper.fromDataObject(new DataUInt64(-1L));
+        assertThat(python.fitsInBigInteger()).isTrue();
+        assertThat(python.asBigInteger()).isEqualTo(max);
+
+        assertThat(mapper.toDataObject(null, context.eval("python", "2**64 - 1"))).isEqualTo(new DataUInt64(-1L));
+        assertThat(mapper.toDataObject(null, context.eval("python", "[2**63]")))
+                .isEqualTo(DataList.of(new DataUInt64(Long.MIN_VALUE)));
+        assertThat(mapper.toDataObject(null, context.eval("python", "-1"))).isEqualTo(new DataLong(-1L));
+    }
+
+    @Test
+    @DisplayName("A Python int above 2^64 - 1 fails")
+    void pythonIntAboveUint64Fails() {
+        final var tooLarge = context.eval("python", "2**64");
+        assertThatCode(() -> mapper.toDataObject(null, tooLarge))
+                .hasMessageContaining("does not fit in a long or an unsigned 64-bit number");
     }
 }

@@ -25,6 +25,7 @@ import io.axual.ksml.data.compare.Equality;
 import io.axual.ksml.data.compare.EqualityFlags;
 import io.axual.ksml.data.schema.logical.DecimalLogicalType;
 import io.axual.ksml.data.schema.logical.LogicalType;
+import io.axual.ksml.data.schema.logical.LogicalTypeConstants;
 import io.axual.ksml.data.util.EqualUtil;
 import lombok.EqualsAndHashCode;
 
@@ -61,6 +62,9 @@ public final class LogicalSchema extends DataSchema {
     @Override
     public Assignable isAssignableFrom(DataSchema otherSchema) {
         if (otherSchema == null) return Assignable.notAssignable("No other schema provided");
+        // A uint64 takes any integer, because the notation checks the range of each value
+        if (logicalType == LogicalTypeConstants.UINT64_TYPE)
+            return baseSchema().isAssignableFrom(otherSchema instanceof LogicalSchema other ? other.baseSchema() : otherSchema);
         if (!(otherSchema instanceof LogicalSchema other))
             return Assignable.notAssignable(logicalType.name() + NOT_ASSIGNABLE_FROM + otherSchema);
         // A decimal may grow its precision at the same scale, the safe direction for schema evolution.

@@ -1,0 +1,17 @@
+syntax = "proto3";
+package conformance;
+
+import "google/protobuf/wrappers.proto";
+
+message Uint64s {
+  uint64 u = 1;
+  fixed64 f = 2;
+  repeated uint64 list = 3;
+  oneof choice {
+    uint64 one = 4;
+    string other = 5;
+  }
+  map<string, uint64> values = 6;
+  map<uint64, string> names = 7;
+  google.protobuf.UInt64Value wrapped = 8;
+}
