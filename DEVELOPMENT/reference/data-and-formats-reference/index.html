@@ -4671,6 +4671,11 @@ set. Use <code>value.get("x", 5)</code> to read it with its default. A <code>flo
 set is not in the record, so read a member with <code>value.get("text")</code>, which gives <code>None</code> then. To write a <code>oneof</code>, set one of its members. The name of the <code>oneof</code> itself is not a field.</p>
 <p>A whole number written to a <code>float</code> or <code>double</code> field is rounded when the field can not hold it exactly. For example,
 <code>9007199254740993</code> becomes <code>9007199254740992</code> in a <code>double</code> field.</p>
+<p>A <code>uint64</code> or <code>fixed64</code> field reaches Python as a positive <code>int</code> from 0 to <code>18446744073709551615</code> (2^64 - 1), also in a
+list, a <code>oneof</code>, a map value and a <code>UInt64Value</code>. A map key of such a type stays a positive text. Python may write an
+<code>int</code> in the same range; a negative number fails the record with the name of the field. When such a value goes to
+another format, JSON gets the same number, a <code>double</code> gets it rounded, and an Avro <code>long</code> fails for a value above
+<code>9223372036854775807</code>.</p>
 <p>The Google well-known types show in Python as plain values, like in the JSON form of Protobuf. Python can write them
 in the same form:</p>
 <table>

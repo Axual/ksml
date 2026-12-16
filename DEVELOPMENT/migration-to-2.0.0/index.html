@@ -1955,6 +1955,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-uint64-value-is-a-positive-python-int" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A uint64 value is a positive Python int
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-old-protobuf-classes-are-removed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2025,17 +2036,6 @@
     <span class="md-ellipsis">
       
         Protobuf records written with another schema are checked
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#protobuf-parts-that-are-not-in-this-version-yet" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Protobuf parts that are not in this version yet
       
     </span>
   </a>
@@ -2695,6 +2695,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-uint64-value-is-a-positive-python-int" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A uint64 value is a positive Python int
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-old-protobuf-classes-are-removed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2765,17 +2776,6 @@
     <span class="md-ellipsis">
       
         Protobuf records written with another schema are checked
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#protobuf-parts-that-are-not-in-this-version-yet" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Protobuf parts that are not in this version yet
       
     </span>
   </a>
@@ -3245,6 +3245,7 @@
 <li>If a stream reads <code>apicurio_protobuf</code> with a local <code>.proto</code> schema, check that its producers write the 4-byte content id in the record (not in a Kafka header) and the message name, and that each record has the message of the stream. See <a href="#protobuf-records-are-read-with-the-local-schema">Protobuf records are read with the local schema</a>.</li>
 <li>If a pipeline writes Protobuf, check that each value has the type of its field (KSML no longer turns <code>"5"</code> into a number), that the data has no fields that the message does not have (or set <code>extraFields: drop</code>), and that no pipeline writes one Protobuf message to a topic of another. See <a href="#protobuf-records-are-written-with-stricter-checks">Protobuf records are written with stricter checks</a>.</li>
 <li>If Python code reads or writes a Protobuf <code>oneof</code> by its name, use the names of its members instead. See <a href="#a-oneof-shows-under-the-names-of-its-members">A oneof shows under the names of its members</a>.</li>
+<li>If Python code adds <code>2**64</code> to a negative Protobuf <code>uint64</code> or <code>fixed64</code> value, remove that. See <a href="#a-uint64-value-is-a-positive-python-int">A uint64 value is a positive Python int</a>.</li>
 <li>If an application keeps Protobuf data in state stores or internal topics, reset it or give it a new application id, and delete its local state, before the first start on 2.0.0. 2.0.0 can not read this 1.x state, and with a Protobuf key it loses the old state without an error. See <a href="#protobuf-internal-topics-and-stores-do-not-use-the-registry">Protobuf internal topics and stores do not use the registry</a>.</li>
 <li>If KSML writes Protobuf to a topic whose schemas another app registers (auto-register off, no <code>find-latest: true</code> and no <code>artifact.version</code>), check that the subject of each output topic has a version with the same fields as the <code>.proto</code> file of KSML. See <a href="#protobuf-topics-that-ksml-does-not-own-get-the-id-of-the-matching-version">Protobuf topics that KSML does not own get the id of the matching version</a>.</li>
 <li>If Python code loops over all keys of a Protobuf dict or compares whole dicts, skip the keys that start with <code>@</code>. If a producer may change the type of a field, choose between <code>writerSchemaCheck: fail</code> and <code>warn</code>. See <a href="#protobuf-records-written-with-another-schema-are-checked">Protobuf records written with another schema are checked</a>.</li>
@@ -3446,6 +3447,8 @@
 </tbody>
 </table>
 <p>Code that still reads <code>value["payload"]</code> fails with a Python <code>KeyError</code>. Code that still writes <code>payload</code> fails with an error that names the members: <code>Protobuf message Event has no fields [payload]. 'payload' is a oneof: set one of its members [text, count]</code>.</p>
+<h3 id="a-uint64-value-is-a-positive-python-int">A uint64 value is a positive Python int</h3>
+<p>A <code>uint64</code> or <code>fixed64</code> value above <code>9223372036854775807</code> reached Python in 1.x as a negative number, such as <code>-1</code> for <code>18446744073709551615</code>, and Python could not write it. Now Python gets the positive number and can write it. Code that turned the negative number into the real value itself, for example with <code>value["id"] &amp; 0xFFFFFFFFFFFFFFFF</code> or <code>value["id"] + 2**64</code>, still works with <code>&amp;</code>, but must drop the <code>+ 2**64</code>. A negative number for such a field now fails the record with the name of the field. Keys and texts made from such a value change too: <code>str(value["id"])</code> gives the positive number, so a key built from it differs from 1.x, the record can go to another partition, and state stored under the old key is not found. A value above <code>9223372036854775807</code> that Python writes to a <code>long</code> (an Avro <code>long</code>, a signed Protobuf field or <code>resultType: long</code>) now fails the record, where 1.x wrote the negative number. See <a href="../reference/data-and-formats-reference/#protobuf">Protobuf</a>.</p>
 <h3 id="the-old-protobuf-classes-are-removed">The old Protobuf classes are removed</h3>
 <p>Breaking change for Java code that extends KSML. KSML now reads each <code>.proto</code> file once per notation entry and keeps one descriptor per message, so these classes are removed: <code>ProtobufSchema</code>, <code>ProtobufSchemaParser</code>, <code>ProtobufSchemaMapper</code>, <code>ProtobufDataObjectMapper</code>, <code>ProtobufFileElementSchemaMapper</code>, <code>ProtobufFileElementDescriptorMapper</code>, <code>DescriptorToFileElementConverter</code>, <code>ProtobufConstants</code>, and the Apicurio and Confluent versions of <code>ProtobufSchemaParser</code> and <code>ProtobufFileElementDescriptorMapper</code>. The <code>ProtobufNotation</code> constructor no longer takes a schema parser. Use <code>ProtoFileParser</code> to parse a <code>.proto</code> file and <code>ProtobufDescriptorSchemaMapper</code> to get the KSML schema of a message.</p>
 <p>A Protobuf key or value type must name a message from a <code>.proto</code> file in the schema directory, such as <code>protobuf:SensorData</code>. A type without a message now fails with an error that says so.</p>
@@ -3502,10 +3505,6 @@
 <ul>
 <li>KSML checks the schema of each schema id once, before the first record with that id. When it can not read the records exactly with the <code>.proto</code> of the stream, for example because a field changed its type, the records of that id fail and follow the error handler. Set <code>writerSchemaCheck: warn</code> on the notation to log the difference once and read the records as before. See <a href="../reference/data-and-formats-reference/#the-writer-schema-check">The writer schema check</a>.</li>
 <li>KSML keeps the fields that the <code>.proto</code> of the stream does not have, and writes them back when a function changes the dict it got. Python dicts of Protobuf messages now have the key <code>@descriptor</code>, and <code>@unknown</code> when there are such fields. Code that loops over all keys or compares a whole dict, including test runner asserts such as <code>assert value == {...}</code>, must skip the keys that start with <code>@</code>. A Protobuf key does not keep its unknown fields, so that two keys with the same fields stay one key. See <a href="../reference/data-and-formats-reference/#fields-that-the-proto-does-not-have">Fields that the .proto does not have</a>.</li>
-</ul>
-<h3 id="protobuf-parts-that-are-not-in-this-version-yet">Protobuf parts that are not in this version yet</h3>
-<ul>
-<li>A <code>uint64</code> value above 9223372036854775807 can not be written from Python, and KSML reads it as a negative number.</li>
 </ul>
 <h3 id="the-helm-chart-mounts-an-in-memory-tmp">The Helm chart mounts an in-memory <code>/tmp</code></h3>
 <p>The KSML Helm chart now mounts an in-memory <code>emptyDir</code> on <code>/tmp</code>, limited to <code>tmp.sizeLimit</code> (<code>64Mi</code>). RocksDB, the JVM and the Apicurio client write temporary files there, about 15 MB in total. The volume counts towards the memory of the container. If you mount your own volume on <code>/tmp</code> with <code>volumes</code> and <code>volumeMounts</code>, remove it, because Kubernetes does not allow two volumes on one path.</p>
