@@ -41,7 +41,7 @@ public class GroupByOperationParser extends OperationParser<GroupByOperation> {
                 "Operation to group all messages with together based on a keying function",
                 operationNameField(),
                 functionField(KSMLDSL.Operations.GroupBy.MAPPER, "Function to map records to a key they can be grouped on", new KeyValueMapperDefinitionParser(false)),
-                storeField(false, "Materialized view of the grouped stream or table", StoreType.KEYVALUE_STORE),
+                storeField("Materialized view of the grouped stream or table", StoreType.KEYVALUE_STORE),
                 (name, mapper, store, tags) -> new GroupByOperation(storeOperationConfig(name, tags, store), mapper));
     }
 }

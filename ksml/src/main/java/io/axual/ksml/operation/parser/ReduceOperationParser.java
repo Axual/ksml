@@ -48,7 +48,7 @@ public class ReduceOperationParser extends OperationParser<ReduceOperation> {
                 DOC,
                 operationNameField(),
                 functionField(KSMLDSL.Operations.Reduce.REDUCER, "A function that computes a new aggregate result", new ReducerDefinitionParser(false)),
-                storeField(false, "Materialized view of the aggregation", null),
+                storeField("Materialized view of the aggregation", null),
                 (name, reducer, store, tags) -> new ReduceOperation(storeOperationConfig(name, tags, store), reducer));
         addedSubtractorParser = FieldParsers.structsParser(
                 ReduceOperation.class,
@@ -57,7 +57,7 @@ public class ReduceOperationParser extends OperationParser<ReduceOperation> {
                 operationNameField(),
                 functionField(KSMLDSL.Operations.Reduce.ADDER, "A function that adds a record to the aggregate result", new ReducerDefinitionParser(false)),
                 functionField(KSMLDSL.Operations.Reduce.SUBTRACTOR, "A function that removes a record from the aggregate result", new ReducerDefinitionParser(false)),
-                storeField(false, "Materialized view of the aggregation", StoreType.KEYVALUE_STORE),
+                storeField("Materialized view of the aggregation", StoreType.KEYVALUE_STORE),
                 (name, add, sub, store, tags) -> new ReduceOperation(storeOperationConfig(name, tags, store), add, sub));
         schemas = new ArrayList<>();
         schemas.addAll(reducerParser.schemas());

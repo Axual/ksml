@@ -39,7 +39,7 @@ public class GroupByKeyOperationParser extends OperationParser<GroupByKeyOperati
                 "",
                 "Operation to group all messages with the same key together",
                 operationNameField(),
-                storeField(false, "Materialized view of the grouped stream", StoreType.KEYVALUE_STORE),
+                storeField("Materialized view of the grouped stream", StoreType.KEYVALUE_STORE),
                 (name, store, tags) -> new GroupByKeyOperation(storeOperationConfig(name, tags, store)));
     }
 }

@@ -42,7 +42,7 @@ public class TransformValueOperationParser extends OperationParser<TransformValu
                 "Convert the value of every record in the stream to another value",
                 operationNameField(),
                 functionField(KSMLDSL.Operations.Transform.MAPPER, "A function that converts the value of every record into another value", new ValueTransformerDefinitionParser(false)),
-                storeField(false, "Materialized view of the transformed table (only applies to tables, ignored for streams)", StoreType.KEYVALUE_STORE),
+                storeField("Materialized view of the transformed table (only applies to tables, ignored for streams)", StoreType.KEYVALUE_STORE),
                 (name, mapper, store, tags) -> new TransformValueOperation(optionalStoreOperationConfig(name, tags, store), mapper));
     }
 }

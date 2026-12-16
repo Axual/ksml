@@ -42,7 +42,7 @@ public class FilterNotOperationParser extends OperationParser<FilterNotOperation
                 "Filter records based on the inverse result of a predicate function",
                 operationNameField(),
                 functionField(KSMLDSL.Operations.Filter.PREDICATE, "A function that returns \"false\" when records are accepted, \"true\" otherwise", new PredicateDefinitionParser(false)),
-                storeField(false, "Materialized view of the filtered table (only applies to tables, ignored for streams)", StoreType.KEYVALUE_STORE),
+                storeField("Materialized view of the filtered table (only applies to tables, ignored for streams)", StoreType.KEYVALUE_STORE),
                 (name, pred, store, tags) -> {
                     if (pred != null)
                         return new FilterNotOperation(optionalStoreOperationConfig(name, tags, store), pred);

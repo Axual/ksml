@@ -503,7 +503,7 @@ pipelines:
         grace: 5m
 ```
 
-Declare the stores to set their options, such as `persistent` or `logging`:
+Declare the stores to set their options, such as `persistent`, or to turn off the changelog of the shared store (see below):
 
 ```yaml
 pipelines:

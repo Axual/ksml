@@ -38,7 +38,7 @@ public class CountOperationParser extends OperationParser<CountOperation> {
                 "",
                 "Count the number of times a key is seen in a given window",
                 operationNameField(),
-                storeField(false, "Materialized view of the count operation's result", null),
+                storeField("Materialized view of the count operation's result", null),
                 (name, store, tags) -> new CountOperation(storeOperationConfig(name, tags, store)));
     }
 }

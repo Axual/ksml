@@ -95,6 +95,19 @@ class ErrorLocationTest {
                                   expression: True
                             to: output
                         """, "test->pipelines->main->via->step1: Unknown field \"iff\", known fields: if, name, store, type"),
+                Arguments.of("join with unknown stream", """
+                        pipelines:
+                          main:
+                            from: clicks
+                            via:
+                              - type: join
+                                stream: othr
+                                timeDifference: 1m
+                                valueJoiner:
+                                  resultType: string
+                                  expression: value1
+                            to: output
+                        """, "test->pipelines->main->via->step1->stream: Unknown stream \"othr\""),
                 Arguments.of("operation without type", """
                         pipelines:
                           main:

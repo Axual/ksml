@@ -947,7 +947,7 @@
       - *integer*
       - *string*
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
-  - **`otherStore`**: Materialized view of the leftJoined stream.
+  - **`otherStore`**: *(optional)* Materialized view of the leftJoined stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.
@@ -1110,7 +1110,7 @@
       - *integer*
       - *string*
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
-  - **`otherStore`**: Materialized view of the outerJoined stream.
+  - **`otherStore`**: *(optional)* Materialized view of the outerJoined stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.
