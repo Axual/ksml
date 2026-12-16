@@ -173,6 +173,24 @@ public class KSMLOuterJoinTest {
                 .containsEntry("4", "?,vier");
     }
 
+    @KSMLTest(topology = "pipelines/test-outerjoin-without-stores.yaml")
+    @DisplayName("Two topics can be outer joined without declared stores, in stores named after the operation")
+    void testJoinWithoutStores() {
+        inputTopic1.pipeInput("1", "one", 100);
+        inputTopic1.pipeInput("3", "three", 100);
+        inputTopic2.pipeInput("1", "eins", 120);
+        inputTopic2.pipeInput("4", "vier", 120);
+        // the join window has passed
+        inputTopic1.pipeInput("5", "trois", 6000);
+
+        assertThat(mergedTopic.readKeyValuesToMap()).hasSize(3)
+                .containsEntry("1", "one,eins")
+                .containsEntry("3", "three,?")
+                .containsEntry("4", "?,vier");
+        assertThat(driver.getAllStateStores()).containsKeys(
+                "test_main_outerJoin-outer-this-join-store",
+                "test_main_outerJoin-outer-other-join-store",
+                "test_main_outerJoin-outer-shared-join-store");
+    }
+
 }
-
-

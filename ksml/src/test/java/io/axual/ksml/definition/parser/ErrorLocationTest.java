@@ -95,18 +95,15 @@ class ErrorLocationTest {
                                   expression: True
                             to: output
                         """, "test->pipelines->main->via->step1: Unknown field \"iff\", known fields: if, name, store, type"),
-                Arguments.of("join without stores", """
+                Arguments.of("operation without type", """
                         pipelines:
                           main:
                             from: clicks
                             via:
-                              - type: join
-                                stream: other
-                                valueJoiner:
-                                  resultType: string
-                                  expression: value1
+                              - if:
+                                  expression: True
                             to: output
-                        """, "test->pipelines->main->via->step1: Missing \"thisStore\": this operation needs a state store"));
+                        """, "test->pipelines->main->via->step1: Missing \"type\""));
     }
 
     @ParameterizedTest(name = "{0}")

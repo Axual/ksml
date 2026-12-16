@@ -70,7 +70,7 @@ public class JoinWithStreamOperation extends DualStoreOperation implements JoinO
         final var joiner = userFunctionOf(context, VALUEJOINER_NAME, valueJoiner, vr, superOf(k), superOf(v), superOf(vo));
         final var thisStore = validateWindowStore(thisStore(), k, vr);
         final var otherStore = validateWindowStore(otherStore(), k, vr);
-        final var streamJoined = streamJoinedOf(context, thisStore, otherStore, input, otherStream, joinWindows, false);
+        final var streamJoined = streamJoinedOf(context, thisStore, otherStore, input, otherStream, joinWindows, StreamJoinType.INNER);
         final var userJoiner = valueJoinerWithKey(joiner, tags);
         final var stream = withoutSchemaIdHeaders(input.stream, k, v);
         final var other = withoutSchemaIdHeadersOfOtherStream(otherStream, input, stream);

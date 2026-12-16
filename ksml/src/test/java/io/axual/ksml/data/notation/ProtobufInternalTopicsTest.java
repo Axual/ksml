@@ -668,6 +668,22 @@ class ProtobufInternalTopicsTest {
     }
 
     @Test
+    void listsTheChangelogTopicsOfJoinStoresThatAreNotDeclared() {
+        final var withoutOuterStores = MORE_OPERATIONS
+                .replaceFirst("(?s)  outer_this:.*?retainDuplicates: true\n", "")
+                .replaceFirst("(?s)  outer_other:.*?retainDuplicates: true\n", "")
+                .replace("        thisStore: outer_this\n        otherStore: outer_other\n", "");
+        assertThat(withoutOuterStores).doesNotContain("outer_this").doesNotContain("outer_other");
+        run(withoutOuterStores, null, true, (generator, driver) -> {
+            // Kafka Streams names the stores after the operation, and they keep the JSON input values
+            assertThat(generator.protobufInternalTopics()).contains(
+                    topic("test_stream_outer_join_outerJoin-outer-this-join-store-changelog", true, false),
+                    topic("test_stream_outer_join_outerJoin-outer-other-join-store-changelog", true, false));
+            assertListedSidesStartWithTheMarker(generator, driver);
+        });
+    }
+
+    @Test
     void listsNoTopicsWithoutProtobuf() {
         run(WITHOUT_PROTOBUF, null, true, (generator, driver) -> {
             assertThat(driver.producedTopicNames()).anyMatch(topic -> topic.endsWith("-repartition"));

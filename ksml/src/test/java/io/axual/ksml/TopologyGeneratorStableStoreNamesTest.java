@@ -36,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
@@ -272,7 +273,7 @@ class TopologyGeneratorStableStoreNamesTest {
 
     /**
      * A stream-stream join of the given type with stores declared without a name, after a key change so that Kafka
-     * Streams repartitions the input. The parser requires both stores.
+     * Streams repartitions the input. The test declares both stores.
      */
     private static String streamJoin(String pipeline, String from, String other, String to, String joinType, boolean peek) {
         final var stores = """
@@ -371,6 +372,71 @@ class TopologyGeneratorStableStoreNamesTest {
         assertStableWhenPeekAdded(
                 streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, false),
                 streamJoin("join_clicks", "clicks", "views", "out_clicks", joinType, true));
+    }
+
+    private static String streamJoinWithoutStores(String pipeline, String from, String other, String to, String joinType, boolean peek) {
+        final var join = streamJoin(pipeline, from, other, to, joinType, peek);
+        return join.substring(0, join.indexOf("        thisStore:")) + join.substring(join.indexOf("    to: "));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"join", "leftJoin", "outerJoin"})
+    @DisplayName("adding a pipeline above or a peek keeps the store and topic names of a stream-stream join without stores")
+    void streamJoinWithoutStoresIsStable(String joinType) {
+        assertStableWhenPipelineAddedAbove(
+                streamJoinWithoutStores("join_pages", "pages", "other_views", "out_pages", joinType, false),
+                streamJoinWithoutStores("join_clicks", "clicks", "views", "out_clicks", joinType, false));
+        assertStableWhenPeekAdded(
+                streamJoinWithoutStores("join_clicks", "clicks", "views", "out_clicks", joinType, false),
+                streamJoinWithoutStores("join_clicks", "clicks", "views", "out_clicks", joinType, true));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "join, -this-join-store, -other-join-store, ",
+            "leftJoin, -this-join-store, -outer-other-join-store, -left-shared-join-store",
+            "outerJoin, -outer-this-join-store, -outer-other-join-store, -outer-shared-join-store"})
+    @DisplayName("Kafka Streams names the stores of a stream-stream join without stores after the operation")
+    void streamJoinWithoutStoresStoreNames(String joinType, String thisSuffix, String otherSuffix, String sharedSuffix) {
+        final var operation = "stable_join_clicks_" + joinType;
+        final var expected = new TreeSet<>(List.of(operation + thisSuffix, operation + otherSuffix));
+        if (sharedSuffix != null) expected.add(operation + sharedSuffix);
+        assertThat(storeNamesOf(description(JOIN_STREAMS + streamJoinWithoutStores("join_clicks", "clicks", "views", "out_clicks", joinType, false))))
+                .isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("a stream-stream join with only a this store names the other store after it")
+    void streamJoinWithOnlyThisStore() {
+        final var join = streamJoinWithStores("outerJoin");
+        final var onlyThis = join.substring(0, join.indexOf("        otherStore:")) + join.substring(join.indexOf("    to: "));
+        assertThat(storeNamesOf(description(JOIN_STREAMS + onlyThis)))
+                .containsExactlyInAnyOrder("join_this", "join_this-outer-other-join-store", "join_this-outer-shared-join-store");
+    }
+
+    @Test
+    @DisplayName("adding a pipeline above or a peek keeps the store name of an aggregate without a store")
+    void aggregateWithoutStoreIsStable() {
+        final var aggregate = """
+                  sum_clicks:
+                    from: clicks
+                    via:
+                %s      - type: groupByKey
+                      - type: aggregate
+                        initializer:
+                          expression: "''"
+                          resultType: string
+                        aggregator:
+                          expression: aggregatedValue + value
+                          resultType: string
+                      - type: toStream
+                    to: out_clicks
+                """;
+        assertStableWhenPipelineAddedAbove(
+                repartition("repartition_pages", "pages", "out_pages", false),
+                aggregate.formatted(""));
+        assertStableWhenPeekAdded(aggregate.formatted(""), aggregate.formatted(PEEK));
+        assertThat(namesOf(description(JOIN_STREAMS + aggregate.formatted("")), "clicks")).contains("stable_sum_clicks_aggregate");
     }
 
     @Test

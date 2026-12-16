@@ -49,7 +49,6 @@ import io.axual.ksml.generator.TopologyBuildContext;
 import io.axual.ksml.generator.TopologyResources;
 import io.axual.ksml.metric.MetricTags;
 import io.axual.ksml.operation.processor.RemoveSchemaIdHeadersProcessor;
-import io.axual.ksml.store.StoreUtil;
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.KTableWrapper;
 import io.axual.ksml.stream.StreamWrapper;
@@ -619,28 +618,10 @@ public abstract class BaseOperation implements StreamOperation {
     }
 
     /**
-     * @param hasSharedStore whether the join has a shared store for records without a match: {@code true} for a left
-     *                       or outer join, {@code false} for an inner join
-     */
-    protected StreamJoined<Object, Object, Object> streamJoinedOf(TopologyBuildContext context, WindowStateStoreDefinition thisStore, WindowStateStoreDefinition otherStore, KStreamWrapper thisStream, KStreamWrapper otherStream, JoinWindows joinWindows, boolean hasSharedStore) {
-        var result = StreamJoined.with(thisStream.keyType().serde(), thisStream.valueType().serde(), otherStream.valueType().serde());
-        if (name != null) result = result.withName(name);
-        result = streamJoinedLogging(thisStore, otherStore, hasSharedStore) ? result.withLoggingEnabled(new HashMap<>()) : result.withLoggingDisabled();
-        if (thisStore != null) {
-            if (thisStore.name() != null) result = result.withStoreName(thisStore.name());
-            result = result.withThisStoreSupplier(StoreUtil.validatedWindowStore(thisStore, joinWindows, context.headersStoreFormat()));
-        }
-        if (otherStore != null) {
-            result = result.withOtherStoreSupplier(StoreUtil.validatedWindowStore(otherStore, joinWindows, context.headersStoreFormat()));
-        }
-        return result;
-    }
-
-    /**
      * Kafka Streams always logs join stores built from given suppliers, and applies the {@link StreamJoined} logging
      * only to the shared store of a left or outer join. That store is logged unless both join stores turn logging off.
      */
-    private static boolean streamJoinedLogging(WindowStateStoreDefinition thisStore, WindowStateStoreDefinition otherStore, boolean hasSharedStore) {
+    protected static boolean streamJoinedLogging(WindowStateStoreDefinition thisStore, WindowStateStoreDefinition otherStore, boolean hasSharedStore) {
         final var thisOff = loggingDisabled(thisStore);
         final var otherOff = loggingDisabled(otherStore);
         if (hasSharedStore && thisOff && otherOff) {

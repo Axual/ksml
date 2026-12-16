@@ -86,8 +86,8 @@ public class OuterJoinOperationParser extends BaseJoinOperationParser {
                 functionField(KSMLDSL.Operations.Join.VALUE_JOINER, "A function that joins two values", new ValueJoinerDefinitionParser(false)),
                 FieldParsers.durationField(KSMLDSL.Operations.Join.TIME_DIFFERENCE, "The maximum time difference for an outerJoin over two streams on the same key"),
                 FieldParsers.optional(FieldParsers.durationField(KSMLDSL.Operations.Join.GRACE, "The window grace period (the time to admit out-of-order events after the end of the window)")),
-                storeField(KSMLDSL.Operations.SOURCE_STORE_ATTRIBUTE, true, "Materialized view of the source stream", StoreType.WINDOW_STORE),
-                storeField(KSMLDSL.Operations.OTHER_STORE_ATTRIBUTE, true, "Materialized view of the outerJoined stream", StoreType.WINDOW_STORE),
+                storeField(KSMLDSL.Operations.SOURCE_STORE_ATTRIBUTE, false, "Materialized view of the source stream", StoreType.WINDOW_STORE),
+                storeField(KSMLDSL.Operations.OTHER_STORE_ATTRIBUTE, false, "Materialized view of the outerJoined stream", StoreType.WINDOW_STORE),
                 (name, stream, valueJoiner, timeDifference, grace, thisStore, otherStore, tags) -> new OuterJoinWithStreamOperation(dualStoreOperationConfig(name, tags, thisStore, otherStore), targetOf(stream, StreamDefinition.class, "OuterJoin stream not correct, should be a stream"), valueJoiner, timeDifference, grace));
     }
 

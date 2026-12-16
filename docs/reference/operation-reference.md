@@ -540,7 +540,7 @@ Aggregates records by key using a custom aggregation function.
 | `aggregator`  | Object | Yes, except after `cogroup` or `groupBy` on a table | Specifies how to combine the current record with the aggregate. Not used after `cogroup`, because each `cogroup` has its own aggregator |
 | `adder`       | Object | Only after `groupBy` on a table | Specifies how to add the new value of a record to the aggregate                                                                      |
 | `subtractor`  | Object | Only after `groupBy` on a table | Specifies how to remove the old value of a record from the aggregate                                                                 |
-| `store`       | Object | Yes                          | The state store that keeps the aggregation result                                                                                       |
+| `store`       | Object | No                           | The state store that keeps the aggregation result. Without it, Kafka Streams builds the store, named after the operation                |
 | `merger`      | Object | Only after `windowBySession` | Specifies how to combine two session results when sessions merge                                                                        |
 
 The `initializer`, `aggregator`, `adder`, `subtractor` and `merger` can be defined using:
@@ -700,6 +700,8 @@ Performs an inner join with a stream, table or global table. When the input is a
 | `valueJoiner`    | Object   | Yes      | Function that defines how to combine values from both sides          |
 | `timeDifference` | Duration | No       | The time difference for the join window (for stream-stream joins)    |
 | `grace`          | Duration | No       | Grace period for late-arriving data (for stream-stream joins)        |
+| `thisStore`      | Object   | No       | Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
+| `otherStore`     | Object   | No       | Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
 | `foreignKeyExtractor` | Object | No  | Gets the key of `table` from a record (value, optionally key) of the input. Only when the input is a table |
 | `partitioner`    | String   | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the input table. Gets no value |
 | `otherPartitioner` | String | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the join table. Gets no value |
@@ -731,6 +733,8 @@ Performs a left join with a stream, table or global table. When the input is a s
 | `valueJoiner`    | Object   | Yes      | Function that defines how to combine values from both sides          |
 | `timeDifference` | Duration | No       | The time difference for the join window (for stream-stream joins)    |
 | `grace`          | Duration | No       | Grace period for late-arriving data (for stream-stream joins)        |
+| `thisStore`      | Object   | No       | Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
+| `otherStore`     | Object   | No       | Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
 | `foreignKeyExtractor` | Object | No  | Gets the key of `table` from a record (value, optionally key) of the input. Only when the input is a table |
 | `partitioner`    | String   | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the input table. Gets no value |
 | `otherPartitioner` | String | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the join table. Gets no value, and can get `None` as key, for example when a record of the input table is deleted |
@@ -817,6 +821,8 @@ Performs an outer join with a stream or table. When the input is a stream, KSML 
 | `valueJoiner`    | Object   | Yes      | Function that defines how to combine values from both sides          |
 | `timeDifference` | Duration | No       | The time difference for the join window (for stream-stream joins)    |
 | `grace`          | Duration | No       | Grace period for late-arriving data (for stream-stream joins)        |
+| `thisStore`      | Object   | No       | Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
+| `otherStore`     | Object   | No       | Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
 
 *Use exactly one of `stream` or `table`.
 

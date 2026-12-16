@@ -172,7 +172,7 @@ the cases or tests in the last column.
 | F11 | `cogroup` took only one grouped stream | Fixed (#733) | C17 |
 | F12 | `optimization: all` did not merge repartition topics after a KSML `selectKey`, `map` or `flatMap`, because KSML built them with `process()`, which Kafka Streams does not mark as key-changing | Fixed | C41, C56, C57, C58, C59, C60, `KeyChangeOptimizationTest` |
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
-| F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result. Since #794 a declared window or session store without `retention` gets the retention of its windows (C27c) | Open | C27, C27c |
+| F14 | KSML requires stores that Kafka Streams creates by itself, and a wrong retention changes the result. Since #794 a declared window or session store without `retention` gets the retention of its windows (C27c). `aggregate` and the stream-stream joins no longer need a store (C27d, C30b). A declared store with a wrong retention still changes the result (C27) | Open | C27, C27c, C27d, C30b |
 | F15 | Error messages hide the real reason of a mistake | Partly fixed (#803): parse errors; errors found while building the topology are still open (u05, u06, u08, u10, u13) | u01, u02 |
 | F16 | KSML always materialized a source table, so a KTable filter sent fewer tombstones | Fixed (#795) | C18, C18b, C10b, C36g, C36h |
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
@@ -305,9 +305,11 @@ Docker mode. Add a new case to this table.
 | C27 | `WindowParityTest` | session window aggregate: a late record merges two sessions |
 | C27b | `WindowParityTest` | session window aggregate, KSML store retention set to gap + grace (the Kafka Streams default) |
 | C27c | `WindowParityTest` | session window aggregate, KSML store with only name and type: retention of the session windows |
+| C27d | `WindowParityTest` | session window aggregate without a KSML store: Kafka Streams builds the store |
 | C28 | `WindowParityTest` | Kafka Streams emitStrategy(onWindowClose) against the KSML workaround with suppress |
 | C29 | `WindowParityTest` | cogroup, then a tumbling window, then aggregate |
 | C30 | `StreamJoinParityTest` | stream-stream join and leftJoin: window edges, a late record, the left-only result comes when the window closes |
+| C30b | `StreamJoinParityTest` | stream-stream join and leftJoin without KSML stores: Kafka Streams builds the stores |
 | C32 | `StreamJoinParityTest` | stream-stream outerJoin, the joiner gets the key |
 | C33 | `StreamJoinParityTest` | stream-table join and leftJoin: table updated and deleted, a null value and a null key on the stream |
 | C34 | `StreamJoinParityTest` | stream-globalTable join and leftJoin: the key mapper returns null, a null value on the stream |

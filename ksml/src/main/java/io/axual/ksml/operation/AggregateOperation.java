@@ -80,17 +80,13 @@ public class AggregateOperation extends StoreOperation {
         final var userInit = new UserInitializer(init, tags);
         final var aggr = userFunctionOf(context, AGGREGATOR_NAME, aggregator, vr, superOf(k), superOf(v), superOf(vr));
         final var userAggr = new UserAggregator(aggr, tags);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        final var kvStore = keyValueStoreOrGenerated(context, k, vr);
         final var mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Object> output;
-        if (mat != null) {
-            output = named != null
-                    ? input.groupedStream.aggregate(userInit, userAggr, named, mat)
-                    : input.groupedStream.aggregate(userInit, userAggr, mat);
-        } else {
-            output = input.groupedStream.aggregate(userInit, userAggr);
-        }
+        output = named != null
+                ? input.groupedStream.aggregate(userInit, userAggr, named, mat)
+                : input.groupedStream.aggregate(userInit, userAggr, mat);
         return new KTableWrapper(output, k, vr);
     }
 
@@ -117,19 +113,13 @@ public class AggregateOperation extends StoreOperation {
         final var userAdd = new UserAggregator(add, tags);
         final var sub = userFunctionOf(context, SUBTRACTOR_NAME, subtractor, vr, superOf(k), superOf(v), superOf(vr));
         final var userSub = new UserAggregator(sub, tags);
-        final var kvStore = validateKeyValueStore(store(), k, vr);
+        final var kvStore = keyValueStoreOrGenerated(context, k, vr);
         final var mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Object> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.groupedTable.aggregate(userInit, userAdd, userSub, named, mat)
-                    : input.groupedTable.aggregate(userInit, userAdd, userSub, named);
-        } else {
-            output = mat != null
-                    ? input.groupedTable.aggregate(userInit, userAdd, userSub, mat)
-                    : input.groupedTable.aggregate(userInit, userAdd, userSub);
-        }
+        output = named != null
+                ? input.groupedTable.aggregate(userInit, userAdd, userSub, named, mat)
+                : input.groupedTable.aggregate(userInit, userAdd, userSub, mat);
         return new KTableWrapper(output, k, vr);
     }
 
@@ -156,19 +146,13 @@ public class AggregateOperation extends StoreOperation {
         final var userAggr = new UserAggregator(aggr, tags);
         final var merg = userFunctionOf(context, MERGER_NAME, merger, vr, superOf(k), equalTo(vr), superOf(vr));
         final var userMerg = new UserMerger(merg, tags);
-        final var sessionStore = validateSessionStore(store(), k, vr);
+        final var sessionStore = sessionStoreOrGenerated(context, k, vr);
         final var mat = materializedOf(context, sessionStore, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.sessionWindowedKStream.aggregate(userInit, userAggr, userMerg, named, mat)
-                    : input.sessionWindowedKStream.aggregate(userInit, userAggr, userMerg, named);
-        } else {
-            output = mat != null
-                    ? input.sessionWindowedKStream.aggregate(userInit, userAggr, userMerg, mat)
-                    : input.sessionWindowedKStream.aggregate(userInit, userAggr, userMerg);
-        }
+        output = named != null
+                ? input.sessionWindowedKStream.aggregate(userInit, userAggr, userMerg, named, mat)
+                : input.sessionWindowedKStream.aggregate(userInit, userAggr, userMerg, mat);
         return new KTableWrapper((KTable) output, windowed(k), vr);
     }
 
@@ -192,19 +176,13 @@ public class AggregateOperation extends StoreOperation {
         final var userInit = new UserInitializer(init, tags);
         final var aggr = userFunctionOf(context, AGGREGATOR_NAME, aggregator, vr, superOf(k), superOf(v), superOf(vr));
         final var userAggr = new UserAggregator(aggr, tags);
-        final var windowStore = validateWindowStore(store(), k, vr);
+        final var windowStore = windowStoreOrGenerated(context, k, vr);
         final var mat = materializedOf(context, windowStore, input.windowSize, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.timeWindowedKStream.aggregate(userInit, userAggr, named, mat)
-                    : input.timeWindowedKStream.aggregate(userInit, userAggr, named);
-        } else {
-            output = mat != null
-                    ? input.timeWindowedKStream.aggregate(userInit, userAggr, mat)
-                    : input.timeWindowedKStream.aggregate(userInit, userAggr);
-        }
+        output = named != null
+                ? input.timeWindowedKStream.aggregate(userInit, userAggr, named, mat)
+                : input.timeWindowedKStream.aggregate(userInit, userAggr, mat);
         return new KTableWrapper((KTable) output, windowed(k), vr);
     }
 
@@ -225,19 +203,13 @@ public class AggregateOperation extends StoreOperation {
         final var vout = input.valueType();
         final var init = userFunctionOf(context, INITIALIZER_NAME, initializer, vout);
         final var userInit = new UserInitializer(init, tags);
-        final var kvStore = validateKeyValueStore(store(), k, vout);
+        final var kvStore = keyValueStoreOrGenerated(context, k, vout);
         final var mat = materializedOf(context, kvStore);
         final var named = namedOf();
         final KTable<Object, Object> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.cogroupedStream.aggregate(userInit, named, mat)
-                    : input.cogroupedStream.aggregate(userInit, named);
-        } else {
-            output = mat != null
-                    ? input.cogroupedStream.aggregate(userInit, mat)
-                    : input.cogroupedStream.aggregate(userInit);
-        }
+        output = named != null
+                ? input.cogroupedStream.aggregate(userInit, named, mat)
+                : input.cogroupedStream.aggregate(userInit, mat);
         return new KTableWrapper(output, k, vout);
     }
 
@@ -262,19 +234,13 @@ public class AggregateOperation extends StoreOperation {
         final var userInit = new UserInitializer(init, tags);
         final var merg = userFunctionOf(context, MERGER_NAME, merger, v, superOf(k), equalTo(v), superOf(v));
         final var userMerg = new UserMerger(merg, tags);
-        final var sessionStore = validateSessionStore(store(), k, v);
+        final var sessionStore = sessionStoreOrGenerated(context, k, v);
         final var mat = materializedOf(context, sessionStore, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.sessionWindowedCogroupedKStream.aggregate(userInit, userMerg, named, mat)
-                    : input.sessionWindowedCogroupedKStream.aggregate(userInit, userMerg, named);
-        } else {
-            output = mat != null
-                    ? input.sessionWindowedCogroupedKStream.aggregate(userInit, userMerg, mat)
-                    : input.sessionWindowedCogroupedKStream.aggregate(userInit, userMerg);
-        }
+        output = named != null
+                ? input.sessionWindowedCogroupedKStream.aggregate(userInit, userMerg, named, mat)
+                : input.sessionWindowedCogroupedKStream.aggregate(userInit, userMerg, mat);
         return new KTableWrapper((KTable) output, windowed(k), v);
     }
 
@@ -295,19 +261,13 @@ public class AggregateOperation extends StoreOperation {
         final var v = input.valueType();
         final var init = userFunctionOf(context, INITIALIZER_NAME, initializer, v);
         final var userInit = new UserInitializer(init, tags);
-        final var windowStore = validateWindowStore(store(), k, v);
+        final var windowStore = windowStoreOrGenerated(context, k, v);
         final var mat = materializedOf(context, windowStore, input.windowSize, input.retention);
         final var named = namedOf();
         final KTable<Windowed<Object>, Object> output;
-        if (named != null) {
-            output = mat != null
-                    ? input.timeWindowedCogroupedKStream.aggregate(userInit, named, mat)
-                    : input.timeWindowedCogroupedKStream.aggregate(userInit, named);
-        } else {
-            output = mat != null
-                    ? input.timeWindowedCogroupedKStream.aggregate(userInit, mat)
-                    : input.timeWindowedCogroupedKStream.aggregate(userInit);
-        }
+        output = named != null
+                ? input.timeWindowedCogroupedKStream.aggregate(userInit, named, mat)
+                : input.timeWindowedCogroupedKStream.aggregate(userInit, mat);
         return new KTableWrapper((KTable) output, windowed(k), v);
     }
 
