@@ -3237,9 +3237,9 @@ graph TB
 <p>The aim here is to show how time windows must be used to correlate events from different streams. The configuration demonstrates:</p>
 <ul>
 <li><strong>timeDifference</strong>: 30m - Maximum time gap between correlated events</li>
-<li><strong>Window Stores</strong>: Both streams need stores with <code>retainDuplicates: true</code></li>
-<li><strong>Window Size</strong>: Must be <code>2 × timeDifference</code> (60m) to buffer events from both streams</li>
-<li><strong>Retention</strong>: Must be <code>2 × timeDifference + grace</code> (65m) for proper state cleanup</li>
+<li><strong>Window Stores</strong>: <code>thisStore</code> and <code>otherStore</code> are optional. Without them, Kafka Streams builds both stores with the right size and retention. When you declare them, they need <code>retainDuplicates: true</code></li>
+<li><strong>Window Size</strong>: Must be <code>2 × timeDifference</code> (60m) in a declared store, to buffer events from both streams</li>
+<li><strong>Retention</strong>: Must be <code>2 × timeDifference + grace</code> (65m) in a declared store, for proper state cleanup</li>
 <li><strong>Grace Period</strong>: 5m allowance for late-arriving events</li>
 </ul>
 <p>This configuration ensures events are only correlated within a reasonable time frame while managing memory efficiently.</p>

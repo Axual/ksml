@@ -6316,8 +6316,8 @@ in Kafka Streams.</p>
 <tr>
 <td><code>store</code></td>
 <td>Object</td>
-<td>Yes</td>
-<td>The state store that keeps the aggregation result</td>
+<td>No</td>
+<td>The state store that keeps the aggregation result. Without it, Kafka Streams builds the store, named after the operation</td>
 </tr>
 <tr>
 <td><code>merger</code></td>
@@ -6622,6 +6622,18 @@ Streams: the <code>reducer</code> is not called for it. A <code>reducer</code> t
 <td>Grace period for late-arriving data (for stream-stream joins)</td>
 </tr>
 <tr>
+<td><code>thisStore</code></td>
+<td>Object</td>
+<td>No</td>
+<td>Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation</td>
+</tr>
+<tr>
+<td><code>otherStore</code></td>
+<td>Object</td>
+<td>No</td>
+<td>Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after <code>thisStore</code> when that is declared, or else after the operation</td>
+</tr>
+<tr>
 <td><code>foreignKeyExtractor</code></td>
 <td>Object</td>
 <td>No</td>
@@ -6719,6 +6731,18 @@ Streams: the <code>reducer</code> is not called for it. A <code>reducer</code> t
 <td>Duration</td>
 <td>No</td>
 <td>Grace period for late-arriving data (for stream-stream joins)</td>
+</tr>
+<tr>
+<td><code>thisStore</code></td>
+<td>Object</td>
+<td>No</td>
+<td>Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation</td>
+</tr>
+<tr>
+<td><code>otherStore</code></td>
+<td>Object</td>
+<td>No</td>
+<td>Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after <code>thisStore</code> when that is declared, or else after the operation</td>
 </tr>
 <tr>
 <td><code>foreignKeyExtractor</code></td>
@@ -6952,6 +6976,18 @@ Streams: the <code>reducer</code> is not called for it. A <code>reducer</code> t
 <td>Duration</td>
 <td>No</td>
 <td>Grace period for late-arriving data (for stream-stream joins)</td>
+</tr>
+<tr>
+<td><code>thisStore</code></td>
+<td>Object</td>
+<td>No</td>
+<td>Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation</td>
+</tr>
+<tr>
+<td><code>otherStore</code></td>
+<td>Object</td>
+<td>No</td>
+<td>Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after <code>thisStore</code> when that is declared, or else after the operation</td>
 </tr>
 </tbody>
 </table>

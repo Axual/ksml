@@ -57,7 +57,7 @@
             "$ref" : "#/$defs/WindowStateStoreDefinitionWithImplicitKeyAndValueType",
             "type" : "object"
           } ],
-          "description" : "Materialized view of the result aggregation"
+          "description" : "*(optional)* Materialized view of the result aggregation"
         },
         "subtractor" : {
           "anyOf" : [ {
@@ -73,7 +73,7 @@
           "enum" : [ "aggregate" ]
         }
       },
-      "required" : [ "initializer", "store", "type" ],
+      "required" : [ "initializer", "type" ],
       "title" : "AggregateOperation",
       "type" : "object"
     },
@@ -1398,7 +1398,7 @@
             "$ref" : "#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType",
             "type" : "object"
           } ],
-          "description" : "Materialized view of the joined stream"
+          "description" : "*(optional)* Materialized view of the joined stream"
         },
         "stream" : {
           "anyOf" : [ {
@@ -1416,7 +1416,7 @@
             "$ref" : "#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType",
             "type" : "object"
           } ],
-          "description" : "Materialized view of the source stream"
+          "description" : "*(optional)* Materialized view of the source stream"
         },
         "timeDifference" : {
           "anyOf" : [ {
@@ -1440,7 +1440,7 @@
           "description" : "A function that joins two values"
         }
       },
-      "required" : [ "otherStore", "stream", "thisStore", "timeDifference", "type", "valueJoiner" ],
+      "required" : [ "stream", "timeDifference", "type", "valueJoiner" ],
       "title" : "JoinWithStreamOperation",
       "type" : "object"
     },
@@ -2562,7 +2562,7 @@
             "$ref" : "#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType",
             "type" : "object"
           } ],
-          "description" : "Materialized view of the leftJoined stream"
+          "description" : "*(optional)* Materialized view of the leftJoined stream"
         },
         "stream" : {
           "anyOf" : [ {
@@ -2580,7 +2580,7 @@
             "$ref" : "#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType",
             "type" : "object"
           } ],
-          "description" : "Materialized view of the source stream"
+          "description" : "*(optional)* Materialized view of the source stream"
         },
         "timeDifference" : {
           "anyOf" : [ {
@@ -2604,7 +2604,7 @@
           "description" : "A function that joins two values"
         }
       },
-      "required" : [ "otherStore", "stream", "thisStore", "timeDifference", "type", "valueJoiner" ],
+      "required" : [ "stream", "timeDifference", "type", "valueJoiner" ],
       "title" : "LeftJoinWithStreamOperation",
       "type" : "object"
     },
@@ -3000,7 +3000,7 @@
             "$ref" : "#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType",
             "type" : "object"
           } ],
-          "description" : "Materialized view of the outerJoined stream"
+          "description" : "*(optional)* Materialized view of the outerJoined stream"
         },
         "stream" : {
           "anyOf" : [ {
@@ -3018,7 +3018,7 @@
             "$ref" : "#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType",
             "type" : "object"
           } ],
-          "description" : "Materialized view of the source stream"
+          "description" : "*(optional)* Materialized view of the source stream"
         },
         "timeDifference" : {
           "anyOf" : [ {
@@ -3042,7 +3042,7 @@
           "description" : "A function that joins two values"
         }
       },
-      "required" : [ "otherStore", "stream", "thisStore", "timeDifference", "type", "valueJoiner" ],
+      "required" : [ "stream", "timeDifference", "type", "valueJoiner" ],
       "title" : "OuterJoinWithStreamOperation",
       "type" : "object"
     },

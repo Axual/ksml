@@ -3127,14 +3127,14 @@ application or give it a new <code>application.id</code>. Switching back from <c
 <tr>
 <td><code>windowSize</code></td>
 <td>Duration</td>
-<td>No (yes for the stores of a stream-stream join, and when only Python functions use the store)</td>
+<td>No (yes for a declared store of a stream-stream join, and when only Python functions use the store)</td>
 <td>Window size of the operation, see below</td>
 <td>Size of the time window (must match operation's window duration)</td>
 </tr>
 <tr>
 <td><code>retention</code></td>
 <td>Duration</td>
-<td>No (yes for the stores of a stream-stream join, and when only Python functions use the store)</td>
+<td>No (yes for a declared store of a stream-stream join, and when only Python functions use the store)</td>
 <td>See below</td>
 <td>How long to retain window data (at least windowSize + grace period)</td>
 </tr>
@@ -3272,7 +3272,7 @@ same rule, so a <code>name:</code> on the step names them too:</p>
 </tr>
 <tr>
 <td><code>join</code> / <code>leftJoin</code> / <code>outerJoin</code> of two streams</td>
-<td>Window stores <code>&lt;operation&gt;_this</code> and <code>&lt;operation&gt;_other</code> when <code>thisStore</code> and <code>otherStore</code> have no name; shared store <code>&lt;thisStore&gt;-outer-shared-join-store</code> or <code>&lt;thisStore&gt;-left-shared-join-store</code></td>
+<td>Window stores <code>&lt;operation&gt;_this</code> and <code>&lt;operation&gt;_other</code> when <code>thisStore</code> and <code>otherStore</code> have no name. Without <code>thisStore</code> and <code>otherStore</code>, Kafka Streams names the window stores <code>&lt;operation&gt;-this-join-store</code> and <code>&lt;operation&gt;-other-join-store</code> (an outer join has <code>-outer-this-join-store</code>, and a left or outer join has <code>-outer-other-join-store</code>). A missing <code>otherStore</code> is named after <code>thisStore</code>: <code>&lt;thisStore&gt;-other-join-store</code> (<code>&lt;thisStore&gt;-outer-other-join-store</code> in a left or outer join). Shared store <code>&lt;thisStore&gt;-outer-shared-join-store</code> or <code>&lt;thisStore&gt;-left-shared-join-store</code>, or <code>&lt;operation&gt;-...</code> without <code>thisStore</code></td>
 </tr>
 <tr>
 <td><code>join</code> / <code>leftJoin</code> of a stream with a table</td>
@@ -3511,7 +3511,9 @@ works, and it is used without the namespace. Changing a name starts the store em
 <a href="../../migration-to-2.0.0/#stores-and-internal-topics-without-a-name-get-new-names">Upgrading to 2.0.0</a>.</p>
 <h2 id="usage-in-operations">Usage in Operations</h2>
 <h3 id="with-aggregations">With Aggregations</h3>
-<p>State stores are automatically used by aggregation operations:</p>
+<p>State stores are automatically used by aggregation operations. The <code>store</code> of <code>count</code>, <code>reduce</code> and <code>aggregate</code> is
+optional: without it, Kafka Streams builds the store, named after the operation (see
+<a href="#how-ksml-names-stores">How KSML Names Stores</a>). Add a <code>store</code> to set its name, type, caching or logging:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">pipelines</span><span class="p">:</span>
 <a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">calculate_statistics</span><span class="p">:</span>
 <a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">payment_stream</span>
@@ -3735,6 +3737,8 @@ works, and it is used without the namespace. Changing a name starts the store em
 <a id="__codelineno-15-16" name="__codelineno-15-16" href="#__codelineno-15-16"></a><span class="w">          </span><span class="nt">caching</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 </code></pre></div>
 <h4 id="for-stream-stream-joins">For Stream-Stream Joins</h4>
+<p><code>thisStore</code> and <code>otherStore</code> are optional. Without them, Kafka Streams builds the two window stores with the size and
+the retention of the join window, named after the operation (see <a href="#how-ksml-names-stores">How KSML Names Stores</a>):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="nt">pipelines</span><span class="p">:</span>
 <a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nt">join_streams</span><span class="p">:</span>
 <a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stream1</span>
@@ -3743,16 +3747,26 @@ works, and it is used without the namespace. Changing a name starts the store em
 <a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="w">        </span><span class="nt">stream</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stream2</span>
 <a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">        </span><span class="nt">timeDifference</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15m</span>
 <a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">        </span><span class="nt">grace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5m</span>
-<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">        </span><span class="nt">thisStore</span><span class="p">:</span>
-<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="w">          </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">window</span>
-<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a><span class="w">          </span><span class="nt">windowSize</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30m</span><span class="w">         </span><span class="c1"># Must be 2 × timeDifference</span>
-<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="w">          </span><span class="nt">retention</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">35m</span><span class="w">          </span><span class="c1"># 2 × timeDifference + grace</span>
-<a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a><span class="w">          </span><span class="nt">retainDuplicates</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a><span class="w">        </span><span class="nt">otherStore</span><span class="p">:</span>
-<a id="__codelineno-16-15" name="__codelineno-16-15" href="#__codelineno-16-15"></a><span class="w">          </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">window</span>
-<a id="__codelineno-16-16" name="__codelineno-16-16" href="#__codelineno-16-16"></a><span class="w">          </span><span class="nt">windowSize</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30m</span>
-<a id="__codelineno-16-17" name="__codelineno-16-17" href="#__codelineno-16-17"></a><span class="w">          </span><span class="nt">retention</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">35m</span>
-<a id="__codelineno-16-18" name="__codelineno-16-18" href="#__codelineno-16-18"></a><span class="w">          </span><span class="nt">retainDuplicates</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<p>Declare the stores to set their options, such as <code>persistent</code>, or to turn off the changelog of the shared store (see below):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nt">pipelines</span><span class="p">:</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nt">join_streams</span><span class="p">:</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stream1</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">    </span><span class="nt">via</span><span class="p">:</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">join</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="w">        </span><span class="nt">stream</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stream2</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="w">        </span><span class="nt">timeDifference</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15m</span>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="w">        </span><span class="nt">grace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5m</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="w">        </span><span class="nt">thisStore</span><span class="p">:</span>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="w">          </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">window</span>
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a><span class="w">          </span><span class="nt">windowSize</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30m</span><span class="w">         </span><span class="c1"># Must be 2 × timeDifference</span>
+<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a><span class="w">          </span><span class="nt">retention</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">35m</span><span class="w">          </span><span class="c1"># 2 × timeDifference + grace</span>
+<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a><span class="w">          </span><span class="nt">retainDuplicates</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a><span class="w">        </span><span class="nt">otherStore</span><span class="p">:</span>
+<a id="__codelineno-17-15" name="__codelineno-17-15" href="#__codelineno-17-15"></a><span class="w">          </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">window</span>
+<a id="__codelineno-17-16" name="__codelineno-17-16" href="#__codelineno-17-16"></a><span class="w">          </span><span class="nt">windowSize</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30m</span>
+<a id="__codelineno-17-17" name="__codelineno-17-17" href="#__codelineno-17-17"></a><span class="w">          </span><span class="nt">retention</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">35m</span>
+<a id="__codelineno-17-18" name="__codelineno-17-18" href="#__codelineno-17-18"></a><span class="w">          </span><span class="nt">retainDuplicates</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </code></pre></div>
 <p><strong>Changelog topics of stream-stream joins:</strong> A stream-stream join has two window stores, <code>thisStore</code> and
 <code>otherStore</code>. A <code>leftJoin</code> or <code>outerJoin</code> also has a shared store for records that have not found a match yet.
@@ -3770,11 +3784,11 @@ and keeps it in RocksDB when <code>thisStore</code> is persistent. KSML 1.x gave
 <a href="../../migration-to-2.0.0/#declared-stores-use-the-kafka-streams-defaults">Upgrading to 2.0.0</a>.</p>
 <h3 id="retention-guidelines">Retention Guidelines</h3>
 <p><strong>For Window Aggregations:</strong>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>retention = windowSize + gracePeriod + processingBuffer
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>retention = windowSize + gracePeriod + processingBuffer
 </code></pre></div></p>
 <p><strong>For Stream-Stream Joins:</strong>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>windowSize = 2 × timeDifference
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>retention = 2 × timeDifference + gracePeriod
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>windowSize = 2 × timeDifference
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>retention = 2 × timeDifference + gracePeriod
 </code></pre></div></p>
 <p><strong>Full examples:</strong></p>
 <ul>
@@ -3932,10 +3946,10 @@ is not accepted. A plain key-value store ignores the <code>timestamp</code> fiel
 <p>A negative timestamp raises a <code>ValueError</code> and writes nothing, because Kafka cannot write it to a changelog topic.
 To copy a store that returns <code>-1</code> as the timestamp, use <code>store.putAll(other_store.all())</code>: the entries then get the
 timestamp of the current record.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">last</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">getWithTimestamp</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="k">if</span> <span class="n">last</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">last</span><span class="p">[</span><span class="s2">"timestamp"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">timestamp_limit</span><span class="p">:</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>  <span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"recent value: </span><span class="si">{}</span><span class="s2">"</span><span class="p">,</span> <span class="n">last</span><span class="p">[</span><span class="s2">"value"</span><span class="p">])</span>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="n">store</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>  <span class="c1"># stored with the timestamp of the current record</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">last</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">getWithTimestamp</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="k">if</span> <span class="n">last</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">last</span><span class="p">[</span><span class="s2">"timestamp"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">timestamp_limit</span><span class="p">:</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>  <span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"recent value: </span><span class="si">{}</span><span class="s2">"</span><span class="p">,</span> <span class="n">last</span><span class="p">[</span><span class="s2">"value"</span><span class="p">])</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="n">store</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>  <span class="c1"># stored with the timestamp of the current record</span>
 </code></pre></div>
 <h3 id="timestamped-window-stores">Timestamped Window Stores</h3>
 <p>A windowed aggregation, such as <code>count</code> or <code>aggregate</code>, keeps its results in a timestamped window store, and so does a
@@ -4018,31 +4032,31 @@ The <code>key</code> depends on the method:</p>
 </table>
 <p><code>fetch(key, time)</code> on a window store returns one value, not an iterator.</p>
 <p>Use the iterator like any Python iterator:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>  <span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"key=</span><span class="si">{}</span><span class="s2">, value=</span><span class="si">{}</span><span class="s2">"</span><span class="p">,</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"key"</span><span class="p">],</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"value"</span><span class="p">])</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="n">entries</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">())</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>  <span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"key=</span><span class="si">{}</span><span class="s2">, value=</span><span class="si">{}</span><span class="s2">"</span><span class="p">,</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"key"</span><span class="p">],</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"value"</span><span class="p">])</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="n">entries</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">())</span>
 </code></pre></div>
 <p>A store iterator holds resources (for RocksDB stores, native memory) until it is closed. KSML closes it when all
 entries are read, and when the KSML function (the function in your definition) returns. So a loop can end early with
 <code>break</code>, <code>return</code> or an exception:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">found</span> <span class="o">=</span> <span class="kc">None</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>  <span class="k">if</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"value"</span><span class="p">]</span> <span class="o">==</span> <span class="n">value</span><span class="p">:</span>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>    <span class="n">found</span> <span class="o">=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"key"</span><span class="p">]</span>
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>    <span class="k">break</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="n">found</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>  <span class="k">if</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"value"</span><span class="p">]</span> <span class="o">==</span> <span class="n">value</span><span class="p">:</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a>    <span class="n">found</span> <span class="o">=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"key"</span><span class="p">]</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>    <span class="k">break</span>
 </code></pre></div>
 <p>Do not keep an iterator in a global variable for a later call: it is closed by then, and using it raises an error.
 A helper function that the KSML function calls, for example a <code>def</code> in <code>globalCode</code> or in a module, does not close
 its iterators when it returns. They stay open until the KSML function returns. So in a helper that runs a loop, or
 to close an iterator before the KSML function returns, use a <code>with</code> block. It closes the iterator at the end of the
 block, also after <code>break</code>, <code>return</code> or an exception:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">find_key</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>  <span class="k">with</span> <span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">()</span> <span class="k">as</span> <span class="n">entries</span><span class="p">:</span>
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
-<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a>      <span class="k">if</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"value"</span><span class="p">]</span> <span class="o">==</span> <span class="n">value</span><span class="p">:</span>
-<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>        <span class="k">return</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"key"</span><span class="p">]</span>
-<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>  <span class="k">return</span> <span class="kc">None</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">find_key</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>  <span class="k">with</span> <span class="n">store</span><span class="o">.</span><span class="n">all</span><span class="p">()</span> <span class="k">as</span> <span class="n">entries</span><span class="p">:</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>      <span class="k">if</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"value"</span><span class="p">]</span> <span class="o">==</span> <span class="n">value</span><span class="p">:</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>        <span class="k">return</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"key"</span><span class="p">]</span>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>  <span class="k">return</span> <span class="kc">None</span>
 </code></pre></div>
 <p>Iterators also have the methods <code>hasNext()</code>, <code>next()</code> (returns <code>None</code> after the last entry), <code>peekNextKey()</code>
 (returns the next key without moving forward, or <code>None</code>) and <code>close()</code>.</p>
