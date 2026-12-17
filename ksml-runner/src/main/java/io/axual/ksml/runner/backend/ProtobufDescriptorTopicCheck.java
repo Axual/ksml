@@ -31,10 +31,12 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -49,7 +51,8 @@ import java.util.regex.Pattern;
  * <p>Each stored descriptor of a store or topic is compared with the local one by the type rule of
  * {@link ProtobufWriterSchemaCompare}. An unsafe change stops the start. A field whose number got another name is
  * logged. A store without records in its changelog and without local data is empty, so its old entries are removed
- * and nothing is checked. A new descriptor is written after the check.</p>
+ * and nothing is checked. A store without a changelog keeps its entries, because another instance can still have its
+ * data. A new descriptor is written after the check.</p>
  */
 @Slf4j
 public final class ProtobufDescriptorTopicCheck {
@@ -98,13 +101,18 @@ public final class ProtobufDescriptorTopicCheck {
             final var stored = kafka.read(topic);
             final var writes = new LinkedHashMap<String, byte[]>();
             final var problems = new ArrayList<String>();
+            final var localOnly = new ArrayList<String>();
             for (final var entry : state) {
+                final var before = problems.size();
                 check(entry, stored, kafka, hasLocalData, writes, problems);
+                if (problems.size() > before && entry.topic() == null) localOnly.add("'" + entry.name() + "'");
             }
             if (!problems.isEmpty()) {
+                final var reset = localOnly.isEmpty() ? "" : " State store " + String.join(", ", localOnly)
+                        + " has no changelog, so for a reset also delete the topic " + topic + ".";
                 throw new ExecutionException("KSML can not start. " + String.join(" ", problems)
-                        + " Deploy the previous .proto again, or reset the application (the Kafka Streams application"
-                        + " reset tool, and delete the local state) to start with empty state.");
+                        + " Deploy a .proto that reads this data, such as the last .proto that ran, or reset the application"
+                        + " (the Kafka Streams application reset tool, and delete the local state) to start with empty state." + reset);
             }
             if (!writes.isEmpty()) kafka.write(topic, writes);
         }
@@ -123,12 +131,19 @@ public final class ProtobufDescriptorTopicCheck {
         stored.forEach((key, bytes) -> {
             if (key.startsWith(prefix) && !localKeys.containsKey(key)) old.put(key, bytes);
         });
+        final var newSides = new HashSet<String>();
+        localKeys.keySet().forEach(key -> {
+            if (!stored.containsKey(key)) newSides.add(key.substring(prefix.length(), key.lastIndexOf('/')));
+        });
         if (!old.isEmpty()) {
-            if (isEmpty(state, kafka, hasLocalData)) {
-                log.info("{} is empty, so KSML removes the {} descriptors that it kept for it", capitalized(what(state)), old.size());
+            if (state.kind() == Kind.STORE && state.topic() == null && !hasLocalData.test(state.name())) {
+                // Another instance can have the data, so the entries stay
+                log.info("This instance has no local data of {}, so KSML does not check it", what(state));
+            } else if (isEmpty(state, kafka, hasLocalData)) {
+                log.info("{} is empty, so KSML removes its {} kept {}", capitalized(what(state)), old.size(), old.size() == 1 ? "descriptor" : "descriptors");
                 old.keySet().forEach(key -> writes.put(key, null));
             } else {
-                old.forEach((key, bytes) -> compare(state, key.substring(prefix.length()), bytes, problems));
+                old.forEach((key, bytes) -> compare(state, key.substring(prefix.length()), bytes, newSides, problems));
             }
         }
         localKeys.forEach((key, descriptor) -> {
@@ -141,7 +156,7 @@ public final class ProtobufDescriptorTopicCheck {
         return state.kind() != Kind.STORE || !hasLocalData.test(state.name());
     }
 
-    private static void compare(State state, String entry, byte[] bytes, List<String> problems) {
+    private static void compare(State state, String entry, byte[] bytes, Set<String> newSides, List<String> problems) {
         final var matcher = ENTRY.matcher(entry);
         if (!matcher.matches()) {
             problems.add("the descriptor topic has an entry '" + entry + "' for " + what(state) + " that KSML can not read.");
@@ -167,14 +182,18 @@ public final class ProtobufDescriptorTopicCheck {
         if (result.difference() != null) {
             problems.add(capitalized(what(state)) + " holds " + data + " of " + old.getFullName() + " written with another .proto"
                     + " (descriptor " + id + "), and the local .proto reads them differently: [" + result.difference() + "].");
-        } else if (!result.renamed().isEmpty()) {
+        } else if (!result.renamed().isEmpty() && newSides.contains(side)) {
             log.info("The local .proto gives fields of {} another name than the .proto that wrote its {} (descriptor {}): {}."
                     + " KSML reads them by number, so the data stays the same", what(state), data, id, result.renamed());
         }
     }
 
     private static String what(State state) {
-        return state.kind() == Kind.STORE ? "state store '" + state.name() + "'" : "repartition topic '" + state.topic() + "'";
+        return switch (state.kind()) {
+            case STORE -> "state store '" + state.name() + "'";
+            case BUFFER -> "suppress buffer '" + state.name() + "'";
+            case TOPIC -> "repartition topic '" + state.topic() + "'";
+        };
     }
 
     private static String capitalized(String text) {

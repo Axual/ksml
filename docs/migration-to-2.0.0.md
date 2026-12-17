@@ -326,10 +326,12 @@ The error names the join or the function, the table and the way out.
 KSML now keeps the Protobuf messages of its state stores and internal topics in a new compacted topic
 `<application.id>-ksml-descriptors`, and at startup compares them with the local `.proto` files. A change that would
 read the stored data wrong, such as a field type `int32` that becomes `sint32`, stops KSML with an error that names the
-store and the field. Deploy the previous `.proto` again, or reset the application.
+store and the field. Deploy a `.proto` that reads the data, or reset the application. For a reset of an application
+with a `logging: false` store, also delete the topic `<application.id>-ksml-descriptors`.
 
 KSML creates the topic at the first start with Protobuf state. If topics are created by hand or need ACLs in your
-cluster, create it, or allow the application to create it, before the upgrade. See
+cluster, create it with one partition and `cleanup.policy=compact`, or allow the application to create it, before the
+upgrade. See
 [A changed .proto of stored data](reference/data-and-formats-reference.md#a-changed-proto-of-stored-data).
 
 ### Protobuf registry calls end after 10 seconds

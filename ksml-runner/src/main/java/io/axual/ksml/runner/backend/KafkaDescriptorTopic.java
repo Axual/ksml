@@ -30,6 +30,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.config.TopicConfig;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.TopicExistsException;
@@ -87,7 +88,10 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     @Override
     public void create(String topic) {
         try {
-            if (exists(topic)) return;
+            if (exists(topic)) {
+                warnWhenNotCompacted(topic);
+                return;
+            }
             final var configs = new HashMap<>(settings.configs());
             configs.put(TopicConfig.CLEANUP_POLICY_CONFIG, TopicConfig.CLEANUP_POLICY_COMPACT);
             final var newTopic = new NewTopic(topic, Optional.of(1), settings.replicationFactor()).configs(configs);
@@ -101,6 +105,21 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
             throw failed(CREATE, topic, e);
         } catch (java.util.concurrent.TimeoutException | KafkaException e) {
             throw failed(CREATE, topic, e);
+        }
+    }
+
+    // Without compaction the descriptors expire, and the check then lets every change through
+    private void warnWhenNotCompacted(String topic) throws InterruptedException, java.util.concurrent.TimeoutException {
+        final var resource = new ConfigResource(ConfigResource.Type.TOPIC, topic);
+        try {
+            final var policy = admin().describeConfigs(List.of(resource)).all().get(timeLimit.toMillis(), TimeUnit.MILLISECONDS)
+                    .get(resource).get(TopicConfig.CLEANUP_POLICY_CONFIG);
+            if (policy != null && !policy.value().contains(TopicConfig.CLEANUP_POLICY_COMPACT)) {
+                log.warn("The topic {} has cleanup.policy={}. KSML needs cleanup.policy=compact there, otherwise it loses the"
+                        + " Protobuf descriptors of its state and can not check a changed .proto", topic, policy.value());
+            }
+        } catch (java.util.concurrent.ExecutionException e) {
+            log.debug("Could not read the configs of the topic {}", topic, e);
         }
     }
 

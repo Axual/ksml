@@ -25,6 +25,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.google.protobuf.Descriptors.Descriptor;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
+import io.axual.ksml.data.notation.protobuf.ProtobufDescriptorIds;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.generator.ProtobufInternalTopics.Kind;
 import io.axual.ksml.generator.ProtobufInternalTopics.State;
@@ -154,7 +155,8 @@ class ProtobufDescriptorTopicCheckTest {
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("KSML can not start. State store 'agg-store' holds values of s.Agg written with another .proto (descriptor ")
                 .hasMessageContaining(difference)
-                .hasMessageContaining("Deploy the previous .proto again, or reset the application");
+                .hasMessageContaining("Deploy a .proto that reads this data, such as the last .proto that ran, or reset the application")
+                .hasMessageNotContaining("has no changelog");
         // Nothing new is kept, so the next start with the old .proto works as before
         assertThat(kafka.records).hasSize(1);
     }
@@ -197,6 +199,16 @@ class ProtobufDescriptorTopicCheckTest {
     }
 
     @Test
+    void logsARenamedFieldOnlyAtTheFirstStartWithTheNewName() {
+        upgrade("int32 total = 1;", "int32 sum = 1;");
+        appender.list.clear();
+
+        check(store(agg("int32 sum = 1;")));
+
+        assertThat(appender.list).noneMatch(event -> event.getFormattedMessage().contains("[total -> sum]"));
+    }
+
+    @Test
     void removesTheOldDescriptorsOfAnEmptyStore() {
         check(store(agg("int32 total = 1;")));
 
@@ -204,7 +216,7 @@ class ProtobufDescriptorTopicCheckTest {
 
         assertThat(kafka.records).hasSize(1);
         assertThat(kafka.records.values().iterator().next()).isNotNull();
-        assertThat(appender.list).anyMatch(event -> event.getFormattedMessage().contains("State store 'agg-store' is empty"));
+        assertThat(appender.list).anyMatch(event -> event.getFormattedMessage().contains("State store 'agg-store' is empty, so KSML removes its 1 kept descriptor"));
     }
 
     @Test
@@ -222,9 +234,34 @@ class ProtobufDescriptorTopicCheckTest {
         check(oldStore);
         storesWithData.add("local-store");
 
-        assertThatThrownBy(() -> check(newStore)).hasMessageContaining("State store 'local-store' holds values");
-        storesWithData.clear();
+        assertThatThrownBy(() -> check(newStore)).hasMessageContaining("State store 'local-store' holds values")
+                .hasMessageContaining("State store 'local-store' has no changelog, so for a reset also delete the topic app-ksml-descriptors.");
+    }
+
+    @Test
+    void keepsTheDescriptorsOfAStoreWithoutChangelogWhenThisInstanceHasNoData() {
+        final var oldStore = new State(Kind.STORE, "local-store", null, null, agg("int32 total = 1;"));
+        final var newStore = new State(Kind.STORE, "local-store", null, null, agg("sint32 total = 1;"));
+        check(oldStore);
+
+        // Another instance can have the data, so this one starts without removing the old entry
         assertThatCode(() -> check(newStore)).doesNotThrowAnyException();
+        assertThat(kafka.records).hasSize(2).doesNotContainValue(null);
+        assertThat(appender.list).anyMatch(event -> event.getFormattedMessage().contains("This instance has no local data of state store 'local-store'"));
+
+        storesWithData.add("local-store");
+        assertThatThrownBy(() -> check(newStore)).hasMessageContaining("State store 'local-store' holds values");
+    }
+
+    @Test
+    void checksASuppressBufferByItsChangelog() {
+        final var topic = "app-step-suppress-store-changelog";
+        check(new State(Kind.BUFFER, "step-suppress-store", topic, null, agg("int32 total = 1;")));
+        kafka.topicsWithRecords.add(topic);
+        final var changed = new State(Kind.BUFFER, "step-suppress-store", topic, null, agg("sint32 total = 1;"));
+
+        assertThatThrownBy(() -> check(changed)).hasMessageContaining("Suppress buffer 'step-suppress-store' holds values of s.Agg");
+        assertThat(kafka.records).containsKey("buffer/step-suppress-store/value/" + ProtobufDescriptorIds.toHex(ProtobufDescriptorIds.keep(agg("int32 total = 1;"))));
     }
 
     @Test

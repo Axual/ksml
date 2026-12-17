@@ -719,6 +719,26 @@ class ProtobufInternalTopicsTest {
     }
 
     @Test
+    void listsTheBufferOfASuppressAsStateButNotAsATopic() {
+        final var withSuppress = DEFINITION.replace("      - type: toTable\n",
+                "      - type: toTable\n      - type: suppress\n        until: timeLimit\n        duration: 10s\n");
+        assertThat(withSuppress).contains("type: suppress");
+        run(withSuppress, null, true, (generator, driver) -> {
+            final var buffer = APP_ID + "-test_enrich_orders_suppress-store-changelog";
+            assertThat(driver.producedTopicNames()).contains(buffer);
+            // The buffer keeps more than the record in its changelog, so the runner must not read its first byte
+            assertThat(generator.protobufInternalTopics()).noneMatch(topic -> topic.name().equals(buffer));
+            assertThat(generator.protobufState()).filteredOn(entry -> entry.kind() == Kind.BUFFER).singleElement()
+                    .satisfies(entry -> {
+                        assertThat(entry.name()).isEqualTo("test_enrich_orders_suppress-store");
+                        assertThat(entry.topic()).isEqualTo(buffer);
+                        assertThat(entry.key().getFullName()).isEqualTo("internal.InternalOrderKey");
+                        assertThat(entry.value().getFullName()).isEqualTo("internal.InternalOrder");
+                    });
+        });
+    }
+
+    @Test
     void listsNoTopicsWithoutProtobuf() {
         run(WITHOUT_PROTOBUF, null, true, (generator, driver) -> {
             assertThat(driver.producedTopicNames()).anyMatch(topic -> topic.endsWith("-repartition"));

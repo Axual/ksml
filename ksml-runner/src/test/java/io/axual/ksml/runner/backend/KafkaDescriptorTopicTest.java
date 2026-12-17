@@ -20,9 +20,16 @@ package io.axual.ksml.runner.backend;
  * =========================LICENSE_END==================================
  */
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.axual.ksml.exception.ExecutionException;
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.Config;
+import org.apache.kafka.clients.admin.ConfigEntry;
 import org.apache.kafka.clients.admin.CreateTopicsResult;
+import org.apache.kafka.clients.admin.DescribeConfigsResult;
 import org.apache.kafka.clients.admin.DescribeTopicsResult;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.TopicDescription;
@@ -32,13 +39,17 @@ import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.apache.kafka.common.internals.KafkaFutureImpl;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -66,6 +77,19 @@ class KafkaDescriptorTopicTest {
     private final MockProducer<byte[], byte[]> producer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
     private final KafkaDescriptorTopic topic = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> producer,
             new KafkaDescriptorTopic.TopicSettings(Optional.of((short) 3), Map.of("min.insync.replicas", "2")), Duration.ofMillis(500));
+    private final Logger logger = (Logger) LoggerFactory.getLogger(KafkaDescriptorTopic.class);
+    private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+
+    @BeforeEach
+    void setUp() {
+        appender.start();
+        logger.addAppender(appender);
+    }
+
+    @AfterEach
+    void tearDown() {
+        logger.detachAppender(appender);
+    }
 
     private static <T> KafkaFuture<T> failed(Throwable error) {
         final var future = new KafkaFutureImpl<T>();
@@ -77,6 +101,17 @@ class KafkaDescriptorTopicTest {
         final var describe = mock(DescribeTopicsResult.class);
         when(describe.allTopicNames()).thenReturn(result);
         when(admin.describeTopics(any(Collection.class))).thenReturn(describe);
+    }
+
+    private void givenConfigs(KafkaFuture<Map<ConfigResource, Config>> result) {
+        final var configs = mock(DescribeConfigsResult.class);
+        when(configs.all()).thenReturn(result);
+        when(admin.describeConfigs(any(Collection.class))).thenReturn(configs);
+    }
+
+    private static KafkaFuture<Map<ConfigResource, Config>> cleanupPolicy(String policy) {
+        return KafkaFuture.completedFuture(Map.of(new ConfigResource(ConfigResource.Type.TOPIC, TOPIC),
+                new Config(List.of(new ConfigEntry("cleanup.policy", policy)))));
     }
 
     private ArgumentCaptor<Collection<NewTopic>> givenCreate(KafkaFuture<Void> result) {
@@ -118,10 +153,32 @@ class KafkaDescriptorTopicTest {
     @Test
     void doesNotCreateATopicThatExists() {
         givenDescribe(KafkaFuture.completedFuture(Map.of()));
+        givenConfigs(cleanupPolicy("compact"));
 
         topic.create(TOPIC);
 
         verify(admin, never()).createTopics(any());
+        assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN);
+    }
+
+    @Test
+    void warnsWhenATopicThatExistsIsNotCompacted() {
+        givenDescribe(KafkaFuture.completedFuture(Map.of()));
+        givenConfigs(cleanupPolicy("delete"));
+
+        topic.create(TOPIC);
+
+        assertThat(appender.list).anyMatch(event -> event.getLevel() == Level.WARN
+                && event.getFormattedMessage().contains("cleanup.policy=delete"));
+    }
+
+    @Test
+    void acceptsATopicWhoseConfigsCanNotBeRead() {
+        givenDescribe(KafkaFuture.completedFuture(Map.of()));
+        givenConfigs(failed(new TopicAuthorizationException("no DescribeConfigs")));
+
+        assertThatCode(() -> topic.create(TOPIC)).doesNotThrowAnyException();
+        assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN);
     }
 
     @Test

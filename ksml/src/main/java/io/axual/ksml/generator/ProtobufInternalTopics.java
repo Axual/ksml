@@ -34,6 +34,7 @@ import io.axual.ksml.operation.LeftJoinWithTableOperation;
 import io.axual.ksml.operation.OuterJoinWithStreamOperation;
 import io.axual.ksml.operation.RepartitionOperation;
 import io.axual.ksml.operation.StreamOperation;
+import io.axual.ksml.operation.SuppressOperation;
 import io.axual.ksml.operation.ToTableOperation;
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.StreamWrapper;
@@ -61,15 +62,15 @@ public final class ProtobufInternalTopics {
     public record Topic(String name, boolean protobufKey, boolean protobufValue) {
     }
 
-    /** Whether Protobuf state is kept in a store or in a repartition topic. */
+    /** Whether Protobuf state is kept in a store, in the buffer of a suppress or in a repartition topic. */
     public enum Kind {
-        STORE, TOPIC
+        STORE, BUFFER, TOPIC
     }
 
     /**
      * Protobuf data that KSML keeps between starts: the data of a store, or the records of a repartition topic.
      *
-     * @param kind  a store or a repartition topic
+     * @param kind  a store, a suppress buffer or a repartition topic
      * @param name  the store name, or the topic name without the application id. Both stay the same when a pipeline is added
      * @param topic the full name of its changelog or repartition topic, or null for a store without a changelog
      * @param key   the message of the keys, or null when the keys are not Protobuf
@@ -93,6 +94,8 @@ public final class ProtobufInternalTopics {
     private final Map<String, Repartition> repartitions = new HashMap<>();
     // By store name. A stream join store must have the value type of the join result, but keeps the values of its side
     private final Map<String, Sides> streamJoinStores = new HashMap<>();
+    // By store name. Kafka Streams names the buffer of a suppress "<operation>-store"
+    private final Map<String, Sides> suppressBuffers = new HashMap<>();
 
     /**
      * Keeps the Protobuf sides of the repartition topics that the operation may make. With topology optimization,
@@ -114,6 +117,7 @@ public final class ProtobufInternalTopics {
             default -> null;
         };
         if (repartition != null) repartitions.put(operationName, repartition);
+        if (operation instanceof SuppressOperation) suppressBuffers.put(operationName + "-store", sidesOf(input));
         if (operation instanceof DualStoreOperation join && otherInput != null) {
             if (join.thisJoinStore() != null) streamJoinStores.put(join.thisJoinStore().name(), sidesOf(input));
             if (join.otherJoinStore() != null) streamJoinStores.put(join.otherJoinStore().name(), sidesOf(otherInput));
@@ -123,6 +127,7 @@ public final class ProtobufInternalTopics {
     public void addAll(ProtobufInternalTopics other) {
         repartitions.putAll(other.repartitions);
         streamJoinStores.putAll(other.streamJoinStores);
+        suppressBuffers.putAll(other.suppressBuffers);
     }
 
     /**
@@ -143,14 +148,15 @@ public final class ProtobufInternalTopics {
      * @param state the Protobuf state, see {@link #state}
      */
     public static List<Topic> topicsOf(List<State> state) {
-        return state.stream().filter(entry -> entry.topic() != null)
+        // A suppress buffer keeps more than the record in its changelog
+        return state.stream().filter(entry -> entry.topic() != null && entry.kind() != Kind.BUFFER)
                 .map(entry -> new Topic(entry.topic(), entry.key() != null, entry.value() != null))
                 .toList();
     }
 
     /**
-     * The Protobuf state of the topology: the stores and repartition topics of {@link #topics}, and the persistent
-     * stores without a changelog, which keep their data in local files only.
+     * The Protobuf state of the topology: the stores and repartition topics of {@link #topics}, the buffers of
+     * suppress operations, and the persistent stores without a changelog, which keep their data in local files only.
      *
      * @param internalTopics      the internal topics of the built topology ({@link InternalTopics#of})
      * @param stores              the stores of all definitions, by name
@@ -166,8 +172,9 @@ public final class ProtobufInternalTopics {
             final var shortName = name.substring(prefix.length());
             if (shortName.endsWith(CHANGELOG_SUFFIX)) {
                 final var storeName = shortName.substring(0, shortName.length() - CHANGELOG_SUFFIX.length());
-                final var sides = storeSides(storeName, stores);
-                if (sides != null) add(result, Kind.STORE, storeName, name, sides.key(), sides.value());
+                final var buffer = suppressBuffers.get(storeName);
+                final var sides = buffer != null ? buffer : storeSides(storeName, stores);
+                if (sides != null) add(result, buffer != null ? Kind.BUFFER : Kind.STORE, storeName, name, sides.key(), sides.value());
             } else if (shortName.endsWith(REPARTITION_SUFFIX)) {
                 final var owner = index.ownerOf(shortName);
                 final var repartition = owner != null ? repartitions.get(owner.operation().name()) : null;
