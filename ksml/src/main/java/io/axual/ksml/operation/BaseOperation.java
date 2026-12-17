@@ -629,8 +629,8 @@ public abstract class BaseOperation implements StreamOperation {
             log.info("Join stores '{}' and '{}' set 'logging: false': the shared store of the join has no changelog topic, and Kafka Streams keeps the changelog topics of the join stores",
                     thisStore.name(), otherStore.name());
         } else {
-            if (thisOff) warnJoinStoreLoggingWithoutEffect(thisStore, otherStore, hasSharedStore);
-            if (otherOff) warnJoinStoreLoggingWithoutEffect(otherStore, thisStore, hasSharedStore);
+            if (thisOff) warnJoinStoreLoggingWithoutEffect(thisStore, otherStore, "otherStore", hasSharedStore);
+            if (otherOff) warnJoinStoreLoggingWithoutEffect(otherStore, thisStore, "thisStore", hasSharedStore);
         }
         return !(thisOff && otherOff);
     }
@@ -639,9 +639,9 @@ public abstract class BaseOperation implements StreamOperation {
         return store != null && !store.logging();
     }
 
-    private static void warnJoinStoreLoggingWithoutEffect(WindowStateStoreDefinition store, WindowStateStoreDefinition otherStore, boolean hasSharedStore) {
+    private static void warnJoinStoreLoggingWithoutEffect(WindowStateStoreDefinition store, WindowStateStoreDefinition otherStore, String otherField, boolean hasSharedStore) {
         if (hasSharedStore) {
-            final var other = otherStore != null ? "'" + otherStore.name() + "'" : "a declared otherStore";
+            final var other = otherStore != null ? "'" + otherStore.name() + "'" : "a declared " + otherField;
             log.warn("Join store '{}' sets 'logging: false', which has no effect unless {} sets it too: Kafka Streams always gives join stores a changelog topic, and only then turns off the one of the shared store (see 'For Stream-Stream Joins' in the state store reference)",
                     store.name(), other);
         } else {
