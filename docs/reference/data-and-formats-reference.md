@@ -888,7 +888,7 @@ mapped to logical types yet.
 
 Protobuf is a popular encoding format developed by Google. KSML reads and writes Protobuf records itself, with a
 message from the `.proto` files in the schema directory. In `ksml-runner.yaml`, use a notation entry of type
-`apicurio_protobuf`, see [Notation Configuration](configuration-reference.md#notation-configuration).
+`apicurio_protobuf` (Apicurio registry) or `confluent_protobuf` (Confluent registry), see [Notation Configuration](configuration-reference.md#notation-configuration).
 
 **Syntax:**
 
@@ -1006,7 +1006,8 @@ all keys, or compares whole dicts, should skip the keys that start with `@`:
 fields = {k: v for k, v in value.items() if not k.startswith("@")}
 ```
 
-KSML removes both keys when the dict goes to another message or another format, such as JSON. To keep the unknown
+KSML leaves both keys out when it writes the dict as another message or in another format, such as JSON. The next
+steps of the pipeline still see them, also after a `mapValues` to another type. To keep the unknown
 fields, change the dict that the function got, or copy it with `{**value}`. A new dict, such as
 `{"id": value["id"]}`, does not have them. When a function returns a dict of the same message without the unknown
 fields of its input, KSML logs a warning once, then at most once a minute with a count, and counts the record in
@@ -1033,7 +1034,11 @@ removed or renamed field and a new enum value are fine. A type that KSML can not
 as an `int32`, a field name with another number, or another message name, is a difference.
 
 With `writerSchemaCheck: fail` (the default), KSML logs one error line for a schema id with a difference, and its
-records fail and follow the error handler, which logs each record without a stack trace. With `warn`, KSML logs the difference once and reads the records with the `.proto` of the stream. A schema id
+records fail and follow the error handler, which logs each record without a stack trace. Kafka Streams also logs a
+warning "Skipping record due to deserialization error" with a stack trace for each such record. With `warn`, KSML logs
+the difference once and reads the records with the `.proto` of the stream. A field whose type differs then gets its
+default value, such as `0.0`, and the value that the producer wrote goes to `@unknown`, without an error for each
+record. A schema id
 with new fields is logged once at INFO level and counted in `ksml_protobuf_newer_schemas_total`: restart KSML with the
 new `.proto` to read the new fields.
 
