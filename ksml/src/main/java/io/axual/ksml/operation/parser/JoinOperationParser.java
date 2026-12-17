@@ -102,8 +102,8 @@ public class JoinOperationParser extends BaseJoinOperationParser {
                 valueJoinerField,
                 FieldParsers.durationField(Operations.Join.TIME_DIFFERENCE, "The maximum time difference for a join over two streams on the same key"),
                 FieldParsers.optional(FieldParsers.durationField(Operations.Join.GRACE, "The window grace period (the time to admit out-of-order events after the end of the window)")),
-                storeField(Operations.SOURCE_STORE_ATTRIBUTE, true, "Materialized view of the source stream", StoreType.WINDOW_STORE),
-                storeField(Operations.OTHER_STORE_ATTRIBUTE, true, "Materialized view of the joined stream", StoreType.WINDOW_STORE),
+                storeField(Operations.SOURCE_STORE_ATTRIBUTE, "Materialized view of the source stream", StoreType.WINDOW_STORE),
+                storeField(Operations.OTHER_STORE_ATTRIBUTE, "Materialized view of the joined stream", StoreType.WINDOW_STORE),
                 (name, stream, valueJoiner, timeDifference, grace, thisStore, otherStore, tags) -> new JoinWithStreamOperation(dualStoreOperationConfig(name, tags, thisStore, otherStore), targetOf(stream, StreamDefinition.class, "Join stream not correct, should be a stream"), valueJoiner, timeDifference, grace));
     }
 
@@ -119,7 +119,7 @@ public class JoinOperationParser extends BaseJoinOperationParser {
                 FieldParsers.optional(FieldParsers.durationField(Operations.Join.GRACE, "The window grace period (the time to admit out-of-order events after the end of the window)")),
                 FieldParsers.optional(functionField(Operations.Join.PARTITIONER, "Only with foreignKeyExtractor, ignored in other joins: partitions by the key of the input table", new StreamPartitionerDefinitionParser(false))),
                 FieldParsers.optional(functionField(Operations.Join.OTHER_PARTITIONER, "Only with foreignKeyExtractor, ignored in other joins: partitions by the key of the join table", new StreamPartitionerDefinitionParser(false))),
-                storeField(false, "Materialized view of the joined table (only used for Table-Table joins)", StoreType.KEYVALUE_STORE),
+                storeField("Materialized view of the joined table (only used for Table-Table joins)", StoreType.KEYVALUE_STORE),
                 (name, table, foreignKeyExtractor, valueJoiner, grace, partitioner, otherPartitioner, store, tags) -> new JoinWithTableOperation(storeOperationConfig(name, tags, store), targetOf(table, TableDefinition.class, "Join table not correct, should be a table"), foreignKeyExtractor, valueJoiner, grace, partitioner, otherPartitioner));
     }
 

@@ -116,8 +116,8 @@ application or give it a new `application.id`. Switching back from `HEADERS` to 
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `windowSize` | Duration | No (yes for the stores of a stream-stream join, and when only Python functions use the store) | Window size of the operation, see below | Size of the time window (must match operation's window duration) |
-| `retention` | Duration | No (yes for the stores of a stream-stream join, and when only Python functions use the store) | See below | How long to retain window data (at least windowSize + grace period) |
+| `windowSize` | Duration | No (yes for a declared store of a stream-stream join, and when only Python functions use the store) | Window size of the operation, see below | Size of the time window (must match operation's window duration) |
+| `retention` | Duration | No (yes for a declared store of a stream-stream join, and when only Python functions use the store) | See below | How long to retain window data (at least windowSize + grace period) |
 | `retainDuplicates` | Boolean | No | `false` | Whether to keep duplicate entries in windows |
 
 ### KeyValue Store Specific Parameters
@@ -205,7 +205,7 @@ same rule, so a `name:` on the step names them too:
 | Operation | Stores and internal topics |
 |-----------|----------------------------|
 | `groupBy`, `groupByKey` | Repartition topic `<operation>-repartition` (when needed), or `<store name>-repartition` when the step declares a `store` with a name |
-| `join` / `leftJoin` / `outerJoin` of two streams | Window stores `<operation>_this` and `<operation>_other` when `thisStore` and `otherStore` have no name; shared store `<thisStore>-outer-shared-join-store` or `<thisStore>-left-shared-join-store` |
+| `join` / `leftJoin` / `outerJoin` of two streams | Window stores `<operation>_this` and `<operation>_other` when `thisStore` and `otherStore` have no name. Without `thisStore` and `otherStore`, Kafka Streams names the window stores `<operation>-this-join-store` and `<operation>-other-join-store` (an outer join has `-outer-this-join-store`, and a left or outer join has `-outer-other-join-store`). A missing `otherStore` is named after `thisStore`: `<thisStore>-other-join-store` (`<thisStore>-outer-other-join-store` in a left or outer join). Shared store `<thisStore>-outer-shared-join-store` or `<thisStore>-left-shared-join-store`, or `<operation>-...` without `thisStore` |
 | `join` / `leftJoin` of a stream with a table | Repartition topic `<operation>-repartition` (when needed) |
 | `join` / `leftJoin` of two tables on a foreign key | Result store `<operation>`; subscription store `<operation>-subscription-store`; topics `<operation>-subscription-registration-topic` and `<operation>-subscription-response-topic` |
 | `suppress` | Buffer store `<operation>-store` |
@@ -359,7 +359,9 @@ For stores of KSML 1.x without a name, see
 
 ### With Aggregations
 
-State stores are automatically used by aggregation operations:
+State stores are automatically used by aggregation operations. The `store` of `count`, `reduce` and `aggregate` is
+optional: without it, Kafka Streams builds the store, named after the operation (see
+[How KSML Names Stores](#how-ksml-names-stores)). Add a `store` to set its name, type, caching or logging:
 
 ```yaml
 pipelines:
@@ -486,6 +488,22 @@ pipelines:
 ```
 
 #### For Stream-Stream Joins
+
+`thisStore` and `otherStore` are optional. Without them, Kafka Streams builds the two window stores with the size and
+the retention of the join window, named after the operation (see [How KSML Names Stores](#how-ksml-names-stores)):
+
+```yaml
+pipelines:
+  join_streams:
+    from: stream1
+    via:
+      - type: join
+        stream: stream2
+        timeDifference: 15m
+        grace: 5m
+```
+
+Declare the stores to set their options, such as `persistent`, or to turn off the changelog of the shared store (see below):
 
 ```yaml
 pipelines:

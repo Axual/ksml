@@ -103,6 +103,8 @@ All aggregations require data to be grouped by key first:
 
 Aggregations maintain state in local stores that are fault-tolerant through changelog topics. A changelog is a compacted Kafka topic that records every state change, allowing the state to be rebuilt if an instance fails or restarts. This provides exactly-once processing guarantees and enables automatic state recovery.
 
+The `store` field is optional. Without it, Kafka Streams builds the store, with a window size and retention that match the window, and KSML names it after the operation. Declare a store to set its name, caching or logging, or to read it from Python.
+
 #### Key-Value Stores
 
 Used for regular (non-windowed) aggregations:
@@ -118,7 +120,7 @@ store:
 
 #### Window Stores
 
-Required for windowed aggregations to store time-based state:
+Used for windowed aggregations to store time-based state:
 
 ```yaml
 store:

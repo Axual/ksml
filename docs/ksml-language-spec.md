@@ -67,7 +67,7 @@
       - *string*
       - *object*: Refer to *[#/$defs/MergerDefinitionWithImplicitStoreType](#%24defs/MergerDefinitionWithImplicitStoreType)*.
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
-  - **`store`**: Materialized view of the result aggregation.
+  - **`store`**: *(optional)* Materialized view of the result aggregation.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/KeyValueStateStoreDefinitionWithImplicitKeyAndValueType](#%24defs/KeyValueStateStoreDefinitionWithImplicitKeyAndValueType)*.
@@ -526,7 +526,7 @@
       - *integer*
       - *string*
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
-  - **`otherStore`**: Materialized view of the joined stream.
+  - **`otherStore`**: *(optional)* Materialized view of the joined stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.
@@ -534,7 +534,7 @@
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/StreamDefinitionAsJoinTarget](#%24defs/StreamDefinitionAsJoinTarget)*.
-  - **`thisStore`**: Materialized view of the source stream.
+  - **`thisStore`**: *(optional)* Materialized view of the source stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.
@@ -947,7 +947,7 @@
       - *integer*
       - *string*
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
-  - **`otherStore`**: Materialized view of the leftJoined stream.
+  - **`otherStore`**: *(optional)* Materialized view of the leftJoined stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.
@@ -955,7 +955,7 @@
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/StreamDefinitionAsJoinTarget](#%24defs/StreamDefinitionAsJoinTarget)*.
-  - **`thisStore`**: Materialized view of the source stream.
+  - **`thisStore`**: *(optional)* Materialized view of the source stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.
@@ -1110,7 +1110,7 @@
       - *integer*
       - *string*
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
-  - **`otherStore`**: Materialized view of the outerJoined stream.
+  - **`otherStore`**: *(optional)* Materialized view of the outerJoined stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.
@@ -1118,7 +1118,7 @@
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/StreamDefinitionAsJoinTarget](#%24defs/StreamDefinitionAsJoinTarget)*.
-  - **`thisStore`**: Materialized view of the source stream.
+  - **`thisStore`**: *(optional)* Materialized view of the source stream.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType](#%24defs/WindowStateStoreDefinitionWithImplicitStoreTypeWithImplicitKeyAndValueType)*.

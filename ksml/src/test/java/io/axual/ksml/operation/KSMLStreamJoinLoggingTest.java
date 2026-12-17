@@ -111,6 +111,28 @@ public class KSMLStreamJoinLoggingTest {
     }
 
     @Test
+    @DisplayName("with logging: false on a declared thisStore and no otherStore, the warning asks for a declared otherStore")
+    void loggingOffWithoutOtherStore() throws Exception {
+        final var topology = new AtomicReference<Topology>();
+        final var log = stderrOf(() -> topology.set(buildTopology("pipelines/test-stream-join-logging-this-only.yaml")));
+
+        assertThat(log).contains("Join store 'this_store' sets 'logging: false', which has no effect unless a declared otherStore sets it too");
+        assertThat(changelogsAfterUnmatchedRecords(topology.get())).hasSize(3)
+                .anyMatch(topic -> topic.contains("outer-shared-join"));
+    }
+
+    @Test
+    @DisplayName("with logging: false on a declared otherStore and no thisStore, the warning asks for a declared thisStore")
+    void loggingOffWithoutThisStore() throws Exception {
+        final var topology = new AtomicReference<Topology>();
+        final var log = stderrOf(() -> topology.set(buildTopology("pipelines/test-stream-join-logging-other-only.yaml")));
+
+        assertThat(log).contains("Join store 'other_store' sets 'logging: false', which has no effect unless a declared thisStore sets it too");
+        assertThat(changelogsAfterUnmatchedRecords(topology.get())).hasSize(3)
+                .anyMatch(topic -> topic.contains("outer-shared-join"));
+    }
+
+    @Test
     @DisplayName("with logging: false on one store, the shared store keeps its changelog, and that store gets a warning that names the other store")
     void mixedLoggingKeepsSharedChangelog() throws Exception {
         final var topology = new AtomicReference<Topology>();

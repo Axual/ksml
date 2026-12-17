@@ -28,7 +28,6 @@ import io.axual.ksml.definition.TopicDefinition;
 import io.axual.ksml.definition.TopologyResource;
 import io.axual.ksml.definition.parser.StateStoreDefinitionParser;
 import io.axual.ksml.dsl.KSMLDSL;
-import io.axual.ksml.exception.ParseException;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.generator.TopologyResources;
 import io.axual.ksml.metric.MetricTags;
@@ -161,16 +160,16 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
     }
 
     // The store of an operation with one store. Without a name, it takes the operation name in storeOperationConfig.
-    protected StructsParser<StateStoreDefinition> storeField(boolean required, String doc, StoreType expectedStoreType) {
-        return storeField(KSMLDSL.Operations.STORE_ATTRIBUTE, required, doc, expectedStoreType);
+    protected StructsParser<StateStoreDefinition> storeField(String doc, StoreType expectedStoreType) {
+        return storeField(KSMLDSL.Operations.STORE_ATTRIBUTE, doc, expectedStoreType);
     }
 
     // A store of an operation. Without a name, it is named after the operation in storeOperationConfig or
     // dualStoreOperationConfig.
-    protected StructsParser<StateStoreDefinition> storeField(String childName, boolean required, String doc, StoreType expectedStoreType) {
+    protected StructsParser<StateStoreDefinition> storeField(String childName, String doc, StoreType expectedStoreType) {
         final var stateStoreParser = new StateStoreDefinitionParser(expectedStoreType, false);
         final var resourceParser = new TopologyResourceParser<>("state store", childName, doc, (name, context) -> resources().stateStore(name), stateStoreParser);
-        final var schemas = required ? resourceParser.schemas() : FieldParsers.optional(resourceParser).schemas();
+        final var schemas = FieldParsers.optional(resourceParser).schemas();
         return new StructsParser<>() {
             @Override
             public StateStoreDefinition parse(ParseNode node) {
@@ -181,8 +180,7 @@ public abstract class OperationParser<T extends BaseOperation> extends Definitio
                     // Marked here, named in storeOperationConfig or dualStoreOperationConfig, because the operation name isn't known yet
                     return isInlineWithoutName(node.get(childName)) ? def.withGeneratedName(def.name()) : def;
                 }
-                if (!required) return null;
-                throw new ParseException(node, "Missing \"" + childName + "\": this operation needs a state store");
+                return null;
             }
 
             @Override

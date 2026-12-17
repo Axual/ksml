@@ -40,7 +40,7 @@ public class ToTableOperationParser extends OperationParser<ToTableOperation> {
                 "",
                 "Convert a Stream into a Table",
                 operationNameField(),
-                storeField(false, "Materialized view of the result table", StoreType.KEYVALUE_STORE),
+                storeField("Materialized view of the result table", StoreType.KEYVALUE_STORE),
                 (name, store, tags) -> new ToTableOperation(storeOperationConfig(name, tags, store)));
     }
 }

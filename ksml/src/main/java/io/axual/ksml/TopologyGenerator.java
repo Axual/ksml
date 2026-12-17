@@ -540,7 +540,7 @@ public class TopologyGenerator implements AutoCloseable {
     }
 
     private static void addDualStoreNames(DualStoreOperation operation, Set<String> names) {
-        if (operation.thisStore() != null) names.add(operation.thisStore().name());
-        if (operation.otherStore() != null) names.add(operation.otherStore().name());
+        if (operation.thisJoinStore() != null) names.add(operation.thisJoinStore().name());
+        if (operation.otherJoinStore() != null) names.add(operation.otherJoinStore().name());
     }
 }

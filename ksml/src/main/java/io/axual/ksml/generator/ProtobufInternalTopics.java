@@ -96,8 +96,8 @@ public final class ProtobufInternalTopics {
         };
         if (repartition != null) repartitions.put(operationName, repartition);
         if (operation instanceof DualStoreOperation join && otherInput != null) {
-            if (join.thisStore() != null) streamJoinStores.put(join.thisStore().name(), sidesOf(input));
-            if (join.otherStore() != null) streamJoinStores.put(join.otherStore().name(), sidesOf(otherInput));
+            if (join.thisJoinStore() != null) streamJoinStores.put(join.thisJoinStore().name(), sidesOf(input));
+            if (join.otherJoinStore() != null) streamJoinStores.put(join.otherJoinStore().name(), sidesOf(otherInput));
         }
     }
 

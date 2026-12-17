@@ -74,6 +74,27 @@ class StreamJoinParityTest {
                 .check();
     }
 
+    @Test
+    void c30bStreamStreamJoinAndLeftJoinWithoutStores() {
+        ParityCase.of("C30b", "stream-stream join and leftJoin without KSML stores: Kafka Streams builds the stores")
+                .input("left").input("right").output("out_join").output("out_left").compareChangelogs()
+                .reference(builder -> {
+                    final var left = builder.stream("left", CONSUMED);
+                    final var right = builder.stream("right", CONSUMED);
+                    left.join(right, StreamJoinParityTest::joined, WINDOW, JOINED).to("out_join", PRODUCED);
+                    left.leftJoin(right, StreamJoinParityTest::joined, WINDOW, JOINED).to("out_left", PRODUCED);
+                })
+                .ksml("parity/c30b-stream-join-left-join-without-stores.yaml")
+                .pipe("left", "k1", "{\"v\":1}", 1000)
+                .pipe("right", "k1", "{\"v\":2}", 5000)
+                .pipe("right", "k1", "{\"v\":3}", 12000)
+                .pipe("left", "k2", "{\"v\":4}", 3000)
+                .pipe("left", "k1", "{\"v\":5}", 15000)
+                .pipe("left", "k1", "{\"v\":6}", 2000)
+                .pipe("left", "k9", "{\"v\":9}", 40000)
+                .check();
+    }
+
     private static String streamTableJoined(String key, String order, String customer) {
         final var result = Json.obj();
         if (key == null) result.putNull("key");
