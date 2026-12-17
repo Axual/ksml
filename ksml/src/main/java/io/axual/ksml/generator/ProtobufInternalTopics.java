@@ -20,6 +20,7 @@ package io.axual.ksml.generator;
  * =========================LICENSE_END==================================
  */
 
+import com.google.protobuf.Descriptors.Descriptor;
 import io.axual.ksml.data.notation.protobuf.ProtobufStructSchema;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.definition.StateStoreDefinition;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The internal topics with Protobuf data, and whether their keys or values start with Protobuf bytes. KSML 1.x wrote
@@ -59,11 +61,28 @@ public final class ProtobufInternalTopics {
     public record Topic(String name, boolean protobufKey, boolean protobufValue) {
     }
 
-    // The Protobuf sides of the repartition topics of one operation. The right side is the other stream of a join
-    private record Repartition(boolean key, boolean value, boolean rightKey) {
+    /** Whether Protobuf state is kept in a store or in a repartition topic. */
+    public enum Kind {
+        STORE, TOPIC
     }
 
-    private record Sides(boolean key, boolean value) {
+    /**
+     * Protobuf data that KSML keeps between starts: the data of a store, or the records of a repartition topic.
+     *
+     * @param kind  a store or a repartition topic
+     * @param name  the store name, or the topic name without the application id. Both stay the same when a pipeline is added
+     * @param topic the full name of its changelog or repartition topic, or null for a store without a changelog
+     * @param key   the message of the keys, or null when the keys are not Protobuf
+     * @param value the message of the values, or null when the values are not Protobuf
+     */
+    public record State(Kind kind, String name, String topic, Descriptor key, Descriptor value) {
+    }
+
+    // The Protobuf messages of the repartition topics of one operation. The right side is the other stream of a join
+    private record Repartition(Descriptor key, Descriptor value, Descriptor rightKey) {
+    }
+
+    private record Sides(Descriptor key, Descriptor value) {
     }
 
     private static final String CHANGELOG_SUFFIX = "-changelog";
@@ -86,12 +105,12 @@ public final class ProtobufInternalTopics {
         final var streamInput = input instanceof KStreamWrapper;
         final Repartition repartition = switch (operation) {
             // A table groupBy writes old and new values together, so its values do not start with Protobuf bytes
-            case GroupByOperation _ -> new Repartition(isProtobuf(result.keyType().userType()), streamInput && isProtobuf(result.valueType().userType()), false);
-            case RepartitionOperation _ -> new Repartition(isProtobuf(result.keyType().userType()), isProtobuf(result.valueType().userType()), false);
+            case GroupByOperation _ -> new Repartition(descriptorOf(result.keyType().userType()), streamInput ? descriptorOf(result.valueType().userType()) : null, null);
+            case RepartitionOperation _ -> new Repartition(descriptorOf(result.keyType().userType()), descriptorOf(result.valueType().userType()), null);
             case GroupByKeyOperation _, ToTableOperation _, JoinWithTableOperation _, LeftJoinWithTableOperation _ ->
-                    streamInput ? new Repartition(isProtobuf(input.keyType().userType()), false, false) : null;
+                    streamInput ? new Repartition(descriptorOf(input.keyType().userType()), null, null) : null;
             case JoinWithStreamOperation _, LeftJoinWithStreamOperation _, OuterJoinWithStreamOperation _ ->
-                    new Repartition(isProtobuf(input.keyType().userType()), false, otherInput != null && isProtobuf(otherInput.keyType().userType()));
+                    new Repartition(descriptorOf(input.keyType().userType()), null, otherInput != null ? descriptorOf(otherInput.keyType().userType()) : null);
             default -> null;
         };
         if (repartition != null) repartitions.put(operationName, repartition);
@@ -115,44 +134,73 @@ public final class ProtobufInternalTopics {
      * @param stores         the stores of all definitions, by name
      */
     public List<Topic> topics(List<InternalTopics.Topic> internalTopics, String applicationId, Map<String, StateStoreDefinition> stores, StoreOperationIndex index) {
+        return topicsOf(state(internalTopics, applicationId, stores, index, Set.of()));
+    }
+
+    /**
+     * The internal topics of the Protobuf state that have one.
+     *
+     * @param state the Protobuf state, see {@link #state}
+     */
+    public static List<Topic> topicsOf(List<State> state) {
+        return state.stream().filter(entry -> entry.topic() != null)
+                .map(entry -> new Topic(entry.topic(), entry.key() != null, entry.value() != null))
+                .toList();
+    }
+
+    /**
+     * The Protobuf state of the topology: the stores and repartition topics of {@link #topics}, and the persistent
+     * stores without a changelog, which keep their data in local files only.
+     *
+     * @param internalTopics      the internal topics of the built topology ({@link InternalTopics#of})
+     * @param stores              the stores of all definitions, by name
+     * @param localOnlyStores     the names of the persistent stores without a changelog topic
+     */
+    public List<State> state(List<InternalTopics.Topic> internalTopics, String applicationId, Map<String, StateStoreDefinition> stores,
+                             StoreOperationIndex index, Set<String> localOnlyStores) {
         final var prefix = applicationId + "-";
-        final var result = new ArrayList<Topic>();
+        final var result = new ArrayList<State>();
         for (final var internalTopic : internalTopics) {
             final var name = internalTopic.name();
             if (!name.startsWith(prefix)) continue;
             final var shortName = name.substring(prefix.length());
-            var key = false;
-            var value = false;
             if (shortName.endsWith(CHANGELOG_SUFFIX)) {
                 final var storeName = shortName.substring(0, shortName.length() - CHANGELOG_SUFFIX.length());
-                final var joinStore = streamJoinStores.get(storeName);
-                final var store = stores.get(storeName);
-                if (joinStore != null) {
-                    key = joinStore.key();
-                    value = joinStore.value();
-                } else if (store != null) {
-                    key = isProtobuf(store.keyType());
-                    value = isProtobuf(store.valueType());
-                }
+                final var sides = storeSides(storeName, stores);
+                if (sides != null) add(result, Kind.STORE, storeName, name, sides.key(), sides.value());
             } else if (shortName.endsWith(REPARTITION_SUFFIX)) {
                 final var owner = index.ownerOf(shortName);
                 final var repartition = owner != null ? repartitions.get(owner.operation().name()) : null;
                 if (repartition != null) {
                     final var right = shortName.endsWith(RIGHT_REPARTITION_SUFFIX);
-                    key = right ? repartition.rightKey() : repartition.key();
-                    value = !right && repartition.value();
+                    add(result, Kind.TOPIC, shortName, name, right ? repartition.rightKey() : repartition.key(), right ? null : repartition.value());
                 }
             }
-            if (key || value) result.add(new Topic(name, key, value));
+        }
+        for (final var storeName : localOnlyStores) {
+            final var sides = storeSides(storeName, stores);
+            if (sides != null) add(result, Kind.STORE, storeName, null, sides.key(), sides.value());
         }
         return List.copyOf(result);
     }
 
-    private static Sides sidesOf(StreamWrapper stream) {
-        return new Sides(isProtobuf(stream.keyType().userType()), isProtobuf(stream.valueType().userType()));
+    private Sides storeSides(String storeName, Map<String, StateStoreDefinition> stores) {
+        final var joinStore = streamJoinStores.get(storeName);
+        if (joinStore != null) return joinStore;
+        final var store = stores.get(storeName);
+        return store != null ? new Sides(descriptorOf(store.keyType()), descriptorOf(store.valueType())) : null;
     }
 
-    private static boolean isProtobuf(UserType type) {
-        return type != null && type.dataType() instanceof StructType struct && struct.schema() instanceof ProtobufStructSchema;
+    private static void add(List<State> result, Kind kind, String name, String topic, Descriptor key, Descriptor value) {
+        if (key != null || value != null) result.add(new State(kind, name, topic, key, value));
+    }
+
+    private static Sides sidesOf(StreamWrapper stream) {
+        return new Sides(descriptorOf(stream.keyType().userType()), descriptorOf(stream.valueType().userType()));
+    }
+
+    private static Descriptor descriptorOf(UserType type) {
+        return type != null && type.dataType() instanceof StructType struct && struct.schema() instanceof ProtobufStructSchema schema
+                ? schema.descriptor() : null;
     }
 }

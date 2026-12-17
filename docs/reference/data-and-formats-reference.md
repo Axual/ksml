@@ -1043,6 +1043,47 @@ the check with `warn`, and tries again after 5 minutes. Records with a Confluent
 read without the check. A producer's schema that KSML can not parse is logged once with a warning, and its records are
 read with the `.proto` of the stream.
 
+#### A changed .proto of stored data
+
+KSML keeps Protobuf data in its state stores and internal topics (changelog and repartition topics). When you change
+the `.proto` of such data, KSML reads the old data with the new `.proto`. So KSML keeps each key and value message that
+it used for a store or internal topic in the compacted topic `<application.id>-ksml-descriptors`, and at startup,
+before Kafka Streams starts, it compares the local messages with the kept ones. It uses the rules of
+[the writer schema check](#the-writer-schema-check):
+
+- A new field, a removed field, a new enum value and a type that KSML reads exactly, such as an `int32` field that
+  becomes `int64`, are fine.
+- A field with a new name and the same number is fine. KSML logs it once at INFO level.
+- Any other change stops KSML, for example `int32` to `sint32`, `int64` to `int32`, a field name with another
+  number, an enum value with another number, or another message name. The error names the store or topic, the message
+  and the field, and the two ways out:
+
+```text
+KSML can not start. State store 'agg-store' holds values of s.Agg written with another .proto (descriptor
+1ef0b4ab99bcca55), and the local .proto reads them differently: [message s.Agg, field 'total': ...]. Deploy the
+previous .proto again, or reset the application (the Kafka Streams application reset tool, and delete the local state)
+to start with empty state.
+```
+
+KSML creates the topic with one partition, `cleanup.policy=compact`, and the `replication.factor` and `topic.*`
+settings of the Kafka Streams configuration. Its name starts with the application id, like the other internal topics,
+so the rights for those also cover it. If topics are created by hand in your cluster, create it before the first
+start. When KSML can not create, read or write the topic, it stops.
+
+After a reset with the Kafka Streams reset tool, the changelog and repartition topics are empty or gone and the local
+state is deleted, so KSML finds the stores and topics empty. It then removes the kept messages of that store or topic
+and starts. A store with `logging: false` has no changelog topic, so KSML looks at its local files to see whether it
+is empty.
+
+The check does not cover:
+
+- A field number that is used again for another field of the same type. By its bytes it is a renamed field, so KSML
+  reads the old data as the new field.
+- A table whose store uses its own topic as changelog, and a global table: they keep the bytes of the producer, and
+  the writer schema check covers them.
+- A rolling deploy: while instances with the old and the new `.proto` run at the same time, both write to the same
+  stores.
+
 #### Fields that the message does not have
 
 When KSML writes a Protobuf record, the data can have fields that the message does not have, for example a Python

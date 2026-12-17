@@ -136,4 +136,30 @@ class ProtobufWriterSchemaCompareTest {
     void stopsAtRecursiveMessages() {
         assertThat(compare("Order parent = 1;", "Order parent = 1;").difference()).isNull();
     }
+
+    @Test
+    void comparesStoredDataWithTheWordsOfTheOldProto() {
+        final var result = ProtobufWriterSchemaCompare.compareStored(order("proto3", "int32 total = 1;"), order("proto3", "sint32 total = 1;"));
+
+        assertThat(result.difference()).contains("field 'total'").contains("the old .proto").doesNotContain("producer");
+    }
+
+    @Test
+    void listsTheRenamedFields() {
+        final var result = ProtobufWriterSchemaCompare.compareStored(
+                order("proto3", "message In { string a = 1; } In in = 1; string id = 2;"),
+                order("proto3", "message In { string b = 1; } In in = 1; string key = 2;"));
+
+        assertThat(result.difference()).isNull();
+        assertThat(result.renamed()).containsExactlyInAnyOrder("in.a -> in.b", "id -> key");
+    }
+
+    @Test
+    void failsOnAnotherStoredMessageName() {
+        final var other = ProtoFileParser.parse(Map.of("o.proto", "syntax = \"proto3\"; package pp.other; message Order { string id = 1; }"), "o.proto")
+                .findMessageTypeByName("Order");
+
+        assertThat(ProtobufWriterSchemaCompare.compareStored(other, order("proto3", "string id = 1;")).difference())
+                .isEqualTo("the old .proto has message pp.other.Order and the local .proto has message pp.compare.Order");
+    }
 }

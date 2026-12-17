@@ -25,8 +25,10 @@ import com.google.protobuf.Descriptors.EnumDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor.Type;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,9 +57,12 @@ public final class ProtobufWriterSchemaCompare {
      *
      * @param difference the first difference in words, or null when the writer's schema is safe to read
      * @param newFields  whether the writer's schema has fields that the local schema does not have
+     * @param renamed    the fields whose number has another name in the local schema, as {@code old -> new}
      */
-    public record Result(String difference, boolean newFields) {
+    public record Result(String difference, boolean newFields, List<String> renamed) {
     }
+
+    private static final String PRODUCER = "the producer";
 
     private ProtobufWriterSchemaCompare() {
     }
@@ -71,16 +76,41 @@ public final class ProtobufWriterSchemaCompare {
      */
     public static Result compare(Descriptor writer, Descriptor local) {
         if (!writer.getFullName().equals(local.getFullName())) {
-            return new Result("the producer wrote message " + writer.getFullName() + ", but the stream reads message " + local.getFullName(), false);
+            return new Result("the producer wrote message " + writer.getFullName() + ", but the stream reads message " + local.getFullName(), false, List.of());
         }
-        final var walk = new Walk();
+        return walk(writer, local, PRODUCER);
+    }
+
+    /**
+     * Compares the message that KSML wrote to a store or an internal topic before with the local message. The rules
+     * are those of {@link #compare}, and the words name the old {@code .proto} in place of the producer.
+     *
+     * @param stored the message of the descriptor that KSML kept for the store or topic
+     * @param local  the message that KSML reads with now
+     * @return the result
+     */
+    public static Result compareStored(Descriptor stored, Descriptor local) {
+        if (!stored.getFullName().equals(local.getFullName())) {
+            return new Result("the old .proto has message " + stored.getFullName() + " and the local .proto has message " + local.getFullName(), false, List.of());
+        }
+        return walk(stored, local, "the old .proto");
+    }
+
+    private static Result walk(Descriptor writer, Descriptor local, String writerName) {
+        final var walk = new Walk(writerName);
         final var difference = walk.message(writer, local, "");
-        return new Result(difference != null ? "message " + local.getFullName() + ", " + difference : null, walk.newFields);
+        return new Result(difference != null ? "message " + local.getFullName() + ", " + difference : null, walk.newFields, List.copyOf(walk.renamed));
     }
 
     private static final class Walk {
         private final Set<String> seen = new HashSet<>();
+        private final List<String> renamed = new ArrayList<>();
+        private final String writerName;
         private boolean newFields;
+
+        private Walk(String writerName) {
+            this.writerName = writerName;
+        }
 
         private String message(Descriptor writer, Descriptor local, String path) {
             if (!seen.add(writer.getFullName() + "/" + local.getFullName())) return null;
@@ -88,7 +118,7 @@ public final class ProtobufWriterSchemaCompare {
             for (final var writerField : writer.getFields()) {
                 final var named = local.findFieldByName(writerField.getName());
                 if (named != null && named.getNumber() != writerField.getNumber()) {
-                    return FIELD + path + writerField.getName() + "': the producer has number " + writerField.getNumber()
+                    return FIELD + path + writerField.getName() + "': " + writerName + " has number " + writerField.getNumber()
                             + " and the local schema has number " + named.getNumber();
                 }
                 final var localField = local.findFieldByNumber(writerField.getNumber());
@@ -96,13 +126,16 @@ public final class ProtobufWriterSchemaCompare {
                     newFields = true;
                     continue;
                 }
+                if (!localField.getName().equals(writerField.getName())) {
+                    renamed.add(path + writerField.getName() + " -> " + path + localField.getName());
+                }
                 final var oneof = localField.getRealContainingOneof();
                 if (oneof != null) {
                     final var other = localOneofs.putIfAbsent(oneof.getName(), writerField);
                     if (other != null && (writerField.getRealContainingOneof() == null
                             || other.getRealContainingOneof() != writerField.getRealContainingOneof())) {
                         return "fields '" + path + other.getName() + "' and '" + path + writerField.getName()
-                                + "' of the producer are both in the local oneof '" + path + oneof.getName() + "'";
+                                + "' of " + writerName + " are both in the local oneof '" + path + oneof.getName() + "'";
                     }
                 }
                 final var difference = field(writerField, localField, path + localField.getName());
@@ -116,10 +149,10 @@ public final class ProtobufWriterSchemaCompare {
                 return typeText(name, writer, local);
             }
             if (!writer.isRepeated() && !local.isRepeated() && writer.hasPresence() && !local.hasPresence()) {
-                return FIELD + name + "': the producer's field has presence and the local field has none";
+                return FIELD + name + "': " + writerName + "'s field has presence and the local field has none";
             }
             if (!writer.isMapField() && local.isMapField() && writer.isRepeated()) {
-                return FIELD + name + "': the producer has a repeated " + writer.getMessageType().getFullName()
+                return FIELD + name + "': " + writerName + " has a repeated " + writer.getMessageType().getFullName()
                         + " and the local schema has a map";
             }
             if (writer.isMapField() && local.isMapField()) {
@@ -142,12 +175,12 @@ public final class ProtobufWriterSchemaCompare {
             return SAFE.getOrDefault(writerType, Set.of()).contains(localType) ? null : typeText(name, writer, local);
         }
 
-        private static String enumValues(EnumDescriptor writer, EnumDescriptor local, String name) {
+        private String enumValues(EnumDescriptor writer, EnumDescriptor local, String name) {
             for (final var value : writer.getValues()) {
                 final var named = local.findValueByName(value.getName());
                 if (named != null && named.getNumber() != value.getNumber()) {
                     return FIELD + name + "': enum value " + value.getName() + " has number " + value.getNumber()
-                            + " in the producer's schema and " + named.getNumber() + " in the local schema";
+                            + " in " + writerName + "'s schema and " + named.getNumber() + " in the local schema";
                 }
             }
             return null;
@@ -157,8 +190,8 @@ public final class ProtobufWriterSchemaCompare {
             return type == Type.MESSAGE || type == Type.GROUP;
         }
 
-        private static String typeText(String name, FieldDescriptor writer, FieldDescriptor local) {
-            return FIELD + name + "': the producer's type " + typeName(writer) + " can not be read exactly as the local type " + typeName(local);
+        private String typeText(String name, FieldDescriptor writer, FieldDescriptor local) {
+            return FIELD + name + "': " + writerName + "'s type " + typeName(writer) + " can not be read exactly as the local type " + typeName(local);
         }
 
         private static String typeName(FieldDescriptor field) {

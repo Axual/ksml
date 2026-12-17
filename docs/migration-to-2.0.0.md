@@ -44,7 +44,7 @@ Before you upgrade, check each item below:
 * Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`.
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
 * Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds 1.x state of a store that the definition no longer uses, in the local `storageDirectory` or in a changelog topic, also with an empty `storageDirectory`, for example on a new pod. To start without that state on purpose, set `ksml.allowUnusedKsml1State: true`. On every start, KSML warns about the internal topics of the application that no step uses, such as the 1.x repartition topics. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
-* If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names).
+* If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names). An application with Protobuf state also needs the topic `<application.id>-ksml-descriptors`. See [KSML checks a changed .proto of Protobuf state at startup](#ksml-checks-a-changed-proto-of-protobuf-state-at-startup).
 * If a step writes its internal topics with a schema registry notation and the application can't register schemas (auto-register is off), register the subjects of the new and renamed internal topics before the upgrade: the subject follows the topic name. See [Other effects of the new names](#other-effects-of-the-new-names).
 * Add `store: {type: keyValue}` to a `toTable` or foreign-key join whose table a later step reads, other than the next step, for example a join in another pipeline through `as:`, or KSML stops. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 * Give a `name:` to the stateful steps of a pipeline that has more than one of the same type, such as two `count` steps, and to the stateful steps in a branch, or KSML stops. See [More than one step of the same type without a name](#more-than-one-step-of-the-same-type-without-a-name).
@@ -320,6 +320,17 @@ Breaking change. The Protobuf key bytes that KSML writes never equal the bytes t
 * A Python function that reads the store of such a table or global table, because `get()` can return `None` for a key that is in the table. The way out is the same as for the join.
 
 The error names the join or the function, the table and the way out.
+
+### KSML checks a changed .proto of Protobuf state at startup
+
+KSML now keeps the Protobuf messages of its state stores and internal topics in a new compacted topic
+`<application.id>-ksml-descriptors`, and at startup compares them with the local `.proto` files. A change that would
+read the stored data wrong, such as a field type `int32` that becomes `sint32`, stops KSML with an error that names the
+store and the field. Deploy the previous `.proto` again, or reset the application.
+
+KSML creates the topic at the first start with Protobuf state. If topics are created by hand or need ACLs in your
+cluster, create it, or allow the application to create it, before the upgrade. See
+[A changed .proto of stored data](reference/data-and-formats-reference.md#a-changed-proto-of-stored-data).
 
 ### Protobuf registry calls end after 10 seconds
 
