@@ -126,6 +126,9 @@ public class NativeDataObjectMapper implements DataObjectMapper<Object> {
         if (value instanceof Float val) return convertFloatToDataObject(val, expected);
         if (value instanceof byte[] val) return convertByteArrayToDataObject(val, expected);
         if (value instanceof CharSequence val) return new DataString(val.toString());
+        if (value instanceof Tuple<?> val && expected instanceof TupleType expectedTuple
+                && expectedTuple.subTypeCount() == val.elements().size())
+            return convertTupleToDataTuple(val, expectedTuple);
         if (value instanceof Tuple<?> val) return convertTupleToDataTuple(val);
         if (value instanceof List<?> val) return convertListToDataObject(val, expected);
         if (value instanceof Map<?, ?> val) return convertMapToDataObject(val, expected);
