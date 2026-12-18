@@ -40,6 +40,7 @@ functions:
       }
       
       return alert
+    resultType: json
 
 pipelines:
   alert_generation:
