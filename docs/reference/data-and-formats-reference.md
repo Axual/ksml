@@ -1076,8 +1076,9 @@ KSML creates the topic with one partition, `cleanup.policy=compact`, and the `re
 settings of the Kafka Streams configuration. Its name starts with the application id, like the other internal topics,
 so the rights for those also cover it. If topics are created by hand in your cluster, create it before the first
 start, with one partition and `cleanup.policy=compact`. Without compaction the kept messages expire and the check
-stops working, so KSML logs a warning when the topic has another `cleanup.policy`. When KSML can not create, read or
-write the topic, it stops.
+stops working, so KSML logs a warning when the topic has another `cleanup.policy`. KSML skips this warning when it can
+not read the topic settings, for example with Axual topic name resolving. When KSML can not create, read or write the
+topic, it stops.
 
 After a reset with the Kafka Streams reset tool, the changelog and repartition topics are empty or gone and the local
 state is deleted, so KSML finds the stores and topics empty. It then removes the kept messages of that store or topic
