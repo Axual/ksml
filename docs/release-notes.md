@@ -4,7 +4,7 @@
 
 * [Release Notes](#release-notes)
     * [Releases](#releases)
-        * [1.4.1 (unreleased)](#141-unreleased)
+        * [1.4.1 (2026-12-18)](#141-2026-12-18)
         * [1.4.0 (2026-12-14)](#140-2026-12-14)
         * [1.3.2 (2026-09-21)](#132-2026-09-21)
         * [1.3.1 (2026-09-11)](#131-2026-09-11)
@@ -33,7 +33,7 @@
         * [0.0.2 (2021-06-28)](#002-2021-06-28)
         * [0.0.1 (2021-04-30)](#001-2021-04-30)
 
-## 1.4.1 (unreleased)
+## 1.4.1 (2026-12-18)
 
 * Fixed `repartition` without `numberOfPartitions` and `partitioner`. It did not pass the serdes of the stream, so Kafka Streams failed at startup with "Please specify a key serde" unless the runner set default serdes. The repartition topic keeps its generated name, so state is kept on upgrade.
 * Fixed `toTable` without a `store` after a key change, for example after `selectKey`. It did not pass the serdes of the stream, so Kafka Streams failed at startup with "Please specify a key serde" unless the runner set default serdes. The names of the state store and the repartition topic stay the same, so state is kept on upgrade.
@@ -41,7 +41,7 @@
 * Fixed: before KSML writes a record to an output topic with `to` or `toTopicNameExtractor`, or the records of a stream to a repartition topic or a state store, it now removes the schema id headers that Kafka Streams copied from the input record: `__key_schema_id`, `__value_schema_id` and all `apicurio.key.*`, `apicurio.value.*` and `apicurio.protobuf.type*` headers, plus the header names that a notation renames with `apicurio.registry.headers.*.name`. Before, a reader that looks at these headers first could read the record with the schema of the input record, and fail or read wrong data. Other headers, such as `traceparent`, stay, and so do the headers of a key or value that is written as `bytes`. See [Schema id headers of the input are not written](reference/data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written).
 * Fixed the labels of the `ksml_app` Prometheus metric in the built-in Prometheus configuration. The `name`, `version` and `build_time` labels had extra quotes in their values, and `build_time` also ended with `><`. The values are now clean. The label names stay the same. The Helm chart had the same problem in its own copy of the rules (`prometheus.config`). The chart now uses the same rules as the built-in configuration.
 * Fixed: a `cogroup` with `windowBySession` and then `aggregate` with a `merger` stopped KSML at startup with "Merger is expected to take at least 3 parameters". KSML now passes the key and value types to the merger check, as it already did for `aggregate` on a session-windowed grouped stream.
-* Updated the `ubi9/ubi-minimal` base image to 1796753607.
+* Updated the `ubi9/ubi-minimal` base image to 1797316105.
 * Updated dependencies to their latest patch versions: Kafka 4.3.2, Confluent 8.3.3, Apicurio Registry 3.3.6, Avro 1.12.2, Jersey 4.0.3, Dropwizard Metrics 4.2.40, XmlSchema 2.3.3 and org.json 20261213.
 
 ## 1.4.0 (2026-12-14)
