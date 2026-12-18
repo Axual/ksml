@@ -79,7 +79,7 @@ public class TopologyGenerator {
                     definition.version() != null ? definition.version() : UNDEFINED,
                     definition.namespace() != null ? definition.namespace() : UNDEFINED);
 
-            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig);
+            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, mergesRepartitionTopics());
             generate(definition, context);
             stores.putAll(definition.stateStores());
         });
@@ -213,5 +213,12 @@ public class TopologyGenerator {
                 throw new TopologyException("Error in topology \"" + name + "\": " + e.getMessage(), e);
             }
         });
+    }
+
+    // Only this optimization moves steps behind a repartition topic. Parsed as Kafka Streams does when it builds the
+    // topology
+    private boolean mergesRepartitionTopics() {
+        final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
+        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.MERGE_REPARTITION_TOPICS);
     }
 }

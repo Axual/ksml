@@ -67,6 +67,10 @@ public class TopologyBuildContext {
     private final StreamsBuilder builder;
     private final TopologyResources resources;
     private final PythonContext pythonContext;
+    // Whether topology.optimization includes merge.repartition.topics, which moves the steps between a key change and
+    // its repartition topic behind the topic. Key operations then remove the schema id headers before the key change
+    @Getter
+    private final boolean mergesRepartitionTopics;
     @Getter
     private final DataObjectConverter converter = new DataObjectConverter();
 
@@ -81,9 +85,17 @@ public class TopologyBuildContext {
     public TopologyBuildContext(StreamsBuilder builder,
                                 TopologyResources resources,
                                 PythonContextConfig pcConfig) {
+        this(builder, resources, pcConfig, false);
+    }
+
+    public TopologyBuildContext(StreamsBuilder builder,
+                                TopologyResources resources,
+                                PythonContextConfig pcConfig,
+                                boolean mergesRepartitionTopics) {
         this.builder = builder;
         this.resources = resources;
         this.pythonContext = new PythonContext(pcConfig);
+        this.mergesRepartitionTopics = mergesRepartitionTopics;
     }
 
     public String namespace() {

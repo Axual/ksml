@@ -20,6 +20,7 @@ package io.axual.ksml.testutil;
  * =========================LICENSE_END==================================
  */
 
+import org.apache.kafka.streams.StreamsConfig;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.ElementType;
@@ -49,5 +50,8 @@ public @interface KSMLTest {
 
     /** Optional boolean to allow KSML host file access; default false. */
     boolean allowHostFileAccess() default false;
+
+    /** Optional topology.optimization to build the topology with, for example StreamsConfig.OPTIMIZE; default StreamsConfig.NO_OPTIMIZATION. */
+    String topologyOptimization() default StreamsConfig.NO_OPTIMIZATION;
 
 }

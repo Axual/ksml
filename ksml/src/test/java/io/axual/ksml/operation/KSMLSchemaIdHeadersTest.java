@@ -36,8 +36,10 @@ import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.apache.kafka.common.serialization.LongDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
@@ -172,6 +174,41 @@ class KSMLSchemaIdHeadersTest {
         final var output = groupedOutput.readRecord();
         assertThat(output.key()).isEqualTo("sensor1-grouped");
         assertThat(output.value()).isNotEmpty();
+    }
+
+    @KSMLTest(topology = "pipelines/test-schema-id-headers-key-change.yaml", schemaDirectory = "schemas")
+    void repartitionTopicAfterKeyChangeGetsNoCopiedSchemaIdHeaders() {
+        checkRepartitionTopicsAfterKeyChange();
+    }
+
+    @KSMLTest(topology = "pipelines/test-schema-id-headers-key-change.yaml", schemaDirectory = "schemas", topologyOptimization = StreamsConfig.OPTIMIZE)
+    void repartitionTopicAfterKeyChangeGetsNoCopiedSchemaIdHeadersWithOptimization() {
+        // The optimizer moves the header step of groupByKey behind the repartition topic, but not the one before
+        // the key change
+        checkRepartitionTopicsAfterKeyChange();
+    }
+
+    // One record through selectKey, transformKey with a store, map, flatMap, convertKey, convertKeyValue and
+    // toStream with a mapper, each followed by a groupByKey
+    private void checkRepartitionTopicsAfterKeyChange() {
+        events.pipeInput(new TestRecord<>("sensor1", "42", inputHeaders()));
+        driver.createInputTopic("eventsTable", new StringSerializer(), new StringSerializer())
+                .pipeInput(new TestRecord<>("sensor1", "42", inputHeaders()));
+
+        final var repartitionTopics = driver.producedTopicNames().stream().filter(topic -> topic.endsWith("-repartition")).toList();
+        assertThat(repartitionTopics).hasSize(7);
+        for (final var topic : repartitionTopics) {
+            final var records = driver.createOutputTopic(topic, new ByteArrayDeserializer(), new ByteArrayDeserializer()).readRecordsToList();
+            assertThat(records).as(topic).hasSize(1);
+            assertThat(names(records.getFirst().headers())).as(topic).containsExactly("traceparent", "user-header");
+        }
+
+        // A copied __value_schema_id would make the reader after the repartition topic fail
+        final var groupedOutput = driver.createOutputTopic("groupedOutput", new StringDeserializer(), new ByteArrayDeserializer());
+        assertThat(groupedOutput.readKeyValuesToMap()).containsOnlyKeys("sensor1-selectKey", "sensor1-transformKey",
+                "sensor1-map", "sensor1-flatMap", "sensor1");
+        final var countOutput = driver.createOutputTopic("countOutput", new StringDeserializer(), new LongDeserializer());
+        assertThat(countOutput.readKeyValuesToMap()).containsExactly(Map.entry("sensor1-toStream", 1L));
     }
 
     private static Headers inputHeaders() {
