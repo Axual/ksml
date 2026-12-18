@@ -24,6 +24,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.axual.ksml.client.exception.NotSupportedException;
 import io.axual.ksml.exception.ExecutionException;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.Config;
@@ -179,6 +180,23 @@ class KafkaDescriptorTopicTest {
 
         assertThatCode(() -> topic.create(TOPIC)).doesNotThrowAnyException();
         assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN);
+    }
+
+    @Test
+    void acceptsAnAdminThatCanNotReadConfigs() {
+        givenDescribe(KafkaFuture.completedFuture(Map.of()));
+        when(admin.describeConfigs(any(Collection.class))).thenThrow(new NotSupportedException("ResolvingAdmin does not support describeConfigs"));
+
+        assertThatCode(() -> topic.create(TOPIC)).doesNotThrowAnyException();
+        verify(admin, never()).createTopics(any());
+    }
+
+    @Test
+    void acceptsATopicWhoseConfigsAreNotReadInTime() {
+        givenDescribe(KafkaFuture.completedFuture(Map.of()));
+        givenConfigs(new KafkaFutureImpl<>());
+
+        assertThatCode(() -> topic.create(TOPIC)).doesNotThrowAnyException();
     }
 
     @Test
