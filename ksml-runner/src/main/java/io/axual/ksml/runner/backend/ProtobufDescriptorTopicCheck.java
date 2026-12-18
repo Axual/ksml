@@ -104,7 +104,7 @@ public final class ProtobufDescriptorTopicCheck {
             final var localOnly = new ArrayList<String>();
             for (final var entry : state) {
                 final var before = problems.size();
-                check(entry, stored, kafka, hasLocalData, writes, problems);
+                check(entry, stored, kafka, topic, hasLocalData, writes, problems);
                 if (problems.size() > before && entry.topic() == null) localOnly.add("'" + entry.name() + "'");
             }
             if (!problems.isEmpty()) {
@@ -118,7 +118,7 @@ public final class ProtobufDescriptorTopicCheck {
         }
     }
 
-    private static void check(State state, Map<String, byte[]> stored, DescriptorTopic kafka, Predicate<String> hasLocalData,
+    private static void check(State state, Map<String, byte[]> stored, DescriptorTopic kafka, String topic, Predicate<String> hasLocalData,
                               Map<String, byte[]> writes, List<String> problems) {
         final var prefix = state.kind().name().toLowerCase(Locale.ROOT) + "/" + state.name() + "/";
         final var sides = new ArrayList<Side>();
@@ -137,8 +137,15 @@ public final class ProtobufDescriptorTopicCheck {
         });
         if (!old.isEmpty()) {
             if (state.kind() == Kind.STORE && state.topic() == null && !hasLocalData.test(state.name())) {
-                // Another instance can have the data, so the entries stay
-                log.info("This instance has no local data of {}, so KSML does not check it", what(state));
+                // Another instance can have the data, so the entries stay and only a warning is given
+                final var later = new ArrayList<String>();
+                old.forEach((key, bytes) -> compare(state, key.substring(prefix.length()), bytes, newSides, later));
+                if (later.isEmpty()) {
+                    log.info("This instance has no local data of {}, so KSML does not check it", what(state));
+                } else {
+                    log.warn("This instance has no local data of {}, so it starts. An instance with local data of it will stop: {}"
+                            + " After a reset, also delete the topic {}", what(state), String.join(" ", later), topic);
+                }
             } else if (isEmpty(state, kafka, hasLocalData)) {
                 log.info("{} is empty, so KSML removes its {} kept {}", capitalized(what(state)), old.size(), old.size() == 1 ? "descriptor" : "descriptors");
                 old.keySet().forEach(key -> writes.put(key, null));

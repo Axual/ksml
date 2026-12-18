@@ -1082,7 +1082,8 @@ write the topic, it stops.
 After a reset with the Kafka Streams reset tool, the changelog and repartition topics are empty or gone and the local
 state is deleted, so KSML finds the stores and topics empty. It then removes the kept messages of that store or topic
 and starts. A store with `logging: false` has no changelog topic, so KSML checks it only on an instance that has its
-local files. Another instance can still have the data, so KSML never removes the kept messages of such a store. For a
+local files. An instance without them starts, and logs a warning when the change would stop an instance that has
+them. Another instance can still have the data, so KSML never removes the kept messages of such a store. For a
 reset of an application with such a store, also delete the topic `<application.id>-ksml-descriptors`: the reset tool
 keeps it, and KSML creates it again at the next start.
 

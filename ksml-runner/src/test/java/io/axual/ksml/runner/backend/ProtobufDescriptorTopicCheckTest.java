@@ -20,6 +20,7 @@ package io.axual.ksml.runner.backend;
  * =========================LICENSE_END==================================
  */
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -247,10 +248,22 @@ class ProtobufDescriptorTopicCheckTest {
         // Another instance can have the data, so this one starts without removing the old entry
         assertThatCode(() -> check(newStore)).doesNotThrowAnyException();
         assertThat(kafka.records).hasSize(2).doesNotContainValue(null);
-        assertThat(appender.list).anyMatch(event -> event.getFormattedMessage().contains("This instance has no local data of state store 'local-store'"));
+        assertThat(appender.list).anyMatch(event -> event.getLevel() == Level.WARN
+                && event.getFormattedMessage().contains("This instance has no local data of state store 'local-store', so it starts. An instance with local data of it will stop")
+                && event.getFormattedMessage().contains("sint32")
+                && event.getFormattedMessage().contains("also delete the topic " + APP + "-ksml-descriptors"));
 
         storesWithData.add("local-store");
         assertThatThrownBy(() -> check(newStore)).hasMessageContaining("State store 'local-store' holds values");
+    }
+
+    @Test
+    void logsOnlyInfoForAStoreWithoutChangelogWhenThisInstanceHasNoDataAndTheChangeIsSafe() {
+        check(new State(Kind.STORE, "local-store", null, null, agg("int32 total = 1;")));
+
+        check(new State(Kind.STORE, "local-store", null, null, agg("int32 total = 1; string note = 2;")));
+        assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN)
+                .anyMatch(event -> event.getFormattedMessage().contains("This instance has no local data of state store 'local-store', so KSML does not check it"));
     }
 
     @Test

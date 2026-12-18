@@ -366,18 +366,28 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     static ProtobufDescriptorTopicCheck.DescriptorTopic createDescriptorTopic(StreamsConfig streamsConfig) {
         final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-descriptor-check";
         final var supplier = streamsConfig.getKafkaClientSupplier();
+        return new KafkaDescriptorTopic(
+                () -> supplier.getAdmin(streamsConfig.getAdminConfigs(clientId)),
+                () -> supplier.getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId)),
+                () -> supplier.getProducer(streamsConfig.getProducerConfigs(clientId)),
+                descriptorTopicSettings(streamsConfig), KafkaDescriptorTopic.TIME_LIMIT);
+    }
+
+    /**
+     * The settings of a new descriptor topic: the replication factor of internal topics, or the broker default for
+     * {@code -1}, and the {@code topic.} settings without their prefix.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @return the settings
+     */
+    static KafkaDescriptorTopic.TopicSettings descriptorTopicSettings(StreamsConfig streamsConfig) {
         final int replicationFactor = streamsConfig.getInt(StreamsConfig.REPLICATION_FACTOR_CONFIG);
         final var topicConfigs = new HashMap<String, String>();
         streamsConfig.originalsWithPrefix(StreamsConfig.TOPIC_PREFIX).forEach((key, value) -> {
             if (value != null) topicConfigs.put(key, value.toString());
         });
-        final var settings = new KafkaDescriptorTopic.TopicSettings(
+        return new KafkaDescriptorTopic.TopicSettings(
                 replicationFactor > 0 ? Optional.of((short) replicationFactor) : Optional.empty(), topicConfigs);
-        return new KafkaDescriptorTopic(
-                () -> supplier.getAdmin(streamsConfig.getAdminConfigs(clientId)),
-                () -> supplier.getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId)),
-                () -> supplier.getProducer(streamsConfig.getProducerConfigs(clientId)),
-                settings, KafkaDescriptorTopic.TIME_LIMIT);
     }
 
     /**

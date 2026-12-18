@@ -107,4 +107,4 @@ When the changelog or repartition topic of a store or topic has no records and t
 
 #### Scenario: Instance without the local data of a store without changelog
 - **WHEN** an instance without local files of a `logging: false` store starts with a changed `.proto`
-- **THEN** KSML does not check that store, keeps its descriptors and starts
+- **THEN** KSML keeps the descriptors of that store and starts, and logs a warning that names the store and the field when the change would stop an instance with local data

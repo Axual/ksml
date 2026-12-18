@@ -1,0 +1,25 @@
+ksml:
+  definitions:
+    processor: processor.yaml
+  schemaRegistries:
+    apicurio:
+      config:
+        apicurio.registry.url: http://schema-registry:8081/apis/registry/v3
+  notations:
+    ap_protobuf:
+      type: apicurio_protobuf
+      schemaRegistry: apicurio
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.protobuf.state.proto.change.test
+  security.protocol: PLAINTEXT
+  auto.offset.reset: earliest
+  acks: all
+  commit.interval.ms: 1000
+  statestore.cache.max.bytes: 0
+  # Kafka Streams doesn't leave the group when it stops, so the next run waits for the session of the last one to time out
+  session.timeout.ms: 6000
+  heartbeat.interval.ms: 2000
