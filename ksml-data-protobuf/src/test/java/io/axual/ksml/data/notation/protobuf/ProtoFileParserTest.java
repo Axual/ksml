@@ -29,6 +29,7 @@ import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FileDescriptor;
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.TextFormat;
 import com.google.protobuf.Timestamp;
 import io.axual.ksml.data.exception.SchemaException;
@@ -74,6 +75,22 @@ class ProtoFileParserTest {
             assertThat(print(normalize(wireImports.get(entry.getKey()).toProto()))).isEqualTo(print(normalize(entry.getValue().toProto())));
             assertThat(jsonNames(wireImports.get(entry.getKey()))).isEqualTo(jsonNames(entry.getValue()));
         }
+    }
+
+    @Test
+    void customOptionIsReadAsExtension() {
+        final var file = parser.parse("options.proto");
+        final var options = file.findMessageTypeByName("Msg").findFieldByName("secret").getOptions();
+        final var extension = file.findExtensionByName("my_opt");
+        assertThat(options.getUnknownFields().asMap()).isEmpty();
+        assertThat(options.getAllFields()).containsEntry(extension, "pii");
+    }
+
+    @Test
+    void keepsTheTextOfTheFile() throws Exception {
+        final var file = parser.parse("options.proto");
+        assertThat(ProtobufSchemaTexts.find(file)).isEqualTo(Files.readString(DIR.resolve("options.proto")));
+        assertThat(ProtobufSchemaTexts.find(file.getDependencies().getFirst())).isNull();
     }
 
     @Test
@@ -297,7 +314,14 @@ class ProtoFileParserTest {
      * first), the stored json_name (compared separately), and the explicit syntax "proto2" (protoc leaves it empty).
      */
     private static FileDescriptorProto normalize(FileDescriptorProto proto) {
-        final var b = proto.toBuilder().clearSourceCodeInfo();
+        // Read the bytes again without extensions, so a custom option is an unknown field on both sides
+        final FileDescriptorProto plain;
+        try {
+            plain = FileDescriptorProto.parseFrom(proto.toByteString());
+        } catch (InvalidProtocolBufferException e) {
+            throw new IllegalStateException(e);
+        }
+        final var b = plain.toBuilder().clearSourceCodeInfo();
         if (b.getSyntax().equals("proto2")) b.clearSyntax();
         final var messages = b.getMessageTypeList().stream().map(ProtoFileParserTest::normalize).sorted(Comparator.comparing(DescriptorProto::getName)).toList();
         b.clearMessageType().addAllMessageType(messages);

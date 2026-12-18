@@ -126,7 +126,7 @@ public class ApicurioProtobufSerdeSupplier implements ProtobufSerdeSupplier {
 
         @SuppressWarnings("unchecked")
         private static Serializer<Object> serializer(RegistryClientFacade registryClient, boolean confluentWireFormat) {
-            final var serializer = (Serializer<Object>) (Serializer<?>) (registryClient != null ? new ProtobufKafkaSerializer<>(registryClient) : new ProtobufKafkaSerializer<>());
+            final var serializer = (Serializer<Object>) (Serializer<?>) (registryClient != null ? new ProtobufKafkaSerializer<>(registryClient, new ApicurioProtobufTextSchemaResolver()) : new ProtobufKafkaSerializer<>(new ApicurioProtobufTextSchemaResolver()));
             return confluentWireFormat ? ApicurioProtobufWireFormat.shortFirstIndex(serializer) : serializer;
         }
 

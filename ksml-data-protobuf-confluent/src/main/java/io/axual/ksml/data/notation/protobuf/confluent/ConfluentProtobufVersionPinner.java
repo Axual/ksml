@@ -81,6 +81,8 @@ final class ConfluentProtobufVersionPinner extends ProtobufVersionPinner<String>
     @Override
     protected String subject(String topic, boolean isKey, Descriptor local) {
         final var strategy = isKey ? config.keySubjectNameStrategy() : config.valueSubjectNameStrategy();
+        // As the serializer does in configure: a strategy that asks the registry, such as AssociatedNameStrategy, needs the client
+        strategy.setSchemaRegistryClient(client);
         final var subject = strategy.subjectName(topic, isKey, new ProtobufSchema(local));
         // Same as the Confluent serializer: the context of the context name strategy goes in front of the subject
         final var context = QualifiedSubject.normalizeContext(config.contextNameStrategy().contextName(topic));

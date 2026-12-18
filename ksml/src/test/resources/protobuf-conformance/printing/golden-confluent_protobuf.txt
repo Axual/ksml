@@ -45,7 +45,7 @@ import "google/protobuf/descriptor.proto";
 import "google/protobuf/timestamp.proto";
 
 message Printed {
-  optional string id = 1;
+  optional string id = 1 [(conformance.label) = "key"];
   repeated .conformance.Printed.CountsEntry counts = 2;
   optional .conformance.common.Money total = 3;
   optional .google.protobuf.Timestamp created = 4;

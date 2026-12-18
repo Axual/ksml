@@ -121,6 +121,16 @@ class TopologyGeneratorBasicTest {
 
     @Test
     @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
+    @DisplayName("a topology build error names the topology once")
+    void topologyBuildErrorHasOnePrefix() {
+        assertThatThrownBy(() -> createTopology("pipelines/test-join-saved-stream-as-table.yaml"))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining(": Join table \"filtered_other\" must be a table, but found")
+                .satisfies(e -> assertThat(e.getMessage()).containsOnlyOnce("Error in topology"));
+    }
+
+    @Test
+    @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
     @DisplayName("join with \"globalTable\" naming a saved table fails parsing")
     void joinGlobalTableNamingSavedTableIsRejected() {
         assertThatThrownBy(() -> createTopology("pipelines/test-join-saved-table-as-globaltable.yaml"))
