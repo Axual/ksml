@@ -9,4 +9,5 @@ pipelines:
         mapper:
           expression: |
             {"temp_celsius": (value.get('temperature') - 32) * 5/9}
+          resultType: json
     to: my_output_stream
