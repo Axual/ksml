@@ -72,4 +72,4 @@ jobs:
     secrets: inherit
     with:
       app-version: 1.4-snapshot
-      version: 1.4.1-snapshot
+      version: 1.4.2-snapshot
