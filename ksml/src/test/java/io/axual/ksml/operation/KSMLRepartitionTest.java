@@ -23,10 +23,12 @@ package io.axual.ksml.operation;
 import io.axual.ksml.testutil.KSMLTest;
 import io.axual.ksml.testutil.KSMLTestExtension;
 import io.axual.ksml.testutil.KSMLTopic;
+import org.apache.kafka.streams.KeyValue;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +42,20 @@ public class KSMLRepartitionTest {
 
     @KSMLTopic(topic = "user_activity_counts")
     TestOutputTopic<String, String> countsOutput;
+
+    @KSMLTopic(topic = "input_topic")
+    TestInputTopic<String, String> noOptionsInput;
+
+    @KSMLTopic(topic = "output_topic")
+    TestOutputTopic<String, String> noOptionsOutput;
+
+    @KSMLTest(topology = "pipelines/test-repartition-no-options.yaml")
+    void testRepartitionWithoutOptions() {
+        noOptionsInput.pipeInput("k1", "{\"n\":1}");
+
+        assertThat(noOptionsOutput.readKeyValuesToList())
+                .containsExactly(KeyValue.pair("k1", "{\"n\":1}"));
+    }
 
     @KSMLTest(topology = "pipelines/test-repartition.yaml")
     void testRepartitionWithOnlyNumberOfPartitions() {

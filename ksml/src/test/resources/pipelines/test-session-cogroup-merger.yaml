@@ -1,0 +1,45 @@
+# A session-windowed cogroup with a merger
+streams:
+  input:
+    topic: input_topic
+    keyType: string
+    valueType: long
+
+functions:
+  init_count:
+    type: initializer
+    expression: 0
+    resultType: long
+
+  add_count:
+    type: aggregator
+    expression: aggregatedValue + 1
+    resultType: long
+
+  merge_counts:
+    type: merger
+    expression: value1 + value2
+    resultType: long
+
+pipelines:
+  main:
+    from: input
+    via:
+      - type: groupByKey
+      - type: cogroup
+        aggregator: add_count
+      - type: windowBySession
+        inactivityGap: 1m
+        grace: 0s
+      - type: aggregate
+        initializer: init_count
+        merger: merge_counts
+        store:
+          name: session_counts
+          type: session
+          retention: 10m
+      - type: toStream
+    to:
+      topic: output_topic
+      keyType: windowed(string)
+      valueType: long

@@ -79,7 +79,7 @@ public class TopologyGenerator {
                     definition.version() != null ? definition.version() : UNDEFINED,
                     definition.namespace() != null ? definition.namespace() : UNDEFINED);
 
-            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig);
+            final var context = new TopologyBuildContext(streamsBuilder, definition, pythonContextConfig, mergesRepartitionTopics());
             generate(definition, context);
             stores.putAll(definition.stateStores());
         });
@@ -148,36 +148,10 @@ public class TopologyGenerator {
         final var kafkaStreamsCreatedStores = new HashSet<String>();
 
         // Ensure that local state store in tables are registered with the StreamBuilder
-        definition.topics().forEach((name, def) -> {
-            if (def instanceof TableDefinition tableDef) {
-                context.getStreamWrapper(tableDef);
-                if (tableDef.store() != null) {
-                    // Register the state store and mark as already created (by Kafka Streams framework, not by user)
-                    definition.register(tableDef.store().name(), tableDef.store());
-                    kafkaStreamsCreatedStores.add(tableDef.store().name());
-                }
-            }
-            if (def instanceof GlobalTableDefinition globalTableDef) {
-                context.getStreamWrapper(globalTableDef);
-                if (globalTableDef.store() != null) {
-                    // Register the state store and mark as already created (by Kafka Streams framework, not by user)
-                    definition.register(globalTableDef.store().name(), globalTableDef.store());
-                    kafkaStreamsCreatedStores.add(globalTableDef.store().name());
-                }
-            }
-        });
+        registerFrameworkManagedStores(definition, context, kafkaStreamsCreatedStores);
 
         // Filter out all state stores that Kafka Streams will set up later as part of the topology
-        definition.pipelines().forEach((name, pipeline) -> pipeline.chain().forEach(operation -> {
-            if (operation instanceof StoreOperation storeOperation && storeOperation.store() != null)
-                kafkaStreamsCreatedStores.add(storeOperation.store().name());
-            if (operation instanceof DualStoreOperation dualStoreOperation) {
-                if (dualStoreOperation.thisStore() != null)
-                    kafkaStreamsCreatedStores.add(dualStoreOperation.thisStore().name());
-                if (dualStoreOperation.otherStore() != null)
-                    kafkaStreamsCreatedStores.add(dualStoreOperation.otherStore().name());
-            }
-        }));
+        collectPipelineManagedStores(definition, kafkaStreamsCreatedStores);
 
         // Create all not-automatically-created stores
         definition.stateStores().forEach((name, store) -> {
@@ -213,5 +187,48 @@ public class TopologyGenerator {
                 throw new TopologyException("Error in topology \"" + name + "\": " + e.getMessage(), e);
             }
         });
+    }
+
+    // The stores of tables and global tables: Kafka Streams creates them, not KSML
+    private void registerFrameworkManagedStores(TopologyDefinition definition, TopologyBuildContext context, Set<String> kafkaStreamsCreatedStores) {
+        definition.topics().forEach((name, def) -> {
+            if (def instanceof TableDefinition tableDef) {
+                context.getStreamWrapper(tableDef);
+                if (tableDef.store() != null) {
+                    // Register the state store and mark as already created (by Kafka Streams framework, not by user)
+                    definition.register(tableDef.store().name(), tableDef.store());
+                    kafkaStreamsCreatedStores.add(tableDef.store().name());
+                }
+            }
+            if (def instanceof GlobalTableDefinition globalTableDef) {
+                context.getStreamWrapper(globalTableDef);
+                if (globalTableDef.store() != null) {
+                    // Register the state store and mark as already created (by Kafka Streams framework, not by user)
+                    definition.register(globalTableDef.store().name(), globalTableDef.store());
+                    kafkaStreamsCreatedStores.add(globalTableDef.store().name());
+                }
+            }
+        });
+    }
+
+    // The stores of store operations in the pipelines: Kafka Streams creates them while it builds the topology
+    private void collectPipelineManagedStores(TopologyDefinition definition, Set<String> kafkaStreamsCreatedStores) {
+        definition.pipelines().forEach((name, pipeline) -> pipeline.chain().forEach(operation -> {
+            if (operation instanceof StoreOperation storeOperation && storeOperation.store() != null)
+                kafkaStreamsCreatedStores.add(storeOperation.store().name());
+            if (operation instanceof DualStoreOperation dualStoreOperation) {
+                if (dualStoreOperation.thisStore() != null)
+                    kafkaStreamsCreatedStores.add(dualStoreOperation.thisStore().name());
+                if (dualStoreOperation.otherStore() != null)
+                    kafkaStreamsCreatedStores.add(dualStoreOperation.otherStore().name());
+            }
+        }));
+    }
+
+    // Only this optimization moves steps behind a repartition topic. Parsed as Kafka Streams does when it builds the
+    // topology
+    private boolean mergesRepartitionTopics() {
+        final var config = optimization.getProperty(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG);
+        return config != null && StreamsConfig.verifyTopologyOptimizationConfigs(config).contains(StreamsConfig.MERGE_REPARTITION_TOPICS);
     }
 }

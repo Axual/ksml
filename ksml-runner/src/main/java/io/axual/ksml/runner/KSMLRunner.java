@@ -74,6 +74,7 @@ import org.apache.kafka.common.serialization.Serializer;
 import org.apache.kafka.common.utils.Utils;
 import org.apache.kafka.streams.KeyQueryMetadata;
 import org.apache.kafka.streams.StoreQueryParameters;
+import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.StreamsMetadata;
 import org.apache.kafka.streams.state.HostInfo;
 import picocli.CommandLine;
@@ -220,7 +221,9 @@ public class KSMLRunner {
                 throw new ConfigException("definitions", definitions, "No KSML definitions found in configuration");
             }
 
-            KsmlInfo.registerKsmlAppInfo(config.getApplicationId());
+            // Resolve the config providers once, so all parts of KSML use the same values
+            final var kafkaConfig = config.getKafkaConfigMap();
+            KsmlInfo.registerKsmlAppInfo(kafkaConfig.get(StreamsConfig.APPLICATION_ID_CONFIG));
 
             // Start the appserver if needed
             final var appServer = ksmlConfig.applicationServerConfig();
@@ -235,7 +238,7 @@ public class KSMLRunner {
             // Set up the default schema directory
             ExecutionContext.INSTANCE.schemaLibrary().schemaDirectory(ksmlConfig.schemaDirectory());
 
-            registerNotations(ksmlConfig, config.getKafkaConfigMap());
+            registerNotations(ksmlConfig, kafkaConfig);
 
             final var errorHandling = ksmlConfig.errorHandlingConfig();
             if (errorHandling != null) {
@@ -245,8 +248,8 @@ public class KSMLRunner {
             }
             ExecutionContext.INSTANCE.serdeWrapper(
                     serde -> new Serdes.WrapperSerde<>(
-                            new ResolvingSerializer<>(serde.serializer(), config.getKafkaConfigMap()),
-                            new ResolvingDeserializer<>(serde.deserializer(), config.getKafkaConfigMap())));
+                            new ResolvingSerializer<>(serde.serializer(), kafkaConfig),
+                            new ResolvingDeserializer<>(serde.deserializer(), kafkaConfig)));
 
             final Map<String, TopologyDefinition> producerDefinitions = new HashMap<>();
             final Map<String, TopologyDefinition> pipelineDefinitions = new HashMap<>();
@@ -269,7 +272,7 @@ public class KSMLRunner {
             final var producer = producerDefinitions.isEmpty() ? null : new KafkaProducerRunner(
                     KafkaProducerRunner.Config.builder()
                             .definitions(producerDefinitions)
-                            .kafkaConfig(config.getKafkaConfigMap())
+                            .kafkaConfig(kafkaConfig)
                             .pythonContextConfig(ksmlConfig.pythonContextConfig())
                             .build()
             );
@@ -277,7 +280,7 @@ public class KSMLRunner {
                     .storageDirectory(ksmlConfig.storageDirectory())
                     .appServer(ksmlConfig.applicationServerConfig())
                     .definitions(pipelineDefinitions)
-                    .kafkaConfig(config.getKafkaConfigMap())
+                    .kafkaConfig(kafkaConfig)
                     .pythonContextConfig(ksmlConfig.pythonContextConfig())
                     .build());
 

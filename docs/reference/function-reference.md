@@ -1058,7 +1058,7 @@ The function has access to record context for advanced routing decisions.
 |---------------|--------|-----------------------------------------|
 | key           | Any    | The key of the record being processed   |
 | value         | Any    | The value of the record being processed |
-| recordContext | Object | Record metadata and processing context  |
+| recordContext | Object | Record metadata and processing context. The headers do not have the [schema id headers of the input](data-and-formats-reference.md#schema-id-headers-of-the-input-are-not-written) |
 
 #### Return Value
 

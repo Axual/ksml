@@ -31,6 +31,8 @@ import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.type.UserType;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.streams.StreamsBuilder;
+import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.TopologyConfig;
 import org.apache.kafka.streams.TopologyDescription;
 import org.graalvm.home.Version;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,6 +46,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Properties;
+import java.util.TreeSet;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -83,6 +87,77 @@ class TopologyGeneratorBasicTest {
         String reference = cleanDescription(Files.readString(Paths.get(referenceURI)));
 
         assertThat(cleanDescription(description.toString()), is(reference));
+    }
+
+    @Test
+    @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
+    @DisplayName("repartition without options keeps the generated topic name")
+    void repartitionWithoutOptionsKeepsGeneratedName() throws Exception {
+        final var uri = ClassLoader.getSystemResource("pipelines/test-repartition-no-options.yaml").toURI();
+        final var definition = YAMLObjectMapper.INSTANCE.readValue(Files.readString(Paths.get(uri)), JsonNode.class);
+        final var definitions = ImmutableMap.of("definition",
+                new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(definition, "test")));
+        final var description = new TopologyGenerator("some.app.id").create(streamsBuilder, definitions).describe().toString();
+
+        assertThat(description.contains("KSTREAM-REPARTITION-0000000001-repartition"), is(true));
+    }
+
+    @ParameterizedTest
+    @EnabledIf(value = "isRunningOnGraalVM", disabledReason = "This test needs GraalVM to work")
+    @ValueSource(strings = {"join", "leftJoin", "outerJoin"})
+    @DisplayName("a stream joined with itself keeps one join store with topology.optimization all")
+    void selfJoinKeepsOneStoreWithOptimization(String joinType) throws Exception {
+        final var yaml = """
+                streams:
+                  clicks:
+                    topic: clicks
+                    keyType: string
+                    valueType: string
+                  out_clicks:
+                    topic: out_clicks
+                    keyType: string
+                    valueType: string
+                pipelines:
+                  self:
+                    from: clicks
+                    via:
+                      - type: %s
+                        stream: clicks
+                        valueJoiner:
+                          resultType: string
+                          expression: str(value1) + str(value2)
+                        timeDifference: 1m
+                        grace: 0s
+                        thisStore:
+                          name: self_this
+                          type: window
+                          windowSize: 2m
+                          retention: 2m
+                          retainDuplicates: true
+                        otherStore:
+                          name: self_other
+                          type: window
+                          windowSize: 2m
+                          retention: 2m
+                          retainDuplicates: true
+                    to: out_clicks
+                """.formatted(joinType);
+        final var definition = YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class);
+        final var definitions = ImmutableMap.of("definition",
+                new TopologyDefinitionParser("test").parse(ParseNode.fromRoot(definition, "test")));
+        final var props = new Properties();
+        props.put(StreamsConfig.APPLICATION_ID_CONFIG, "some.app.id");
+        props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:9092");
+        props.put(StreamsConfig.TOPOLOGY_OPTIMIZATION_CONFIG, StreamsConfig.OPTIMIZE);
+        final var builder = new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)));
+        final var description = new TopologyGenerator("some.app.id", StreamsConfig.OPTIMIZE, null)
+                .create(builder, definitions).describe();
+
+        final var stores = new TreeSet<String>();
+        description.subtopologies().forEach(subtopology -> subtopology.nodes().forEach(node -> {
+            if (node instanceof TopologyDescription.Processor processor) stores.addAll(processor.stores());
+        }));
+        assertThat(stores.size(), is(1));
     }
 
     /**

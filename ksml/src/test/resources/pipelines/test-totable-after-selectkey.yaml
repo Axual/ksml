@@ -1,0 +1,22 @@
+# A toTable step without a store after selectKey: the repartition topic needs the serdes of the stream
+streams:
+  input:
+    topic: input_topic
+    keyType: string
+    valueType: json
+  output:
+    topic: output_topic
+    keyType: string
+    valueType: json
+
+pipelines:
+  main:
+    from: input
+    via:
+      - type: selectKey
+        mapper:
+          expression: value["id"]
+          resultType: string
+      - type: toTable
+      - type: toStream
+    to: output

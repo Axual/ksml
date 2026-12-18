@@ -3,8 +3,11 @@ Topologies:
     Source: ksml_sensordata_avro (topics: [ksml_sensordata_avro])
       --> test_pipelines_main_via_step1_peek
     Processor: test_pipelines_main_via_step1_peek (stores: [])
-      --> test_pipelines_main_to
+      --> test_pipelines_main_to-remove-schema-id-headers
       <-- ksml_sensordata_avro
-    Sink: test_pipelines_main_to (topic: ksml_sensordata_copy)
+    Processor: test_pipelines_main_to-remove-schema-id-headers (stores: [])
+      --> test_pipelines_main_to
       <-- test_pipelines_main_via_step1_peek
+    Sink: test_pipelines_main_to (topic: ksml_sensordata_copy)
+      <-- test_pipelines_main_to-remove-schema-id-headers
 
