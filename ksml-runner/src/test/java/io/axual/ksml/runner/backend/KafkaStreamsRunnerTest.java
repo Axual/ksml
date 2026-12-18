@@ -72,6 +72,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -1016,6 +1017,21 @@ class KafkaStreamsRunnerTest {
         try (final var admin = KafkaStreamsRunner.createAdmin(new StreamsConfig(props))) {
             assertThat(admin).isInstanceOf(ResolvingAdmin.class);
         }
+    }
+
+    @Test
+    @DisplayName("gives a new descriptor topic the replication factor and the topic settings of internal topics")
+    void descriptorTopicSettings() {
+        final var props = new HashMap<String, Object>(INPUT_CONFIG_WITHOUT_PATTERNS);
+        props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+        assertThat(KafkaStreamsRunner.descriptorTopicSettings(new StreamsConfig(props)))
+                .isEqualTo(new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()));
+
+        props.put(StreamsConfig.REPLICATION_FACTOR_CONFIG, 3);
+        props.put(StreamsConfig.topicPrefix("min.insync.replicas"), 2);
+        props.put(StreamsConfig.topicPrefix("retention.ms"), null);
+        assertThat(KafkaStreamsRunner.descriptorTopicSettings(new StreamsConfig(props)))
+                .isEqualTo(new KafkaDescriptorTopic.TopicSettings(Optional.of((short) 3), Map.of("min.insync.replicas", "2")));
     }
 
     static Stream<Arguments> wipesTasksData() {

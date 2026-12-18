@@ -1,0 +1,29 @@
+# Sums amounts per key in a state store with a Protobuf value
+streams:
+  amounts:
+    topic: proto_change_amounts
+    keyType: string
+    valueType: json
+stores:
+  totals_store:
+    type: keyValue
+    keyType: string
+    valueType: ap_protobuf:it.state.Totals
+    persistent: true
+    logging: true
+pipelines:
+  sum_amounts:
+    from: amounts
+    via:
+      - type: groupByKey
+      - type: aggregate
+        store: totals_store
+        initializer:
+          expression: '{"total": 0, "count": 0}'
+          resultType: ap_protobuf:it.state.Totals
+        aggregator:
+          expression: '{"total": aggregatedValue["total"] + value["amount"], "count": aggregatedValue["count"] + 1}'
+          resultType: ap_protobuf:it.state.Totals
+      - type: toStream
+    forEach:
+      code: log.info("TOTALS key={} value={}", key, value)

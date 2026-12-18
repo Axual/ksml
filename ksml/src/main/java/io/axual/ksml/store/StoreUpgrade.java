@@ -302,6 +302,21 @@ public final class StoreUpgrade {
         }
     }
 
+    /**
+     * Whether any task of the application has saved data of the store in its local files.
+     *
+     * @param applicationDirectory the state directory of the application
+     * @param store                the store name
+     * @return {@code true} when data files of the store exist, or when the directory can not be read
+     */
+    public static boolean hasLocalData(Path applicationDirectory, String store) {
+        try {
+            return taskDirectories(applicationDirectory).stream().anyMatch(task -> hasLocalState(task, store));
+        } catch (IOException | UncheckedIOException _) {
+            return true;
+        }
+    }
+
     private static List<Path> taskDirectories(Path applicationDirectory) throws IOException {
         if (!Files.isDirectory(applicationDirectory)) return List.of();
         try (var paths = Files.list(applicationDirectory)) {

@@ -37,6 +37,7 @@ import io.axual.ksml.definition.parser.TopologyDefinitionParser;
 import io.axual.ksml.execution.ExecutionContext;
 import io.axual.ksml.generator.InternalTopics;
 import io.axual.ksml.generator.ProtobufInternalTopics;
+import io.axual.ksml.generator.ProtobufInternalTopics.Kind;
 import io.axual.ksml.generator.TopologyDefinition;
 import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.notation.MockApicurioSchemaRegistryClient;
@@ -83,6 +84,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.atLeastOnce;
@@ -680,6 +682,59 @@ class ProtobufInternalTopicsTest {
                     topic("test_stream_outer_join_outerJoin-outer-this-join-store-changelog", true, false),
                     topic("test_stream_outer_join_outerJoin-outer-other-join-store-changelog", true, false));
             assertListedSidesStartWithTheMarker(generator, driver);
+        });
+    }
+
+    @Test
+    void listsTheProtobufStateWithItsDescriptors() {
+        run(DEFINITION, null, true, (generator, driver) -> {
+            final var state = generator.protobufState();
+            assertThat(state).extracting(ProtobufInternalTopics.State::kind, ProtobufInternalTopics.State::name, ProtobufInternalTopics.State::topic)
+                    .containsExactly(
+                            tuple(Kind.STORE, "order_counts", APP_ID + "-order_counts-changelog"),
+                            tuple(Kind.TOPIC, "test_count_orders_groupByKey-repartition", APP_ID + "-test_count_orders_groupByKey-repartition"),
+                            tuple(Kind.STORE, "test_enrich_orders_toTable", APP_ID + "-test_enrich_orders_toTable-changelog"),
+                            tuple(Kind.TOPIC, "test_enrich_orders_toTable-repartition", APP_ID + "-test_enrich_orders_toTable-repartition"));
+            assertThat(state.get(0).key().getFullName()).isEqualTo("internal.InternalOrderKey");
+            assertThat(state.get(0).value()).isNull();
+            assertThat(state.get(2).value().getFullName()).isEqualTo("internal.InternalOrder");
+        });
+    }
+
+    @Test
+    void listsAStoreWithoutChangelogThatKeepsLocalFiles() {
+        final var localStore = DEFINITION.replace("      name: order_counts\n",
+                "      name: order_counts\n          persistent: true\n          logging: false\n");
+        assertThat(localStore).contains("logging: false");
+        run(localStore, null, true, (generator, driver) -> {
+            assertThat(generator.protobufInternalTopics()).noneMatch(topic -> topic.name().contains("order_counts"));
+            // The check finds its old state by its local files only
+            assertThat(generator.protobufState()).filteredOn(entry -> entry.name().equals("order_counts")).singleElement()
+                    .satisfies(entry -> {
+                        assertThat(entry.kind()).isEqualTo(Kind.STORE);
+                        assertThat(entry.topic()).isNull();
+                        assertThat(entry.key().getFullName()).isEqualTo("internal.InternalOrderKey");
+                    });
+        });
+    }
+
+    @Test
+    void listsTheBufferOfASuppressAsStateButNotAsATopic() {
+        final var withSuppress = DEFINITION.replace("      - type: toTable\n",
+                "      - type: toTable\n      - type: suppress\n        until: timeLimit\n        duration: 10s\n");
+        assertThat(withSuppress).contains("type: suppress");
+        run(withSuppress, null, true, (generator, driver) -> {
+            final var buffer = APP_ID + "-test_enrich_orders_suppress-store-changelog";
+            assertThat(driver.producedTopicNames()).contains(buffer);
+            // The buffer keeps more than the record in its changelog, so the runner must not read its first byte
+            assertThat(generator.protobufInternalTopics()).noneMatch(topic -> topic.name().equals(buffer));
+            assertThat(generator.protobufState()).filteredOn(entry -> entry.kind() == Kind.BUFFER).singleElement()
+                    .satisfies(entry -> {
+                        assertThat(entry.name()).isEqualTo("test_enrich_orders_suppress-store");
+                        assertThat(entry.topic()).isEqualTo(buffer);
+                        assertThat(entry.key().getFullName()).isEqualTo("internal.InternalOrderKey");
+                        assertThat(entry.value().getFullName()).isEqualTo("internal.InternalOrder");
+                    });
         });
     }
 

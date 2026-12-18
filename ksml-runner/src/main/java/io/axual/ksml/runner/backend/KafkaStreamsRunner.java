@@ -71,6 +71,7 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
@@ -197,6 +198,9 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.upgradeTopologyNames(),
                     config.allowUnusedKsml1State(), () -> listTopics(streamsConfig, adminFactory));
             ProtobufKsml1StateCheck.check(topologyGenerator.protobufInternalTopics(), () -> createConsumer(streamsConfig));
+            final var applicationDirectory = Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId);
+            ProtobufDescriptorTopicCheck.check(applicationId, topologyGenerator.protobufState(), () -> createDescriptorTopic(streamsConfig),
+                    store -> StoreUpgrade.hasLocalData(applicationDirectory, store));
         } catch (RuntimeException e) {
             topologyGenerator.close();
             throw e;
@@ -349,6 +353,41 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     static Consumer<byte[], byte[]> createConsumer(StreamsConfig streamsConfig) {
         final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-protobuf-check";
         return streamsConfig.getKafkaClientSupplier().getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId));
+    }
+
+    /**
+     * Creates the Kafka side of the Protobuf descriptor check, with the client supplier and the settings that Kafka
+     * Streams uses: the same security settings and topic pattern, and for a new topic the replication factor and the
+     * {@code topic.} settings of internal topics.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @return the Kafka side of the check
+     */
+    static ProtobufDescriptorTopicCheck.DescriptorTopic createDescriptorTopic(StreamsConfig streamsConfig) {
+        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-descriptor-check";
+        final var supplier = streamsConfig.getKafkaClientSupplier();
+        return new KafkaDescriptorTopic(
+                () -> supplier.getAdmin(streamsConfig.getAdminConfigs(clientId)),
+                () -> supplier.getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId)),
+                () -> supplier.getProducer(streamsConfig.getProducerConfigs(clientId)),
+                descriptorTopicSettings(streamsConfig), KafkaDescriptorTopic.TIME_LIMIT);
+    }
+
+    /**
+     * The settings of a new descriptor topic: the replication factor of internal topics, or the broker default for
+     * {@code -1}, and the {@code topic.} settings without their prefix.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @return the settings
+     */
+    static KafkaDescriptorTopic.TopicSettings descriptorTopicSettings(StreamsConfig streamsConfig) {
+        final int replicationFactor = streamsConfig.getInt(StreamsConfig.REPLICATION_FACTOR_CONFIG);
+        final var topicConfigs = new HashMap<String, String>();
+        streamsConfig.originalsWithPrefix(StreamsConfig.TOPIC_PREFIX).forEach((key, value) -> {
+            if (value != null) topicConfigs.put(key, value.toString());
+        });
+        return new KafkaDescriptorTopic.TopicSettings(
+                replicationFactor > 0 ? Optional.of((short) replicationFactor) : Optional.empty(), topicConfigs);
     }
 
     /**

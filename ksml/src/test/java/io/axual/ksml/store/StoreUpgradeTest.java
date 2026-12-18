@@ -997,4 +997,18 @@ class StoreUpgradeTest {
 
         assertThat(log.lines().filter(line -> line.contains("INFO") && line.contains("window_timestamped"))).hasSize(1);
     }
+
+    @Test
+    void findsLocalDataOfAStore() throws IOException {
+        assertThat(StoreUpgrade.hasLocalData(applicationDirectory(), "counts")).isFalse();
+
+        createEmptyRocksDb(applicationDirectory().resolve("0_0").resolve("rocksdb").resolve("counts"));
+        assertThat(StoreUpgrade.hasLocalData(applicationDirectory(), "counts")).isFalse();
+
+        createKeyValueStore("0_1", "counts");
+        createWindowStore("0_0", "windows");
+        assertThat(StoreUpgrade.hasLocalData(applicationDirectory(), "counts")).isTrue();
+        assertThat(StoreUpgrade.hasLocalData(applicationDirectory(), "windows")).isTrue();
+        assertThat(StoreUpgrade.hasLocalData(applicationDirectory(), "other")).isFalse();
+    }
 }

@@ -1,7 +1,7 @@
 # protobuf-state-upgrade-check Specification
 
 ## Purpose
-The check at startup that stops KSML when an internal topic of the application holds Protobuf data that KSML 1.x wrote.
+The checks at startup that stop KSML when an internal topic of the application holds Protobuf data that KSML 1.x wrote, or when the local `.proto` files would read the Protobuf data of its state stores and internal topics differently than they were written.
 
 ## Requirements
 
@@ -63,3 +63,48 @@ When the topology has no changelog or repartition topic with a Protobuf key or v
 #### Scenario: No Protobuf state
 - **WHEN** a definition uses Protobuf only in a stateless pipeline
 - **THEN** KSML starts without the check
+
+### Requirement: KSML keeps the descriptors of its Protobuf state
+Before Kafka Streams starts, KSML SHALL write each Protobuf key and value descriptor of each state store, `suppress` buffer, changelog topic and repartition topic of the topology to the compacted topic `<application.id>-ksml-descriptors`, once per descriptor id. KSML SHALL create the topic with one partition and `cleanup.policy=compact` when it does not exist. When KSML can not create, read or write the topic, it SHALL stop with an error that names the topic. When the topic exists with another `cleanup.policy`, KSML SHALL log a warning. A table store that uses its source topic as changelog, and a global table store, SHALL NOT be part of the check.
+
+#### Scenario: First start
+- **WHEN** an application with a Protobuf aggregate starts for the first time
+- **THEN** KSML creates the topic and writes the key and value descriptors of the store
+
+#### Scenario: No Protobuf state
+- **WHEN** a definition uses Protobuf only in a stateless pipeline
+- **THEN** KSML does not create or read the topic
+
+### Requirement: KSML stops on an unsafe change of the local .proto
+KSML SHALL compare the local descriptor of each store and internal topic with every descriptor that it kept for it, by the type rule of the writer schema check. An unsafe change SHALL stop KSML with an error that names the store or topic, the message, the field, and the two ways out: deploy a `.proto` that reads the data, or reset the application. A field with another name and the same number SHALL be logged at the first start with the new name and SHALL NOT stop KSML.
+
+#### Scenario: Field type that reads differently
+- **WHEN** a store value field changes from `int32` to `sint32`
+- **THEN** KSML stops with an error that names the store and the field
+
+#### Scenario: Safe change
+- **WHEN** a field is added, a field is removed, or an `int32` field becomes `int64`
+- **THEN** KSML starts and writes the new descriptor
+
+#### Scenario: Renamed field
+- **WHEN** a field gets another name at the same number
+- **THEN** KSML logs the old and the new name and starts
+
+#### Scenario: Suppress buffer
+- **WHEN** the value field of a table that goes into `suppress` changes from `int32` to `sint32` and the buffer holds records
+- **THEN** KSML stops with an error that names the suppress buffer
+
+### Requirement: Empty state is not checked
+When the changelog or repartition topic of a store or topic has no records and the store has no local data, KSML SHALL remove the descriptors that it kept for it and SHALL NOT check it. A persistent store with `logging: false` SHALL be checked when it has local data. KSML SHALL NOT remove the descriptors of a store without a changelog, because another instance can have its data.
+
+#### Scenario: After a reset
+- **WHEN** the application was reset with the Kafka Streams reset tool and its local state was deleted
+- **THEN** KSML removes the old descriptors and starts with a changed `.proto`
+
+#### Scenario: Store without changelog
+- **WHEN** a persistent store with `logging: false` has local data and its value message changes in an unsafe way
+- **THEN** KSML stops with an error that names the store and says that a reset also needs the descriptor topic deleted
+
+#### Scenario: Instance without the local data of a store without changelog
+- **WHEN** an instance without local files of a `logging: false` store starts with a changed `.proto`
+- **THEN** KSML keeps the descriptors of that store and starts, and logs a warning that names the store and the field when the change would stop an instance with local data

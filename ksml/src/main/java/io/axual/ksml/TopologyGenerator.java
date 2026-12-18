@@ -58,6 +58,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -81,6 +82,7 @@ public class TopologyGenerator implements AutoCloseable {
     private List<InternalTopics.Topic> internalTopics = List.of();
     // The internal topics with Protobuf data of the last created topology, for the KSML 1.x state check of the runner
     private List<ProtobufInternalTopics.Topic> protobufInternalTopics = List.of();
+    private List<ProtobufInternalTopics.State> protobufState = List.of();
     // The names of the last created topology for the upgrade check of the runner
     private StoreUpgrade.TopologyNames upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
     // The namespace and pipeline of the processor nodes of the last created topology, for the labels of their metrics
@@ -192,6 +194,11 @@ public class TopologyGenerator implements AutoCloseable {
         return protobufInternalTopics;
     }
 
+    /** The stores and repartition topics of the last created topology that keep Protobuf data between starts. */
+    public List<ProtobufInternalTopics.State> protobufState() {
+        return protobufState;
+    }
+
     /** The namespace and pipeline of the processor nodes of the last created topology, for the labels of their metrics. */
     public ProcessorNodeLabels processorNodeLabels() {
         return processorNodeLabels;
@@ -205,6 +212,7 @@ public class TopologyGenerator implements AutoCloseable {
         storeNames = Set.of();
         internalTopics = List.of();
         protobufInternalTopics = List.of();
+        protobufState = List.of();
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
         processorNodeLabels = ProcessorNodeLabels.EMPTY;
         if (definitions.isEmpty()) return null;
@@ -212,6 +220,7 @@ public class TopologyGenerator implements AutoCloseable {
 
         final var stores = new TreeMap<String, StateStoreDefinition>();
         final var storesWithoutChangelog = new HashSet<String>();
+        final var localOnlyStores = new TreeSet<String>();
         final var protobufTopics = new ProtobufInternalTopics();
 
         definitions.forEach((_, definition) -> {
@@ -237,6 +246,7 @@ public class TopologyGenerator implements AutoCloseable {
             });
             collectSharedJoinStores(definition, sharedJoinStores);
             collectStoresWithoutChangelog(definition, context, storesWithoutChangelog);
+            collectLocalOnlyStores(definition, context, localOnlyStores);
         });
 
         final var topology = build(streamsBuilder);
@@ -269,7 +279,8 @@ public class TopologyGenerator implements AutoCloseable {
         GeneratedNames.checkOrderDependent(generatedNames);
         GeneratedNames.checkUnnamedTableStores(description, index, stores.keySet());
         internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);
-        protobufInternalTopics = protobufTopics.topics(internalTopics, applicationId, stores, index);
+        protobufState = protobufTopics.state(internalTopics, applicationId, stores, index, localOnlyStores);
+        protobufInternalTopics = ProtobufInternalTopics.topicsOf(protobufState);
         storeNames = storeNamesOf(description);
         final var namespaces = definitions.values().stream().map(TopologyDefinition::namespace).filter(Objects::nonNull).collect(Collectors.toSet());
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(storeNames, InternalTopics.namesOf(description, applicationId), namespaces);
@@ -521,6 +532,17 @@ public class TopologyGenerator implements AutoCloseable {
         collectStreamJoinStores(definition, streamJoinStores);
         definition.stateStores().forEach((name, store) -> {
             if (!store.logging() && !streamJoinStores.contains(name)) storesWithoutChangelog.add(name);
+        });
+    }
+
+    // Persistent stores with logging: false keep their data in local files only. A table's store without a changelog
+    // is restored from its topic, or is the store of a global table, so it is left out
+    private static void collectLocalOnlyStores(TopologyDefinition definition, TopologyBuildContext context, Set<String> localOnlyStores) {
+        final var streamJoinStores = new HashSet<String>();
+        collectStreamJoinStores(definition, streamJoinStores);
+        final var tableStores = context.tableStores().keySet();
+        definition.stateStores().forEach((name, store) -> {
+            if (!store.logging() && store.persistent() && !streamJoinStores.contains(name) && !tableStores.contains(name)) localOnlyStores.add(name);
         });
     }
 
