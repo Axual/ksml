@@ -29,8 +29,11 @@ import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.Descriptors.DescriptorValidationException;
 import com.google.protobuf.Descriptors.FileDescriptor;
+import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.DurationProto;
+import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.EmptyProto;
+import com.google.protobuf.ExtensionRegistry;
 import com.google.protobuf.FieldMaskProto;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.StructProto;
@@ -57,12 +60,15 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -230,7 +236,12 @@ public final class ProtoFileParser {
         }
         final List<FileDescriptor> dependencies = new ArrayList<>();
         for (final var dependency : proto.getDependencyList()) dependencies.add(buildFromSet(name, dependency, files));
-        final var result = FileDescriptor.buildFrom(proto, dependencies.toArray(new FileDescriptor[0]));
+        final FileDescriptor result;
+        try {
+            result = withCustomOptions(FileDescriptor.buildFrom(proto, dependencies.toArray(new FileDescriptor[0])));
+        } catch (InvalidProtocolBufferException e) {
+            throw new SchemaException("Could not read the options of Protobuf file '" + path + "' of descriptor set '" + name + "': " + e.getMessage(), e);
+        }
         built.put(path, result);
         fromDescriptorSets.put(path, proto);
         return result;
@@ -254,9 +265,54 @@ public final class ProtoFileParser {
         for (final var dependency : proto.getDependencyList()) {
             dependencies.add(build(schema, encoder, dependency, built));
         }
-        final var result = FileDescriptor.buildFrom(proto, dependencies.toArray(new FileDescriptor[0]));
+        final var result = withCustomOptions(FileDescriptor.buildFrom(proto, dependencies.toArray(new FileDescriptor[0])));
+        keepText(result, protoFile.getLocation());
         built.put(path, result);
         return result;
+    }
+
+    /**
+     * Reads the custom options of a file as extension fields. Without this they stay unknown fields of the options,
+     * and the registry serializers leave them out of the schema text they register.
+     */
+    private static FileDescriptor withCustomOptions(FileDescriptor file) throws InvalidProtocolBufferException, DescriptorValidationException {
+        final var registry = ExtensionRegistry.newInstance();
+        if (!addExtensions(file, registry, new HashSet<>())) return file;
+        final var proto = file.toProto();
+        final var withOptions = FileDescriptorProto.parseFrom(proto.toByteString(), registry);
+        if (withOptions.equals(proto)) return file;
+        return FileDescriptor.buildFrom(withOptions, file.getDependencies().toArray(new FileDescriptor[0]));
+    }
+
+    private static boolean addExtensions(FileDescriptor file, ExtensionRegistry registry, Set<String> seen) {
+        if (!seen.add(file.getName())) return false;
+        var added = false;
+        for (final var dependency : file.getDependencies()) added |= addExtensions(dependency, registry, seen);
+        final var extensions = new ArrayList<>(file.getExtensions());
+        final var messages = new ArrayDeque<>(file.getMessageTypes());
+        while (!messages.isEmpty()) {
+            final var message = messages.poll();
+            extensions.addAll(message.getExtensions());
+            messages.addAll(message.getNestedTypes());
+        }
+        for (final var extension : extensions) {
+            if (extension.getJavaType() == FieldDescriptor.JavaType.MESSAGE) {
+                registry.add(extension, DynamicMessage.getDefaultInstance(extension.getMessageType()));
+            } else {
+                registry.add(extension);
+            }
+            added = true;
+        }
+        return added;
+    }
+
+    // The text of the file itself: Wire's printout leaves the escapes out of a bytes default
+    private static void keepText(FileDescriptor file, Location location) {
+        try {
+            ProtobufSchemaTexts.keep(file, Files.readString(Path.of(location.getBase(), location.getPath())));
+        } catch (IOException | RuntimeException _) {
+            // Without the text a serializer prints the schema from the descriptor, as before
+        }
     }
 
     private static FileDescriptorProto addReservedAndJsonNames(FileDescriptorProto proto, List<TypeElement> elements) {

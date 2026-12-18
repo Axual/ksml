@@ -40,7 +40,6 @@ import static io.axual.ksml.data.notation.protobuf.conformance.ConformanceFlavou
  */
 final class ConformanceCases {
     static final String SCHEMA_FROM_SUBJECT = "AXPD-12725";
-    static final String REGISTERED_OPTIONS = "AXPD-13015";
 
     // The Apicurio deserializer builds its descriptor from the schema text without the presence of proto3 optional
     // fields, so it writes an optional field at 0 as not set. A fact of the Apicurio library, not of KSML.
@@ -119,8 +118,7 @@ final class ConformanceCases {
                         .expect(Expect.works("{'child': {'child': {'children': [], 'name': 'g'}, 'children': [], 'name': 'c'}, 'children': [{'children': [], 'name': 'x'}], 'name': 'r'}")),
                 of("reserved and options", "reserved", "Reserved", """
                         {"id":"r","cnt":3}""")
-                        .expect(Expect.works("{'count': 3, 'id': 'r'}").withSchema("reserved \"old_name\"", "option deprecated = true", "\"key\""))
-                        .gap(REGISTERED_OPTIONS, Expect.works("{'count': 3, 'id': 'r'}").withSchema("reserved \"old_name\"")),
+                        .expect(Expect.works("{'count': 3, 'id': 'r'}").withSchema("reserved \"old_name\"", "option deprecated = true", "\"key\"")),
                 of("no package", "nopackage", "NoPackage", """
                         {"id":"n","part":{"number":1}}""")
                         .fullName("NoPackage")
@@ -145,8 +143,7 @@ final class ConformanceCases {
                         .expect(Expect.startup("conformance.used.Used")),
                 of("extensions not set", "extensions", "Extendable", """
                         {"id":"e"}""")
-                        .expect(Expect.works("{'id': 'e'}").withSchema("extend", "priority"))
-                        .gap(APICURIO, REGISTERED_OPTIONS, Expect.works("{'id': 'e'}")),
+                        .expect(Expect.works("{'id': 'e'}").withSchema("extend", "priority")),
                 of("extension value", "extensions", "Extendable", null)
                         .input(descriptor -> DynamicMessage.newBuilder(descriptor)
                                 .setField(descriptor.findFieldByName("id"), "e")

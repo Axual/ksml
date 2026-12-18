@@ -43,7 +43,6 @@ constants in `ConformanceCases`:
 | Constant | Ticket | What the ticket adds |
 |---|---|---|
 | `SCHEMA_FROM_SUBJECT` | AXPD-12725 | The schema is loaded from the registry when no schema name is given |
-| `REGISTERED_OPTIONS` | AXPD-13015 | The registered schema keeps custom options and `extend` blocks |
 
 A gap case checks two things: the design check must fail, and the check of today's behaviour must
 pass. So two messages can show up:

@@ -43,8 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * or the bytes around a record, because that can break other clients of the same topic. The schema has a
  * {@code map}, an import, a well-known type, a custom option and a {@code bytes} default.
  * <p>
- * To update the golden files after an expected change, see {@code developerdocs/protobuf-conformance.md}. The
- * registered text has no custom option today (AXPD-13015).
+ * To update the golden files after an expected change, see {@code developerdocs/protobuf-conformance.md}.
  */
 @EnabledIf(value = "onGraalVM", disabledReason = "This test needs GraalVM to run")
 class ProtobufSchemaPrintingGoldenTest {

@@ -93,7 +93,6 @@ import static io.axual.ksml.definition.DefinitionConstants.HEADERS_TYPE;
 
 @Slf4j
 public abstract class BaseOperation implements StreamOperation {
-    private static final String ERROR_IN_TOPOLOGY = "Error in topology";
     private static final String PARTITIONER_NAME = "Partitioner";
     private static final int MAX_NAME_LENGTH = 249;
     private static final String REMOVE_SCHEMA_ID_HEADERS_SUFFIX = "-remove-schema-id-headers";
@@ -141,7 +140,7 @@ public abstract class BaseOperation implements StreamOperation {
 
     protected void checkNotNull(Object object, String description) {
         if (object == null) {
-            throw new TopologyException(ERROR_IN_TOPOLOGY + ": " + description + " not defined");
+            throw new TopologyException(description + " not defined");
         }
     }
 
@@ -153,7 +152,7 @@ public abstract class BaseOperation implements StreamOperation {
     }
 
     protected TopologyException topologyError(String message) {
-        return new TopologyException(ERROR_IN_TOPOLOGY + ": " + message);
+        return new TopologyException(message);
     }
 
     // The stream saved with "as: name" by an earlier pipeline, or null
@@ -394,14 +393,14 @@ public abstract class BaseOperation implements StreamOperation {
 
     protected void checkTuple(String faultDescription, DataType type, DataType... elements) {
         if (!(type instanceof TupleType tupleType)) {
-            throw new TopologyException(ERROR_IN_TOPOLOGY + ": " + faultDescription + " is expected to be a tuple");
+            throw new TopologyException(faultDescription + " is expected to be a tuple");
         }
         if (tupleType.subTypeCount() != elements.length) {
-            throw new TopologyException(ERROR_IN_TOPOLOGY + ": " + faultDescription + " is expected to be a tuple with " + elements.length + " elements");
+            throw new TopologyException(faultDescription + " is expected to be a tuple with " + elements.length + " elements");
         }
         for (int index = 0; index < elements.length; index++) {
             if (elements[index].isAssignableFrom(tupleType.subType(index)).isNotAssignable()) {
-                throw new TopologyException(ERROR_IN_TOPOLOGY + ": " + faultDescription + " tuple element " + index + " is expected to be (subclass) of type " + elements[index]);
+                throw new TopologyException(faultDescription + " tuple element " + index + " is expected to be (subclass) of type " + elements[index]);
             }
         }
     }

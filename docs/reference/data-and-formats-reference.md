@@ -932,6 +932,11 @@ too. Some more rules:
   instead: a `.desc` file made with `protoc --include_imports --descriptor_set_out=Name.desc`. When a `.proto` file
   has the same path as a file in a descriptor set, KSML uses the descriptor set. A descriptor set with an Edition
   stops KSML.
+- The schema that KSML registers keeps the custom options and `extend` blocks of your `.proto` file. With
+  `apicurio_protobuf` KSML registers the text of the file itself, with the `service` blocks as Apicurio prints them.
+  With `confluent_protobuf` the Confluent serializer prints the schema from the file. A file from a descriptor set has
+  no text, so with `apicurio_protobuf` its custom options are left out. A KSML version before 2.0 left out the custom
+  options, so a file that has them gets a new schema version in the registry at the first write after the upgrade.
 - With the Apicurio wire format, KSML can not write a nested message to a topic. Set `wireFormat: confluent` on the notation to write one. When a stream writes a message that
   an imported file declares, the subject in the registry must hold that imported file.
 
@@ -1033,7 +1038,7 @@ removed or renamed field and a new enum value are fine. A type that KSML can not
 as an `int32`, a field name with another number, or another message name, is a difference.
 
 With `writerSchemaCheck: fail` (the default), KSML logs one error line for a schema id with a difference, and its
-records fail and follow the error handler, which logs each record without a stack trace. With `warn`, KSML logs the difference once and reads the records with the `.proto` of the stream. A schema id
+records fail and follow the error handler. Kafka Streams logs a warning with a stack trace for each failed record. With `warn`, KSML logs the difference once and reads the records with the `.proto` of the stream. A schema id
 with new fields is logged once at INFO level and counted in `ksml_protobuf_newer_schemas_total`: restart KSML with the
 new `.proto` to read the new fields.
 
