@@ -4820,8 +4820,9 @@ So a rollback after a safe change is also stopped when the rollback reads the da
 settings of the Kafka Streams configuration. Its name starts with the application id, like the other internal topics,
 so the rights for those also cover it. If topics are created by hand in your cluster, create it before the first
 start, with one partition and <code>cleanup.policy=compact</code>. Without compaction the kept messages expire and the check
-stops working, so KSML logs a warning when the topic has another <code>cleanup.policy</code>. When KSML can not create, read or
-write the topic, it stops.</p>
+stops working, so KSML logs a warning when the topic has another <code>cleanup.policy</code>. KSML skips this warning when it can
+not read the topic settings, for example with Axual topic name resolving. When KSML can not create, read or write the
+topic, it stops.</p>
 <p>After a reset with the Kafka Streams reset tool, the changelog and repartition topics are empty or gone and the local
 state is deleted, so KSML finds the stores and topics empty. It then removes the kept messages of that store or topic
 and starts. A store with <code>logging: false</code> has no changelog topic, so KSML checks it only on an instance that has its
