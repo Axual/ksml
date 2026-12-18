@@ -195,6 +195,15 @@ class PythonDataObjectMapperTest {
     }
 
     @Test
+    @DisplayName("toDataObject - a tuple of None values gets the expected element types, as a generator that skips a message returns")
+    void toDataObjectTupleOfNone() {
+        final var expected = new TupleType(DataString.DATATYPE, new ListType(DataString.DATATYPE));
+        final var result = mapper.toDataObject(expected, context.eval("python", "(None, None)"));
+        assertThat(result).isInstanceOf(DataTuple.class);
+        assertThat(expected.isAssignableFrom(result.type()).isAssignable()).isTrue();
+    }
+
+    @Test
     @DisplayName("toDataObject - a Python bool next to a float in a list stays a bool")
     void toDataObjectBool() {
         assertThat(mapper.toDataObject(null, context.eval("python", "True"))).isEqualTo(new DataBoolean(true));
