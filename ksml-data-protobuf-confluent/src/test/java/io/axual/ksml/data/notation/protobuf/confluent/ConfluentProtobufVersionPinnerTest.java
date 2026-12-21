@@ -26,12 +26,14 @@ import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.notation.protobuf.ProtoFileParser;
 import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.client.MockSchemaRegistryClient;
+import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.entities.SchemaReference;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchema;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchemaProvider;
 import io.confluent.kafka.serializers.context.strategy.ContextNameStrategy;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
+import io.confluent.kafka.serializers.subject.strategy.SubjectNameStrategy;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -139,6 +141,40 @@ class ConfluentProtobufVersionPinnerTest {
         public String contextName(String topic) {
             return "pinned";
         }
+    }
+
+    /**
+     * Names the subject only when it got the registry client, as a strategy that asks the registry does.
+     */
+    public static class ClientSubject implements SubjectNameStrategy {
+        private SchemaRegistryClient registry;
+
+        @Override
+        public void configure(Map<String, ?> configs) {
+            // No settings
+        }
+
+        @Override
+        public void setSchemaRegistryClient(SchemaRegistryClient registry) {
+            this.registry = registry;
+        }
+
+        @Override
+        public String subjectName(String topic, boolean isKey, ParsedSchema schema) {
+            if (registry == null) throw new IllegalStateException("no registry client");
+            return "from-client-" + topic;
+        }
+    }
+
+    @Test
+    void givesTheRegistryClientToTheSubjectNameStrategy() throws Exception {
+        final var id = client.register("from-client-sensors", new ProtobufSchema(V1_WITH_OPTION));
+
+        final var pinner = ConfluentProtobufVersionPinner.create("my_protobuf", client, configs("value.subject.name.strategy", ClientSubject.class.getName()));
+        final var pin = pinner.pin("sensors", false, LOCAL);
+
+        assertThat(pin.subject()).isEqualTo("subject 'from-client-sensors'");
+        assertThat(pin.version().id()).isEqualTo(id);
     }
 
     @Test
