@@ -416,6 +416,7 @@ Available serializer types:
 | `confluent_avro`       | avro       | Confluent       | Avro with Confluent SR        |
 | `apicurio_jsonschema`  | jsonschema | Apicurio        | JSON Schema with Apicurio SR  |
 | `apicurio_protobuf`    | protobuf   | Apicurio        | Protobuf with Apicurio SR     |
+| `confluent_protobuf`   | protobuf   | Confluent       | Protobuf with Confluent SR    |
 
 Built-in serializers (no configuration needed):
 
