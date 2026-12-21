@@ -933,10 +933,11 @@ too. Some more rules:
   has the same path as a file in a descriptor set, KSML uses the descriptor set. A descriptor set with an Edition
   stops KSML.
 - The schema that KSML registers keeps the custom options and `extend` blocks of your `.proto` file. With
-  `apicurio_protobuf` KSML registers the text of the file itself, with the `service` blocks as Apicurio prints them.
-  With `confluent_protobuf` the Confluent serializer prints the schema from the file. A file from a descriptor set has
-  no text, so with `apicurio_protobuf` its custom options are left out. A KSML version before 2.0 left out the custom
-  options, so a file that has them gets a new schema version in the registry at the first write after the upgrade.
+  `apicurio_protobuf` KSML adds them to the schema that Apicurio prints from the file, so a change to a comment or
+  to the way a type name is written does not give a new schema version. A file from a descriptor set has no text, so
+  with `apicurio_protobuf` its custom options and `extend` blocks are left out. A KSML version before 2.0 left them
+  out, so a file that has them gets a new schema version in the registry at the first write after the upgrade. Other
+  files keep their schema version.
 - With the Apicurio wire format, KSML can not write a nested message to a topic. Set `wireFormat: confluent` on the notation to write one. When a stream writes a message that
   an imported file declares, the subject in the registry must hold that imported file.
 

@@ -34,9 +34,9 @@ import io.axual.ksml.data.notation.protobuf.ProtobufSchemaTexts;
 import java.util.Map;
 
 /**
- * Schema resolver of the Apicurio Protobuf serializer that registers the {@code .proto} text KSML read, when it has
- * one. Apicurio prints the schema from the descriptor, and its printer leaves out custom options and {@code extend}
- * blocks, or prints a custom option under the wrong name. The {@code service} blocks stay Apicurio's own print.
+ * Schema resolver of the Apicurio Protobuf serializer that keeps the custom options and {@code extend} blocks of the
+ * {@code .proto} text KSML read, when it has one. Apicurio prints the schema from the descriptor, and its printer
+ * leaves them out.
  */
 class ApicurioProtobufTextSchemaResolver extends DefaultSchemaResolver<ProtobufSchema, Message> {
     @Override
@@ -47,14 +47,10 @@ class ApicurioProtobufTextSchemaResolver extends DefaultSchemaResolver<ProtobufS
     static class TextSchemaParser extends ProtobufSchemaParser<Message> {
         @Override
         public ProtoFileElement toProtoFileElement(FileDescriptor fileDescriptor) {
-            final var text = ProtobufSchemaTexts.find(fileDescriptor);
             final var printed = super.toProtoFileElement(fileDescriptor);
+            final var text = ProtobufSchemaTexts.find(fileDescriptor);
             if (text == null) return printed;
-            final var parsed = ProtoParser.Companion.parse(FileDescriptorUtils.DEFAULT_LOCATION, text);
-            // The serializer compares rpc types by their text, and prints them with the full name
-            return new ProtoFileElement(parsed.getLocation(), parsed.getPackageName(), parsed.getSyntax(), parsed.getImports(),
-                    parsed.getPublicImports(), parsed.getWeakImports(), parsed.getTypes(), printed.getServices(),
-                    parsed.getExtendDeclarations(), parsed.getOptions());
+            return ProtobufCustomOptions.add(printed, ProtoParser.Companion.parse(FileDescriptorUtils.DEFAULT_LOCATION, text), fileDescriptor);
         }
     }
 }

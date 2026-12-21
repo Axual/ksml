@@ -51,6 +51,7 @@ import com.squareup.wire.schema.internal.parser.ReservedElement;
 import com.squareup.wire.schema.internal.parser.TypeElement;
 import io.axual.ksml.data.exception.SchemaException;
 import kotlin.ranges.IntRange;
+import lombok.extern.slf4j.Slf4j;
 import okio.FileSystem;
 import okio.ForwardingFileSystem;
 
@@ -80,6 +81,7 @@ import java.util.stream.Stream;
  * {@code reserved} ranges and names and an explicit {@code json_name}, and does not escape a {@code bytes}
  * default. This class adds them back from Wire's model, so the result is the same as with {@code protoc}.</p>
  */
+@Slf4j
 public final class ProtoFileParser {
     private static final Map<String, FileDescriptor> BUILT_IN = Map.of(
             "google/protobuf/any.proto", AnyProto.getDescriptor(),
@@ -306,12 +308,13 @@ public final class ProtoFileParser {
         return added;
     }
 
-    // The text of the file itself: Wire's printout leaves the escapes out of a bytes default
+    // The text of the file itself, for the custom options that the Apicurio serializer leaves out
     private static void keepText(FileDescriptor file, Location location) {
         try {
             ProtobufSchemaTexts.keep(file, Files.readString(Path.of(location.getBase(), location.getPath())));
-        } catch (IOException | RuntimeException _) {
-            // Without the text a serializer prints the schema from the descriptor, as before
+        } catch (IOException | RuntimeException e) {
+            log.warn("Can not read {}, the schema that apicurio_protobuf registers leaves out its custom options: {}",
+                    location.getPath(), e.getMessage());
         }
     }
 
