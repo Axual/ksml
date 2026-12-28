@@ -92,6 +92,8 @@ final class FakeKafka {
     private final Map<String, List<TreeMap<Long, ConsumerRecord<byte[], byte[]>>>> topics = new ConcurrentHashMap<>();
     // The offset after the last record of a partition, also after markers and aborted records
     private final Map<TopicPartition, Long> ends = new ConcurrentHashMap<>();
+    // The first offset of a partition, after Kafka removed older records (retention)
+    private final Map<TopicPartition, Long> starts = new ConcurrentHashMap<>();
     // The start of an open transaction, where a read_committed consumer stops
     private final Map<TopicPartition, Long> openTransactions = new ConcurrentHashMap<>();
     private final Map<String, String> policies = new ConcurrentHashMap<>();
@@ -104,6 +106,8 @@ final class FakeKafka {
     // The error of describeConsumerGroups, when the group can't be described
     private Throwable groupError = null;
     private final AtomicInteger groupDescribes = new AtomicInteger();
+    // The error of describeTopics per topic, when the topic can't be described
+    private final Map<String, Throwable> describeErrors = new ConcurrentHashMap<>();
     // Actions to run at the n-th describe of a topic, which each read of a topic starts with
     private final Map<String, Map<Integer, Runnable>> onDescribe = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> topicDescribes = new ConcurrentHashMap<>();
@@ -148,6 +152,14 @@ final class FakeKafka {
         return this;
     }
 
+    /** Removes the records before the offset, as retention does: the partition then starts at that offset. */
+    FakeKafka deleteBefore(String topic, int partition, long offset) {
+        final var topicPartition = new TopicPartition(topic, partition);
+        topics.get(topic).get(partition).headMap(offset).clear();
+        starts.put(topicPartition, offset);
+        return this;
+    }
+
     /** Opens a transaction at the end of the partition, with the given number of records that are not committed. */
     FakeKafka openTransaction(String topic, int partition, int records) {
         final var topicPartition = new TopicPartition(topic, partition);
@@ -189,6 +201,12 @@ final class FakeKafka {
     /** Runs the action at the n-th describe of the topic, counted from 1, before the answer. */
     FakeKafka onDescribe(String topic, int nth, Runnable action) {
         onDescribe.computeIfAbsent(topic, _ -> new ConcurrentHashMap<>()).put(nth, action);
+        return this;
+    }
+
+    /** Makes describeTopics of the topic fail with the error. */
+    FakeKafka describeError(String topic, Throwable error) {
+        describeErrors.put(topic, error);
         return this;
     }
 
@@ -250,6 +268,13 @@ final class FakeKafka {
         final var consumer = new MockConsumer<byte[], byte[]>(AutoOffsetResetStrategy.NONE.name()) {
             @Override
             public synchronized ConsumerRecords<byte[], byte[]> poll(Duration timeout) {
+                // As a consumer with auto.offset.reset=none, fail on a position before the first offset
+                for (final var partition : assignment()) {
+                    final long start = starts.getOrDefault(partition, 0L);
+                    if (position(partition) < start) {
+                        throw new org.apache.kafka.clients.consumer.OffsetOutOfRangeException(Map.of(partition, position(partition)));
+                    }
+                }
                 // MockConsumer drops what it buffered after each poll, so add the records from the position on each time
                 for (final var partition : assignment()) {
                     if (paused().contains(partition)) continue;
@@ -283,7 +308,7 @@ final class FakeKafka {
             }
         };
         final var beginnings = new HashMap<TopicPartition, Long>();
-        ends.keySet().forEach(partition -> beginnings.put(partition, 0L));
+        ends.keySet().forEach(partition -> beginnings.put(partition, starts.getOrDefault(partition, 0L)));
         consumer.updateBeginningOffsets(beginnings);
         return consumer;
     }
@@ -331,6 +356,10 @@ final class FakeKafka {
                 final var count = topicDescribes.computeIfAbsent(name, _ -> new AtomicInteger()).incrementAndGet();
                 final var action = onDescribe.getOrDefault(name, Map.of()).get(count);
                 if (action != null) action.run();
+                if (describeErrors.containsKey(name)) {
+                    outcome = failed(describeErrors.get(name));
+                    break;
+                }
                 final var partitions = topics.get(name);
                 if (partitions == null) {
                     outcome = failed(new UnknownTopicOrPartitionException("This server does not host this topic-partition."));
@@ -349,7 +378,7 @@ final class FakeKafka {
             final Map<TopicPartition, OffsetSpec> request = invocation.getArgument(0);
             final var offsets = new HashMap<TopicPartition, KafkaFuture<ListOffsetsResult.ListOffsetsResultInfo>>();
             request.forEach((partition, spec) -> {
-                final long offset = spec instanceof OffsetSpec.EarliestSpec ? 0 : ends.getOrDefault(partition, 0L);
+                final long offset = spec instanceof OffsetSpec.EarliestSpec ? starts.getOrDefault(partition, 0L) : ends.getOrDefault(partition, 0L);
                 offsets.put(partition, KafkaFuture.completedFuture(new ListOffsetsResult.ListOffsetsResultInfo(offset, -1, Optional.empty())));
             });
             return new ListOffsetsResult(offsets);

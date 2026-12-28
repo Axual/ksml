@@ -46,7 +46,11 @@ public class ResolvingListConsumerGroupOffsetsResult extends ExtendableListConsu
             future.whenComplete((offsets, throwable) -> {
                 if (offsets != null) {
                     final var newOffsets = HashMap.<TopicPartition, OffsetAndMetadata>newHashMap(offsets.size());
-                    offsets.forEach(((topicPartition, offsetAndMetadata) -> newOffsets.put(topicResolver.unresolve(topicPartition), offsetAndMetadata)));
+                    // A request for all partitions of the group can return topics that are not of this client: skip them
+                    offsets.forEach((topicPartition, offsetAndMetadata) -> {
+                        final var unresolved = unresolveOwnPartition(topicPartition, topicResolver);
+                        if (unresolved != null) newOffsets.put(unresolved, offsetAndMetadata);
+                    });
                     wrappingFuture.complete(newOffsets);
                 } else {
                     wrappingFuture.completeExceptionally(throwable);
@@ -56,5 +60,17 @@ public class ResolvingListConsumerGroupOffsetsResult extends ExtendableListConsu
             result.put(newKey, wrappingFuture);
         });
         return result;
+    }
+
+    // The unresolved partition of a topic of this client, or null for another topic. A pattern resolver throws for a
+    // name that doesn't match the pattern, and unresolves a topic of another tenant or environment to a name of this
+    // client, so only a name that resolves back to the topic counts, as in ResolvingListTopicsResult.
+    private static TopicPartition unresolveOwnPartition(TopicPartition partition, TopicResolver topicResolver) {
+        try {
+            final var unresolved = topicResolver.unresolve(partition);
+            return unresolved != null && partition.equals(topicResolver.resolve(unresolved)) ? unresolved : null;
+        } catch (RuntimeException _) {
+            return null;
+        }
     }
 }

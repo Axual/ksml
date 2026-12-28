@@ -85,6 +85,8 @@ public class TopologyGenerator implements AutoCloseable {
     private List<ProtobufInternalTopics.State> protobufState = List.of();
     // The names of the last created topology for the upgrade check of the runner
     private StoreUpgrade.TopologyNames upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
+    // Internal topics with generated names, which 1.x never used: offsets on them mean 2.0 already ran (AXPD-13074)
+    private Set<String> generatedTopics = Set.of();
     // The namespace and pipeline of the processor nodes of the last created topology, for the labels of their metrics
     private ProcessorNodeLabels processorNodeLabels = ProcessorNodeLabels.EMPTY;
     // The contexts of all topologies that this generator created, closed by close()
@@ -177,6 +179,16 @@ public class TopologyGenerator implements AutoCloseable {
         return upgradeTopologyNames;
     }
 
+    /**
+     * The repartition and foreign-key join topics of the last {@link #create} that KSML named after a generated operation
+     * name, with the application id: the topics of {@link GeneratedNames}. KSML 1.x never gave these names, so only a
+     * 2.0 instance commits offsets on them. The topics of steps with {@code name:} and changelog topics are not among
+     * them.
+     */
+    public Set<String> generatedTopics() {
+        return generatedTopics;
+    }
+
     /** Closes the Python contexts of the topologies that this generator created. */
     @Override
     public void close() {
@@ -214,6 +226,7 @@ public class TopologyGenerator implements AutoCloseable {
         protobufInternalTopics = List.of();
         protobufState = List.of();
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
+        generatedTopics = Set.of();
         processorNodeLabels = ProcessorNodeLabels.EMPTY;
         if (definitions.isEmpty()) return null;
         checkOperationNames(definitions);
@@ -276,6 +289,7 @@ public class TopologyGenerator implements AutoCloseable {
         final var index = StoreOperationIndex.of(definitions.values());
         final var generatedNames = GeneratedNames.of(description, applicationId, index);
         GeneratedNames.log(generatedNames, applicationId);
+        generatedTopics = generatedNames.stream().flatMap(operation -> operation.topics().stream()).collect(Collectors.toUnmodifiableSet());
         GeneratedNames.checkOrderDependent(generatedNames);
         GeneratedNames.checkUnnamedTableStores(description, index, stores.keySet());
         internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);

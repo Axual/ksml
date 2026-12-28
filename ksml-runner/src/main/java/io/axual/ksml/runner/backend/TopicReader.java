@@ -59,13 +59,20 @@ final class TopicReader {
     /** Why a read could not finish. */
     static final class ReadFailure extends RuntimeException {
         private final String topic;
+        private final String reason;
         // The position stands at a transaction that is still open
         private final boolean openTransaction;
 
         ReadFailure(String topic, String reason, boolean openTransaction, Throwable cause) {
             super("Could not read topic '" + topic + "' to the end: " + reason, cause);
             this.topic = topic;
+            this.reason = reason;
             this.openTransaction = openTransaction;
+        }
+
+        /** Why the read could not finish, without the topic. */
+        String reason() {
+            return reason;
         }
 
         /** The topic that could not be read to the end. */

@@ -29,13 +29,16 @@ import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.Producer;
+import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.streams.StreamsConfig;
 
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -98,6 +101,8 @@ final class StartupChecks {
 
     // The default of session.timeout.ms in the consumer
     static final Duration DEFAULT_SESSION_TIMEOUT = Duration.ofSeconds(45);
+    // The default of transaction.timeout.ms in the producer
+    static final Duration DEFAULT_TRANSACTION_TIMEOUT = Duration.ofMinutes(1);
     static final String MIGRATED_DURING_CHECKS = "Another instance migrated the application during the checks. Start again.";
 
     /** The name of the state topic inside KSML, without the prefix of the topic pattern. */
@@ -122,7 +127,11 @@ final class StartupChecks {
         // Before the checks, so that a team that writes the marker by hand finds the topic with the right settings
         stateTopic.prepare(topics.contains(stateTopic.topic()));
         var migrated = readMarker(stateTopic);
+        // Whether to write the marker in step 3: when no instance wrote it, also when 2.0 ran before and the marker was lost
+        var writeMarker = !migrated;
         if (migrated) log.info("The topic {} has the marker of the migration to KSML 2.0, so the checks of KSML 1.x state in Kafka are skipped", stateTopic.fullName());
+        final var offsets = new CommittedOffsets(admin, applicationId);
+        if (!migrated) migrated = ranOn2(offsets, stateTopic.fullName());
 
         // Step 1: the checks that can stop the start, C3 first
         final var problems = new StartupProblems();
@@ -140,6 +149,7 @@ final class StartupChecks {
                 case EMPTY -> log.info("The consumer group {} has no members, so KSML 1.x doesn't run", applicationId);
                 case MIGRATED -> {
                     migrated = true;
+                    writeMarker = false;
                     log.info("Another instance wrote the marker of the migration to KSML 2.0 while the consumer group {} had members, so the checks of"
                             + " KSML 1.x state in Kafka are skipped", applicationId);
                 }
@@ -149,6 +159,20 @@ final class StartupChecks {
                 }
             }
         }
+        final var groupHasMembers = kafkaStateProblem;
+
+        // C2 on the topics that no step reads, on every start: the marker doesn't cover them
+        final var unusedTopics = LagCheck.unusedTopics(applicationId, topology.upgradeTopologyNames().namespaces(),
+                topology.upgradeTopologyNames().internalTopics(), topics);
+        if (groupHasMembers) {
+            // 1.x still runs, so the lag still changes: name the topics to drain before 1.x stops, without reading them
+            if (!unusedTopics.isEmpty()) problems.add(drainProblem(unusedTopics.stream().map(resolveTopic).toList()));
+        } else if (!unusedTopics.isEmpty()) {
+            try (final var lagCheck = new LagCheck(admin, () -> setup.consumerFactory().apply(streamsConfig), applicationId, resolveTopic, transactionTimeout())) {
+                problems.addAll(lagCheck.check(unusedTopics, LagCheck.Kind.UNUSED, offsets.get()));
+            }
+        }
+
         final var storeCheck = KafkaStreamsRunner.checkKsml1StoreState(streamsConfig, applicationId, topology.upgradeCheckedStores(),
                 topology.userStateStores(), topology.sharedJoinStores(), topology.upgradeTopologyNames(), allowUnusedKsml1State, topics);
         problems.addAll(storeCheck.problems());
@@ -170,7 +194,59 @@ final class StartupChecks {
 
         // Step 3: the steps that change state. The marker comes last, so a failure before it leaves the checks on
         StoreUpgrade.apply(storeCheck.plan());
-        if (!migrated) writeMarker(stateTopic);
+        if (writeMarker) writeMarker(stateTopic);
+    }
+
+    /**
+     * Committed offsets of the group on a topic that only KSML 2.0 names mean that 2.0 already ran, and that the
+     * marker was lost. Then the checks would take 2.0 state for 1.x state, so they are skipped and the marker is
+     * written again.
+     */
+    private boolean ranOn2(CommittedOffsets offsets, String fullStateTopic) {
+        final var generated = topology.generatedTopics();
+        if (generated.isEmpty()) return false;
+        final var topics = offsets.get().keySet().stream().map(TopicPartition::topic).filter(generated::contains).distinct().sorted().toList();
+        if (topics.isEmpty()) return false;
+        log.warn("The topic {} has no marker of the migration to KSML 2.0, but the consumer group {} has committed offsets on {}, which only KSML 2.0"
+                        + " names. So KSML 2.0 already ran: KSML skips the checks of KSML 1.x state in Kafka and writes the marker again.",
+                fullStateTopic, applicationId, topics.stream().map(resolveTopic).toList());
+        return true;
+    }
+
+    /** The line of C2 when C3 stops: the topics at risk to drain before 1.x stops. */
+    static String drainProblem(Collection<String> fullTopicNames) {
+        return "- Before you stop KSML 1.x, stop the producers and wait until these topics have no lag: "
+                + String.join(", ", fullTopicNames.stream().map(topic -> "'" + topic + "'").toList()) + ".";
+    }
+
+    /** The {@code transaction.timeout.ms} of the producers of Kafka Streams. */
+    Duration transactionTimeout() {
+        final var value = streamsConfig.getProducerConfigs(applicationId + "-ksml-check").get(ProducerConfig.TRANSACTION_TIMEOUT_CONFIG);
+        return millis(value, DEFAULT_TRANSACTION_TIMEOUT);
+    }
+
+    /** The committed offsets of the group, read once when a check needs them. */
+    private static final class CommittedOffsets {
+        private final StartupAdmin admin;
+        private final String group;
+        private Map<TopicPartition, Long> offsets;
+
+        CommittedOffsets(StartupAdmin admin, String group) {
+            this.admin = admin;
+            this.group = group;
+        }
+
+        Map<TopicPartition, Long> get() {
+            if (offsets == null) {
+                try {
+                    offsets = admin.committed(group);
+                } catch (KafkaException e) {
+                    throw new ExecutionException("KSML could not read the committed offsets of the consumer group '" + group + "': " + e.getMessage()
+                            + ". KSML needs the right Read on the group; the next start tries again.", e);
+                }
+            }
+            return offsets;
+        }
     }
 
     private static boolean readMarker(KafkaStateTopic stateTopic) {

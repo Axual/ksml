@@ -104,6 +104,34 @@ class KafkaStreamsRunnerMigrationTest {
                 to: counts
             """;
 
+    // A count by value, with a repartition topic that KSML names after the operation, which KSML 1.x never did
+    static final String GROUP_BY = """
+            streams:
+              clicks:
+                topic: clicks
+                keyType: string
+                valueType: string
+              counts:
+                topic: counts
+                keyType: string
+                valueType: long
+            pipelines:
+              count_by_value:
+                from: clicks
+                via:
+                  - type: groupBy
+                    mapper:
+                      resultType: string
+                      expression: value
+                  - type: count
+                  - type: toStream
+                to: counts
+            """;
+    // Its repartition topic, which only KSML 2.0 names
+    static final String GENERATED_TOPIC = APPLICATION_ID + "-test_count_by_value_groupBy-repartition";
+    // A repartition topic that KSML 1.x named after the step position, and that no step of 2.0 reads
+    static final String UNUSED_TOPIC = APPLICATION_ID + "-test_count_by_value_step1-repartition";
+
     // A marker that another instance wrote
     static final String MARKER = new String(StateRecords.markerValue("2.0.0", Instant.parse("2026-12-18T10:00:00Z")), StandardCharsets.UTF_8);
     // A deadline that leaves no time for C3 to wait after its reserve, so it checks the group once
@@ -290,6 +318,78 @@ class KafkaStreamsRunnerMigrationTest {
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("KSML could not describe the consumer group '" + APPLICATION_ID + "'")
                 .hasMessageContaining("Not authorized");
+    }
+
+    @Test
+    @DisplayName("C2 stops for records that KSML 1.x left in a topic that no step reads, also with the marker")
+    void stopsForLagInUnusedTopic() {
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
+                .record(UNUSED_TOPIC, 0, "k", "a").record(UNUSED_TOPIC, 0, "k", "b")
+                .committed(UNUSED_TOPIC, 0, 1);
+        final var topologies = new ArrayList<Topology>();
+
+        assertThatThrownBy(() -> start(GROUP_BY, kafka, topologies))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("- Repartition topic '" + UNUSED_TOPIC + "' has a lag of 1 (partition 0), and no step reads it anymore.")
+                .hasMessageNotContaining(StartupChecks.markerByHand(STATE_TOPIC));
+        assertThat(topologies).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C2 passes for a topic that no step reads when KSML 1.x read all its records, and writes the marker")
+    void passesForUnusedTopicWithoutLag() throws Exception {
+        final var kafka = new FakeKafka().record(UNUSED_TOPIC, 0, "k", "a").committed(UNUSED_TOPIC, 0, 1);
+        final var topologies = new ArrayList<Topology>();
+
+        start(GROUP_BY, kafka, topologies);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.values(STATE_TOPIC)).containsKey(StateRecords.MARKER_KEY);
+    }
+
+    @Test
+    @DisplayName("C2 stops when the group has no committed offsets at all and a topic that no step reads has records")
+    void stopsWithoutAnyOffsets() {
+        final var kafka = new FakeKafka().record(UNUSED_TOPIC, 0, "k", "a");
+
+        assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("has no committed offsets at all");
+    }
+
+    @Test
+    @DisplayName("when C3 stops, C2 doesn't read the topics but names the topics to drain before KSML 1.x stops")
+    void namesTopicsToDrainWhenGroupHasMembers() {
+        final var kafka = new FakeKafka().members(1).record(UNUSED_TOPIC, 0, "k", "a").committed(UNUSED_TOPIC, 0, 0);
+
+        assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("still has members")
+                .hasMessageContaining("- Before you stop KSML 1.x, stop the producers and wait until these topics have no lag: '" + UNUSED_TOPIC + "'.")
+                .hasMessageNotContaining("has a lag of");
+    }
+
+    @Test
+    @DisplayName("takes committed offsets on a topic that only KSML 2.0 names as a 2.0 run, skips C3 and writes the marker again")
+    void writesMarkerAgainAfter2Run() throws Exception {
+        final var kafka = new FakeKafka().members(2).committed(GENERATED_TOPIC, 0, 7);
+        final var topologies = new ArrayList<Topology>();
+
+        start(GROUP_BY, kafka, topologies, Map.of(), NO_WAIT);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.groupDescribes()).isZero();
+        assertThat(kafka.values(STATE_TOPIC)).containsKey(StateRecords.MARKER_KEY);
+    }
+
+    @Test
+    @DisplayName("doesn't take a 1.x group with offsets on all its topics for a 2.0 run")
+    void doesNotTake1xGroupFor2Run() {
+        final var kafka = new FakeKafka().members(1).committed(UNUSED_TOPIC, 0, 3).committed("clicks", 0, 3);
+
+        assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("still has members");
     }
 
     void start(String yaml, FakeKafka kafka, List<Topology> topologies) throws Exception {

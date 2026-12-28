@@ -246,7 +246,11 @@ public class ResolvingAdmin extends ForwardingAdmin {
     public ListConsumerGroupOffsetsResult listConsumerGroupOffsets(Map<String, ListConsumerGroupOffsetsSpec> groupSpecs, ListConsumerGroupOffsetsOptions options) {
         // Resolve the groupSpecs
         final var newGroupSpecs = new HashMap<String, ListConsumerGroupOffsetsSpec>();
-        groupSpecs.forEach((groupId, spec) -> newGroupSpecs.put(groupResolver.resolve(groupId), new ListConsumerGroupOffsetsSpec().topicPartitions(topicResolver.resolveTopicPartitions(spec.topicPartitions()))));
+        groupSpecs.forEach((groupId, spec) -> {
+            // No partitions (null) means all partitions of the group: resolveTopicPartitions would make it an empty set, which means none
+            final var partitions = spec.topicPartitions() != null ? topicResolver.resolveTopicPartitions(spec.topicPartitions()) : null;
+            newGroupSpecs.put(groupResolver.resolve(groupId), new ListConsumerGroupOffsetsSpec().topicPartitions(partitions));
+        });
 
         // Call the original API
         final var result = super.listConsumerGroupOffsets(newGroupSpecs, options);

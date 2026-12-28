@@ -308,6 +308,28 @@ class ResolvingAdminTest {
     }
 
     @Test
+    @DisplayName("listConsumerGroupOffsets without partitions asks for all partitions and skips the topics of others")
+    void listConsumerGroupOffsetsOfAllPartitions() {
+        withAdmin((admin, delegate) -> {
+            final var delegateResult = mock(ListConsumerGroupOffsetsResult.class);
+            // All partitions of the group: also a topic of another tenant and a topic outside the pattern
+            when(delegateResult.partitionsToOffsetAndMetadata(RESOLVED_GROUP)).thenReturn(KafkaFuture.completedFuture(Map.of(
+                    RESOLVED_PARTITION, new OffsetAndMetadata(1L),
+                    new TopicPartition("other-orders", 0), new OffsetAndMetadata(2L),
+                    new TopicPartition("plain", 0), new OffsetAndMetadata(3L))));
+            when(delegate.listConsumerGroupOffsets(anyMap(), any())).thenReturn(delegateResult);
+
+            final var result = admin.listConsumerGroupOffsets(UNRESOLVED_GROUP);
+
+            // Kafka reads null as all partitions and an empty set as none
+            verify(delegate).listConsumerGroupOffsets(
+                    argThat((Map<String, ListConsumerGroupOffsetsSpec> specs) -> specs.containsKey(RESOLVED_GROUP) && specs.get(RESOLVED_GROUP).topicPartitions() == null), any());
+            assertThat(await(result.partitionsToOffsetAndMetadata(UNRESOLVED_GROUP)))
+                    .containsExactly(Map.entry(UNRESOLVED_PARTITION, new OffsetAndMetadata(1L)));
+        });
+    }
+
+    @Test
     @DisplayName("deleteConsumerGroups resolves the group ids and unresolves the result")
     void deleteConsumerGroupsResolves() {
         withAdmin((admin, delegate) -> {
