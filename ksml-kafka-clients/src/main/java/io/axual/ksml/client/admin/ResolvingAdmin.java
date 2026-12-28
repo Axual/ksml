@@ -58,6 +58,9 @@ import org.apache.kafka.clients.admin.DescribeClientQuotasResult;
 import org.apache.kafka.clients.admin.DescribeConfigsOptions;
 import org.apache.kafka.clients.admin.DescribeConfigsResult;
 import org.apache.kafka.clients.admin.DescribeConsumerGroupsOptions;
+import org.apache.kafka.clients.admin.DescribeStreamsGroupsOptions;
+import org.apache.kafka.clients.admin.DescribeStreamsGroupsResult;
+import org.apache.kafka.clients.admin.StreamsGroupDescription;
 import org.apache.kafka.clients.admin.DescribeConsumerGroupsResult;
 import org.apache.kafka.clients.admin.DescribeLogDirsOptions;
 import org.apache.kafka.clients.admin.DescribeLogDirsResult;
@@ -209,6 +212,21 @@ public class ResolvingAdmin extends ForwardingAdmin {
         return new ResolvingDescribeConsumerGroupsResult(
                 super.describeConsumerGroups(groupResolver.resolve(groupIds), options).describedGroups(),
                 groupResolver);
+    }
+
+    /**
+     * Describes streams groups (KIP-1071) with the resolved group ids, and gives the descriptions under the group ids
+     * of the application.
+     */
+    @Override
+    public DescribeStreamsGroupsResult describeStreamsGroups(Collection<String> groupIds, DescribeStreamsGroupsOptions options) {
+        final var described = super.describeStreamsGroups(groupResolver.resolve(groupIds), options).describedGroups();
+        final var result = new HashMap<String, KafkaFuture<StreamsGroupDescription>>();
+        described.forEach((groupId, future) -> result.put(groupResolver.unresolve(groupId), future.thenApply(description -> new StreamsGroupDescription(
+                groupResolver.unresolve(description.groupId()), description.groupEpoch(), description.targetAssignmentEpoch(), description.topologyEpoch(),
+                description.subtopologies(), description.members(), description.groupState(), description.coordinator(), description.authorizedOperations(),
+                description.topologyDescription(), description.topologyDescriptionStatus(), description.assignorName()))));
+        return new DescribeStreamsGroupsResult(result);
     }
 
     /**

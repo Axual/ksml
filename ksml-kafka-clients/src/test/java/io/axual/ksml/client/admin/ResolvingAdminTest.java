@@ -39,6 +39,8 @@ import org.apache.kafka.clients.admin.DescribeAclsOptions;
 import org.apache.kafka.clients.admin.DescribeAclsResult;
 import org.apache.kafka.clients.admin.DescribeConsumerGroupsOptions;
 import org.apache.kafka.clients.admin.DescribeConsumerGroupsResult;
+import org.apache.kafka.clients.admin.DescribeStreamsGroupsOptions;
+import org.apache.kafka.clients.admin.DescribeStreamsGroupsResult;
 import org.apache.kafka.clients.admin.DescribeTopicsOptions;
 import org.apache.kafka.clients.admin.DescribeTopicsResult;
 import org.apache.kafka.clients.admin.KafkaAdminClient;
@@ -55,6 +57,7 @@ import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.admin.RecordsToDelete;
 import org.apache.kafka.clients.admin.RemoveMembersFromConsumerGroupOptions;
 import org.apache.kafka.clients.admin.RemoveMembersFromConsumerGroupResult;
+import org.apache.kafka.clients.admin.StreamsGroupDescription;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.admin.TopicListing;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -267,6 +270,21 @@ class ResolvingAdminTest {
 
             assertThat(result.describedGroups()).containsOnlyKeys(UNRESOLVED_GROUP);
             verify(delegate).describeConsumerGroups(argThat(g -> g.contains(RESOLVED_GROUP)), any());
+        });
+    }
+
+    @Test
+    @DisplayName("describeStreamsGroups resolves the group ids and unresolves the result")
+    void describeStreamsGroupsResolves() {
+        withAdmin((admin, delegate) -> {
+            final var description = new StreamsGroupDescription(RESOLVED_GROUP, 1, 1, 1, List.of(), List.of(), GroupState.EMPTY, Node.noNode(), Set.of());
+            when(delegate.describeStreamsGroups(any(), any())).thenReturn(new DescribeStreamsGroupsResult(Map.of(RESOLVED_GROUP, KafkaFuture.completedFuture(description))));
+
+            final var result = admin.describeStreamsGroups(List.of(UNRESOLVED_GROUP), new DescribeStreamsGroupsOptions());
+
+            assertThat(result.describedGroups()).containsOnlyKeys(UNRESOLVED_GROUP);
+            assertThat(await(result.describedGroups().get(UNRESOLVED_GROUP)).groupId()).isEqualTo(UNRESOLVED_GROUP);
+            verify(delegate).describeStreamsGroups(argThat(g -> g.contains(RESOLVED_GROUP)), any());
         });
     }
 

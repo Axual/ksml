@@ -64,7 +64,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -102,7 +101,12 @@ final class FakeKafka {
     private IntSupplier members = () -> 0;
     private boolean streamsGroup = false;
     private boolean configsReadable = true;
+    // The error of describeConsumerGroups, when the group can't be described
+    private Throwable groupError = null;
     private final AtomicInteger groupDescribes = new AtomicInteger();
+    // Actions to run at the n-th describe of a topic, which each read of a topic starts with
+    private final Map<String, Map<Integer, Runnable>> onDescribe = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> topicDescribes = new ConcurrentHashMap<>();
     private final MockProducer<byte[], byte[]> producer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer()) {
         @Override
         public synchronized java.util.concurrent.Future<org.apache.kafka.clients.producer.RecordMetadata> send(
@@ -182,6 +186,18 @@ final class FakeKafka {
         return this;
     }
 
+    /** Runs the action at the n-th describe of the topic, counted from 1, before the answer. */
+    FakeKafka onDescribe(String topic, int nth, Runnable action) {
+        onDescribe.computeIfAbsent(topic, _ -> new ConcurrentHashMap<>()).put(nth, action);
+        return this;
+    }
+
+    /** Makes describeConsumerGroups fail with the error. */
+    FakeKafka groupError(Throwable error) {
+        groupError = error;
+        return this;
+    }
+
     int groupDescribes() {
         return groupDescribes.get();
     }
@@ -232,16 +248,16 @@ final class FakeKafka {
     /** A consumer that reads the records of this cluster with read_committed. */
     MockConsumer<byte[], byte[]> consumer() {
         final var consumer = new MockConsumer<byte[], byte[]>(AutoOffsetResetStrategy.NONE.name()) {
-            private final Set<TopicPartition> loaded = new HashSet<>();
-
             @Override
             public synchronized ConsumerRecords<byte[], byte[]> poll(Duration timeout) {
+                // MockConsumer drops what it buffered after each poll, so add the records from the position on each time
                 for (final var partition : assignment()) {
-                    if (!loaded.add(partition)) continue;
+                    if (paused().contains(partition)) continue;
                     final var stable = openTransactions.getOrDefault(partition, Long.MAX_VALUE);
                     final var partitions = topics.get(partition.topic());
                     if (partitions == null || partition.partition() >= partitions.size()) continue;
-                    partitions.get(partition.partition()).values().stream()
+                    final var from = position(partition);
+                    partitions.get(partition.partition()).tailMap(from).values().stream()
                             .filter(consumerRecord -> consumerRecord.offset() < stable)
                             .forEach(this::addRecord);
                 }
@@ -312,6 +328,9 @@ final class FakeKafka {
             final var descriptions = new HashMap<String, TopicDescription>();
             KafkaFuture<Map<String, TopicDescription>> outcome = null;
             for (final var name : names) {
+                final var count = topicDescribes.computeIfAbsent(name, _ -> new AtomicInteger()).incrementAndGet();
+                final var action = onDescribe.getOrDefault(name, Map.of()).get(count);
+                if (action != null) action.run();
                 final var partitions = topics.get(name);
                 if (partitions == null) {
                     outcome = failed(new UnknownTopicOrPartitionException("This server does not host this topic-partition."));
@@ -340,7 +359,7 @@ final class FakeKafka {
             final var descriptions = new HashMap<String, KafkaFuture<ConsumerGroupDescription>>();
             groupDescribes.incrementAndGet();
             final var count = members.getAsInt();
-            groups.forEach(group -> descriptions.put(group, streamsGroup
+            groups.forEach(group -> descriptions.put(group, groupError != null ? failed(groupError) : streamsGroup
                     ? failed(new GroupIdNotFoundException("Group " + group + " not found."))
                     : KafkaFuture.completedFuture(new ConsumerGroupDescription(group, false, memberDescriptions(count), "",
                     GroupType.CLASSIC, count > 0 ? GroupState.STABLE : GroupState.EMPTY, NODE, Set.of(), Optional.empty(), Optional.empty()))));

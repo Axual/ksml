@@ -21,15 +21,19 @@ package io.axual.ksml.runner.backend;
  */
 
 import io.axual.ksml.TopologyGenerator;
+import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.runner.KsmlInfo;
 import io.axual.ksml.store.StoreUpgrade;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.Producer;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.streams.StreamsConfig;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.function.Function;
@@ -92,6 +96,10 @@ final class StartupChecks {
         this.resolveTopic = resolveTopic;
     }
 
+    // The default of session.timeout.ms in the consumer
+    static final Duration DEFAULT_SESSION_TIMEOUT = Duration.ofSeconds(45);
+    static final String MIGRATED_DURING_CHECKS = "Another instance migrated the application during the checks. Start again.";
+
     /** The name of the state topic inside KSML, without the prefix of the topic pattern. */
     static String stateTopicName(String applicationId) {
         return applicationId + KafkaStateTopic.TOPIC_SUFFIX;
@@ -105,18 +113,42 @@ final class StartupChecks {
              final var stateTopic = new KafkaStateTopic(admin, () -> setup.consumerFactory().apply(streamsConfig),
                      () -> setup.producerFactory().apply(streamsConfig), KafkaStreamsRunner.descriptorTopicSettings(streamsConfig),
                      stateTopicName(applicationId), resolveTopic.apply(stateTopicName(applicationId)))) {
-            run(topics, deadline, stateTopic);
+            run(topics, admin, stateTopic);
         }
     }
 
-    private void run(Collection<String> topics, StartupDeadline deadline, KafkaStateTopic stateTopic) {
+    private void run(Collection<String> topics, StartupAdmin admin, KafkaStateTopic stateTopic) {
+        final var deadline = admin.deadline();
         // Before the checks, so that a team that writes the marker by hand finds the topic with the right settings
         stateTopic.prepare(topics.contains(stateTopic.topic()));
-        final var state = StateRecords.of(stateTopic.read(), stateTopic.fullName());
-        if (state.migrated()) log.info("The topic {} has the marker of the migration to KSML 2.0, so the checks of KSML 1.x state in Kafka are skipped", stateTopic.fullName());
+        var migrated = readMarker(stateTopic);
+        if (migrated) log.info("The topic {} has the marker of the migration to KSML 2.0, so the checks of KSML 1.x state in Kafka are skipped", stateTopic.fullName());
 
-        // Step 1: the checks that can stop the start
+        // Step 1: the checks that can stop the start, C3 first
         final var problems = new StartupProblems();
+        // Whether a check on Kafka state found a problem: C1, C2 on the topics that 2.0 reads, and C3
+        var kafkaStateProblem = false;
+        if (!migrated) {
+            final GroupCheck.Result group;
+            try {
+                group = new GroupCheck(admin).check(applicationId, sessionTimeout(), () -> readMarker(stateTopic));
+            } catch (KafkaException e) {
+                throw new ExecutionException("KSML could not describe the consumer group '" + applicationId + "' to check that KSML 1.x stopped: "
+                        + e.getMessage() + ". KSML needs the right Describe on the group; the next start tries again.", e);
+            }
+            switch (group.outcome()) {
+                case EMPTY -> log.info("The consumer group {} has no members, so KSML 1.x doesn't run", applicationId);
+                case MIGRATED -> {
+                    migrated = true;
+                    log.info("Another instance wrote the marker of the migration to KSML 2.0 while the consumer group {} had members, so the checks of"
+                            + " KSML 1.x state in Kafka are skipped", applicationId);
+                }
+                case MEMBERS -> {
+                    kafkaStateProblem = true;
+                    problems.add(groupProblem(applicationId, group.waited()));
+                }
+            }
+        }
         final var storeCheck = KafkaStreamsRunner.checkKsml1StoreState(streamsConfig, applicationId, topology.upgradeCheckedStores(),
                 topology.userStateStores(), topology.sharedJoinStores(), topology.upgradeTopologyNames(), allowUnusedKsml1State, topics);
         problems.addAll(storeCheck.problems());
@@ -124,6 +156,11 @@ final class StartupChecks {
         if (!storeCheck.problems().isEmpty()) problems.addNote("The local state of this instance is in " + applicationDirectory() + ".");
         ProtobufKsml1StateCheck.check(topology.protobufInternalTopics(), () -> setup.consumerFactory().apply(streamsConfig), deadline)
                 .ifPresent(problems::addReset);
+        if (kafkaStateProblem) {
+            // Another instance can have migrated the application during the checks: then the problems are 2.0 state
+            if (readMarker(stateTopic)) throw new ExecutionException(MIGRATED_DURING_CHECKS);
+            problems.addNote(markerByHand(stateTopic.fullName()));
+        }
         problems.throwIfAny();
 
         // Step 2: the descriptor check of the Protobuf state
@@ -133,7 +170,39 @@ final class StartupChecks {
 
         // Step 3: the steps that change state. The marker comes last, so a failure before it leaves the checks on
         StoreUpgrade.apply(storeCheck.plan());
-        if (!state.migrated()) writeMarker(stateTopic);
+        if (!migrated) writeMarker(stateTopic);
+    }
+
+    private static boolean readMarker(KafkaStateTopic stateTopic) {
+        return StateRecords.of(stateTopic.read(), stateTopic.fullName()).migrated();
+    }
+
+    /** The problem line of C3. */
+    static String groupProblem(String group, Duration waited) {
+        return "- The consumer group '" + group + "' still has members after " + Math.max(0, Math.round(waited.toMillis() / 1000.0)) + " seconds,"
+                + " so KSML 1.x still runs. Stop all KSML 1.x instances and wait until the group is empty. With the KSML Helm chart, scale the"
+                + " StatefulSet to 0 replicas, wait until the group is empty, then run 'helm upgrade'.";
+    }
+
+    /** The way out when KSML takes 2.0 state for 1.x state, because the state topic was lost. */
+    static String markerByHand(String fullStateTopic) {
+        return "If this application already ran on KSML 2.0, did not run KSML 1.x since, and only lost its state topic '" + fullStateTopic + "',"
+                + " this is not 1.x state: don't delete anything. Write the marker '" + StateRecords.MARKER_KEY + "' to '" + fullStateTopic
+                + "' by hand, " + StartupProblems.GUIDE + ", and start again. The marker doesn't cover topics that no step reads: delete those if"
+                + " you don't need their records.";
+    }
+
+    /** The {@code session.timeout.ms} of the main consumer of Kafka Streams. */
+    Duration sessionTimeout() {
+        final var value = streamsConfig.getMainConsumerConfigs(applicationId, applicationId + "-ksml-check", 0).get(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG);
+        return millis(value, DEFAULT_SESSION_TIMEOUT);
+    }
+
+    // A config value in milliseconds, as a number or a text, or the fallback when it is not set
+    private static Duration millis(Object value, Duration fallback) {
+        if (value instanceof Number number) return Duration.ofMillis(number.longValue());
+        if (value instanceof String text && !text.isBlank()) return Duration.ofMillis(Long.parseLong(text.trim()));
+        return fallback;
     }
 
     private static void writeMarker(KafkaStateTopic stateTopic) {

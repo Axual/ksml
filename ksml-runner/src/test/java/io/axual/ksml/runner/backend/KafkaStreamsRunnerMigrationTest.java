@@ -31,6 +31,7 @@ import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.type.UserType;
+import org.apache.kafka.common.errors.GroupAuthorizationException;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
@@ -42,8 +43,11 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -99,6 +103,11 @@ class KafkaStreamsRunnerMigrationTest {
                   - type: toStream
                 to: counts
             """;
+
+    // A marker that another instance wrote
+    static final String MARKER = new String(StateRecords.markerValue("2.0.0", Instant.parse("2026-12-18T10:00:00Z")), StandardCharsets.UTF_8);
+    // A deadline that leaves no time for C3 to wait after its reserve, so it checks the group once
+    static final Duration NO_WAIT = GroupCheck.RESERVE;
 
     @TempDir
     Path stateDirectory;
@@ -204,11 +213,94 @@ class KafkaStreamsRunnerMigrationTest {
                 .hasMessageContaining(longId + "-ksml-state (251 characters) of the state topic of KSML");
     }
 
+    @Test
+    @DisplayName("C3 stops while the consumer group has members, without writing the marker, and names the way out with the full topic name")
+    void stopsWhileGroupHasMembers() {
+        final var kafka = new FakeKafka().members(1);
+        final var topologies = new ArrayList<Topology>();
+
+        assertThatThrownBy(() -> start(COPY, kafka, topologies, Map.of(), NO_WAIT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining(StartupProblems.HEADER)
+                .hasMessageContaining("- The consumer group '" + APPLICATION_ID + "' still has members after ")
+                .hasMessageContaining("so KSML 1.x still runs")
+                .hasMessageEndingWith(StartupChecks.markerByHand(STATE_TOPIC));
+        assertThat(topologies).isEmpty();
+        assertThat(kafka.producer().history()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C3 finds the marker that another instance wrote while the group had members, and starts without writing it again")
+    void startsWhenMarkerIsWrittenWhileWaiting() throws Exception {
+        final var kafka = new FakeKafka();
+        kafka.members(() -> {
+            kafka.record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
+            return 1;
+        });
+        final var topologies = new ArrayList<Topology>();
+
+        start(COPY, kafka, topologies, Map.of(), NO_WAIT);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.producer().history()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("stops without advice when another instance wrote the marker after C3 and before the stop")
+    void stopsWithoutAdviceWhenMarkerIsWrittenBeforeStop() {
+        // Reads of the state topic: the first read, the read in C3, and the read before the stop
+        final var kafka = new FakeKafka().members(1);
+        kafka.onDescribe(STATE_TOPIC, 3, () -> kafka.record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER));
+
+        assertThatThrownBy(() -> start(COPY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageEndingWith(StartupChecks.MIGRATED_DURING_CHECKS)
+                .hasMessageNotContaining("consumer group");
+        assertThat(kafka.producer().history()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("skips C3 when the marker exists, also while the group has members, as in a rolling upgrade of 2.0")
+    void skipsGroupCheckWithMarker() throws Exception {
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER).members(3);
+        final var topologies = new ArrayList<Topology>();
+
+        start(COPY, kafka, topologies, Map.of(), NO_WAIT);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.groupDescribes()).isZero();
+    }
+
+    @Test
+    @DisplayName("C3 asks describeStreamsGroups for a group of group.protocol=streams")
+    void checksStreamsGroup() {
+        final var kafka = new FakeKafka().streamsGroup().members(1);
+
+        assertThatThrownBy(() -> start(COPY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("The consumer group '" + APPLICATION_ID + "' still has members");
+    }
+
+    @Test
+    @DisplayName("stops with a clear message when it may not describe the consumer group")
+    void stopsWhenGroupCanNotBeDescribed() {
+        final var kafka = new FakeKafka().groupError(new GroupAuthorizationException("Not authorized to access group: " + APPLICATION_ID));
+
+        assertThatThrownBy(() -> start(COPY, kafka, new ArrayList<>()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("KSML could not describe the consumer group '" + APPLICATION_ID + "'")
+                .hasMessageContaining("Not authorized");
+    }
+
     void start(String yaml, FakeKafka kafka, List<Topology> topologies) throws Exception {
         start(yaml, kafka, topologies, Map.of());
     }
 
     void start(String yaml, FakeKafka kafka, List<Topology> topologies, Map<String, String> kafkaConfig) throws Exception {
+        start(yaml, kafka, topologies, kafkaConfig, Duration.ofSeconds(30));
+    }
+
+    void start(String yaml, FakeKafka kafka, List<Topology> topologies, Map<String, String> kafkaConfig, Duration deadline) throws Exception {
         final var definition = new TopologyDefinitionParser("test")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "test"));
         final var configs = new HashMap<String, String>();
@@ -223,6 +315,6 @@ class KafkaStreamsRunnerMigrationTest {
         new KafkaStreamsRunner(config, (topology, _) -> {
             topologies.add(topology);
             return mock(KafkaStreams.class);
-        }, kafka.setup());
+        }, kafka.setup(deadline));
     }
 }
