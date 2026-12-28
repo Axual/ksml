@@ -132,6 +132,55 @@ class KafkaStreamsRunnerMigrationTest {
     // A repartition topic that KSML 1.x named after the step position, and that no step of 2.0 reads
     static final String UNUSED_TOPIC = APPLICATION_ID + "-test_count_by_value_step1-repartition";
 
+    // Guide case 1: a key operation, a filter and a step with store s1 before groupByKey. KSML 1.x ran the filter and
+    // the store step in front of the repartition topic; 2.0 runs them behind it
+    static final String MOVED = """
+            streams:
+              clicks:
+                topic: clicks
+                keyType: string
+                valueType: string
+              counts:
+                topic: counts
+                keyType: string
+                valueType: long
+            stores:
+              s1:
+                type: keyValue
+                keyType: string
+                valueType: string
+            pipelines:
+              p:
+                from: clicks
+                via:
+                  - type: transformKey
+                    name: k
+                    mapper:
+                      resultType: string
+                      expression: value
+                  - type: filter
+                    name: f
+                    if:
+                      expression: True
+                  - type: transformValue
+                    name: remember
+                    mapper:
+                      resultType: string
+                      expression: value
+                      stores:
+                        - s1
+                  - type: groupByKey
+                    name: p_group
+                  - type: count
+                    name: p_count
+                  - type: toStream
+                    name: p_to_stream
+                to: counts
+            """;
+    static final String MOVED_CHANGELOG = APPLICATION_ID + "-s1-changelog";
+    // The repartition topic that the moved steps now run behind
+    static final String MOVED_TOPIC = APPLICATION_ID + "-test_p_group-repartition";
+
     // A marker that another instance wrote
     static final String MARKER = new String(StateRecords.markerValue("2.0.0", Instant.parse("2026-12-18T10:00:00Z")), StandardCharsets.UTF_8);
     // A deadline that leaves no time for C3 to wait after its reserve, so it checks the group once
@@ -390,6 +439,87 @@ class KafkaStreamsRunnerMigrationTest {
         assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("still has members");
+    }
+
+    @Test
+    @DisplayName("C1 stops for records with a value in the changelog of a store whose step moved, and names the step and the topic")
+    void stopsForChangelogOfMovedStore() {
+        final var kafka = new FakeKafka().record(MOVED_CHANGELOG, 0, "k", null).record(MOVED_CHANGELOG, 0, "k", "v");
+
+        assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("- Store 's1' has records in the changelog topic '" + MOVED_CHANGELOG + "', written by KSML 1.x before its step moved."
+                        + " Its step 'remember' now runs behind the repartition topic '" + MOVED_TOPIC + "'. To start the store empty, delete the topic.")
+                .hasMessageEndingWith(StartupChecks.markerByHand(STATE_TOPIC));
+        assertThat(kafka.producer().history()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C1 passes for a changelog of a moved store with only tombstones")
+    void passesForTombstonesInChangelogOfMovedStore() throws Exception {
+        final var kafka = new FakeKafka().topic(MOVED_CHANGELOG, 2).record(MOVED_CHANGELOG, 0, "k", null).record(MOVED_CHANGELOG, 1, "j", null);
+        final var topologies = new ArrayList<Topology>();
+
+        start(MOVED, kafka, topologies);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.values(STATE_TOPIC)).containsKey(StateRecords.MARKER_KEY);
+    }
+
+    @Test
+    @DisplayName("C1 skips the changelog of a moved store when the marker exists")
+    void skipsChangelogOfMovedStoreWithMarker() throws Exception {
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
+                .record(MOVED_CHANGELOG, 0, "k", "v");
+        final var topologies = new ArrayList<Topology>();
+
+        start(MOVED, kafka, topologies);
+
+        assertThat(topologies).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("C1 stops for local files of a moved store until the state directory has the local marker, also with the marker in Kafka")
+    void stopsForLocalFilesOfMovedStore() throws Exception {
+        final var store = stateDirectory.resolve(APPLICATION_ID).resolve("0_0").resolve("rocksdb").resolve("s1");
+        Files.createDirectories(store);
+        Files.writeString(store.resolve("000010.sst"), "data");
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
+
+        assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("- Store 's1' has local state in ")
+                .hasMessageContaining("that KSML 1.x wrote before its step moved")
+                .hasMessageNotContaining(StartupChecks.markerByHand(STATE_TOPIC));
+
+        Files.writeString(stateDirectory.resolve(APPLICATION_ID).resolve(StoreUpgrade.MARKER_FILE), "");
+        final var topologies = new ArrayList<Topology>();
+        start(MOVED, kafka, topologies);
+        assertThat(topologies).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("C2 stops for records that KSML 1.x left in a repartition topic whose steps moved")
+    void stopsForLagInRepartitionTopicWithMovedSteps() {
+        final var kafka = new FakeKafka().record(MOVED_TOPIC, 0, "k", "a").record(MOVED_TOPIC, 0, "k", "b").committed(MOVED_TOPIC, 0, 1);
+
+        assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("- Repartition topic '" + MOVED_TOPIC + "' has a lag of 1 that KSML 1.x did not read (partition 0), and steps that read it"
+                        + " moved in this version.")
+                .hasMessageEndingWith(StartupChecks.markerByHand(STATE_TOPIC));
+    }
+
+    @Test
+    @DisplayName("when C3 stops, C1 doesn't read the changelog, and the topics to drain include the repartition topic with moved steps")
+    void namesRepartitionTopicWithMovedStepsWhenGroupHasMembers() {
+        final var kafka = new FakeKafka().members(1).record(MOVED_CHANGELOG, 0, "k", "v");
+
+        assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("still has members")
+                .hasMessageContaining("wait until these topics have no lag: '" + MOVED_TOPIC + "'.")
+                .hasMessageNotContaining("has records in the changelog topic");
     }
 
     void start(String yaml, FakeKafka kafka, List<Topology> topologies) throws Exception {

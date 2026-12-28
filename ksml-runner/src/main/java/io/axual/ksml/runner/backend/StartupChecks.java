@@ -21,6 +21,7 @@ package io.axual.ksml.runner.backend;
  */
 
 import io.axual.ksml.TopologyGenerator;
+import io.axual.ksml.generator.MigrationPlacement;
 import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.runner.KsmlInfo;
 import io.axual.ksml.store.StoreUpgrade;
@@ -38,7 +39,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -160,16 +164,38 @@ final class StartupChecks {
             }
         }
         final var groupHasMembers = kafkaStateProblem;
+        final var placement = topology.migrationPlacement();
+        final var movedStores = distinctStores(placement.movedStores());
+        final var movedTopics = migrated ? List.<String>of() : placement.movedTopics().stream().sorted().toList();
+        if (!migrated && !placement.unplaced().isEmpty()) warnUnplaced(placement);
 
-        // C2 on the topics that no step reads, on every start: the marker doesn't cover them
+        // C1: the local files of moved stores until the local marker exists, also while 1.x runs
+        problems.addAll(MovedStoreCheck.checkLocalFiles(movedStores, applicationDirectory(), resolveTopic));
+        // C1: the changelogs of moved stores, only when 1.x stopped: their advice to delete a changelog would break 1.x
+        if (!migrated && !groupHasMembers && !movedStores.isEmpty()) {
+            try (final var storeCheck = new MovedStoreCheck(admin, () -> setup.consumerFactory().apply(streamsConfig), applicationId, resolveTopic,
+                    transactionTimeout())) {
+                final var changelogProblems = storeCheck.checkChangelogs(movedStores, topics);
+                if (!changelogProblems.isEmpty()) kafkaStateProblem = true;
+                problems.addAll(changelogProblems);
+            }
+        }
+
+        // C2 on the topics that no step reads, on every start: the marker doesn't cover them. And on the repartition
+        // topics with moved steps, until the marker exists
         final var unusedTopics = LagCheck.unusedTopics(applicationId, topology.upgradeTopologyNames().namespaces(),
                 topology.upgradeTopologyNames().internalTopics(), topics);
         if (groupHasMembers) {
             // 1.x still runs, so the lag still changes: name the topics to drain before 1.x stops, without reading them
-            if (!unusedTopics.isEmpty()) problems.add(drainProblem(unusedTopics.stream().map(resolveTopic).toList()));
-        } else if (!unusedTopics.isEmpty()) {
+            final var atRisk = new TreeSet<String>(unusedTopics);
+            atRisk.addAll(movedTopics);
+            if (!atRisk.isEmpty()) problems.add(drainProblem(atRisk.stream().map(resolveTopic).toList()));
+        } else if (!unusedTopics.isEmpty() || !movedTopics.isEmpty()) {
             try (final var lagCheck = new LagCheck(admin, () -> setup.consumerFactory().apply(streamsConfig), applicationId, resolveTopic, transactionTimeout())) {
                 problems.addAll(lagCheck.check(unusedTopics, LagCheck.Kind.UNUSED, offsets.get()));
+                final var movedProblems = lagCheck.check(movedTopics, LagCheck.Kind.MOVED, offsets.get());
+                if (!movedProblems.isEmpty()) kafkaStateProblem = true;
+                problems.addAll(movedProblems);
             }
         }
 
@@ -211,6 +237,23 @@ final class StartupChecks {
                         + " names. So KSML 2.0 already ran: KSML skips the checks of KSML 1.x state in Kafka and writes the marker again.",
                 fullStateTopic, applicationId, topics.stream().map(resolveTopic).toList());
         return true;
+    }
+
+    // A store can belong to more than one processor of a moved step
+    private static List<MigrationPlacement.MovedStore> distinctStores(List<MigrationPlacement.MovedStore> stores) {
+        final var result = new LinkedHashMap<String, MigrationPlacement.MovedStore>();
+        stores.forEach(store -> result.putIfAbsent(store.store(), store));
+        return List.copyOf(result.values());
+    }
+
+    // A merge between the key change and the step that repartitions makes the rule of Kafka Streams complex
+    private void warnUnplaced(MigrationPlacement placement) {
+        final var steps = placement.unplaced().stream().map(step -> "pipeline '" + step.pipeline() + "' step '" + step.stepName() + "'").distinct().toList();
+        final var state = placement.unplacedState().stream().map(resolveTopic).toList();
+        log.warn("KSML can't tell whether these steps run on the same side of a repartition topic as in KSML 1.x, because of a merge between the key change"
+                        + " and the step that repartitions: {}. So the checks don't cover their stores and topics {}. Before the first start of this version,"
+                        + " make sure that KSML 1.x left no records after the committed offset in these topics, and no state in these stores, see the guide"
+                        + " 'Upgrading to 2.0.0'.", steps, state);
     }
 
     /** The line of C2 when C3 stops: the topics at risk to drain before 1.x stops. */

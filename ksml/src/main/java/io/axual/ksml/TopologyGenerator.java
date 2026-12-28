@@ -28,7 +28,9 @@ import io.axual.ksml.definition.TableDefinition;
 import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.generator.GeneratedNames;
 import io.axual.ksml.generator.InternalTopics;
+import io.axual.ksml.generator.MigrationPlacement;
 import io.axual.ksml.generator.ProtobufInternalTopics;
+import io.axual.ksml.generator.RepartitionPlacement;
 import io.axual.ksml.generator.StoreOperationIndex;
 import io.axual.ksml.generator.TopologyAnalyzer;
 import io.axual.ksml.generator.TopologyBuildContext;
@@ -87,6 +89,8 @@ public class TopologyGenerator implements AutoCloseable {
     private StoreUpgrade.TopologyNames upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
     // Internal topics with generated names, which 1.x never used: offsets on them mean 2.0 already ran (AXPD-13074)
     private Set<String> generatedTopics = Set.of();
+    // The stores and repartition topics of the steps that moved to the other side of a repartition topic since KSML 1.x
+    private MigrationPlacement migrationPlacement = MigrationPlacement.NONE;
     // The namespace and pipeline of the processor nodes of the last created topology, for the labels of their metrics
     private ProcessorNodeLabels processorNodeLabels = ProcessorNodeLabels.EMPTY;
     // The contexts of all topologies that this generator created, closed by close()
@@ -189,6 +193,15 @@ public class TopologyGenerator implements AutoCloseable {
         return generatedTopics;
     }
 
+    /**
+     * The stores and repartition topics of the last {@link #create} whose steps run on the other side of a repartition
+     * topic than in KSML 1.x, for the migration checks of the runner. Nothing moves without
+     * {@code merge.repartition.topics}.
+     */
+    public MigrationPlacement migrationPlacement() {
+        return migrationPlacement;
+    }
+
     /** Closes the Python contexts of the topologies that this generator created. */
     @Override
     public void close() {
@@ -227,6 +240,7 @@ public class TopologyGenerator implements AutoCloseable {
         protobufState = List.of();
         upgradeTopologyNames = new StoreUpgrade.TopologyNames(Set.of(), Set.of(), Set.of());
         generatedTopics = Set.of();
+        migrationPlacement = MigrationPlacement.NONE;
         processorNodeLabels = ProcessorNodeLabels.EMPTY;
         if (definitions.isEmpty()) return null;
         checkOperationNames(definitions);
@@ -290,6 +304,10 @@ public class TopologyGenerator implements AutoCloseable {
         final var generatedNames = GeneratedNames.of(description, applicationId, index);
         GeneratedNames.log(generatedNames, applicationId);
         generatedTopics = generatedNames.stream().flatMap(operation -> operation.topics().stream()).collect(Collectors.toUnmodifiableSet());
+        if (mergesRepartitionTopics()) {
+            final var operations = definitions.values().stream().flatMap(definition -> definition.operationNames().stream()).collect(Collectors.toSet());
+            migrationPlacement = MigrationPlacement.of(RepartitionPlacement.of(definitions.values()), description, applicationId, operations);
+        }
         GeneratedNames.checkOrderDependent(generatedNames);
         GeneratedNames.checkUnnamedTableStores(description, index, stores.keySet());
         internalTopics = InternalTopics.of(description, applicationId, index, storesWithoutChangelog);

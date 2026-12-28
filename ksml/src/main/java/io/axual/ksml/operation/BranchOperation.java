@@ -38,6 +38,11 @@ public class BranchOperation extends BaseOperation {
     private static final String PREDICATE_NAME = "Predicate";
     private final List<BranchDefinition> branches;
 
+    /** The branches, each with its pipeline. */
+    public List<BranchDefinition> branches() {
+        return branches;
+    }
+
     public BranchOperation(OperationConfig config, List<BranchDefinition> branches) {
         super(config);
         this.branches = branches;
