@@ -6,7 +6,8 @@ after the upgrade to this version. The older version runs as a container from
 
 The tests are the integration tests whose class name ends in `UpgradeIT`, in
 `ksml-integration-tests/src/test/java/io/axual/ksml/integration/`. For example,
-`WindowStoreUpgradeIT` checks the window stores written by KSML 1.1.0 and 1.3.2.
+`WindowStoreUpgradeIT` checks the window stores written by KSML 1.1.0 and 1.3.2. `MigrationChecksUpgradeIT` runs the migration checks of the first start (AXPD-13074) against a
+real KSML 1.3.2 topology: KSML 1.x still running, a moved store, lag in a repartition topic, and the marker.
 
 ## When they run
 

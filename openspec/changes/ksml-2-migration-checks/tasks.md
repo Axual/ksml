@@ -28,6 +28,6 @@
 
 - [x] 4.1 Unit tests for each check, the state topic, the records, the deadline and the placement rule against the built topology
 - [x] 4.2 Update the setup of the existing runner tests
-- [ ] 4.3 `MigrationChecksUpgradeIT` with a KSML 1.3.2 image
+- [x] 4.3 `MigrationChecksUpgradeIT` with a KSML 1.3.2 image
 - [ ] 4.4 Run `upgrade-tests-nightly.yml` on the MR branch
 - [x] 4.5 Describe the checks in the migration guide, the reference and the release notes, and list the keys of the state topic in `developerdocs/`
