@@ -49,6 +49,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.producer.Producer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.IsolationLevel;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.common.utils.Utils;
@@ -75,10 +78,10 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * Implementation of the Runner interface that manages Kafka Streams applications.
@@ -164,18 +167,18 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param config The configuration for the Kafka Streams application
      */
     public KafkaStreamsRunner(Config config) {
-        this(config, KafkaStreams::new, KafkaStreamsRunner::createAdmin);
+        this(config, KafkaStreams::new, StartupChecks.Setup.kafka());
     }
 
     /**
-     * Package private constructor that allows tests to inject factories for creating KafkaStreams instances and the
-     * admin client of the KSML 1.x state check.
+     * Package private constructor that allows tests to inject factories for creating KafkaStreams instances, and the
+     * Kafka clients and the deadline of the startup checks.
      *
      * @param config              The configuration for the Kafka Streams application
      * @param kafkaStreamsFactory Factory function for creating KafkaStreams instances
-     * @param adminFactory        Factory function for the admin client that lists the topics
+     * @param startup             The Kafka clients and the deadline of the startup checks
      */
-    KafkaStreamsRunner(Config config, BiFunction<Topology, Properties, KafkaStreams> kafkaStreamsFactory, Function<StreamsConfig, Admin> adminFactory) {
+    KafkaStreamsRunner(Config config, BiFunction<Topology, Properties, KafkaStreams> kafkaStreamsFactory, StartupChecks.Setup startup) {
         log.info("Constructing Kafka Backend");
 
         final var streamsProps = getStreamsConfig(config.kafkaConfig, config.storageDirectory, config.appServer);
@@ -195,12 +198,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
             checkGeneratedTableStores(topologyGenerator.generatedTableStores());
             checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
-            checkKsml1StoreState(streamsConfig, applicationId, topologyGenerator.upgradeCheckedStores(), topologyGenerator.userStateStores(), topologyGenerator.sharedJoinStores(), topologyGenerator.upgradeTopologyNames(),
-                    config.allowUnusedKsml1State(), () -> listTopics(streamsConfig, adminFactory));
-            ProtobufKsml1StateCheck.check(topologyGenerator.protobufInternalTopics(), () -> createConsumer(streamsConfig));
-            final var applicationDirectory = Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId);
-            ProtobufDescriptorTopicCheck.check(applicationId, topologyGenerator.protobufState(), () -> createDescriptorTopic(streamsConfig),
-                    store -> StoreUpgrade.hasLocalData(applicationDirectory, store));
+            new StartupChecks(streamsConfig, applicationId, topologyGenerator, config.allowUnusedKsml1State(), startup).run();
         } catch (RuntimeException e) {
             topologyGenerator.close();
             throw e;
@@ -280,9 +278,9 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     }
 
     /**
-     * Checks the state that KSML 1.x left, local and in changelog topics, before Kafka Streams opens it. Stops when the
-     * state would be lost, and clears window store state that this version can't read, so Kafka Streams restores it
-     * from the changelog. This happens once per application state directory. On every start it also warns about the
+     * Checks the state that KSML 1.x left, local and in changelog topics, before Kafka Streams opens it. Changes
+     * nothing: the result says which state would be lost, and what {@link StoreUpgrade#apply} changes when every
+     * startup check passed. This happens once per application state directory. On every start it also warns about the
      * internal topics of the application that no step uses.
      *
      * @param streamsConfig         the validated Kafka Streams configuration, with the state directory
@@ -292,35 +290,39 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param sharedJoinStores      the shared stores of stream-stream left and outer joins
      * @param topology              the names of the topology, see {@link TopologyGenerator#upgradeTopologyNames()}
      * @param allowUnusedKsml1State whether to start without the KSML 1.x state that no store of the topology uses
-     * @param topics                lists the topics of the cluster, when the topology has stores or internal topics
+     * @param topics                the topics of the cluster, without the prefix of the topic pattern
+     * @return the problems, and what to change when the start goes on
      */
     @SuppressWarnings("java:S107") // The lists of the topology generator, and the settings of the check
-    static void checkKsml1StoreState(StreamsConfig streamsConfig, String applicationId,
-                                     Collection<? extends StateStoreDefinition> stores,
-                                     Collection<? extends StateStoreDefinition> pythonStores,
-                                     Collection<SharedJoinStore> sharedJoinStores,
-                                     StoreUpgrade.TopologyNames topology,
-                                     boolean allowUnusedKsml1State,
-                                     Supplier<Collection<String>> topics) {
+    static StoreUpgrade.Result checkKsml1StoreState(StreamsConfig streamsConfig, String applicationId,
+                                                    Collection<? extends StateStoreDefinition> stores,
+                                                    Collection<? extends StateStoreDefinition> pythonStores,
+                                                    Collection<SharedJoinStore> sharedJoinStores,
+                                                    StoreUpgrade.TopologyNames topology,
+                                                    boolean allowUnusedKsml1State,
+                                                    Collection<String> topics) {
         final var settings = new StoreUpgrade.Settings(wipesTasks(streamsConfig), dslStoresInMemory(streamsConfig), allowUnusedKsml1State, topics);
-        StoreUpgrade.prepare(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topology, settings);
+        return StoreUpgrade.check(Path.of(streamsConfig.getString(StreamsConfig.STATE_DIR_CONFIG), applicationId), stores, pythonStores, sharedJoinStores, topology, settings);
     }
 
     /**
-     * Lists the topics of the cluster for the KSML 1.x state check, without the prefix of the topic pattern. The check
-     * decides what happens when it can't: the first start stops, a later start warns.
+     * Lists the topics of the cluster once for all startup checks, without the prefix of the topic pattern, within the
+     * time that is left of the startup checks. Every start of every application stops when it can't: C2 can't know
+     * the topics that no step reads, and KSML can't know whether the state topic exists.
      *
      * @param streamsConfig the validated Kafka Streams configuration
      * @param adminFactory  creates the admin client
+     * @param deadline      the deadline of the startup checks
      * @return the names of the topics that the application may describe
      */
-    static Collection<String> listTopics(StreamsConfig streamsConfig, Function<StreamsConfig, Admin> adminFactory) {
+    static Collection<String> listTopics(StreamsConfig streamsConfig, Function<StreamsConfig, Admin> adminFactory, StartupDeadline deadline) {
         try (final var admin = adminFactory.apply(streamsConfig)) {
-            return admin.listTopics().names().get();
+            final var timeLeft = deadline.remaining().toMillis();
+            return admin.listTopics().names().get(timeLeft, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw listTopicsFailed(e);
-        } catch (java.util.concurrent.ExecutionException | KafkaException e) {
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | KafkaException e) {
             throw listTopicsFailed(e);
         }
     }
@@ -328,11 +330,12 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     private static ExecutionException listTopicsFailed(Exception cause) {
         // The future wraps the error of the admin client
         final var reason = cause instanceof java.util.concurrent.ExecutionException && cause.getCause() != null ? cause.getCause() : cause;
-        return new ExecutionException("Could not list the topics of the cluster: " + reason.getMessage(), cause);
+        final var message = reason instanceof java.util.concurrent.TimeoutException ? "no answer within the time of the startup checks" : reason.getMessage();
+        return new ExecutionException("Could not list the topics of the cluster: " + message, cause);
     }
 
     /**
-     * Creates the admin client of the KSML 1.x state check, with the client supplier and the admin configuration that
+     * Creates the admin client of the startup checks, with the client supplier and the admin configuration that
      * Kafka Streams uses, so it has the same security settings and topic pattern.
      *
      * @param streamsConfig the validated Kafka Streams configuration
@@ -344,15 +347,32 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
     }
 
     /**
-     * Creates the byte array consumer of the Protobuf check, like the restore consumer of Kafka Streams: the same
-     * client supplier, settings and topic pattern, and no consumer group.
+     * The consumer of the startup checks: the restore consumer settings of Kafka Streams (no group, no commits),
+     * {@code read_committed}, and no topic creation.
      *
      * @param streamsConfig the validated Kafka Streams configuration
      * @return the consumer
      */
     static Consumer<byte[], byte[]> createConsumer(StreamsConfig streamsConfig) {
-        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-protobuf-check";
-        return streamsConfig.getKafkaClientSupplier().getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId));
+        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
+        final var configs = streamsConfig.getRestoreConsumerConfigs(clientId);
+        configs.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, IsolationLevel.READ_COMMITTED.toString());
+        configs.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, false);
+        return streamsConfig.getKafkaClientSupplier().getRestoreConsumer(configs);
+    }
+
+    /**
+     * Creates the byte array producer of the startup checks, with the client supplier and the producer settings that
+     * Kafka Streams uses. It writes with {@code acks=all}, so a producer setting of the team can't weaken it.
+     *
+     * @param streamsConfig the validated Kafka Streams configuration
+     * @return the producer
+     */
+    static Producer<byte[], byte[]> createProducer(StreamsConfig streamsConfig) {
+        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
+        final var configs = streamsConfig.getProducerConfigs(clientId);
+        configs.put(ProducerConfig.ACKS_CONFIG, "all");
+        return streamsConfig.getKafkaClientSupplier().getProducer(configs);
     }
 
     /**
@@ -361,16 +381,17 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * {@code topic.} settings of internal topics.
      *
      * @param streamsConfig the validated Kafka Streams configuration
+     * @param deadline      the deadline of the startup checks
      * @return the Kafka side of the check
      */
-    static ProtobufDescriptorTopicCheck.DescriptorTopic createDescriptorTopic(StreamsConfig streamsConfig) {
+    static ProtobufDescriptorTopicCheck.DescriptorTopic createDescriptorTopic(StreamsConfig streamsConfig, StartupDeadline deadline) {
         final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-descriptor-check";
         final var supplier = streamsConfig.getKafkaClientSupplier();
         return new KafkaDescriptorTopic(
                 () -> supplier.getAdmin(streamsConfig.getAdminConfigs(clientId)),
                 () -> supplier.getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId)),
                 () -> supplier.getProducer(streamsConfig.getProducerConfigs(clientId)),
-                descriptorTopicSettings(streamsConfig), KafkaDescriptorTopic.TIME_LIMIT);
+                descriptorTopicSettings(streamsConfig), deadline);
     }
 
     /**

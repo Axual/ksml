@@ -31,20 +31,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * Checks the state that KSML 1.x left, local and in changelog topics, once per application state directory, before
- * Kafka Streams starts. Stops when state would be lost, and clears 1.x window store state that has a changelog.
+ * Kafka Streams starts. {@link #check} finds the state that would be lost and changes nothing; {@link #apply} clears
+ * 1.x window store state that has a changelog and marks the directory, after all startup checks passed.
  * On every start it also warns about the internal topics of the application that no step uses.
  * See "Declared stores use the Kafka Streams defaults" in the migration guide.
  */
@@ -130,23 +131,54 @@ public final class StoreUpgrade {
      *                              makes itself
      * @param allowUnusedKsml1State whether the start goes on when KSML 1.x left state, local or in a changelog topic,
      *                              under a store name that no store of the topology uses. That state is then lost
-     * @param topics                lists the topics of the cluster, without the prefix of the topic pattern; throws
-     *                              when it can't list. Not called for a topology without stores and internal topics
+     * @param topics                the topics of the cluster, without the prefix of the topic pattern. The runner lists
+     *                              them once for all startup checks, and stops when it can't
      */
-    public record Settings(boolean wipesTasks, boolean dslStoresInMemory, boolean allowUnusedKsml1State, Supplier<Collection<String>> topics) {
+    public record Settings(boolean wipesTasks, boolean dslStoresInMemory, boolean allowUnusedKsml1State, Collection<String> topics) {
+    }
+
+    /**
+     * What {@link #apply} changes after all startup checks passed.
+     *
+     * @param applicationDirectory the state directory of the application
+     * @param windowState          the tasks whose KSML 1.x window store state KSML deletes, so that Kafka Streams
+     *                             restores it from the changelog, with those stores
+     * @param writeMarker          whether to mark the state directory as checked
+     */
+    public record Plan(Path applicationDirectory, Map<Path, List<StateStoreDefinition>> windowState, boolean writeMarker) {
+        public Plan {
+            windowState = Collections.unmodifiableMap(new LinkedHashMap<>(windowState));
+        }
+
+        static Plan nothing(Path applicationDirectory) {
+            return new Plan(applicationDirectory, Map.of(), false);
+        }
+    }
+
+    /**
+     * The result of {@link #check}.
+     *
+     * @param problems the KSML 1.x state that would be lost, one line each, starting with {@code "- "}. Empty when the
+     *                 start can go on
+     * @param plan     what {@link #apply} changes when the start goes on
+     */
+    public record Result(List<String> problems, Plan plan) {
+        public Result {
+            problems = List.copyOf(problems);
+        }
     }
 
     /**
      * Checks the KSML 1.x state of the stores, unless the application state directory is marked already: the local
      * state in every task directory, and the changelog topics of stores that KSML 1.x named and the topology no
-     * longer has. Throws when state would be lost, and changes nothing then. Otherwise it deletes the 1.x state of
-     * timestamped window stores for Python that have a changelog, and marks the directory. Without persistent stores
-     * to check it only marks the directory, and only when it has tasks or the topology has stores that may not be
-     * in-memory, such as generated stores.
+     * longer has. Changes nothing: the problems say which state would be lost, and the plan says what {@link #apply}
+     * changes when every startup check passed. It deletes the 1.x state of timestamped window stores for Python that
+     * have a changelog, and marks the directory. Without persistent stores to check it only marks the directory, and
+     * only when it has tasks or the topology has stores that may not be in-memory, such as generated stores.
      * <p>
-     * On every start that it doesn't stop, also when the directory is marked, it logs a warning for the internal
-     * topics of the application that no step uses, such as the repartition topics of KSML 1.x, or the changelog
-     * topic of a pipeline that was renamed.
+     * On every start without problems, also when the directory is marked, it logs a warning for the internal topics
+     * of the application that no step uses, such as the repartition topics of KSML 1.x, or the changelog topic of a
+     * pipeline that was renamed.
      *
      * @param applicationDirectory the state directory of the application: {@code <state.dir>/<application.id>}
      * @param stores               the stores to check, see {@code TopologyGenerator.upgradeCheckedStores()}
@@ -154,42 +186,53 @@ public final class StoreUpgrade {
      * @param sharedJoinStores     the shared stores of stream-stream left and outer joins
      * @param topology             the names of the topology, see {@code TopologyGenerator.upgradeTopologyNames()}
      * @param settings             how the runner starts
+     * @return the problems, and what to change when the start goes on
      */
-    public static void prepare(Path applicationDirectory,
+    public static Result check(Path applicationDirectory,
                                Collection<? extends StateStoreDefinition> stores,
                                Collection<? extends StateStoreDefinition> pythonStores,
                                Collection<SharedJoinStore> sharedJoinStores,
                                TopologyNames topology,
                                Settings settings) {
         final var applicationId = applicationDirectory.getFileName().toString();
-        final var firstStart = !Files.exists(applicationDirectory.resolve(MARKER_FILE));
+        final var firstStart = !hasMarker(applicationDirectory);
         // A topology without stores loses no state. With an empty or a new state directory the changelog topics are
-        // the only place that still has the 1.x state, so the first start stops when it can't list them
+        // the only place that still has the 1.x state
         final var checksChangelogs = firstStart && !settings.allowUnusedKsml1State() && !topology.stores().isEmpty();
-        final var topics = checksChangelogs ? listTopics(settings) : listTopicsOrWarn(topology, settings);
-        if (firstStart) check(applicationDirectory, stores, pythonStores, sharedJoinStores, topology, settings, checksChangelogs ? topics : List.of());
-        warnUnusedTopics(applicationId, topology, topics);
+        final var topics = settings.topics();
+        final var result = firstStart
+                ? check(applicationDirectory, stores, pythonStores, sharedJoinStores, topology, settings, checksChangelogs ? topics : List.of())
+                : new Result(List.of(), Plan.nothing(applicationDirectory));
+        if (result.problems().isEmpty()) warnUnusedTopics(applicationId, topology, topics);
+        return result;
     }
 
-    private static Collection<String> listTopics(Settings settings) {
+    /**
+     * Carries out the plan of {@link #check}, after all startup checks passed.
+     *
+     * @param plan the plan
+     */
+    public static void apply(Plan plan) {
+        final var applicationDirectory = plan.applicationDirectory();
         try {
-            return settings.topics().get();
-        } catch (RuntimeException e) {
-            throw new ExecutionException("Could not list the topics to check for the changelog topics of KSML 1.x stores that no step uses."
-                    + " Check that KSML can reach Kafka, or set '" + ALLOW_UNUSED_KSML1_STATE + ": true' in the 'ksml' section of the runner"
-                    + " configuration to start without that state.", e);
+            for (final var entry : plan.windowState().entrySet()) {
+                deleteWindowState(entry.getKey(), entry.getValue());
+            }
+        } catch (IOException e) {
+            throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
         }
+        if (plan.writeMarker()) writeMarker(applicationDirectory, applicationDirectory.resolve(MARKER_FILE));
     }
 
-    // Only for the warning: a start that can't list the topics goes on without it
-    private static Collection<String> listTopicsOrWarn(TopologyNames topology, Settings settings) {
-        if (topology.stores().isEmpty() && topology.internalTopics().isEmpty()) return List.of();
-        try {
-            return settings.topics().get();
-        } catch (RuntimeException e) {
-            log.warn("Could not list the topics to look for internal topics that no step uses: {}", e.getMessage());
-            return List.of();
-        }
+    /**
+     * Whether the state directory of the application is marked as checked. The local marker belongs to one state
+     * directory, because each pod has its own volume.
+     *
+     * @param applicationDirectory the state directory of the application
+     * @return {@code true} when the directory is marked
+     */
+    public static boolean hasMarker(Path applicationDirectory) {
+        return Files.exists(applicationDirectory.resolve(MARKER_FILE));
     }
 
     /**
@@ -213,14 +256,13 @@ public final class StoreUpgrade {
                 unused, prefix);
     }
 
-    private static void check(Path applicationDirectory,
-                              Collection<? extends StateStoreDefinition> stores,
-                              Collection<? extends StateStoreDefinition> pythonStores,
-                              Collection<SharedJoinStore> sharedJoinStores,
-                              TopologyNames topology,
-                              Settings settings,
-                              Collection<String> topics) {
-        final var marker = applicationDirectory.resolve(MARKER_FILE);
+    private static Result check(Path applicationDirectory,
+                                Collection<? extends StateStoreDefinition> stores,
+                                Collection<? extends StateStoreDefinition> pythonStores,
+                                Collection<SharedJoinStore> sharedJoinStores,
+                                TopologyNames topology,
+                                Settings settings,
+                                Collection<String> topics) {
         final var allowUnused = settings.allowUnusedKsml1State();
         final var topologyStores = topology.stores();
         final var ksml1Names = Ksml1Names.of(topology.namespaces());
@@ -246,8 +288,8 @@ public final class StoreUpgrade {
                 && sharedJoinStores.stream().noneMatch(SharedJoinStore::persistent)) {
             final var inMemoryStores = Stream.concat(stores.stream().map(StateStoreDefinition::name), sharedJoinStores.stream().map(SharedJoinStore::name))
                     .collect(Collectors.toSet());
-            if (!tasks.isEmpty() || (!settings.dslStoresInMemory() && !inMemoryStores.containsAll(topologyStores))) writeMarker(applicationDirectory, marker);
-            return;
+            final var writeMarker = !tasks.isEmpty() || (!settings.dslStoresInMemory() && !inMemoryStores.containsAll(topologyStores));
+            return new Result(List.of(), new Plan(applicationDirectory, Map.of(), writeMarker));
         }
 
         final var unreadableStores = pythonStores.stream()
@@ -265,32 +307,20 @@ public final class StoreUpgrade {
                 .filter(store -> store.persistent() && store.logging() && !store.loggedInKsml1())
                 .toList();
 
-        try {
-            final var restorable = restorableTasks(unreadableStores, tasks);
-            final var problems = new ArrayList<String>();
-            problems.addAll(unreadableProblems(unreadableStores, tasks));
-            problems.addAll(renamedProblems(renamedStores, tasks));
-            unusedStores.forEach((store, storeTasks) -> problems.add(unusedProblem(store, storeTasks, ksml1Names)));
-            unusedChangelogs.forEach((store, topic) -> problems.add(unusedChangelogProblem(store, topic, renamedStores, ksml1Names)));
-            final WipeWarning wipeWarning = settings.wipesTasks()
-                    ? (store, storeTasks) -> wipeWarning(store, storeTasks, stores, sharedJoinStores)
-                    : (store, storeTasks) -> "";
-            problems.addAll(unloggedProblems(unloggedStores, tasks, wipeWarning));
-            problems.addAll(unloggedSharedJoinProblems(unloggedSharedJoinStores, tasks, wipeWarning));
-            if (settings.wipesTasks()) problems.addAll(wipedTaskProblems(restorable, stores, sharedJoinStores));
-            if (!problems.isEmpty()) {
-                throw new ExecutionException("KSML 1.x left state that this version would lose, in " + applicationDirectory
-                        + " or in changelog topics. Nothing was changed. Fix these stores and start again, see the guide 'Upgrading to 2.0.0':\n"
-                        + String.join("\n", problems));
-            }
-
-            for (final var entry : restorable.entrySet()) {
-                deleteWindowState(entry.getKey(), entry.getValue());
-            }
-        } catch (IOException e) {
-            throw new ExecutionException("Could not check the KSML 1.x store state in " + applicationDirectory, e);
-        }
-        writeMarker(applicationDirectory, marker);
+        final var restorable = restorableTasks(unreadableStores, tasks);
+        final var problems = new ArrayList<String>();
+        problems.addAll(unreadableProblems(unreadableStores, tasks));
+        problems.addAll(renamedProblems(renamedStores, tasks));
+        unusedStores.forEach((store, storeTasks) -> problems.add(unusedProblem(store, storeTasks, ksml1Names)));
+        unusedChangelogs.forEach((store, topic) -> problems.add(unusedChangelogProblem(store, topic, renamedStores, ksml1Names)));
+        final WipeWarning wipeWarning = settings.wipesTasks()
+                ? (store, storeTasks) -> wipeWarning(store, storeTasks, stores, sharedJoinStores)
+                : (store, storeTasks) -> "";
+        problems.addAll(unloggedProblems(unloggedStores, tasks, wipeWarning));
+        problems.addAll(unloggedSharedJoinProblems(unloggedSharedJoinStores, tasks, wipeWarning));
+        if (settings.wipesTasks()) problems.addAll(wipedTaskProblems(restorable, stores, sharedJoinStores));
+        if (!problems.isEmpty()) return new Result(problems, Plan.nothing(applicationDirectory));
+        return new Result(List.of(), new Plan(applicationDirectory, restorable, true));
     }
 
     private static void writeMarker(Path applicationDirectory, Path marker) {

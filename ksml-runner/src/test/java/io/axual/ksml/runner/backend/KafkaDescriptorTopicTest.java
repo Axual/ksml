@@ -77,7 +77,7 @@ class KafkaDescriptorTopicTest {
     private final MockConsumer<byte[], byte[]> consumer = new MockConsumer<>("earliest");
     private final MockProducer<byte[], byte[]> producer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
     private final KafkaDescriptorTopic topic = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> producer,
-            new KafkaDescriptorTopic.TopicSettings(Optional.of((short) 3), Map.of("min.insync.replicas", "2")), Duration.ofMillis(500));
+            new KafkaDescriptorTopic.TopicSettings(Optional.of((short) 3), Map.of("min.insync.replicas", "2")), StartupDeadline.in(Duration.ofSeconds(1)));
     private final Logger logger = (Logger) LoggerFactory.getLogger(KafkaDescriptorTopic.class);
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 
@@ -248,6 +248,17 @@ class KafkaDescriptorTopicTest {
     }
 
     @Test
+    void takesOnlyTheTimeThatIsLeftOfTheStartupChecks() {
+        givenRecords(consumerRecord(0, "a", "1"));
+        final var late = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> producer,
+                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), StartupDeadline.in(Duration.ZERO));
+
+        assertThatThrownBy(() -> late.read(TOPIC))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("KSML could not read topic app-ksml-descriptors");
+    }
+
+    @Test
     void stopsWhenTheTopicMayNotBeRead() {
         givenRecords(consumerRecord(0, "a", "1"));
         consumer.setPollException(new TopicAuthorizationException("not allowed"));
@@ -285,7 +296,7 @@ class KafkaDescriptorTopicTest {
     void stopsWhenTheRecordsCanNotBeWritten() {
         final var failing = new MockProducer<byte[], byte[]>(false, null, new ByteArraySerializer(), new ByteArraySerializer());
         final var writer = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> failing,
-                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), Duration.ofMillis(500));
+                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), StartupDeadline.in(Duration.ofSeconds(1)));
         failing.sendException = new TopicAuthorizationException("not allowed");
 
         final var records = Map.of("a", new byte[]{1});

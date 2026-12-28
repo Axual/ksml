@@ -25,10 +25,15 @@ import io.axual.ksml.client.resolving.ResolvingClientConfig;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.ListTopicsResult;
 import org.apache.kafka.clients.admin.TopicListing;
+import org.apache.kafka.clients.consumer.MockConsumer;
+import org.apache.kafka.clients.consumer.internals.AutoOffsetResetStrategy;
+import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.Uuid;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.streams.StreamsConfig;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Set;
 import java.util.function.Function;
@@ -37,9 +42,18 @@ import java.util.stream.Collectors;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Admin clients for the KSML 1.x state check of the runner, which lists the topics of the cluster. */
+/** Admin clients for the startup checks of the runner, which list the topics of the cluster. */
 final class TestAdmins {
     private TestAdmins() {
+    }
+
+    // The clients of the startup checks with the given admin clients, a consumer and a producer that need no broker,
+    // and a deadline that leaves the checks enough time
+    static StartupChecks.Setup setup(Function<StreamsConfig, Admin> admins) {
+        return new StartupChecks.Setup(admins,
+                _ -> new MockConsumer<>(AutoOffsetResetStrategy.NONE.name()),
+                _ -> new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer()),
+                () -> StartupDeadline.in(Duration.ofSeconds(30)));
     }
 
     // An admin client of a cluster with the given topics

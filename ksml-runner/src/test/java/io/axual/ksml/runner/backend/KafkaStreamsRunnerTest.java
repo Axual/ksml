@@ -962,8 +962,10 @@ class KafkaStreamsRunnerTest {
         props.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());
         final var windowStore = new WindowStateStoreDefinition("window_store", true, true, Duration.ofHours(1), Duration.ofMinutes(1), false, UserType.UNKNOWN, UserType.UNKNOWN, false, true);
 
-        KafkaStreamsRunner.checkKsml1StoreState(new StreamsConfig(props), "test-id", List.of(windowStore), List.of(windowStore), List.of(),
-                new StoreUpgrade.TopologyNames(List.of(windowStore.name()), List.of(), List.of("test")), false, List::of);
+        final var result = KafkaStreamsRunner.checkKsml1StoreState(new StreamsConfig(props), "test-id", List.of(windowStore), List.of(windowStore), List.of(),
+                new StoreUpgrade.TopologyNames(List.of(windowStore.name()), List.of(), List.of("test")), false, List.of());
+        assertThat(result.problems()).isEmpty();
+        StoreUpgrade.apply(result.plan());
 
         assertThat(stateDirectory.resolve("test-id").resolve(StoreUpgrade.MARKER_FILE)).exists();
     }
@@ -976,7 +978,7 @@ class KafkaStreamsRunnerTest {
         when(result.names()).thenReturn(KafkaFuture.completedFuture(Set.of("test-id-store-changelog")));
         when(admin.listTopics()).thenReturn(result);
 
-        assertThat(KafkaStreamsRunner.listTopics(new StreamsConfig(INPUT_CONFIG_WITHOUT_PATTERNS), _ -> admin)).containsExactly("test-id-store-changelog");
+        assertThat(KafkaStreamsRunner.listTopics(new StreamsConfig(INPUT_CONFIG_WITHOUT_PATTERNS), _ -> admin, StartupDeadline.in(Duration.ofSeconds(30)))).containsExactly("test-id-store-changelog");
         verify(admin).close();
     }
 
@@ -1002,7 +1004,7 @@ class KafkaStreamsRunnerTest {
     void throwsWhenTopicsCantBeListed(Function<StreamsConfig, Admin> adminFactory) {
         final var streamsConfig = new StreamsConfig(INPUT_CONFIG_WITHOUT_PATTERNS);
 
-        assertThatThrownBy(() -> KafkaStreamsRunner.listTopics(streamsConfig, adminFactory))
+        assertThatThrownBy(() -> KafkaStreamsRunner.listTopics(streamsConfig, adminFactory, StartupDeadline.in(Duration.ofSeconds(30))))
                 .isInstanceOf(io.axual.ksml.exception.ExecutionException.class)
                 .hasMessageMatching(".*Could not list the topics of the cluster: (not allowed|Failed to create new KafkaAdminClient)");
     }
