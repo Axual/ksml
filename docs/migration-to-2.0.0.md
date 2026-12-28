@@ -41,10 +41,10 @@ Before you upgrade, check each item below:
 * If Python code uses the `stores` variable, read each store by its own name, or pass it to helper functions as an argument.
 * If Python code reads `get(key)["value"]` or `["timestamp"]` on a store with `timestamped: true`, or on the store of a `count`, `aggregate`, `reduce` or non-versioned table, use `getWithTimestamp(key)` instead. The same applies to the results of `delete` and `putIfAbsent`, and to `fetch(key, time)` on the store of a windowed aggregation (use `fetchWithTimestamp`).
 * Check every store you declare under `stores` or in an operation: it is now persistent, timestamped and has a changelog topic unless it sets `persistent`, `timestamped` or `logging` to `false`. Make sure the application can create the changelog topics (or create them yourself) and that `ksml.storageDirectory` is on a volume that has room for RocksDB. On the first start, KSML stops if a persistent store with local state leaves out `logging`, or if the persistent `thisStore` of a `leftJoin` or `outerJoin` between two streams doesn't set `logging: true`, until you set it. See [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults).
-* Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`.
+* Stop all KSML 1.x instances of an application before you start 2.0.0, and don't do a rolling upgrade. A 1.x instance does not create the new changelog topics, so a 2.0.0 instance in the same group can't start its tasks. Before you start 2.0.0, wait until the consumer group of the application has no members (`kafka-consumer-groups.sh --describe --group <application.id> --members`). This takes up to `session.timeout.ms` (45 seconds by default), because Kafka Streams doesn't leave the group when it stops. If the application sets `group.instance.id` (static membership, which the KSML Helm chart does), an instance that comes back sooner gets its 1.x assignment again and is stuck. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait until the group is empty, and then run `helm upgrade`. KSML checks this on the first start: it waits for the group to become empty, for at most `session.timeout.ms` + 5 seconds, and stops when the group still has members. See [KSML checks the upgrade on the first start](#ksml-checks-the-upgrade-on-the-first-start).
 * If a store sets `versioned: true` without `persistent: true`, check the Python code that uses it, or set `persistent: false`.
-* Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds 1.x state of a store that the definition no longer uses, in the local `storageDirectory` or in a changelog topic, also with an empty `storageDirectory`, for example on a new pod. To start without that state on purpose, set `ksml.allowUnusedKsml1State: true`. On every start, KSML warns about the internal topics of the application that no step uses, such as the 1.x repartition topics. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
-* If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names). An application with Protobuf state also needs the topic `<application.id>-ksml-descriptors`. See [KSML checks a changed .proto of Protobuf state at startup](#ksml-checks-a-changed-proto-of-protobuf-state-at-startup).
+* Find the stores without a name and the foreign-key joins and `suppress` steps in your definitions, and give them their 1.x names, or they start empty: KSML 2.0.0 names them after the pipeline. This includes the stores of steps with a `name:` but without `store`. On the first start, KSML stops when it finds 1.x state of a store that the definition no longer uses, in the local `storageDirectory` or in a changelog topic, also with an empty `storageDirectory`, for example on a new pod. To start without that state on purpose, set `ksml.allowUnusedKsml1State: true`. On every start, KSML warns about the internal topics of the application that no step uses, such as the 1.x repartition topics, and stops when such a repartition or subscription topic still has records that 1.x did not read. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
+* If topics are created by hand or need ACLs in your cluster, create the new internal topics, or allow the application to create them, before the upgrade: the changelog topics of `toTable` steps and foreign-key joins without `store` whose next step reads their table, and the renamed changelog, repartition and subscription topics. See [Other effects of the new names](#other-effects-of-the-new-names). An application with Protobuf state also needs the topic `<application.id>-ksml-descriptors`. See [KSML checks a changed .proto of Protobuf state at startup](#ksml-checks-a-changed-proto-of-protobuf-state-at-startup). Every application also needs the topic `<application.id>-ksml-state`, with 1 partition and `cleanup.policy=compact` (not `compact,delete`), and the rights Create, Read and Write on it. DescribeConfigs on it is advised: without it KSML can't check the policy, and warns. See [The state topic](#the-state-topic).
 * If a step writes its internal topics with a schema registry notation and the application can't register schemas (auto-register is off), register the subjects of the new and renamed internal topics before the upgrade: the subject follows the topic name. See [Other effects of the new names](#other-effects-of-the-new-names).
 * Add `store: {type: keyValue}` to a `toTable` or foreign-key join whose table a later step reads, other than the next step, for example a join in another pipeline through `as:`, or KSML stops. See [Stores and internal topics without a name get new names](#stores-and-internal-topics-without-a-name-get-new-names).
 * Give a `name:` to the stateful steps of a pipeline that has more than one of the same type, such as two `count` steps, and to the stateful steps in a branch, or KSML stops. See [More than one step of the same type without a name](#more-than-one-step-of-the-same-type-without-a-name).
@@ -58,8 +58,8 @@ Before you upgrade, check each item below:
 * Check consumers of topics that get empty `json` or union keys or values, and `valueJoiner`s that read such a table: an empty key or value is no longer a `null` key or a tombstone.
 * Add a `store` to a table (`store: {type: keyValue}`) when any of these holds: you read it through `ksml-query`; or a `filter`, `mapValues` or `toStream` on it feeds Python code that must not get `None` for non-matching records. A table without a `store` is no longer materialized. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
 * If you set `topology.optimization: none`, add a `store` to each table that a join or `groupBy` uses. Without one, KSML does not start. See [Source tables are only materialized when they have a store](#source-tables-are-only-materialized-when-they-have-a-store).
-* If a pipeline changes the key and has steps between the key change and a `groupByKey` or join, or reads the stream in two or more `groupByKey` or join steps, wait until the application has no consumer lag before you stop it. Records left in a repartition topic would be lost, or run through moved steps again. See [Repartition topics after a key change are shared](#repartition-topics-after-a-key-change-are-shared) and the three sections after it.
-* If a pipeline has a step with a store between a key change and a `groupByKey` or join, choose how to handle that store's 1.x state before you upgrade. KSML does not check for this state. If the step is a `transformValue` or `flatMapValues` that changes the value type, also add a `repartition` step before it, or the application stops on the first record with a `ClassCastException`. See [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic) and [Value steps with a store that change the value type need a `repartition` step](#value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step).
+* If an application has a `groupBy`, `groupByKey`, any join, a `repartition`, or a `toTable` after a key change, stop the producers and wait until it has no consumer lag before you stop it, see step 4 of [Keep the state of unnamed stores](#keep-the-state-of-unnamed-stores). Records left in a repartition topic would be lost, or run through moved steps again. KSML checks this lag on the first start, and stops when 1.x left records in a repartition topic that no step reads anymore, or whose steps moved. See [Repartition topics after a key change are shared](#repartition-topics-after-a-key-change-are-shared) and the three sections after it.
+* If a pipeline has a step with a store between a key change and a `groupByKey` or join, choose how to handle that store's 1.x state before you upgrade. On the first start, KSML checks the changelog topic and the local files of the stores whose step moved, and stops when they have 1.x state. If the step is a `transformValue` or `flatMapValues` that changes the value type, also add a `repartition` step before it, or the application stops on the first record with a `ClassCastException`. See [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic) and [Value steps with a store that change the value type need a `repartition` step](#value-steps-with-a-store-that-change-the-value-type-need-a-repartition-step).
 * Run your KSML test runner tests again. The test runner now builds with `topology.optimization: all`, the default of the runner, so a test can now fail where it passed in 1.x, for example after a key change. See [Testing your pipeline](getting-started/testing-your-pipeline.md#how-it-works).
 * Check your Python code and `modulePath` modules for modules that Python 3.13 removed, such as `cgi`, `telnetlib`, `imghdr` and `pipes`.
 * If you set `allowNativeAccess: true`, check that only one definition file imports C extension modules such as `ctypes`, and that this file does not have both pipelines and producers.
@@ -71,6 +71,94 @@ Before you upgrade, check each item below:
 * If you create a `TopologyBuildContext` yourself, or call `StoreUtil.getStoreBuilder`, `StoreUtil.materialize` or `StoreUtil.validatedWindowStore`, pass `headersStoreFormat`: `true` when `dsl.store.format` is `HEADERS`, and the same value for the whole topology. A `TopologyBuildContext` also needs `mergesRepartitionTopics`: `true` when `topology.optimization` includes `merge.repartition.topics`, as `all` does. If you call `streamJoinedOf` in a subclass, it is now in `DualStoreOperation`: pass the `TopologyBuildContext` first, and last the join type: `StreamJoinType.INNER` for a `join`, `LEFT` for a `leftJoin`, `OUTER` for an `outerJoin`.
 * If you call `StateStoreDefinition.caching()`, handle `null`: it means the definition does not set `caching`.
 * If you call `TimestampedWindowStoreProxy.put(key, ValueAndTimestamp, windowStart)`, call `put(key, value, windowStart, timestamp)` instead. A `ValueAndTimestamp` still compiles as the value, but is then stored inside another `ValueAndTimestamp`.
+
+## KSML checks the upgrade on the first start
+
+Some records and state of KSML 1.x would be lost, or end up in the wrong partitions, after the upgrade. So on the first
+start, before Kafka Streams starts, KSML checks for them:
+
+* **KSML 1.x still runs.** The consumer group of the application must have no members. KSML checks the group every 2
+  seconds, for at most `session.timeout.ms` + 5 seconds (50 seconds by default), so a stopped 1.x instance with
+  static membership can leave the group first. It keeps the last 5 seconds of the shared time of the startup checks
+  for the checks after it, so after a long wait those checks can run out of time; KSML then stops, and the next start
+  goes on. When the group still has members, KSML stops: stop all 1.x
+  instances and wait until the group is empty. With the KSML Helm chart, scale the StatefulSet to 0 replicas, wait
+  until the group is empty, then run `helm upgrade`. A plain `helm upgrade` replaces the pods one by one, so the first
+  2.0.0 pod stops on this check and the rollout hangs; nothing is lost.
+* **Stores whose step moved.** A step can now run on the other side of a repartition topic than in 1.x, see
+  [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic).
+  The 1.x state of its store is then in the wrong partitions. KSML stops when the changelog topic of such a store has
+  a record with a value, or when the store has local files. Delete the changelog topic to start the store empty, or
+  reset the application.
+* **Records that 1.x did not read.** KSML stops when a repartition or subscription topic that no step reads anymore,
+  or a repartition topic whose steps moved, has records after the committed offset of the group. Start 1.x again,
+  stop the producers, wait until the lag is 0, stop 1.x, then start 2.0.0. If you renamed a step or pipeline in 2.x,
+  the records of a topic that no step reads are lost anyway: delete the topic. When the group has no committed offsets
+  at all, because Kafka removes them after 7 days without members, KSML can't measure the lag, and stops when such a
+  topic has records: start 1.x once so that it commits again, or reset the application. With exactly-once, transaction
+  markers don't count; a transaction of 1.x that is still open stops the start until `transaction.timeout.ms` has
+  passed.
+
+KSML shows all problems in one message, and changes nothing before every check passed. When 1.x still runs, it
+doesn't read the changelog and repartition topics, because their content still changes: it names the topics to drain
+before you stop 1.x instead.
+
+When a step merges another stream (`merge`, or a `punctuate`) between the key change and the `groupByKey` or join,
+KSML can't tell whether the steps there moved. It warns, and names the steps, stores and topics to check yourself.
+
+All startup checks together take at most 90 seconds after the JVM started, so that Kubernetes doesn't restart a pod
+that is still checking (the `startupProbe` of the Helm chart). When KSML can't read a topic to the end in that time, or
+the read makes no progress for 10 seconds, it stops and names the topic. For a very large topic, raise
+`startupProbe.failureThreshold`.
+
+### The state topic
+
+KSML keeps a marker of the upgrade in the topic `<application.id>-ksml-state`, which it creates on the first start of
+every application, also one without stores: 1 partition, `cleanup.policy=compact`, and the replication factor of the
+internal topics of Kafka Streams. When the checks pass, KSML writes the record `migration/2.0-repartition` to it. Later
+starts find it and skip the checks of 1.x state in Kafka, so a rolling `helm upgrade` of 2.0.0 works as usual. KSML
+still checks the topics that no step reads on every start, and the local files of a moved store until
+`<storageDirectory>/<application.id>/.ksml-store-format` exists.
+
+* The application needs the rights Create, Read and Write on the topic (a prefix ACL on `<application.id>-` covers
+  it, as for the other internal topics), and Read on the group `<application.id>`. DescribeConfigs on the topic is
+  advised: without it KSML can't check the policy, and warns.
+* If you create the topic yourself, use `cleanup.policy=compact`, not `compact,delete`: KSML stops on any other
+  policy, because the marker must never expire.
+* Don't delete the topic, and don't let the application reset tool delete it. When the topic is lost after a 2.0.0
+  run, and the group has committed offsets on a topic that only 2.0.0 names, KSML writes the marker again. Otherwise it
+  takes 2.0.0 state for 1.x state, and stops.
+
+### Write the marker by hand
+
+Write the marker by hand only in these cases:
+
+* The application already ran on 2.0.0, did not run 1.x since, and only lost its state topic, and KSML stops on its
+  checks. This is not 1.x state: don't delete anything.
+* KSML can't read a changelog or repartition topic to the end, and you are sure that 1.x left no state or records in
+  it.
+
+When the state topic is missing, start KSML once: it creates the topic and then stops on its checks. Then write the
+record, with the full name of the topic in the cluster (with an Axual topic pattern, the name that the message of KSML
+gives):
+
+```bash
+kafka-console-producer.sh --bootstrap-server <servers> --producer.config client.properties \
+  --topic <application.id>-ksml-state \
+  --producer-property acks=all --property parse.key=true --property key.separator='|'
+migration/2.0-repartition|{"version": 1, "ksml": "2.0.0", "time": "2026-12-18T10:00:00Z"}
+```
+
+`client.properties` has the security settings of your cluster, such as `security.protocol` and the SASL or TLS
+settings, and the user needs the right Write on the topic.
+
+The marker doesn't cover the topics that no step reads: delete those if you don't need their records.
+
+### No rollback to 1.x
+
+Don't go back to 1.x after a 2.0.0 instance processed records, also when it failed before `RUNNING`. KSML 1.x can't
+read the state that 2.0.0 wrote, and doesn't check for it. To go back and upgrade again later, reset the application
+and delete its local state.
 
 ## Apicurio Registry 3
 
@@ -581,7 +669,7 @@ On the first start, KSML checks the local state that 1.x left, before Kafka Stre
 
 * A persistent store that leaves out `logging` had no changelog in 1.x, and a new, empty changelog can't restore its state. So KSML stops when such a store has local state, and changes nothing. Set `logging: false` to keep the 1.x behavior, or `logging: true` to start a changelog with only the new updates. With `exactly_once_v2`, `logging: true` makes Kafka Streams delete the old state of all stores in the same task, until the store has written to its new changelog there: run with `processing.guarantee: at_least_once` until then. The error names these tasks and stores. To keep the old state in the changelog, set `logging: true` while still on 1.x, and upgrade once the changelog has the state you need. For the shared store of a stream-stream `leftJoin` or `outerJoin`, set `logging: false` on both join stores, or `logging: true` on `thisStore`. This check skips a store that you pinned to a name that Kafka Streams generated in 1.x, such as `KSTREAM-AGGREGATE-STATE-STORE-0000000003`: Kafka Streams gave it a changelog in 1.x.
 * KSML 2.0.0 can't read the 1.x state of a persistent window store for Python with `timestamped: true`. With `logging: true`, KSML deletes this state once, and Kafka Streams restores it from the changelog. Without it, KSML stops: delete the files that the error names, or rename the store. With `exactly_once_v2`, KSML also stops when this delete would take a store with `logging: false` along: start once with `processing.guarantee: at_least_once`.
-* The check runs once. It reads `logging` and `timestamped` in your YAML as the 1.x options, so do the first start with the 1.x options. Then KSML writes `.ksml-store-format` in `<storageDirectory>/<application.id>`. If you go back to 1.x and upgrade again, delete this file first.
+* The check runs once. It reads `logging` and `timestamped` in your YAML as the 1.x options, so do the first start with the 1.x options. Then KSML writes `.ksml-store-format` in `<storageDirectory>/<application.id>`. If you go back to 1.x and want to upgrade again, reset the application and delete its local state: deleting this file is not enough, because the topic `<application.id>-ksml-state` keeps the marker of the first upgrade, so KSML would take the 1.x state for 2.0 state. See [The state topic](#the-state-topic). With a store that has `logging: false` and Protobuf data, the reset also deletes `<application.id>-ksml-descriptors`.
 
 KSML now also follows the Kafka Streams setting `dsl.store.format`. With `dsl.store.format: HEADERS` in the `kafka`
 section of the runner config, declared key-value and window stores that are persistent and timestamped, and persistent
@@ -669,6 +757,7 @@ This renames them once, on the upgrade. Without the steps below, these stores st
 | Store of a `count`, `reduce` or `toTable` without `store`, and the result store of a foreign-key join | `KSTREAM-AGGREGATE-STATE-STORE-0000000003`, `KSTREAM-REDUCE-STATE-STORE-...`, `KSTREAM-TOTABLE-STATE-STORE-...`, `KTABLE-...` | `myapp_<pipeline>_count`, `myapp_<pipeline>_reduce`, ... |
 | Store declared in an operation without `name` | `step2` | `myapp_<pipeline>_<type>` |
 | Repartition topic of `groupBy`, `groupByKey` and stream-table joins | `<application.id>-myapp_step2-repartition` | `<application.id>-myapp_<pipeline>_groupBy-repartition`, ... |
+| Repartition topic of a `toTable` after a key change | `<application.id>-myapp_step2-repartition` | `<application.id>-myapp_<pipeline>_toTable-repartition`, kept with `name:` |
 | Repartition topics of joins between two streams | `<application.id>-myapp_step2-left-repartition`, `...-right-repartition` | `<application.id>-myapp_<pipeline>_join-left-repartition`, ... |
 | Subscription store and topics of foreign-key joins | `myapp_step2-subscription-store`, `<application.id>-myapp_step2-subscription-registration-topic`, `...-subscription-response-topic` | `myapp_<pipeline>_join-subscription-store`, ... |
 | Buffer store of `suppress` | `myapp_pipelines_<pipeline>_via_step4_suppress-store` | `myapp_<pipeline>_suppress-store` |
@@ -736,8 +825,12 @@ once, in the same deploy as the upgrade:
       `numberOfPartitions` or `partitioner`. A `repartition` without these options had a topic that Kafka Streams
       named (`KSTREAM-REPARTITION-...`), which a name can't give back. You can also let them get new names:
       repartition topics only hold records on their way, so stop the 1.x application once it has no lag.
-4. **Upgrade without other changes**: the same `application.id`, and no other changes to the definition. Stop the 1.x
-   application once it has no consumer lag, see the [Quick checklist](#quick-checklist). KSML 2.0.0 restores the
+4. **Upgrade without other changes**: the same `application.id`, and no other changes to the definition. When the
+   application has a `groupBy`, `groupByKey`, any join, a `repartition`, or a `toTable` after a key change, stop the
+   producers first, and stop the 1.x application once it has no consumer lag: only these steps have repartition or
+   subscription topics, and records left in them would be lost or run through moved steps again. Other applications
+   can stop 1.x at any time. KSML checks this lag on the first start, see
+   [KSML checks the upgrade on the first start](#ksml-checks-the-upgrade-on-the-first-start). KSML 2.0.0 restores the
    stores from their changelog topics.
 
 The pinned names are fixed strings, so they stay the same from now on. KSML logs the names it still generates at
@@ -751,15 +844,18 @@ of a foreign-key join without `name:` (`myapp_step2-subscription-store`), or of 
 1.x name keeps its state; one that was declared without `name` also goes through the check of
 [Declared stores use the Kafka Streams defaults](#declared-stores-use-the-kafka-streams-defaults).
 
-To find the changelog topics, KSML lists the topics that it may describe. On the first start it also stops when it
-can't list them within `default.api.timeout.ms`, because it can't tell whether state would be lost. To start without
-the 1.x state on purpose, delete the local files, or set `allowUnusedKsml1State: true` in the `ksml` section of the
-runner config (`ksmlRunnerConfig.allowUnusedKsml1State` in the Helm chart); the other first-start checks still run.
+To find the changelog topics, KSML lists the topics that it may describe, on every start. It stops when it can't list
+them within the time of the startup checks, because it can't tell whether state or records would be lost;
+`allowUnusedKsml1State` doesn't change this. To start without the 1.x state of a store on purpose, delete the local
+files, or set `allowUnusedKsml1State: true` in the `ksml` section of the runner config
+(`ksmlRunnerConfig.allowUnusedKsml1State` in the Helm chart); the other first-start checks still run.
 On an `emptyDir` every start is a first start, so keep this setting until you have deleted the old changelog topics.
 
 On every start, KSML also warns about the internal topics that start with `<application.id>-` and that no step uses,
 such as the repartition and foreign-key join topics of 1.x, or the changelog topic of a renamed pipeline. Ignore the
-topics of another application whose `application.id` starts with yours.
+topics of another application whose `application.id` starts with yours. A repartition or subscription topic among
+them that still has records after the committed offset of the group stops the start, see
+[KSML checks the upgrade on the first start](#ksml-checks-the-upgrade-on-the-first-start).
 
 ### Two steps with the same name
 
@@ -998,9 +1094,9 @@ What changes for a running application:
 
 * Kafka Streams keeps the repartition topic of the first step and stops reading the others. Records that are still unread in those topics are lost.
 * The sub-topologies and tasks get other numbers, so Kafka Streams rebuilds local state from the changelog topics after the upgrade. This takes time for large stores. The changelog topics keep their names.
-* KSML warns on every start about the repartition topics that no step reads anymore. You can delete them, see [Delete the old topics](#delete-the-old-topics).
+* KSML warns on every start about the repartition topics that no step reads anymore, and stops when they still have records that 1.x did not read. You can delete them, see [Delete the old topics](#delete-the-old-topics).
 
-What you need to do: wait until the application has no consumer lag before you stop it for the upgrade, for example by stopping the producers first. This also protects the records of the steps that move, see the next sections.
+What you need to do: wait until the application has no consumer lag before you stop it for the upgrade, for example by stopping the producers first. This also protects the records of the steps that move, see the next sections. KSML checks this lag on the first start.
 
 ## Steps with a store after a key change move behind the repartition topic
 
@@ -1008,7 +1104,7 @@ Kafka Streams puts the repartition topic directly after the step that changes th
 
 For a step with a store, this also changes which records its store sees. In 1.x the step ran before the repartition topic, on records that were still partitioned by the old key. The state of one new key could then be spread over several partitions. For example, a running total per user was split into parts. In 2.0.0 the step runs after the repartition topic, where all records of a key are in one partition, so its state is correct from now on.
 
-The state that 1.x wrote is still in the old partitions. KSML can not move it, because a store holds results, not the records that made them. KSML does not check for this state either: Kafka Streams restores it from the changelog topic into the moved store, in the wrong partitions, without an error. The changelog topic keeps its name, so this also happens with an empty state directory, for example on a new instance, or with the KSML Helm chart when `store.spec` is not set (the default).
+The state that 1.x wrote is still in the old partitions. KSML can not move it, because a store holds results, not the records that made them. Kafka Streams would restore it from the changelog topic into the moved store, in the wrong partitions, without an error. The changelog topic keeps its name, so this would also happen with an empty state directory, for example on a new instance, or with the KSML Helm chart when `store.spec` is not set (the default). So on the first start, KSML checks the changelog topic of each store whose step moved, and its local files, and stops when they have 1.x state. The message names the store, its step and the repartition topic it now runs behind or in front of. Choose what to do with the state in the table below, then start again.
 
 After `convertKey`, `convertKeyValue` and `toStream` with a `mapper`, the steps already ran after the repartition topic in 1.x, and nothing changes for them. In two cases a step with a store after such a key change moves anyway:
 
@@ -1037,7 +1133,7 @@ In 1.x, Kafka Streams moved a `transformValue` or `flatMapValues` between `conve
 
 KSML 2.0.0 builds these steps with the Kafka Streams `mapValues` and `flatMapValues` when the function uses no state stores, so they run before the repartition topic again. A step whose function uses stores still runs behind it, see the next section. But when a `transformValue` or `flatMapValues` without stores is between `convertKey` and the `groupByKey` or join, all steps there run before the repartition topic, also the steps with a store. Their 1.x state is then in the wrong partitions, see [Steps with a store after a key change move behind the repartition topic](#steps-with-a-store-after-a-key-change-move-behind-the-repartition-topic).
 
-What you need to do: if such a pipeline ran on 1.x, because its step kept the value type, wait until the application has no consumer lag before you stop it. Records that are still in the repartition topic were written before the step, and 2.0.0 no longer runs the step after the topic.
+What you need to do: if such a pipeline ran on 1.x, because its step kept the value type, wait until the application has no consumer lag before you stop it. Records that are still in the repartition topic were written before the step, and 2.0.0 no longer runs the step after the topic. KSML checks this lag on the first start.
 
 ## Value steps with a store that change the value type need a `repartition` step
 

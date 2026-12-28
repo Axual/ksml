@@ -261,7 +261,7 @@ On the first start, KSML stops when KSML 1.x left state of a store that no step 
 
 | Property                | Type    | Default | Description                                                                                                                                            |
 |-------------------------|---------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `allowUnusedKsml1State` | Boolean | false   | Start without the KSML 1.x state of stores that no step uses any more. KSML then only warns about their changelog topics. That state is lost to the application. |
+| `allowUnusedKsml1State` | Boolean | false   | Start without the KSML 1.x state of stores that no step uses any more. KSML then only warns about their changelog topics. That state is lost to the application. It doesn't skip the migration checks of the first 2.0 start, and doesn't start KSML when the topics can't be listed. |
 
 ```yaml
 ksml:
