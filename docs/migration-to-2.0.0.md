@@ -106,10 +106,12 @@ before you stop 1.x instead.
 When a step merges another stream (`merge`, or a `punctuate`) between the key change and the `groupByKey` or join,
 KSML can't tell whether the steps there moved. It warns, and names the steps, stores and topics to check yourself.
 
-All startup checks together take at most 90 seconds after the JVM started, so that Kubernetes doesn't restart a pod
-that is still checking (the `startupProbe` of the Helm chart). When KSML can't read a topic to the end in that time, or
-the read makes no progress for 10 seconds, it stops and names the topic. For a very large topic, raise
-`startupProbe.failureThreshold`.
+All startup checks together end at most 90 seconds after the JVM started, so that Kubernetes doesn't restart a pod
+that is still checking (the `startupProbe` of the Helm chart). When the start before the checks is slow, the checks
+still get at least 30 seconds. When KSML can't read a topic to the end in that time, or the read makes no progress for
+10 seconds, it stops and names the topic. For a very large topic, raise `ksml.startupChecksTimeoutSeconds` and the
+startup probe together (with the Helm chart: `ksmlRunnerConfig.startupChecksTimeoutSeconds` and
+`startupProbe.failureThreshold`). Keep the setting about 35 seconds below the time of the probe.
 
 ### The state topic
 

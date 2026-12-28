@@ -44,6 +44,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -59,6 +60,7 @@ import java.util.Map;
 @Data
 public class KSMLConfig {
     public static final String DEFAULT_LOCATION = System.getProperty("user.dir");
+    static final int DEFAULT_STARTUP_CHECKS_TIMEOUT_SECONDS = 90;
 
     @JsonProperty(value = "applicationServer", required = false)
     @JsonPropertyDescription("Configures a REST API for state store queries and health checks")
@@ -97,6 +99,10 @@ public class KSMLConfig {
     @JsonProperty(value = "allowUnusedKsml1State", required = false, defaultValue = "false")
     @JsonPropertyDescription("Start without the KSML 1.x state that no store uses any more, local or in a changelog topic. That state is then lost. Default value is false")
     private boolean allowUnusedKsml1State = false;
+
+    @JsonProperty(value = "startupChecksTimeoutSeconds", required = false, defaultValue = "90")
+    @JsonPropertyDescription("The time in seconds from the start of KSML to the end of the startup checks. The checks always get at least 30 seconds, also after a slow start. Keep it about 35 seconds below the time of the startup probe, and raise both together. Default value is 90")
+    private Integer startupChecksTimeoutSeconds;
 
     @JsonProperty(value = "errorHandling", required = false)
     @JsonPropertyDescription("Configures how different types of errors are handled")
@@ -154,6 +160,15 @@ public class KSMLConfig {
 
     public String storageDirectory() {
         return getDirectory("storageDirectory", storageDirectory, createStorageDirectory);
+    }
+
+    /** The time from the start of KSML to the end of the startup checks: the setting, or 90 seconds. */
+    public Duration startupChecksTimeout() {
+        if (startupChecksTimeoutSeconds == null) return Duration.ofSeconds(DEFAULT_STARTUP_CHECKS_TIMEOUT_SECONDS);
+        if (startupChecksTimeoutSeconds <= 0) {
+            throw new ConfigException("startupChecksTimeoutSeconds", startupChecksTimeoutSeconds, "The value must be more than 0");
+        }
+        return Duration.ofSeconds(startupChecksTimeoutSeconds);
     }
 
     public ApplicationServerConfig applicationServerConfig() {

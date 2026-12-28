@@ -130,6 +130,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param kafkaConfig         Kafka configuration properties
      * @param pythonContextConfig Configuration for the Python execution context
      * @param allowUnusedKsml1State Whether to start without the KSML 1.x state that no store of the topology uses
+     * @param startupChecksTimeout The time from the start of KSML to the end of the startup checks, or null for the default
      */
     @Builder
     public record Config(Map<String, TopologyDefinition> definitions,
@@ -137,14 +138,16 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
                          ApplicationServerConfig appServer,
                          Map<String, String> kafkaConfig,
                          PythonContextConfig pythonContextConfig,
-                         boolean allowUnusedKsml1State) {
+                         boolean allowUnusedKsml1State,
+                         Duration startupChecksTimeout) {
         public Config(
                 final Map<String, TopologyDefinition> definitions,
                 final String storageDirectory,
                 final ApplicationServerConfig appServer,
                 final Map<String, String> kafkaConfig,
                 final PythonContextConfig pythonContextConfig,
-                final boolean allowUnusedKsml1State) {
+                final boolean allowUnusedKsml1State,
+                final Duration startupChecksTimeout) {
             this.definitions = definitions;
             this.storageDirectory = storageDirectory;
             this.appServer = appServer;
@@ -158,6 +161,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             this.kafkaConfig = processedKafkaConfig;
             this.pythonContextConfig = pythonContextConfig;
             this.allowUnusedKsml1State = allowUnusedKsml1State;
+            this.startupChecksTimeout = startupChecksTimeout != null ? startupChecksTimeout : StartupDeadline.LIMIT;
         }
     }
 
@@ -167,7 +171,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param config The configuration for the Kafka Streams application
      */
     public KafkaStreamsRunner(Config config) {
-        this(config, KafkaStreams::new, StartupChecks.Setup.kafka());
+        this(config, KafkaStreams::new, StartupChecks.Setup.kafka(config.startupChecksTimeout()));
     }
 
     /**

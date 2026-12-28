@@ -24,32 +24,48 @@ import java.lang.management.ManagementFactory;
 import java.time.Duration;
 
 /**
- * The deadline that all startup checks share. It ends {@link #LIMIT} after the JVM started, not after the checks
- * started: the startup probe of the Helm chart counts from the start of the container, and the JVM, the Python context
- * and the topology build come before the checks. So the time before the checks counts, and the rest of the probe is
- * left for the start of Kafka Streams. Each check takes the time that is left.
+ * The deadline that all startup checks share. It ends the limit after the JVM started, not after the checks started:
+ * the startup probe of the Helm chart counts from the start of the container, and the JVM, the Python context and the
+ * topology build come before the checks. But the checks always get at least {@link #MIN_CHECK_TIME}, so a slow start
+ * doesn't leave them no time on every start. Each check takes the time that is left.
  */
 final class StartupDeadline {
-    /** The time from the start of the JVM to the end of the startup checks. */
+    /** The default time from the start of the JVM to the end of the startup checks. */
     static final Duration LIMIT = Duration.ofSeconds(90);
+    /** The time the checks always get, also when the start before them used up the limit. */
+    static final Duration MIN_CHECK_TIME = Duration.ofSeconds(30);
+    /** The runner setting that sets the limit, for messages. */
+    static final String SETTING = "ksml.startupChecksTimeoutSeconds";
+    /** The advice for a read that can't finish in time. */
+    static final String RAISE_ADVICE = "raise " + SETTING + " and the startup probe with it (with the Helm chart: "
+            + "ksmlRunnerConfig.startupChecksTimeoutSeconds and startupProbe.failureThreshold), and start again.";
 
     private final long endNanos;
     private final Duration limit;
+    private final boolean fromJvmStart;
 
-    private StartupDeadline(long endNanos, Duration limit) {
+    private StartupDeadline(long endNanos, Duration limit, boolean fromJvmStart) {
         this.endNanos = endNanos;
         this.limit = limit;
+        this.fromJvmStart = fromJvmStart;
     }
 
-    /** The deadline {@link #LIMIT} after the start of the JVM. */
-    static StartupDeadline fromJvmStart() {
+    /** The deadline the limit after the start of the JVM, but at least {@link #MIN_CHECK_TIME} from now. */
+    static StartupDeadline fromJvmStart(Duration limit) {
         final var elapsed = Math.max(0, System.currentTimeMillis() - ManagementFactory.getRuntimeMXBean().getStartTime());
-        return new StartupDeadline(System.nanoTime() + LIMIT.minusMillis(elapsed).toNanos(), LIMIT);
+        return afterStart(limit, Duration.ofMillis(elapsed));
     }
 
-    /** A deadline the given time from now, for tests. */
+    /** The deadline the limit after a start that was {@code elapsed} ago, but at least {@link #MIN_CHECK_TIME} from now. */
+    static StartupDeadline afterStart(Duration limit, Duration elapsed) {
+        final var left = limit.minus(elapsed);
+        final var time = left.compareTo(MIN_CHECK_TIME) < 0 ? MIN_CHECK_TIME : left;
+        return new StartupDeadline(System.nanoTime() + time.toNanos(), limit, true);
+    }
+
+    /** A deadline the given time from now, without a minimum, for tests. */
     static StartupDeadline in(Duration time) {
-        return new StartupDeadline(System.nanoTime() + time.toNanos(), time);
+        return new StartupDeadline(System.nanoTime() + time.toNanos(), time, false);
     }
 
     /** The time that is left, zero when the deadline has passed. */
@@ -75,8 +91,8 @@ final class StartupDeadline {
 
     /** For messages: how the deadline is counted. */
     String describe() {
-        return limit.equals(LIMIT)
-                ? "the " + LIMIT.toSeconds() + " seconds after the start of KSML that all startup checks share"
+        return fromJvmStart
+                ? "the " + limit.toSeconds() + " seconds after the start of KSML that all startup checks share (" + SETTING + ")"
                 : "the " + limit.toMillis() + " ms that all startup checks share";
     }
 }

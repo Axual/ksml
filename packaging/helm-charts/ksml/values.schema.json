@@ -131,6 +131,10 @@
                 "allowUnusedKsml1State": {
                     "type": "boolean"
                 },
+                "startupChecksTimeoutSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                },
                 "producersEnabled": {
                     "type": "boolean"
                 },

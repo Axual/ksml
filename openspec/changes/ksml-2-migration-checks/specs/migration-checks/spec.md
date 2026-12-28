@@ -20,11 +20,19 @@ Before Kafka Streams starts, KSML SHALL run the startup steps in this order. Ste
 - **THEN** KSML changes the local state, writes the marker in Kafka, and then Kafka Streams starts
 
 ### Requirement: All startup checks share one deadline
-All startup checks SHALL share one deadline, 90 seconds after the JVM started, and each check SHALL get the time that is left. The deadline SHALL cover the topic listing, the state topic (create, config check and read), C3 with its wait, C1, C2, the Protobuf 1.x check and the descriptor check. A check other than the Protobuf 1.x check SHALL stop the start when the deadline ends.
+All startup checks SHALL share one deadline, and each check SHALL get the time that is left. The deadline SHALL end the limit after the JVM started, but at least 30 seconds after the checks started. The limit SHALL be the runner setting `ksml.startupChecksTimeoutSeconds`, 90 seconds by default; a value that is not more than 0 SHALL stop with a config error. The deadline SHALL cover the topic listing, the state topic (create, config check and read), C3 with its wait, C1, C2, the Protobuf 1.x check and the descriptor check. A check other than the Protobuf 1.x check SHALL stop the start when the deadline ends.
 
 #### Scenario: Slow start before the checks
 - **WHEN** the JVM, the Python context and the topology build take 40 seconds
 - **THEN** the checks share the 50 seconds that are left
+
+#### Scenario: Start before the checks is longer than the limit
+- **WHEN** the JVM, the Python context and the topology build take 95 seconds
+- **THEN** the checks share 30 seconds
+
+#### Scenario: Limit set by the setting
+- **WHEN** `ksml.startupChecksTimeoutSeconds` is 200, and the start before the checks takes 40 seconds
+- **THEN** the checks share the 160 seconds that are left
 
 #### Scenario: Deadline ends during C2
 - **WHEN** C2 can't read a topic to the end before the deadline
@@ -193,7 +201,7 @@ The topics at risk SHALL be the unused topics and, without the marker, the repar
 - **THEN** KSML logs a warning that names the partition and goes on
 
 ### Requirement: A read of C1 or C2 that can't finish stops the start
-When a read of C1 or C2 stays at a transaction that is still open, KSML SHALL stop with a problem that the topic `has a transaction of KSML 1.x that is still open`, and SHALL say to wait `transaction.timeout.ms` with its configured value and start again. When a read makes no progress for 10 seconds, reaches the end of the shared deadline, or fails, KSML SHALL stop with a problem that names the topic, and SHALL name the ways out: raise `startupProbe.failureThreshold` for a large topic, and, when the team is sure that no 1.x state is left, write the marker by hand for a changelog or a repartition topic with moved steps, or delete an unused topic.
+When a read of C1 or C2 stays at a transaction that is still open, KSML SHALL stop with a problem that the topic `has a transaction of KSML 1.x that is still open`, and SHALL say to wait `transaction.timeout.ms` with its configured value and start again. When a read makes no progress for 10 seconds, reaches the end of the shared deadline, or fails, KSML SHALL stop with a problem that names the topic, and SHALL name the ways out: raise `ksml.startupChecksTimeoutSeconds` and the startup probe together for a large topic, and, when the team is sure that no 1.x state is left, write the marker by hand for a changelog or a repartition topic with moved steps, or delete an unused topic.
 
 #### Scenario: Open transaction
 - **WHEN** a repartition topic with moved steps has an open transaction of a KSML 1.x producer that crashed
@@ -201,7 +209,7 @@ When a read of C1 or C2 stays at a transaction that is still open, KSML SHALL st
 
 #### Scenario: Large changelog
 - **WHEN** the changelog of a moved store can't be read to the end before the deadline
-- **THEN** KSML stops, and the problem names the topic, `startupProbe.failureThreshold` and the marker by hand
+- **THEN** KSML stops, and the problem names the topic, `ksml.startupChecksTimeoutSeconds`, `startupProbe.failureThreshold` and the marker by hand
 
 ### Requirement: No runner setting skips the migration checks
 KSML SHALL NOT have a setting that skips C1, C2 or C3. `allowUnusedKsml1State` SHALL NOT skip them.

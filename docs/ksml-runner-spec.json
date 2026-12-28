@@ -138,6 +138,11 @@
         "schemaRegistries" : {
           "$ref" : "#/$defs/SchemaRegistryMap"
         },
+        "startupChecksTimeoutSeconds" : {
+          "type" : "integer",
+          "description" : "The time in seconds from the start of KSML to the end of the startup checks. The checks always get at least 30 seconds, also after a slow start. Keep it about 35 seconds below the time of the startup probe, and raise both together. Default value is 90",
+          "default" : 90
+        },
         "storageDirectory" : {
           "type" : "string",
           "description" : "Directory for Kafka Streams state stores. Defaults to the working directory",

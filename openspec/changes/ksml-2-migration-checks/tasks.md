@@ -5,6 +5,7 @@
 - [x] 1.3 Run the descriptor check after them, and change state last: window state, the local marker, then the marker in Kafka
 - [x] 1.4 One shared deadline of 90 seconds after the JVM started, for all startup checks, also the descriptor check
 - [x] 1.5 One topic listing on every start of every application, which stops when it fails
+- [x] 1.6 At least 30 seconds for the checks after a slow start, and the limit as the runner setting `ksml.startupChecksTimeoutSeconds` with a Helm value
 
 ## 2. State topic and marker
 

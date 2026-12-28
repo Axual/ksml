@@ -196,7 +196,7 @@ class LagCheckTest {
                 topic -> "acme-" + topic, Duration.ofSeconds(10))) {
             assertThat(lagCheck.check(List.of(UNUSED), LagCheck.Kind.UNUSED, Map.of(new TopicPartition(UNUSED, 0), 0L))).singleElement().asString()
                     .startsWith("- KSML could not read the repartition topic 'acme-" + UNUSED + "' to the end to check its lag: Not authorized")
-                    .contains("startupProbe.failureThreshold", "delete the topic");
+                    .contains("ksml.startupChecksTimeoutSeconds", "startupProbe.failureThreshold", "delete the topic");
         }
     }
 

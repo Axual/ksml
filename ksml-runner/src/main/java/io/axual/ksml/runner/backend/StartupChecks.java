@@ -71,10 +71,14 @@ final class StartupChecks {
                  Function<StreamsConfig, Consumer<byte[], byte[]>> consumerFactory,
                  Function<StreamsConfig, Producer<byte[], byte[]>> producerFactory,
                  Supplier<StartupDeadline> deadline) {
-        /** The clients of the client supplier of Kafka Streams, and the deadline after the start of the JVM. */
-        static Setup kafka() {
+        /**
+         * The clients of the client supplier of Kafka Streams, and the deadline after the start of the JVM.
+         *
+         * @param limit the time from the start of the JVM to the end of the startup checks
+         */
+        static Setup kafka(Duration limit) {
             return new Setup(KafkaStreamsRunner::createAdmin, KafkaStreamsRunner::createConsumer, KafkaStreamsRunner::createProducer,
-                    StartupDeadline::fromJvmStart);
+                    () -> StartupDeadline.fromJvmStart(limit));
         }
     }
 

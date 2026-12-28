@@ -137,7 +137,7 @@ final class MovedStoreCheck implements AutoCloseable {
         }
         final var reason = failure.reason();
         return "- KSML could not read the changelog topic '" + name + "' of store '" + store.store() + "' to the end: " + reason + ". For a very"
-                + " large changelog, raise startupProbe.failureThreshold and start again. When you are sure that KSML 1.x left no state in it, write the"
+                + " large changelog, " + StartupDeadline.RAISE_ADVICE + " When you are sure that KSML 1.x left no state in it, write the"
                 + " marker by hand, see the note below.";
     }
 

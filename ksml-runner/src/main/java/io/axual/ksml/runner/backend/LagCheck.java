@@ -203,7 +203,7 @@ final class LagCheck implements AutoCloseable {
         }
         final var reason = failure.reason();
         return "- KSML could not read the " + topicKind(topic).toLowerCase() + " '" + name + "' to the end to check its lag: " + reason + "."
-                + " For a very large topic, raise startupProbe.failureThreshold and start again. "
+                + " For a very large topic, " + StartupDeadline.RAISE_ADVICE + " "
                 + (kind == Kind.UNUSED
                 ? "No step reads this topic anymore: when you are sure that KSML 1.x left no records in it, delete the topic."
                 : "When you are sure that KSML 1.x left no records in it, write the marker by hand, see the note below.");
