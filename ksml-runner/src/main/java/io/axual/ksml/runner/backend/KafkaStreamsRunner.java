@@ -197,8 +197,12 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         try {
             topology = topologyGenerator.create(streamsBuilder, config.definitions);
             checkGeneratedTableStores(topologyGenerator.generatedTableStores());
-            checkInternalTopicNames(topologyGenerator.internalTopics(), config.kafkaConfig);
-            new StartupChecks(streamsConfig, applicationId, topologyGenerator, config.allowUnusedKsml1State(), startup).run();
+            final var internalTopics = new ArrayList<>(topologyGenerator.internalTopics());
+            // Every application gets the state topic, also one without internal topics
+            internalTopics.add(new InternalTopics.Topic(StartupChecks.stateTopicName(applicationId), "the state topic of KSML"));
+            checkInternalTopicNames(internalTopics, config.kafkaConfig);
+            final var resolver = topicResolver(config.kafkaConfig);
+            new StartupChecks(streamsConfig, applicationId, topologyGenerator, config.allowUnusedKsml1State(), startup, resolver::resolve).run();
         } catch (RuntimeException e) {
             topologyGenerator.close();
             throw e;

@@ -914,6 +914,14 @@ class StoreUpgradeTest {
     }
 
     @Test
+    @DisplayName("never warns about the state topic and the descriptor topic of KSML (AXPD-13074)")
+    void doesNotWarnForKsmlTopics() throws Exception {
+        final var log = stderrOf(() -> prepareWithTopics(List.of(), List.of("myapp_click_counter"), List.of("app-ksml-state", "app-ksml-descriptors")));
+
+        assertThat(log).doesNotContain("WARN");
+    }
+
+    @Test
     @DisplayName("after the first start, warns about the changelog topic of a store whose pipeline was renamed (AXPD-12452)")
     void warnsForRenamedPipelineAfterTheFirstStart() throws Exception {
         final var topics = List.of("app-myapp_reduced_reduce-changelog");

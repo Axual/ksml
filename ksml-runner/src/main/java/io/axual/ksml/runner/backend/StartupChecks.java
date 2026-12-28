@@ -21,6 +21,7 @@ package io.axual.ksml.runner.backend;
  */
 
 import io.axual.ksml.TopologyGenerator;
+import io.axual.ksml.runner.KsmlInfo;
 import io.axual.ksml.store.StoreUpgrade;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.Admin;
@@ -29,8 +30,11 @@ import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.streams.StreamsConfig;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Runs the startup checks before Kafka Streams starts, in this order (see the design of AXPD-13074):
@@ -68,19 +72,48 @@ final class StartupChecks {
     private final TopologyGenerator topology;
     private final boolean allowUnusedKsml1State;
     private final Setup setup;
+    private final UnaryOperator<String> resolveTopic;
 
-    StartupChecks(StreamsConfig streamsConfig, String applicationId, TopologyGenerator topology, boolean allowUnusedKsml1State, Setup setup) {
+    /**
+     * @param streamsConfig         the validated Kafka Streams configuration
+     * @param applicationId         the application id
+     * @param topology              the generator of the topology, after it created the topology
+     * @param allowUnusedKsml1State whether to start without the KSML 1.x state that no store of the topology uses
+     * @param setup                 the Kafka clients and the deadline
+     * @param resolveTopic          gives the name of a topic in the cluster, as the topic pattern makes it, for messages
+     */
+    StartupChecks(StreamsConfig streamsConfig, String applicationId, TopologyGenerator topology, boolean allowUnusedKsml1State, Setup setup,
+                  UnaryOperator<String> resolveTopic) {
         this.streamsConfig = streamsConfig;
         this.applicationId = applicationId;
         this.topology = topology;
         this.allowUnusedKsml1State = allowUnusedKsml1State;
         this.setup = setup;
+        this.resolveTopic = resolveTopic;
+    }
+
+    /** The name of the state topic inside KSML, without the prefix of the topic pattern. */
+    static String stateTopicName(String applicationId) {
+        return applicationId + KafkaStateTopic.TOPIC_SUFFIX;
     }
 
     /** Runs the checks, and throws when the start must stop. Changes state only when every check passed. */
     void run() {
         final var deadline = setup.deadline().get();
         final var topics = KafkaStreamsRunner.listTopics(streamsConfig, setup.adminFactory(), deadline);
+        try (final var admin = new StartupAdmin(() -> setup.adminFactory().apply(streamsConfig), deadline);
+             final var stateTopic = new KafkaStateTopic(admin, () -> setup.consumerFactory().apply(streamsConfig),
+                     () -> setup.producerFactory().apply(streamsConfig), KafkaStreamsRunner.descriptorTopicSettings(streamsConfig),
+                     stateTopicName(applicationId), resolveTopic.apply(stateTopicName(applicationId)))) {
+            run(topics, deadline, stateTopic);
+        }
+    }
+
+    private void run(Collection<String> topics, StartupDeadline deadline, KafkaStateTopic stateTopic) {
+        // Before the checks, so that a team that writes the marker by hand finds the topic with the right settings
+        stateTopic.prepare(topics.contains(stateTopic.topic()));
+        final var state = StateRecords.of(stateTopic.read(), stateTopic.fullName());
+        if (state.migrated()) log.info("The topic {} has the marker of the migration to KSML 2.0, so the checks of KSML 1.x state in Kafka are skipped", stateTopic.fullName());
 
         // Step 1: the checks that can stop the start
         final var problems = new StartupProblems();
@@ -98,8 +131,14 @@ final class StartupChecks {
         ProtobufDescriptorTopicCheck.check(applicationId, topology.protobufState(), () -> KafkaStreamsRunner.createDescriptorTopic(streamsConfig, deadline),
                 store -> StoreUpgrade.hasLocalData(applicationDirectory, store));
 
-        // Step 3: the steps that change state
+        // Step 3: the steps that change state. The marker comes last, so a failure before it leaves the checks on
         StoreUpgrade.apply(storeCheck.plan());
+        if (!state.migrated()) writeMarker(stateTopic);
+    }
+
+    private static void writeMarker(KafkaStateTopic stateTopic) {
+        stateTopic.write(StateRecords.MARKER_KEY, StateRecords.markerValue(KsmlInfo.APP_VERSION, Instant.now()));
+        log.info("Wrote the marker '{}' to the topic {}: later starts skip the checks of KSML 1.x state in Kafka", StateRecords.MARKER_KEY, stateTopic.fullName());
     }
 
     private Path applicationDirectory() {
