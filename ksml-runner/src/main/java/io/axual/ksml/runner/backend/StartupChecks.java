@@ -46,7 +46,6 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
-import java.util.regex.Pattern;
 
 /**
  * Runs the startup checks before Kafka Streams starts, in this order (see the design of AXPD-13074):
@@ -112,9 +111,6 @@ final class StartupChecks {
     static final Duration DEFAULT_SESSION_TIMEOUT = Duration.ofSeconds(45);
     // The default of transaction.timeout.ms in the producer
     static final Duration DEFAULT_TRANSACTION_TIMEOUT = Duration.ofMinutes(1);
-    // The time of the shared deadline that the wait for the old members of this instance leaves for the lag read and the
-    // checks after it
-    static final Duration LAG_CHECK_RESERVE = Duration.ofSeconds(20);
     static final String MIGRATED_DURING_CHECKS = "Another instance migrated the application during the checks. Start again.";
 
     /** The name of the state topic inside KSML, without the prefix of the topic pattern. */
@@ -189,17 +185,12 @@ final class StartupChecks {
             }
         }
 
-        // C2 on the topics that no step reads, on every start: the marker doesn't cover them. And on the repartition
-        // topics with moved steps, until the marker exists
-        final var unusedTopics = LagCheck.unusedTopics(applicationId, topology.upgradeTopologyNames().namespaces(),
+        // C2 on the topics that no step reads and on the repartition topics with moved steps, until the marker exists.
+        // After the marker, KSML reads no topic for the checks: the first start on 2.0 already checked the records of
+        // 1.x, and in a rolling upgrade of 2.x the older pods still use the topics that this version doesn't read
+        final var unusedTopics = migrated ? List.<String>of() : LagCheck.unusedTopics(applicationId, topology.upgradeTopologyNames().namespaces(),
                 topology.upgradeTopologyNames().internalTopics(), topics);
-        if (migrated && !unusedTopics.isEmpty() && otherInstancesRun(admin)) {
-            // A rolling upgrade of a migrated application: the pods of the older 2.x version can still read and write a topic
-            // that this version doesn't read, so its lag is normal. The first 2.0 start already checked the records of 1.x
-            log.warn("Other instances are in the consumer group {}, so KSML doesn't check the lag of the topics {}, which this version"
-                            + " doesn't read. Records left there are lost. Before you delete these topics, check that their lag is 0.",
-                    applicationId, unusedTopics.stream().map(resolveTopic).toList());
-        } else if (groupHasMembers) {
+        if (groupHasMembers) {
             // 1.x still runs, so the lag still changes: name the topics to drain before 1.x stops, without reading them
             final var atRisk = new TreeSet<String>(unusedTopics);
             atRisk.addAll(movedTopics);
@@ -235,29 +226,6 @@ final class StartupChecks {
         // Step 3: the steps that change state. The marker comes last, so a failure before it leaves the checks on
         StoreUpgrade.apply(storeCheck.plan());
         if (writeMarker) writeMarker(stateTopic);
-    }
-
-    // Whether other instances of the application run. A stopped instance stays a member until session.timeout.ms. With
-    // static membership (group.instance.id, as the KSML Helm chart sets) the old members of this pod have its id, so they
-    // don't count. Without it, more members than the threads of this instance mean other instances; else KSML waits for
-    // the old members to leave, and keeps time for the lag read. When KSML can't describe the group, it checks the lag
-    private boolean otherInstancesRun(StartupAdmin admin) {
-        try {
-            final var groupCheck = new GroupCheck(admin, GroupCheck.INTERVAL, GroupCheck.EXTRA_WAIT, LAG_CHECK_RESERVE, GroupCheck.SLEEP);
-            final var ownId = ownInstanceId();
-            if (ownId != null) {
-                // Kafka Streams adds "-<thread>" to the id of each main consumer
-                return groupCheck.members(applicationId, Pattern.compile(Pattern.quote(ownId) + "(-\\d+)?").asMatchPredicate()) > 0;
-            }
-            final var members = groupCheck.members(applicationId);
-            if (members == 0) return false;
-            if (members > streamsConfig.getInt(StreamsConfig.NUM_STREAM_THREADS_CONFIG)) return true;
-            return groupCheck.check(applicationId, sessionTimeout(), () -> false).outcome() != GroupCheck.Outcome.EMPTY;
-        } catch (KafkaException e) {
-            log.warn("KSML could not describe the consumer group {}, so it checks the lag of the topics that this version doesn't read: {}",
-                    applicationId, e.getMessage());
-            return false;
-        }
     }
 
     /**
@@ -349,12 +317,6 @@ final class StartupChecks {
     }
 
     /** The {@code session.timeout.ms} of the main consumer of Kafka Streams. */
-    // The group.instance.id of this instance, without the "-0" that Kafka Streams adds for thread 0, or null without one
-    private String ownInstanceId() {
-        final var value = streamsConfig.getMainConsumerConfigs(applicationId, applicationId + "-ksml-check", 0).get(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG);
-        return value instanceof String id && id.endsWith("-0") ? id.substring(0, id.length() - 2) : null;
-    }
-
     Duration sessionTimeout() {
         final var value = streamsConfig.getMainConsumerConfigs(applicationId, applicationId + "-ksml-check", 0).get(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG);
         return millis(value, DEFAULT_SESSION_TIMEOUT);
