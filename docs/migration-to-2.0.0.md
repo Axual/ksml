@@ -116,8 +116,9 @@ startup probe together (with the Helm chart: `ksmlRunnerConfig.startupChecksTime
 ### The state topic
 
 KSML keeps a marker of the upgrade in the topic `<application.id>-ksml-state`, which it creates on the first start of
-every application, also one without stores: 1 partition, `cleanup.policy=compact`, and the replication factor of the
-internal topics of Kafka Streams. When the checks pass, KSML writes the record `migration/2.0-repartition` to it. Later
+every application that passes the checks, also one without stores: 1 partition, `cleanup.policy=compact`, and the
+replication factor of the internal topics of Kafka Streams. A start that stops on the checks doesn't create it. When the
+checks pass, KSML creates the topic if it is missing and writes the record `migration/2.0-repartition` to it. Later
 starts find it and skip the checks of 1.x state in Kafka, so a rolling `helm upgrade` of 2.0.0 works as usual. KSML
 still checks the local files of a moved store until `<storageDirectory>/<application.id>/.ksml-store-format` exists.
 After the marker, KSML no longer checks the lag of the topics that no step reads. When a later 2.x version stops
@@ -142,11 +143,12 @@ Write the marker by hand only in these cases:
 * KSML can't read a changelog or repartition topic to the end, and you are sure that 1.x left no state or records in
   it.
 
-When the state topic is missing, start KSML once: it creates the topic and then stops on its checks. Then write the
-record, with the full name of the topic in the cluster (with an Axual topic pattern, the name that the message of KSML
-gives):
+When the state topic is missing, create it first, with 1 partition and `cleanup.policy=compact`. Then write the record,
+with the full name of the topic in the cluster (with an Axual topic pattern, the name that the message of KSML gives):
 
 ```bash
+kafka-topics.sh --bootstrap-server <servers> --command-config client.properties --create \
+  --topic <application.id>-ksml-state --partitions 1 --config cleanup.policy=compact
 kafka-console-producer.sh --bootstrap-server <servers> --producer.config client.properties \
   --topic <application.id>-ksml-state \
   --producer-property acks=all --property parse.key=true --property key.separator='|'
@@ -154,7 +156,7 @@ migration/2.0-repartition|{"version": 1, "ksml": "2.0.0", "time": "2026-12-18T10
 ```
 
 `client.properties` has the security settings of your cluster, such as `security.protocol` and the SASL or TLS
-settings, and the user needs the right Write on the topic.
+settings, and the user needs the rights Create and Write on the topic.
 
 The marker doesn't cover the topics that no step reads: delete those if you don't need their records.
 

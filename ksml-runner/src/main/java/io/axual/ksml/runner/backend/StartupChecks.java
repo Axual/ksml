@@ -132,9 +132,10 @@ final class StartupChecks {
 
     private void run(Collection<String> topics, StartupAdmin admin, KafkaStateTopic stateTopic) {
         final var deadline = admin.deadline();
-        // Before the checks, so that a team that writes the marker by hand finds the topic with the right settings
-        stateTopic.prepare(topics.contains(stateTopic.topic()));
-        var migrated = readMarker(stateTopic);
+        // The topic is created only in step 3, so that a stop changes nothing. Without the topic there is no marker
+        final var stateTopicListed = topics.contains(stateTopic.topic());
+        if (stateTopicListed) stateTopic.checkPolicy();
+        var migrated = stateTopicListed && readMarker(stateTopic);
         // Whether to write the marker in step 3: when no instance wrote it, also when 2.0 ran before and the marker was lost
         var writeMarker = !migrated;
         if (migrated) log.info("The topic {} has the marker of the migration to KSML 2.0, so the checks of KSML 1.x state in Kafka are skipped", stateTopic.fullName());
@@ -223,9 +224,13 @@ final class StartupChecks {
         ProtobufDescriptorTopicCheck.check(applicationId, topology.protobufState(), () -> KafkaStreamsRunner.createDescriptorTopic(streamsConfig, deadline),
                 store -> StoreUpgrade.hasLocalData(applicationDirectory, store));
 
-        // Step 3: the steps that change state. The marker comes last, so a failure before it leaves the checks on
+        // Step 3: the steps that change state. The state topic and the marker come last, so a failure before them leaves
+        // the checks on. When another instance created the topic during the checks, prepare checks its policy instead
         StoreUpgrade.apply(storeCheck.plan());
-        if (writeMarker) writeMarker(stateTopic);
+        if (writeMarker) {
+            if (!stateTopicListed) stateTopic.prepare(false);
+            writeMarker(stateTopic);
+        }
     }
 
     /**
@@ -312,7 +317,8 @@ final class StartupChecks {
     static String markerByHand(String fullStateTopic) {
         return "If this application already ran on KSML 2.0, did not run KSML 1.x since, and only lost its state topic '" + fullStateTopic + "',"
                 + " this is not 1.x state: don't delete anything. Write the marker '" + StateRecords.MARKER_KEY + "' to '" + fullStateTopic
-                + "' by hand, " + StartupProblems.GUIDE + ", and start again. The marker doesn't cover topics that no step reads: delete those if"
+                + "' by hand (create the topic first with 1 partition and cleanup.policy=compact when it doesn't exist), " + StartupProblems.GUIDE
+                + ", and start again. The marker doesn't cover topics that no step reads: delete those if"
                 + " you don't need their records.";
     }
 

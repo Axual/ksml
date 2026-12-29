@@ -227,7 +227,7 @@ class KafkaStreamsRunnerMigrationTest {
     }
 
     @Test
-    @DisplayName("writes no marker and no local marker when a check stops the start, but leaves the created state topic")
+    @DisplayName("creates no state topic and writes no marker and no local marker when a check stops the start")
     void writesNoMarkerAfterStop() throws Exception {
         final var kafka = new FakeKafka();
         // KSML 1.x state of the count, under the name that Kafka Streams gave it
@@ -241,7 +241,7 @@ class KafkaStreamsRunnerMigrationTest {
                 .hasMessageContaining("Store 'KSTREAM-AGGREGATE-STATE-STORE-0000000001' has local state in task 0_0, but no step uses it.");
 
         assertThat(kafka.producer().history()).isEmpty();
-        assertThat(kafka.createdTopics()).containsExactly(STATE_TOPIC);
+        assertThat(kafka.createdTopics()).isEmpty();
         assertThat(stateDirectory.resolve(APPLICATION_ID).resolve(StoreUpgrade.MARKER_FILE)).doesNotExist();
     }
 
@@ -325,9 +325,10 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("stops without advice when another instance wrote the marker after C3 and before the stop")
     void stopsWithoutAdviceWhenMarkerIsWrittenBeforeStop() {
-        // Reads of the state topic: the first read, the read in C3, and the read before the stop
+        // Reads of the state topic: the read in C3 and the read before the stop. The topic isn't listed at the start,
+        // so there is no first read
         final var kafka = new FakeKafka().members(1);
-        kafka.onDescribe(STATE_TOPIC, 3, () -> kafka.record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER));
+        kafka.onDescribe(STATE_TOPIC, 2, () -> kafka.record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER));
 
         assertThatThrownBy(() -> start(COPY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
                 .isInstanceOf(ExecutionException.class)

@@ -43,7 +43,8 @@ import java.util.function.Supplier;
 
 /**
  * The compacted topic {@code <application id>-ksml-state}, where KSML keeps its own records, such as the marker of the
- * migration to KSML 2.0, see {@link StateRecords}. Every application gets it on its first start with this version.
+ * migration to KSML 2.0, see {@link StateRecords}. Every application gets it on its first start with this version that
+ * passes the startup checks.
  * <p>
  * KSML creates it with the clients of the client supplier of Kafka Streams, so the security settings and the topic
  * pattern are the same, and with 1 partition, the replication factor and the {@code topic.} settings of Kafka Streams,
@@ -96,8 +97,9 @@ final class KafkaStateTopic implements AutoCloseable {
     }
 
     /**
-     * Creates the topic when the listing doesn't have it. When it exists, also when another instance created it at the
-     * same time, checks that its policy is exactly {@code compact}: {@code compact,delete} would remove the marker
+     * Creates the topic when the listing doesn't have it. The startup checks call this only after all checks passed,
+     * right before the marker is written, so a stop creates no topic. When it exists, also when another instance created
+     * it at the same time, checks that its policy is exactly {@code compact}: {@code compact,delete} would remove the marker
      * once {@code retention.ms} has passed. When KSML can't read the configs, for example with the resolving admin
      * of Axual, which doesn't support {@code describeConfigs}, it warns and goes on.
      *
@@ -126,7 +128,8 @@ final class KafkaStateTopic implements AutoCloseable {
         }
     }
 
-    private void checkPolicy() {
+    /** Checks that the policy of the existing topic is exactly {@code compact}, see {@link #prepare(boolean)}. */
+    void checkPolicy() {
         final var resource = new ConfigResource(ConfigResource.Type.TOPIC, topic);
         final String policy;
         try {

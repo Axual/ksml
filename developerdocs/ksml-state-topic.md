@@ -1,6 +1,6 @@
 # The state topic of KSML
 
-Every application has one compacted topic, `<application.id>-ksml-state`, which KSML creates on its first start with
+Every application has one compacted topic, `<application.id>-ksml-state`, which KSML creates on its first start that passes the startup checks with
 2.0.0 or later (AXPD-13074). It holds records about the application that KSML must keep between starts, such as the
 markers of migrations. The Protobuf descriptors of AXPD-12992 are not in it: they have their own topic,
 `<application.id>-ksml-descriptors`.

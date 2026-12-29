@@ -141,7 +141,7 @@ class MigrationChecksUpgradeIT {
                             + " Its step 'remember' now runs behind the repartition topic '" + REPARTITION_TOPIC + "'.")
                     .contains("- Repartition topic '" + REPARTITION_TOPIC + "' has a lag of 1 that KSML 1.x did not read (partition 0)")
                     .contains("Write the marker 'migration/2.0-repartition' to '" + STATE_TOPIC + "' by hand");
-            softly.assertThat(stateRecord(bootstrapServers)).as("marker after a stop").isEmpty();
+            softly.assertThat(stateTopicExists(bootstrapServers)).as("state topic after a stop").isFalse();
 
             // The team follows the advice: the store starts empty, and the record goes away with the topic
             deleteTopics(bootstrapServers, CHANGELOG, REPARTITION_TOPIC);
@@ -265,8 +265,16 @@ class MigrationChecksUpgradeIT {
         }
     }
 
+    /** Whether the state topic exists: a stop on the checks doesn't create it. */
+    private static boolean stateTopicExists(String bootstrapServers) throws Exception {
+        try (var admin = admin(bootstrapServers)) {
+            return admin.listTopics().names().get().contains(STATE_TOPIC);
+        }
+    }
+
     /** The value of the marker in the state topic, or nothing. */
-    private static Optional<String> stateRecord(String bootstrapServers) {
+    private static Optional<String> stateRecord(String bootstrapServers) throws Exception {
+        if (!stateTopicExists(bootstrapServers)) return Optional.empty();
         final var partition = new TopicPartition(STATE_TOPIC, 0);
         try (var consumer = new KafkaConsumer<String, String>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
