@@ -31,6 +31,7 @@ import io.axual.ksml.generator.YAMLObjectMapper;
 import io.axual.ksml.parser.ParseNode;
 import io.axual.ksml.store.StoreUpgrade;
 import io.axual.ksml.type.UserType;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.errors.GroupAuthorizationException;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
@@ -52,6 +53,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -370,7 +372,7 @@ class KafkaStreamsRunnerMigrationTest {
     }
 
     @Test
-    @DisplayName("C2 stops for records that KSML 1.x left in a topic that no step reads, also with the marker")
+    @DisplayName("C2 stops for records that KSML 1.x left in a topic that no step reads, also with the marker when the group is empty")
     void stopsForLagInUnusedTopic() {
         final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
                 .record(UNUSED_TOPIC, 0, "k", "a").record(UNUSED_TOPIC, 0, "k", "b")
@@ -382,6 +384,85 @@ class KafkaStreamsRunnerMigrationTest {
                 .hasMessageContaining("- Repartition topic '" + UNUSED_TOPIC + "' has a lag of 1 (partition 0), and no step reads it anymore.")
                 .hasMessageNotContaining(StartupChecks.markerByHand(STATE_TOPIC));
         assertThat(topologies).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C2 only warns for lag in a topic that no step reads when the marker exists and another instance is in the group, as in a rolling upgrade of 2.x")
+    void warnsForLagInUnusedTopicDuringRollingUpgrade() throws Exception {
+        // The members have the group.instance.id ksml-0 and ksml-1; this instance is ksml-0
+        final var kafka = markedWithLagInUnusedTopic().members(2);
+        final var topologies = new ArrayList<Topology>();
+
+        start(GROUP_BY, kafka, topologies, Map.of(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, "ksml-0"));
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.groupDescribes()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("C2 stops for lag in a topic that no step reads when the only member of the group is the old member of this instance")
+    void stopsForLagInUnusedTopicWithOnlyOwnMember() {
+        final var kafka = markedWithLagInUnusedTopic().members(1);
+
+        assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>(), Map.of(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, "ksml-0")))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("- Repartition topic '" + UNUSED_TOPIC + "' has a lag of 1 (partition 0), and no step reads it anymore.");
+    }
+
+    @Test
+    @DisplayName("without group.instance.id, C2 only warns for lag in a topic that no step reads, without a wait, when the group has more members than this instance has threads")
+    void warnsForLagInUnusedTopicWithMoreMembersThanThreads() throws Exception {
+        final var kafka = markedWithLagInUnusedTopic().members(2);
+        final var topologies = new ArrayList<Topology>();
+
+        start(GROUP_BY, kafka, topologies);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.groupDescribes()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("without group.instance.id, C2 only warns for lag in a topic that no step reads when the old members of this instance stay during the wait")
+    void warnsForLagInUnusedTopicWhenMembersStay() throws Exception {
+        final var kafka = markedWithLagInUnusedTopic().members(2);
+        final var topologies = new ArrayList<Topology>();
+
+        // Less time than the reserve of the lag read is left, so KSML doesn't wait
+        start(GROUP_BY, kafka, topologies, Map.of(StreamsConfig.NUM_STREAM_THREADS_CONFIG, "2"), NO_WAIT);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.groupDescribes()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("without group.instance.id, C2 waits until the stopped instance leaves the group, and then stops for lag in a topic that no step reads")
+    void stopsForLagInUnusedTopicWhenMemberLeaves() {
+        final var describes = new AtomicInteger();
+        final var kafka = markedWithLagInUnusedTopic().members(() -> describes.incrementAndGet() == 1 ? 1 : 0);
+
+        assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("- Repartition topic '" + UNUSED_TOPIC + "' has a lag of 1 (partition 0), and no step reads it anymore.");
+        assertThat(describes).hasValue(2);
+    }
+
+    private static FakeKafka markedWithLagInUnusedTopic() {
+        return new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
+                .record(UNUSED_TOPIC, 0, "k", "a").record(UNUSED_TOPIC, 0, "k", "b")
+                .committed(UNUSED_TOPIC, 0, 1);
+    }
+
+    @Test
+    @DisplayName("C2 checks the lag of a topic that no step reads when the marker exists and KSML can't describe the group")
+    void checksUnusedTopicWhenGroupCanNotBeDescribed() {
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
+                .groupError(new GroupAuthorizationException("Not authorized to access group: " + APPLICATION_ID))
+                .record(UNUSED_TOPIC, 0, "k", "a").record(UNUSED_TOPIC, 0, "k", "b")
+                .committed(UNUSED_TOPIC, 0, 1);
+
+        assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("- Repartition topic '" + UNUSED_TOPIC + "' has a lag of 1 (partition 0), and no step reads it anymore.");
     }
 
     @Test

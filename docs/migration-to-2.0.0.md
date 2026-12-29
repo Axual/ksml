@@ -120,7 +120,12 @@ every application, also one without stores: 1 partition, `cleanup.policy=compact
 internal topics of Kafka Streams. When the checks pass, KSML writes the record `migration/2.0-repartition` to it. Later
 starts find it and skip the checks of 1.x state in Kafka, so a rolling `helm upgrade` of 2.0.0 works as usual. KSML
 still checks the topics that no step reads on every start, and the local files of a moved store until
-`<storageDirectory>/<application.id>/.ksml-store-format` exists.
+`<storageDirectory>/<application.id>/.ksml-store-format` exists. After the marker, KSML checks the topics that no step
+reads only when no other instance is in the consumer group. Otherwise, for example in a rolling upgrade, it only warns,
+and the records that the older instances leave in such a topic are lost. To keep them, for example when you remove a
+`groupBy`, scale to 0 replicas before the upgrade, or check that the lag of the old topic is 0 before you delete it.
+Without `group.instance.id` (the Helm chart sets it), KSML first waits up to `session.timeout.ms` + 5 seconds for the
+old members of a restarted instance to leave, unless the group has more members than the instance has threads.
 
 * The application needs the rights Create, Read and Write on the topic (a prefix ACL on `<application.id>-` covers
   it, as for the other internal topics), and Read on the group `<application.id>`. DescribeConfigs on the topic is

@@ -21,13 +21,18 @@ package io.axual.ksml.runner.backend;
  */
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.admin.MemberDescription;
+import org.apache.kafka.clients.admin.StreamsGroupMemberDescription;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.apache.kafka.common.errors.UnsupportedVersionException;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * C3: KSML 1.x still runs while the group has members. Checks every {@link #INTERVAL}, for at most
@@ -44,6 +49,7 @@ final class GroupCheck {
     static final Duration EXTRA_WAIT = Duration.ofSeconds(5);
     // The time of the shared deadline that C3 leaves for the checks after it, such as the read of the marker before a stop
     static final Duration RESERVE = Duration.ofSeconds(5);
+    static final Sleeper SLEEP = time -> Thread.sleep(time.toMillis());
 
     /** What C3 found. */
     enum Outcome {
@@ -76,7 +82,7 @@ final class GroupCheck {
     private final Sleeper sleeper;
 
     GroupCheck(StartupAdmin admin) {
-        this(admin, INTERVAL, EXTRA_WAIT, RESERVE, time -> Thread.sleep(time.toMillis()));
+        this(admin, INTERVAL, EXTRA_WAIT, RESERVE, SLEEP);
     }
 
     GroupCheck(StartupAdmin admin, Duration interval, Duration extraWait, Duration reserve, Sleeper sleeper) {
@@ -124,19 +130,34 @@ final class GroupCheck {
 
     /** The number of members of the group, of a consumer group or a streams group. */
     int members(String group) {
+        return members(group, _ -> false);
+    }
+
+    /**
+     * The number of members of the group, of a consumer group or a streams group, without the members whose
+     * {@code group.instance.id} matches.
+     *
+     * @param group   the consumer group
+     * @param skipped the {@code group.instance.id} of the members not to count
+     */
+    int members(String group, Predicate<String> skipped) {
         try {
             final var description = admin.get(admin.admin().describeConsumerGroups(List.of(group)).all()).get(group);
-            return description != null ? description.members().size() : 0;
+            return description != null ? count(description.members().stream().map(MemberDescription::groupInstanceId), skipped) : 0;
         } catch (KafkaException e) {
             if (!notAConsumerGroup(e)) throw e;
         }
         try {
             final var description = admin.get(admin.admin().describeStreamsGroups(List.of(group)).all()).get(group);
-            return description != null ? description.members().size() : 0;
+            return description != null ? count(description.members().stream().map(StreamsGroupMemberDescription::instanceId), skipped) : 0;
         } catch (GroupIdNotFoundException | UnsupportedVersionException e) {
             // The group doesn't exist, or the broker has no streams groups, so no streams group has members
             return 0;
         }
+    }
+
+    private static int count(Stream<Optional<String>> instanceIds, Predicate<String> skipped) {
+        return (int) instanceIds.filter(id -> id == null || id.isEmpty() || !skipped.test(id.get())).count();
     }
 
     // describeConsumerGroups fails with "is not a consumer group" for a streams group, or with "group not found"

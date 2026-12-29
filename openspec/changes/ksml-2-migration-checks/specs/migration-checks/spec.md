@@ -77,7 +77,7 @@ KSML SHALL read the whole state topic and keep the last value of each key. A tom
 - **THEN** KSML stops with an error that says to use KSML 2.4.0 or later
 
 ### Requirement: KSML writes the marker of the migration after a good first start
-When the state topic has no marker, KSML SHALL write the record with the key `migration/2.0-repartition` and the value `{"version":1,"ksml":"<version>","time":"<ISO time>"}` as the last startup step, after all checks passed, on the first start on this version of every application. A failed write SHALL stop the start. When the state topic has the marker, KSML SHALL skip C3, the changelog part of C1, and C2 on the repartition topics with moved steps. C2 on unused topics SHALL run on every start, with or without the marker. The local file part of C1 SHALL follow the local marker, not the marker in Kafka.
+When the state topic has no marker, KSML SHALL write the record with the key `migration/2.0-repartition` and the value `{"version":1,"ksml":"<version>","time":"<ISO time>"}` as the last startup step, after all checks passed, on the first start on this version of every application. A failed write SHALL stop the start. When the state topic has the marker, KSML SHALL skip C3, the changelog part of C1, and C2 on the repartition topics with moved steps. C2 on unused topics SHALL run on every start, with or without the marker. With the marker, when other instances are in the consumer group, KSML SHALL NOT read the unused topics: the instances of the older 2.x version in a rolling upgrade can still use them. It SHALL log a warning that names these topics instead, and says that records left there are lost and that their lag should be 0 before they are deleted. With `group.instance.id`, a member whose id is the id of this instance, with or without the `-<thread>` suffix of Kafka Streams, SHALL NOT count. Without `group.instance.id`, when the group has more members than `num.stream.threads` of this instance, other instances run, and KSML SHALL NOT wait. Otherwise it SHALL wait for the group to become empty as C3 does, but keep 20 seconds of the shared deadline for the lag read and the checks after it, and count the members that are left. When KSML can't describe the group, it SHALL run C2 on them. The local file part of C1 SHALL follow the local marker, not the marker in Kafka.
 
 #### Scenario: New application
 - **WHEN** a new application starts on this version
@@ -88,7 +88,15 @@ When the state topic has no marker, KSML SHALL write the record with the key `mi
 - **THEN** KSML finds the marker, skips C3, the changelog part of C1 and C2 on the repartition topics with moved steps, and doesn't write the marker again
 
 #### Scenario: Unused topic after the migration
-- **WHEN** the state topic has the marker, and an unused repartition topic has records after the committed offset
+- **WHEN** the state topic has the marker, the consumer group has no members, and an unused repartition topic has records after the committed offset
+- **THEN** KSML stops on C2
+
+#### Scenario: Unused topic in a rolling upgrade of 2.x
+- **WHEN** the state topic has the marker, another instance is in the consumer group, and an unused repartition topic has records after the committed offset
+- **THEN** KSML logs a warning that names the topic, doesn't read it, and starts
+
+#### Scenario: Unused topic after a restart of the only instance
+- **WHEN** the state topic has the marker, the only member of the consumer group has the `group.instance.id` of this instance, and an unused repartition topic has records after the committed offset
 - **THEN** KSML stops on C2
 
 ### Requirement: KSML writes the marker again when 2.0 already ran

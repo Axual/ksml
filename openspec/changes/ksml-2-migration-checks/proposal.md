@@ -8,7 +8,7 @@ KSML 2.0 shows its key changes to Kafka Streams (AXPD-12893). Kafka Streams then
   - C3: the consumer group has no members, so KSML 1.x doesn't run.
   - C1: a store whose step moved has no records in its changelog and no local files.
   - C2: the topics at risk have no records after the committed offset. These are the repartition and subscription topics that no step reads, and the repartition topics with moved steps.
-- KSML creates a compacted state topic `<application.id>-ksml-state` for every application, and writes the marker `migration/2.0-repartition` to it after a good first start. Later starts skip C3, the changelog part of C1, and C2 on the repartition topics with moved steps. C2 on unused topics runs on every start.
+- KSML creates a compacted state topic `<application.id>-ksml-state` for every application, and writes the marker `migration/2.0-repartition` to it after a good first start. Later starts skip C3, the changelog part of C1, and C2 on the repartition topics with moved steps. C2 on unused topics runs on every start, but after the marker only when no other instance is in the consumer group, so a rolling upgrade of 2.x works.
 - KSML reads the key `ksml/min-level` of the state topic, and stops when a later release raised the level. KSML 2.0 never writes it.
 - The startup steps get a fixed order: first all checks that can stop, with one joined message, then the descriptor check of the Protobuf state, then the steps that change state, with the marker last. A stop changes nothing.
 - All startup checks share one deadline: the limit after the JVM started (the new runner setting `ksml.startupChecksTimeoutSeconds`, 90 seconds by default), but at least 30 seconds for the checks.
