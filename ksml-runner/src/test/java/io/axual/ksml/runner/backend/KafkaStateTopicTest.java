@@ -296,4 +296,31 @@ class KafkaStateTopicTest {
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("KSML could not write the record 'migration/2.0-repartition' to the topic '" + FULL_NAME + "': not allowed");
     }
+
+    @Test
+    @DisplayName("waits only with the time limit of the write: no flush, and the producer closes without a wait")
+    void writesWithoutUnlimitedWaits() {
+        final var closeTimeout = new java.util.concurrent.atomic.AtomicReference<Duration>();
+        final var limited = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer()) {
+            @Override
+            public synchronized void flush() {
+                // flush() has no time limit; with exactly_once_v2 it can wait without end
+                throw new AssertionError("flush() must not be called");
+            }
+
+            @Override
+            public void close(Duration timeout) {
+                closeTimeout.set(timeout);
+                super.close(timeout);
+            }
+        };
+        final var writer = new KafkaStateTopic(new StartupAdmin(() -> admin, StartupDeadline.in(Duration.ofSeconds(2))), () -> consumer, () -> limited,
+                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), TOPIC, FULL_NAME);
+
+        writer.write("migration/2.0-repartition", new byte[]{1});
+        writer.close();
+
+        assertThat(limited.history()).hasSize(1);
+        assertThat(closeTimeout).hasValue(Duration.ZERO);
+    }
 }

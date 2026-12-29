@@ -55,7 +55,9 @@ import java.util.function.Supplier;
 @Slf4j
 final class KafkaStateTopic implements AutoCloseable {
     static final String TOPIC_SUFFIX = "-ksml-state";
-    private static final Duration WRITE_TIME = Duration.ofSeconds(10);
+    // The least time that a write may take, also when the checks used up the deadline. The producer of the startup checks
+    // blocks in send() for at most this time too
+    static final Duration WRITE_TIME = Duration.ofSeconds(10);
 
     private final StartupAdmin admin;
     private final Supplier<Consumer<byte[], byte[]>> consumerFactory;
@@ -185,9 +187,9 @@ final class KafkaStateTopic implements AutoCloseable {
      */
     void write(String key, byte[] value) {
         try {
+            // No flush(): it has no time limit, and waits without end for an ack with exactly_once_v2, which sets
+            // delivery.timeout.ms to Integer.MAX_VALUE. The limit on get() is the only wait
             final var sent = producer().send(new ProducerRecord<>(topic, key.getBytes(StandardCharsets.UTF_8), value));
-            producer().flush();
-            // A state step after the checks, so it waits at least WRITE_TIME, also when the checks used their time
             sent.get(Math.max(WRITE_TIME.toMillis(), admin.deadline().remaining().toMillis()), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -217,7 +219,8 @@ final class KafkaStateTopic implements AutoCloseable {
     @Override
     public void close() {
         close(consumer);
-        close(producer);
+        // write() already waited for the ack, so don't wait again for a record that didn't get one
+        if (producer != null) close(() -> producer.close(Duration.ZERO));
     }
 
     private static void close(AutoCloseable client) {

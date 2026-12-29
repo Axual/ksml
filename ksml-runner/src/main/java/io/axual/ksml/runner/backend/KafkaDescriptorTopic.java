@@ -195,9 +195,9 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     public void write(String topic, Map<String, byte[]> records) {
         final var sent = new ArrayList<Future<RecordMetadata>>();
         try {
+            // No flush(): it has no time limit, and with exactly_once_v2 it waits without end for an ack
             records.forEach((key, value) -> sent.add(producer().send(new ProducerRecord<>(topic, key.getBytes(StandardCharsets.UTF_8), value))));
-            producer().flush();
-            for (final var future : sent) future.get(timeLeft(), TimeUnit.MILLISECONDS);
+            for (final var future : sent) future.get(writeTime(), TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.ExecutionException e) {
             throw failed(WRITE, topic, e.getCause() != null ? e.getCause() : e);
         } catch (InterruptedException e) {
@@ -212,7 +212,8 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     public void close() {
         close(admin);
         close(consumer);
-        close(producer);
+        // write() already waited for the acks, so don't wait again for a record that didn't get one
+        if (producer != null) close(() -> producer.close(Duration.ZERO));
     }
 
     private List<TopicPartition> partitions(String topic, long end) {
@@ -243,6 +244,11 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     // The time left of the startup checks, in ms, for a Kafka future
     private long timeLeft() {
         return deadline.remaining().toMillis();
+    }
+
+    // The time for an ack, in ms: like the marker write, at least WRITE_TIME, also when the checks used up the deadline
+    private long writeTime() {
+        return Math.max(KafkaStateTopic.WRITE_TIME.toMillis(), timeLeft());
     }
 
     private static void close(AutoCloseable client) {

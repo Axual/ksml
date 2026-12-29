@@ -48,6 +48,7 @@ import org.apache.kafka.common.internals.KafkaFutureImpl;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -59,6 +60,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -303,6 +305,42 @@ class KafkaDescriptorTopicTest {
         assertThatThrownBy(() -> writer.write(TOPIC, records))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("KSML could not write to topic app-ksml-descriptors");
+    }
+
+    @Test
+    @DisplayName("waits at least the write time for an ack when the checks used up the deadline, without a flush, and closes the producer without a wait")
+    void waitsAtLeastTheWriteTimeForAnAck() {
+        final var closeTimeout = new AtomicReference<Duration>();
+        // No autoComplete, so the send gets no ack until the test completes it
+        final var lateAck = new MockProducer<byte[], byte[]>(false, null, new ByteArraySerializer(), new ByteArraySerializer()) {
+            @Override
+            public synchronized void flush() {
+                // flush() has no time limit; with exactly_once_v2 it can wait without end
+                throw new AssertionError("flush() must not be called");
+            }
+
+            @Override
+            public void close(Duration timeout) {
+                closeTimeout.set(timeout);
+                super.close(timeout);
+            }
+        };
+        final var writer = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> lateAck,
+                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), StartupDeadline.in(Duration.ZERO));
+        final var acker = new Thread(() -> {
+            try {
+                do Thread.sleep(100); while (!lateAck.completeNext());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        acker.start();
+
+        assertThatCode(() -> writer.write(TOPIC, Map.of("a", new byte[]{1}))).doesNotThrowAnyException();
+        writer.close();
+
+        assertThat(lateAck.history()).hasSize(1);
+        assertThat(closeTimeout).hasValue(Duration.ZERO);
     }
 
     @Test

@@ -378,9 +378,19 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      */
     static Producer<byte[], byte[]> createProducer(StreamsConfig streamsConfig) {
         final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
-        final var configs = streamsConfig.getProducerConfigs(clientId);
+        final var configs = checkProducerConfigs(streamsConfig, clientId);
         configs.put(ProducerConfig.ACKS_CONFIG, "all");
         return streamsConfig.getKafkaClientSupplier().getProducer(configs);
+    }
+
+    // The producer settings of Kafka Streams for a producer of the startup checks. send() waits for the metadata of the
+    // topic outside the time limit of a write, so it may block for at most WRITE_TIME. The writes don't flush, so they send
+    // at once, also when the team sets a long linger.ms
+    static Map<String, Object> checkProducerConfigs(StreamsConfig streamsConfig, String clientId) {
+        final var configs = streamsConfig.getProducerConfigs(clientId);
+        configs.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, KafkaStateTopic.WRITE_TIME.toMillis());
+        configs.put(ProducerConfig.LINGER_MS_CONFIG, 0);
+        return configs;
     }
 
     /**
@@ -398,7 +408,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         return new KafkaDescriptorTopic(
                 () -> supplier.getAdmin(streamsConfig.getAdminConfigs(clientId)),
                 () -> supplier.getRestoreConsumer(streamsConfig.getRestoreConsumerConfigs(clientId)),
-                () -> supplier.getProducer(streamsConfig.getProducerConfigs(clientId)),
+                () -> supplier.getProducer(checkProducerConfigs(streamsConfig, clientId)),
                 descriptorTopicSettings(streamsConfig), deadline);
     }
 
