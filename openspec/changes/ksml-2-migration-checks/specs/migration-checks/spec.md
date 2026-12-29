@@ -211,8 +211,12 @@ When a read of C1 or C2 stays at a transaction that is still open, KSML SHALL st
 - **WHEN** the changelog of a moved store can't be read to the end before the deadline
 - **THEN** KSML stops, and the problem names the topic, `ksml.startupChecksTimeoutSeconds`, `startupProbe.failureThreshold` and the marker by hand
 
-### Requirement: No runner setting skips the migration checks
-KSML SHALL NOT have a setting that skips C1, C2 or C3. `allowUnusedKsml1State` SHALL NOT skip them.
+### Requirement: A runner setting skips the migration checks on purpose
+With the runner setting `ksml.skipMigrationChecks: true`, KSML SHALL skip C1 (the changelog and the local files), C2 and C3, and SHALL log a warning that names the setting and the state topic. When the state topic has no marker, KSML SHALL create the topic when it is missing and write the marker as after a good first start. The other startup checks, such as the check of unused 1.x state and the Protobuf checks, SHALL still run. `allowUnusedKsml1State` SHALL NOT skip C1, C2 or C3.
+
+#### Scenario: Skip on purpose
+- **WHEN** this version starts for the first time with `skipMigrationChecks: true`, and a moved store has records in its changelog
+- **THEN** KSML logs a warning, doesn't read the changelog, writes the marker, and starts
 
 #### Scenario: allowUnusedKsml1State
 - **WHEN** this version starts for the first time with `allowUnusedKsml1State: true`, and a repartition topic with moved steps has records after the committed offset

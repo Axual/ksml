@@ -49,6 +49,9 @@ ksmlRunnerConfig:
   # -- The time in seconds from the start of KSML to the end of the startup checks. The checks always get at least 30 seconds.
   # Keep it about 35 seconds below the time of the startup probe (initialDelaySeconds + periodSeconds × failureThreshold), and raise both together.
   startupChecksTimeoutSeconds: 90
+  # -- Skip the checks of the first start on KSML 2.0 for KSML 1.x state and records that the upgrade would lose, and write the marker of the migration.
+  # Only for an application whose 1.x state and records were drained or deleted by hand. Remove it after that start. See https://axual.github.io/ksml/migration-to-2.0.0.html
+  skipMigrationChecks: false
 
   # -- KSML Error handling settings. Error Handling can be defined for consume, produce and processing errors.
   errorHandling:

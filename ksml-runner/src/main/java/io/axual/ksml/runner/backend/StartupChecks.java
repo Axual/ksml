@@ -86,6 +86,7 @@ final class StartupChecks {
     private final String applicationId;
     private final TopologyGenerator topology;
     private final boolean allowUnusedKsml1State;
+    private final boolean skipMigrationChecks;
     private final Setup setup;
     private final UnaryOperator<String> resolveTopic;
 
@@ -94,15 +95,17 @@ final class StartupChecks {
      * @param applicationId         the application id
      * @param topology              the generator of the topology, after it created the topology
      * @param allowUnusedKsml1State whether to start without the KSML 1.x state that no store of the topology uses
+     * @param skipMigrationChecks   whether to skip C1, C2 and C3, and write the marker of the migration when it is missing
      * @param setup                 the Kafka clients and the deadline
      * @param resolveTopic          gives the name of a topic in the cluster, as the topic pattern makes it, for messages
      */
-    StartupChecks(StreamsConfig streamsConfig, String applicationId, TopologyGenerator topology, boolean allowUnusedKsml1State, Setup setup,
-                  UnaryOperator<String> resolveTopic) {
+    StartupChecks(StreamsConfig streamsConfig, String applicationId, TopologyGenerator topology, boolean allowUnusedKsml1State,
+                  boolean skipMigrationChecks, Setup setup, UnaryOperator<String> resolveTopic) {
         this.streamsConfig = streamsConfig;
         this.applicationId = applicationId;
         this.topology = topology;
         this.allowUnusedKsml1State = allowUnusedKsml1State;
+        this.skipMigrationChecks = skipMigrationChecks;
         this.setup = setup;
         this.resolveTopic = resolveTopic;
     }
@@ -139,6 +142,13 @@ final class StartupChecks {
         // Whether to write the marker in step 3: when no instance wrote it, also when 2.0 ran before and the marker was lost
         var writeMarker = !migrated;
         if (migrated) log.info("The topic {} has the marker of the migration to KSML 2.0, so the checks of KSML 1.x state in Kafka are skipped", stateTopic.fullName());
+        if (!migrated && skipMigrationChecks) {
+            // The team drained and cleaned up by hand: treat the application as migrated, and write the marker, so that
+            // later starts don't need the setting
+            log.warn("ksml.skipMigrationChecks is true, so KSML skips the checks for KSML 1.x state and records that the upgrade to KSML 2.0 would"
+                    + " lose, and writes the marker of the migration to the topic {}. Remove the setting after this start.", stateTopic.fullName());
+            migrated = true;
+        }
         final var offsets = new CommittedOffsets(admin, applicationId);
         if (!migrated) migrated = ranOn2(offsets, stateTopic.fullName());
 
@@ -175,7 +185,7 @@ final class StartupChecks {
         if (!migrated && !placement.unplaced().isEmpty()) warnUnplaced(placement);
 
         // C1: the local files of moved stores until the local marker exists, also while 1.x runs
-        problems.addAll(MovedStoreCheck.checkLocalFiles(movedStores, applicationDirectory(), resolveTopic));
+        if (!skipMigrationChecks) problems.addAll(MovedStoreCheck.checkLocalFiles(movedStores, applicationDirectory(), resolveTopic));
         // C1: the changelogs of moved stores, only when 1.x stopped: their advice to delete a changelog would break 1.x
         if (!migrated && !groupHasMembers && !movedStores.isEmpty()) {
             try (final var storeCheck = new MovedStoreCheck(admin, () -> setup.consumerFactory().apply(streamsConfig), applicationId, resolveTopic,

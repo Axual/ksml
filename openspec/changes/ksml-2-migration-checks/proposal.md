@@ -11,6 +11,7 @@ KSML 2.0 shows its key changes to Kafka Streams (AXPD-12893). Kafka Streams then
 - KSML creates a compacted state topic `<application.id>-ksml-state` for every application, and writes the marker `migration/2.0-repartition` to it after a good first start. Later starts skip C3, the changelog part of C1, and C2, so they read no topic for these checks.
 - KSML reads the key `ksml/min-level` of the state topic, and stops when a later release raised the level. KSML 2.0 never writes it.
 - The startup steps get a fixed order: first all checks that can stop, with one joined message, then the descriptor check of the Protobuf state, then the steps that change state, with the marker last. A stop changes nothing.
+- The new runner setting `ksml.skipMigrationChecks` (default false) skips C1, C2 and C3 on purpose and writes the marker, for an application that was drained and cleaned up by hand.
 - All startup checks share one deadline: the limit after the JVM started (the new runner setting `ksml.startupChecksTimeoutSeconds`, 90 seconds by default), but at least 30 seconds for the checks.
 - KSML lists the topics on every start of every application, and stops when the listing fails. `allowUnusedKsml1State` no longer lets such a start go on.
 - **BREAKING**: an unused repartition or subscription topic with records after the committed offset now stops the start; before, it only gave a warning. A KSML 1.x instance that still runs stops the start of 2.0.

@@ -494,6 +494,46 @@ class KafkaStreamsRunnerMigrationTest {
     }
 
     @Test
+    @DisplayName("skipMigrationChecks skips C1, C2 and C3, creates the state topic, writes the marker and starts")
+    void skipMigrationChecksWritesMarker() throws Exception {
+        final var store = stateDirectory.resolve(APPLICATION_ID).resolve("0_0").resolve("rocksdb").resolve("s1");
+        Files.createDirectories(store);
+        Files.writeString(store.resolve("000010.sst"), "data");
+        final var kafka = new FakeKafka().members(1)
+                .record(MOVED_CHANGELOG, 0, "k", "v")
+                .record(MOVED_TOPIC, 0, "k", "a").record(MOVED_TOPIC, 0, "k", "b").committed(MOVED_TOPIC, 0, 1);
+        final var topologies = new ArrayList<Topology>();
+
+        // logging set, so the check of 1.x state that no step uses, which still runs, accepts the local files
+        final var moved = MOVED.replace("type: keyValue\n", "type: keyValue\n    logging: true\n");
+        start(moved, kafka, topologies, Map.of(), NO_WAIT, true);
+
+        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThat(kafka.groupDescribes()).as("C3 doesn't describe the group").isZero();
+        assertThat(kafka.createdTopics()).containsExactly(STATE_TOPIC);
+        assertThat(kafka.values(STATE_TOPIC)).containsOnlyKeys(StateRecords.MARKER_KEY);
+
+        // A later start without the setting finds the marker
+        final var later = new ArrayList<Topology>();
+        start(moved, kafka, later, Map.of(), NO_WAIT);
+        assertThat(later).hasSize(1);
+        assertThat(kafka.producer().history()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("skipMigrationChecks doesn't write the marker again when it exists")
+    void skipMigrationChecksWithMarker() throws Exception {
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
+        final var topologies = new ArrayList<Topology>();
+
+        start(COPY, kafka, topologies, Map.of(), NO_WAIT, true);
+
+        assertThat(topologies).hasSize(1);
+        assertThat(kafka.producer().history()).isEmpty();
+        assertThat(kafka.createdTopics()).isEmpty();
+    }
+
+    @Test
     @DisplayName("C1 stops for local files of a moved store until the state directory has the local marker, also with the marker in Kafka")
     void stopsForLocalFilesOfMovedStore() throws Exception {
         final var store = stateDirectory.resolve(APPLICATION_ID).resolve("0_0").resolve("rocksdb").resolve("s1");
@@ -546,6 +586,11 @@ class KafkaStreamsRunnerMigrationTest {
     }
 
     void start(String yaml, FakeKafka kafka, List<Topology> topologies, Map<String, String> kafkaConfig, Duration deadline) throws Exception {
+        start(yaml, kafka, topologies, kafkaConfig, deadline, false);
+    }
+
+    void start(String yaml, FakeKafka kafka, List<Topology> topologies, Map<String, String> kafkaConfig, Duration deadline,
+               boolean skipMigrationChecks) throws Exception {
         final var definition = new TopologyDefinitionParser("test")
                 .parse(ParseNode.fromRoot(YAMLObjectMapper.INSTANCE.readValue(yaml, JsonNode.class), "test"));
         final var configs = new HashMap<String, String>();
@@ -556,6 +601,7 @@ class KafkaStreamsRunnerMigrationTest {
                 .definitions(Map.<String, TopologyDefinition>of("definition", definition))
                 .kafkaConfig(configs)
                 .storageDirectory(stateDirectory.toString())
+                .skipMigrationChecks(skipMigrationChecks)
                 .build();
         new KafkaStreamsRunner(config, (topology, _) -> {
             topologies.add(topology);

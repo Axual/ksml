@@ -261,7 +261,8 @@ On the first start, KSML stops when KSML 1.x left state of a store that no step 
 
 | Property                | Type    | Default | Description                                                                                                                                            |
 |-------------------------|---------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `allowUnusedKsml1State` | Boolean | false   | Start without the KSML 1.x state of stores that no step uses any more. KSML then only warns about their changelog topics. That state is lost to the application. It doesn't skip the migration checks of the first 2.0 start, and doesn't start KSML when the topics can't be listed. |
+| `allowUnusedKsml1State` | Boolean | false   | Start without the KSML 1.x state of stores that no step uses any more. KSML then only warns about their changelog topics. That state is lost to the application. It doesn't skip the migration checks of the first 2.0 start (see `skipMigrationChecks`), and doesn't start KSML when the topics can't be listed. |
+| `skipMigrationChecks` | Boolean | false | Skip the checks of the first 2.0 start for KSML 1.x state and records that the upgrade would lose (a running 1.x, the state of moved stores, records that 1.x did not read), and write the marker of the migration. Only for an application whose 1.x state and records were drained or deleted by hand. Remove it after that start. See [Upgrading to 2.0.0](../migration-to-2.0.0.md#skip-the-checks). |
 | `startupChecksTimeoutSeconds` | Integer | 90 | The time in seconds from the start of KSML to the end of the startup checks. The checks always get at least 30 seconds. Keep it about 35 seconds below the time of the startup probe, and raise both together. See [Upgrading to 2.0.0](../migration-to-2.0.0.md). |
 
 ```yaml

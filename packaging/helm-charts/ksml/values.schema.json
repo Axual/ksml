@@ -135,6 +135,9 @@
                     "type": "integer",
                     "minimum": 1
                 },
+                "skipMigrationChecks": {
+                    "type": "boolean"
+                },
                 "producersEnabled": {
                     "type": "boolean"
                 },

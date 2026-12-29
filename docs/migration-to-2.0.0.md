@@ -160,6 +160,19 @@ settings, and the user needs the rights Create and Write on the topic.
 
 The marker doesn't cover the topics that no step reads: delete those if you don't need their records.
 
+### Skip the checks
+
+Instead of writing the marker by hand, you can set `ksml.skipMigrationChecks: true` in the runner config (with the Helm
+chart: `ksmlRunnerConfig.skipMigrationChecks`) for one start. KSML then skips the checks that 1.x stopped, of the stores
+whose step moved and of the records that 1.x did not read, writes the marker to `<application.id>-ksml-state` (it
+creates the topic when it is missing), and starts. Later starts find the marker, so remove the setting after that start.
+The other startup checks, such as the check of 1.x state that no step uses (`allowUnusedKsml1State`) and the Protobuf
+checks, still run.
+
+Use it only when you are sure that 1.x stopped and left no state or records that 2.0.0 would lose, for example after
+you drained the lag and deleted the changelog topics of the moved stores by hand. KSML doesn't check this, so wrong use
+loses or double-counts data without an error.
+
 ### No rollback to 1.x
 
 Don't go back to 1.x after a 2.0.0 instance processed records, also when it failed before `RUNNING`. KSML 1.x can't

@@ -299,6 +299,15 @@ class KSMLRunnerKSMLConfigTest {
     }
 
     @Test
+    @DisplayName("skipMigrationChecks is false by default, and reads skipMigrationChecks")
+    void skipMigrationChecks() throws Exception {
+        assertThat(new KSMLConfig().skipMigrationChecks()).isFalse();
+
+        final var ksmlConfig = objectMapper.readValue("skipMigrationChecks: true", KSMLConfig.class);
+        assertThat(ksmlConfig.skipMigrationChecks()).isTrue();
+    }
+
+    @Test
     @DisplayName("startupChecksTimeout() stops on a value that is not more than 0")
     void startupChecksTimeoutMustBePositive() {
         final var ksmlConfig = new KSMLConfig();

@@ -130,6 +130,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @param kafkaConfig         Kafka configuration properties
      * @param pythonContextConfig Configuration for the Python execution context
      * @param allowUnusedKsml1State Whether to start without the KSML 1.x state that no store of the topology uses
+     * @param skipMigrationChecks Whether to skip the migration checks (C1, C2, C3) and write the marker of the migration
      * @param startupChecksTimeout The time from the start of KSML to the end of the startup checks, or null for the default
      */
     @Builder
@@ -139,6 +140,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
                          Map<String, String> kafkaConfig,
                          PythonContextConfig pythonContextConfig,
                          boolean allowUnusedKsml1State,
+                         boolean skipMigrationChecks,
                          Duration startupChecksTimeout) {
         public Config(
                 final Map<String, TopologyDefinition> definitions,
@@ -147,6 +149,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
                 final Map<String, String> kafkaConfig,
                 final PythonContextConfig pythonContextConfig,
                 final boolean allowUnusedKsml1State,
+                final boolean skipMigrationChecks,
                 final Duration startupChecksTimeout) {
             this.definitions = definitions;
             this.storageDirectory = storageDirectory;
@@ -161,6 +164,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             this.kafkaConfig = processedKafkaConfig;
             this.pythonContextConfig = pythonContextConfig;
             this.allowUnusedKsml1State = allowUnusedKsml1State;
+            this.skipMigrationChecks = skipMigrationChecks;
             this.startupChecksTimeout = startupChecksTimeout != null ? startupChecksTimeout : StartupDeadline.LIMIT;
         }
     }
@@ -206,7 +210,8 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
             internalTopics.add(new InternalTopics.Topic(StartupChecks.stateTopicName(applicationId), "the state topic of KSML"));
             checkInternalTopicNames(internalTopics, config.kafkaConfig);
             final var resolver = topicResolver(config.kafkaConfig);
-            new StartupChecks(streamsConfig, applicationId, topologyGenerator, config.allowUnusedKsml1State(), startup, resolver::resolve).run();
+            new StartupChecks(streamsConfig, applicationId, topologyGenerator, config.allowUnusedKsml1State(), config.skipMigrationChecks(), startup,
+                    resolver::resolve).run();
         } catch (RuntimeException e) {
             topologyGenerator.close();
             throw e;

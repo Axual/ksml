@@ -100,6 +100,10 @@ public class KSMLConfig {
     @JsonPropertyDescription("Start without the KSML 1.x state that no store uses any more, local or in a changelog topic. That state is then lost. Default value is false")
     private boolean allowUnusedKsml1State = false;
 
+    @JsonProperty(value = "skipMigrationChecks", required = false, defaultValue = "false")
+    @JsonPropertyDescription("Skip the checks of the first start on KSML 2.0 for KSML 1.x state and records that the upgrade would lose, and write the marker of the migration. Only for an application whose 1.x state and records were drained or deleted by hand. Default value is false")
+    private boolean skipMigrationChecks = false;
+
     @JsonProperty(value = "startupChecksTimeoutSeconds", required = false, defaultValue = "90")
     @JsonPropertyDescription("The time in seconds from the start of KSML to the end of the startup checks. The checks always get at least 30 seconds, also after a slow start. Keep it about 35 seconds below the time of the startup probe, and raise both together. Default value is 90")
     private Integer startupChecksTimeoutSeconds;
