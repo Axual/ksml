@@ -31,6 +31,7 @@ import io.axual.ksml.parser.ChoiceParser;
 import io.axual.ksml.parser.StructsParser;
 import org.apache.kafka.streams.kstream.Suppressed;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -65,7 +66,7 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
                 FieldParsers.optional(FieldParsers.enumField(Operations.Suppress.BUFFER_FULL_STRATEGY, bufferFullSchema)),
                 (name, duration, maxBytes, maxRecords, strategy, tags) -> SuppressOperation.create(
                         statefulOperationConfig(name, tags),
-                        Suppressed.untilTimeLimit(duration, timeLimitBufferConfig(maxBytes, maxRecords, strategy))));
+                        untilTimeLimit(duration, maxBytes, maxRecords, strategy)));
         untilWindowClosesParser = FieldParsers.structsParser(
                 SuppressOperation.class,
                 "UntilWindowCloses",
@@ -76,7 +77,7 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
                 FieldParsers.optional(FieldParsers.enumField(Operations.Suppress.BUFFER_FULL_STRATEGY, windowClosesBufferFullSchema)),
                 (name, maxBytes, maxRecords, _, tags) -> SuppressOperation.createWindowed(
                         statefulOperationConfig(name, tags),
-                        Suppressed.untilWindowCloses(windowClosesBufferConfig(maxBytes, maxRecords))));
+                        Suppressed.untilWindowCloses(shutDownWhenFullBufferConfig(maxBytes, maxRecords))));
     }
 
     public StructsParser<SuppressOperation> parser() {
@@ -90,23 +91,23 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
     }
 
     // Without a strategy: emits early when limited, unbounded when not (Kafka Streams defaults)
-    static Suppressed.BufferConfig<?> timeLimitBufferConfig(Long maxBytes, Long maxRecords, String bufferFullStrategy) {
-        final var limited = limitedBufferConfig(maxBytes, maxRecords);
+    static Suppressed<Object> untilTimeLimit(Duration duration, Long maxBytes, Long maxRecords, String bufferFullStrategy) {
         if (Operations.Suppress.BUFFER_FULL_STRATEGY_SHUTDOWN.equals(bufferFullStrategy)) {
-            return limited != null ? limited.shutDownWhenFull() : Suppressed.BufferConfig.unbounded();
+            return Suppressed.untilTimeLimit(duration, shutDownWhenFullBufferConfig(maxBytes, maxRecords));
         }
+        final var limited = limitedBufferConfig(maxBytes, maxRecords);
         if (Operations.Suppress.BUFFER_FULL_STRATEGY_EMIT.equals(bufferFullStrategy)) {
             if (limited == null) {
                 throw new TopologyException("Suppress bufferFullStrategy " + Operations.Suppress.BUFFER_FULL_STRATEGY_EMIT
                         + " needs " + Operations.Suppress.BUFFER_MAXBYTES + " and/or " + Operations.Suppress.BUFFER_MAXRECORDS);
             }
-            return limited.emitEarlyWhenFull();
+            return Suppressed.untilTimeLimit(duration, limited.emitEarlyWhenFull());
         }
-        return limited;
+        return Suppressed.untilTimeLimit(duration, limited);
     }
 
-    // Kafka Streams allows only a buffer that shuts down when full here
-    static Suppressed.StrictBufferConfig windowClosesBufferConfig(Long maxBytes, Long maxRecords) {
+    // Kafka Streams allows only this buffer with untilWindowCloses
+    static Suppressed.StrictBufferConfig shutDownWhenFullBufferConfig(Long maxBytes, Long maxRecords) {
         final var limited = limitedBufferConfig(maxBytes, maxRecords);
         return limited != null ? limited.shutDownWhenFull() : Suppressed.BufferConfig.unbounded();
     }

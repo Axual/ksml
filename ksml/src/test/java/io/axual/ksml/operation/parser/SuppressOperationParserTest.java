@@ -27,16 +27,19 @@ import io.axual.ksml.parser.FieldParsers;
 import org.apache.kafka.streams.kstream.Suppressed;
 import org.apache.kafka.streams.kstream.internals.suppress.BufferConfigInternal;
 import org.apache.kafka.streams.kstream.internals.suppress.BufferFullStrategy;
+import org.apache.kafka.streams.kstream.internals.suppress.SuppressedInternal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
+
 import static io.axual.ksml.operation.parser.OperationParserTestSupport.nodeOf;
 import static io.axual.ksml.operation.parser.OperationParserTestSupport.registerNotations;
-import static io.axual.ksml.operation.parser.SuppressOperationParser.timeLimitBufferConfig;
-import static io.axual.ksml.operation.parser.SuppressOperationParser.windowClosesBufferConfig;
+import static io.axual.ksml.operation.parser.SuppressOperationParser.shutDownWhenFullBufferConfig;
+import static io.axual.ksml.operation.parser.SuppressOperationParser.untilTimeLimit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -51,14 +54,20 @@ class SuppressOperationParserTest {
         registerNotations();
     }
 
+    private static final Duration DURATION = Duration.ofSeconds(10);
+
     private static BufferConfigInternal<?> internal(Suppressed.BufferConfig<?> config) {
         return (BufferConfigInternal<?>) config;
+    }
+
+    private static BufferConfigInternal<?> timeLimitBufferConfig(Long maxBytes, Long maxRecords, String bufferFullStrategy) {
+        return ((SuppressedInternal<Object>) untilTimeLimit(DURATION, maxBytes, maxRecords, bufferFullStrategy)).bufferConfig();
     }
 
     @Test
     @DisplayName("timeLimit with maxRecords and shutdownWhenFull gives a buffer that shuts down when full (F10)")
     void timeLimitShutdownWhenFull() {
-        final var config = internal(timeLimitBufferConfig(null, 1L, SHUTDOWN));
+        final var config = timeLimitBufferConfig(null, 1L, SHUTDOWN);
         assertThat(config.bufferFullStrategy()).isEqualTo(BufferFullStrategy.SHUT_DOWN);
         assertThat(config.maxRecords()).isEqualTo(1L);
         assertThat(config.maxBytes()).isEqualTo(Long.MAX_VALUE);
@@ -67,7 +76,7 @@ class SuppressOperationParserTest {
     @Test
     @DisplayName("timeLimit with maxBytes, maxRecords and emitEarlyWhenFull gives a buffer that emits early")
     void timeLimitEmitEarlyWhenFull() {
-        final var config = internal(timeLimitBufferConfig(1000L, 10L, EMIT));
+        final var config = timeLimitBufferConfig(1000L, 10L, EMIT);
         assertThat(config.bufferFullStrategy()).isEqualTo(BufferFullStrategy.EMIT);
         assertThat(config.maxRecords()).isEqualTo(10L);
         assertThat(config.maxBytes()).isEqualTo(1000L);
@@ -76,7 +85,7 @@ class SuppressOperationParserTest {
     @Test
     @DisplayName("timeLimit with a limit and no strategy keeps the Kafka Streams default of emitting early")
     void timeLimitDefaultStrategy() {
-        final var config = internal(timeLimitBufferConfig(null, 5L, null));
+        final var config = timeLimitBufferConfig(null, 5L, null);
         assertThat(config.bufferFullStrategy()).isEqualTo(BufferFullStrategy.EMIT);
         assertThat(config.maxRecords()).isEqualTo(5L);
     }
@@ -84,7 +93,7 @@ class SuppressOperationParserTest {
     @Test
     @DisplayName("timeLimit with shutdownWhenFull and no limits gives an unbounded buffer")
     void timeLimitShutdownWithoutLimits() {
-        final var config = internal(timeLimitBufferConfig(null, null, SHUTDOWN));
+        final var config = timeLimitBufferConfig(null, null, SHUTDOWN);
         assertThat(config.bufferFullStrategy()).isEqualTo(BufferFullStrategy.SHUT_DOWN);
         assertThat(config.maxRecords()).isEqualTo(Long.MAX_VALUE);
         assertThat(config.maxBytes()).isEqualTo(Long.MAX_VALUE);
@@ -101,7 +110,7 @@ class SuppressOperationParserTest {
     @Test
     @DisplayName("windowCloses with maxRecords gives a buffer that shuts down when full")
     void windowClosesWithLimit() {
-        final var config = internal(windowClosesBufferConfig(null, 3L));
+        final var config = internal(shutDownWhenFullBufferConfig(null, 3L));
         assertThat(config.bufferFullStrategy()).isEqualTo(BufferFullStrategy.SHUT_DOWN);
         assertThat(config.maxRecords()).isEqualTo(3L);
     }
@@ -109,7 +118,7 @@ class SuppressOperationParserTest {
     @Test
     @DisplayName("windowCloses without limits gives an unbounded buffer")
     void windowClosesWithoutLimits() {
-        final var config = internal(windowClosesBufferConfig(null, null));
+        final var config = internal(shutDownWhenFullBufferConfig(null, null));
         assertThat(config.bufferFullStrategy()).isEqualTo(BufferFullStrategy.SHUT_DOWN);
         assertThat(config.maxRecords()).isEqualTo(Long.MAX_VALUE);
     }

@@ -168,7 +168,7 @@ the cases or tests in the last column.
 | F07 | A global table join threw when the key mapper returned `None` | Fixed (#751) | C34 |
 | F08 | The stream-stream `outerJoin` passes no key to the joiner | Open | C32, C42 |
 | F09 | `toStream` with a `mapper` fails on a windowed table | Open | C24b |
-| F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | Fixed | C22b |
+| F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | Fixed (#863) | C22b |
 | F11 | `cogroup` took only one grouped stream | Fixed (#733) | C17 |
 | F12 | `optimization: all` did not merge repartition topics after a KSML `selectKey`, `map` or `flatMap`, because KSML built them with `process()`, which Kafka Streams does not mark as key-changing | Fixed | C41, C56, C57, C58, C59, C60, `KeyChangeOptimizationTest` |
 | F13 | The shared store of a stream-stream outer join or left join had no changelog by default | Fixed (#767) | C30, `KSMLStreamJoinLoggingTest` |
