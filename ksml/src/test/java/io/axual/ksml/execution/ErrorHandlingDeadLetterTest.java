@@ -24,6 +24,7 @@ import io.axual.ksml.data.exception.RecordSchemaException;
 import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.streams.errors.DeserializationExceptionHandler;
@@ -248,6 +249,16 @@ class ErrorHandlingDeadLetterTest {
             assertThat(response.result()).isEqualTo(ProductionExceptionHandler.Result.RESUME);
             assertThat(response.deadLetterQueueRecords()).as(topic).isEmpty();
         }
+    }
+
+    @Test
+    @DisplayName("A failed dead letter record is retried with retryOnFail, as Kafka Streams does")
+    void failedDeadLetterRecordIsRetriedWithRetryOnFail() {
+        errorHandling.setProduceHandler(handler(RETRY_ON_FAIL, DLQ));
+        final var failed = new ProducerRecord<>(DLQ, RAW_KEY, RAW_VALUE);
+        final var response = errorHandling.handle(context(), failed, new TimeoutException("topic not present in metadata"));
+        assertThat(response.result()).isEqualTo(ProductionExceptionHandler.Result.RETRY);
+        assertThat(response.deadLetterQueueRecords()).isEmpty();
     }
 
     @Test

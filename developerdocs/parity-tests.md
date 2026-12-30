@@ -178,7 +178,7 @@ the cases or tests in the last column.
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
 | F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
 | F19 | Windows have no `emitStrategy` | Open | No case (C28 compares the `suppress` workaround) |
-| F20 | The Kafka Streams exception handlers and dead letter queue cannot be set | Fixed (#nnn) for the dead letter queue. The handler classes are replaced on purpose by `errorHandling`, which covers the built-in Kafka Streams handlers | C61, C61b, C61c, `DeadLetterTopicIT` |
+| F20 | The Kafka Streams exception handlers and dead letter queue cannot be set | Fixed (#nnn) for the dead letter queue. The handler classes are replaced on purpose by `errorHandling`, which covers the built-in Kafka Streams handlers | C61, C61b, C61c, `DeadLetterTopicIT`, `ProduceSerializationErrorIT` |
 | F21 | The foreign-key extractor could not read the key | Fixed (#787) | C38 |
 | F22 | Unknown fields in a definition were ignored without a message | Fixed (#766) | `UnknownFieldsTest` |
 | F23 | Gaps in the docs | Open | No case |

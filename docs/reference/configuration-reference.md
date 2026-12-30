@@ -257,7 +257,7 @@ KSML writes a dead letter record with `continueOnFail` and with `stopOnFail`. Wi
 * The record comes from a producer (`producers:`), because it has no input record.
 * The record that failed is a dead letter record itself.
 
-The dead letter topic must exist, and KSML must be allowed to write to it. When KSML can not write a dead letter record, the `produce` handler decides what happens.
+The dead letter topic must exist, and KSML must be allowed to write to it. If KSML has no rights on the topic, it stops. If the write fails for another reason, the `produce` handler decides. With `retryOnFail`, KSML tries the write again, as Kafka Streams does, so a missing topic makes KSML retry without end.
 
 !!! warning "Duplicates after a restart"
     A dead letter record is written before KSML commits the offset of the input record. When KSML stops or crashes in between, it reads the input record again after a restart and writes another dead letter record for it. With `stopOnFail`, KSML stops at the same record after every restart, so every restart adds a dead letter record for that record until you fix the cause. Readers of the dead letter topic must handle duplicates.

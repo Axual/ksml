@@ -22,8 +22,10 @@ package io.axual.ksml.runner;
 
 import io.axual.ksml.execution.ErrorHandler;
 import io.axual.ksml.runner.KSMLRunner.ErrorChannel;
+import io.axual.ksml.runner.config.ErrorHandlingConfig;
 import io.axual.ksml.runner.config.ErrorHandlingConfig.ErrorTypeHandlingConfig;
 import io.axual.ksml.runner.config.ErrorHandlingConfig.ErrorTypeHandlingConfig.Handler;
+import io.axual.ksml.runner.config.RunnerConfigMapper;
 import io.axual.ksml.runner.exception.ConfigException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,5 +98,15 @@ class KSMLRunnerErrorHandlerTest {
         final var cfg = new ErrorTypeHandlingConfig();
         cfg.deadLetterTopic(" ");
         assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.PRODUCE, "dlq").deadLetterTopic()).isNull();
+    }
+
+    @Test
+    void emptyDeadLetterTopicInYamlTurnsTheKafkaSettingOff() {
+        final var config = RunnerConfigMapper.INSTANCE.readValue("""
+                consume:
+                  handler: continueOnFail
+                  deadLetterTopic: ""
+                """, ErrorHandlingConfig.class);
+        assertThat(KSMLRunner.getErrorHandler(config.consumerErrorHandlingConfig(), ErrorChannel.CONSUME, "dlq").deadLetterTopic()).isNull();
     }
 }

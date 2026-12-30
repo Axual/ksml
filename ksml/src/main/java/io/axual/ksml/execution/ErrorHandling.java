@@ -223,8 +223,7 @@ public class ErrorHandling {
             String value = produceHandler.logPayload() ? bytesToString(rec.value()) : DATA_MASK;
             logError(produceExceptionLogger, "Produce", context, key, value, exception);
         }
-        // A dead letter record that could not be written gets no dead letter record of its own, or a topic that
-        // can not be written to would get one try after the other
+        // No dead letter record for a failed dead letter record, to avoid a loop with continueOnFail
         final var deadLetters = isDeadLetterTopic(rec.topic())
                 ? List.<ProducerRecord<byte[], byte[]>>of()
                 : deadLetterRecords(produceHandler, produceExceptionLogger, context, exception);
