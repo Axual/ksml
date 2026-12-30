@@ -250,9 +250,8 @@ A dead letter record has the key and the value of the input record as KSML read 
 | `__streams.errors.partition`  | The partition of the input record               |
 | `__streams.errors.offset`     | The offset of the input record                  |
 
-KSML writes a dead letter record with `continueOnFail` and with `stopOnFail`. With `stopOnFail`, KSML writes it and then stops, as Kafka Streams does. KSML writes no dead letter record in these cases:
+KSML writes a dead letter record with `continueOnFail` and with `stopOnFail`. With `stopOnFail`, KSML writes it and then stops, as Kafka Streams does. With `retryOnFail`, KSML retries an error that can be retried (for example, a timeout) and writes no dead letter record for it. For any other error, KSML writes the dead letter record and then stops, as the default handler of Kafka Streams does. KSML writes no dead letter record in these cases:
 
-* The handler is `retryOnFail`.
 * KSML stops because the error is not a problem of the record: the schema registry can not be reached, the error comes from the registry or the network, or KSML could not write a record and the `produce` handler chose to stop.
 * The record comes from a producer (`producers:`), because it has no input record.
 * The record that failed is a dead letter record itself.

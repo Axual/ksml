@@ -246,12 +246,12 @@ class ErrorHandlingDeadLetterTest {
     // --- produce ---------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("A produce error writes a dead letter record for continueOnFail and stopOnFail, not for retryOnFail; it has no key and value, because Kafka Streams freed them before the send")
-    void produceErrorWritesDeadLetterRecordExceptForRetry() {
+    @DisplayName("A produce error writes a dead letter record for continueOnFail, stopOnFail and retryOnFail when it can not be retried; it has no key and value, because Kafka Streams freed them before the send")
+    void produceErrorWritesDeadLetterRecord() {
         final var exception = new RuntimeException("send failed");
         // Kafka Streams frees the raw key and value of the input record before it sends a record
         final var freed = new Context("in", 3, 42L, new RecordHeaders(), "node", new TaskId(0, 3), 1000L, null, null);
-        for (final var type : List.of(CONTINUE_ON_FAIL, STOP_ON_FAIL)) {
+        for (final var type : List.of(CONTINUE_ON_FAIL, STOP_ON_FAIL, RETRY_ON_FAIL)) {
             errorHandling.setProduceHandler(handler(type, DLQ));
             final var records = errorHandling.handle(freed, producerRecord(), exception).deadLetterQueueRecords();
             assertThat(records).as(type.name()).hasSize(1);
@@ -264,7 +264,15 @@ class ErrorHandlingDeadLetterTest {
         }
 
         errorHandling.setProduceHandler(handler(RETRY_ON_FAIL, DLQ));
-        final var retry = errorHandling.handle(freed, producerRecord(), exception);
+        final var fail = errorHandling.handle(freed, producerRecord(), exception);
+        assertThat(fail.result()).isEqualTo(ProductionExceptionHandler.Result.FAIL);
+    }
+
+    @Test
+    @DisplayName("A produce error that can be retried writes no dead letter record with retryOnFail, as Kafka Streams does")
+    void retriableProduceErrorWritesNoDeadLetterRecord() {
+        errorHandling.setProduceHandler(handler(RETRY_ON_FAIL, DLQ));
+        final var retry = errorHandling.handle(context(), producerRecord(), new TimeoutException("broker is slow"));
         assertThat(retry.result()).isEqualTo(ProductionExceptionHandler.Result.RETRY);
         assertThat(retry.deadLetterQueueRecords()).isEmpty();
     }
@@ -293,7 +301,7 @@ class ErrorHandlingDeadLetterTest {
     }
 
     @Test
-    @DisplayName("A serialization error writes the source record to the dead letter topic for continueOnFail and stopOnFail")
+    @DisplayName("A serialization error writes the source record to the dead letter topic for continueOnFail, stopOnFail and retryOnFail")
     void serializationErrorWritesDeadLetterRecord() {
         final var exception = new RuntimeException("can not serialize");
         errorHandling.setProduceHandler(handler(CONTINUE_ON_FAIL, DLQ));
@@ -305,16 +313,26 @@ class ErrorHandlingDeadLetterTest {
         final var fail = errorHandling.handleSerializationError(context(), producerRecord(), exception, SerializationExceptionOrigin.VALUE);
         assertThat(fail.result()).isEqualTo(ProductionExceptionHandler.Result.FAIL);
         assertDeadLetter(fail.deadLetterQueueRecords(), exception);
+
+        errorHandling.setProduceHandler(handler(RETRY_ON_FAIL, DLQ));
+        final var retry = errorHandling.handleSerializationError(context(), producerRecord(), exception, SerializationExceptionOrigin.VALUE);
+        assertThat(retry.result()).isEqualTo(ProductionExceptionHandler.Result.FAIL);
+        assertDeadLetter(retry.deadLetterQueueRecords(), exception);
     }
 
     @Test
-    @DisplayName("A serialization error writes no dead letter record for retryOnFail or for a registry or network error")
-    void serializationErrorWithoutDeadLetterRecord() {
+    @DisplayName("A dead letter record that can not be written and can not be retried gets no dead letter record of its own with retryOnFail")
+    void failedDeadLetterRecordNotRetriableWritesNoDeadLetterRecord() {
         errorHandling.setProduceHandler(handler(RETRY_ON_FAIL, DLQ));
-        final var retry = errorHandling.handleSerializationError(context(), producerRecord(), new RuntimeException(), SerializationExceptionOrigin.KEY);
-        assertThat(retry.result()).isEqualTo(ProductionExceptionHandler.Result.FAIL);
-        assertThat(retry.deadLetterQueueRecords()).isEmpty();
+        final var failed = new ProducerRecord<>(DLQ, RAW_KEY, RAW_VALUE);
+        final var response = errorHandling.handle(context(), failed, new RuntimeException("record too large"));
+        assertThat(response.result()).isEqualTo(ProductionExceptionHandler.Result.FAIL);
+        assertThat(response.deadLetterQueueRecords()).isEmpty();
+    }
 
+    @Test
+    @DisplayName("A serialization error writes no dead letter record for a registry or network error with continueOnFail")
+    void serializationErrorWithoutDeadLetterRecord() {
         errorHandling.setProduceHandler(handler(CONTINUE_ON_FAIL, DLQ));
         final var network = errorHandling.handleSerializationError(context(), producerRecord(),
                 new RuntimeException(new IOException("network")), SerializationExceptionOrigin.KEY);

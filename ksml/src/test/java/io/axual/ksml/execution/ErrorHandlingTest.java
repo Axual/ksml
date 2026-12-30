@@ -27,6 +27,7 @@ import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.streams.errors.DeserializationExceptionHandler;
@@ -225,11 +226,19 @@ class ErrorHandlingTest {
     }
 
     @Test
-    @DisplayName("a retry-on-fail produce handler returns RETRY")
+    @DisplayName("a retry-on-fail produce handler returns RETRY for an error that can be retried")
     void productionRetryOnFail() {
         errorHandling.setProduceHandler(handler(true, true, RETRY_ON_FAIL));
-        assertThat(errorHandling.handle(context, producerRecord(), new RuntimeException("boom")).result())
+        assertThat(errorHandling.handle(context, producerRecord(), new org.apache.kafka.common.errors.TimeoutException("boom")).result())
                 .isEqualTo(ProductionExceptionHandler.Result.RETRY);
+    }
+
+    @Test
+    @DisplayName("a retry-on-fail produce handler returns FAIL for an error that can not be retried, as Kafka Streams does")
+    void productionRetryOnFailNotRetriable() {
+        errorHandling.setProduceHandler(handler(true, true, RETRY_ON_FAIL));
+        assertThat(errorHandling.handle(context, producerRecord(), new RecordTooLargeException("boom")).result())
+                .isEqualTo(ProductionExceptionHandler.Result.FAIL);
     }
 
     // --- serialization ---------------------------------------------------------------------------

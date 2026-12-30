@@ -27,6 +27,7 @@ import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.streams.errors.DeserializationExceptionHandler;
@@ -229,7 +230,10 @@ public class ErrorHandling {
                     ProductionExceptionHandler.Response.resume(produceDeadLetterRecords(context, rec, exception));
             case STOP_ON_FAIL ->
                     ProductionExceptionHandler.Response.fail(produceDeadLetterRecords(context, rec, exception));
-            case RETRY_ON_FAIL -> ProductionExceptionHandler.Response.retry();
+            // Kafka Streams fails an error that can not be retried, so write the dead letter record as its default handler does
+            case RETRY_ON_FAIL -> exception instanceof RetriableException
+                    ? ProductionExceptionHandler.Response.retry()
+                    : ProductionExceptionHandler.Response.fail(produceDeadLetterRecords(context, rec, exception));
         };
     }
 
@@ -248,7 +252,8 @@ public class ErrorHandling {
      * @param origin    whether the key or the value could not be serialized
      * @return resume for {@code continueOnFail}, fail for {@code stopOnFail} and {@code retryOnFail}, and
      * fail for an error of the schema registry or the network. With a dead letter topic, the response carries the
-     * source record for {@code continueOnFail} and {@code stopOnFail}, but not for a registry or network error
+     * source record, but not when the registry can not be reached, or for a registry or network error with
+     * {@code continueOnFail}
      */
     public ProductionExceptionHandler.Response handleSerializationError(ErrorHandlerContext context, ProducerRecord<?, ?> rec, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
         final var details = String.format("  sourceTopic=%s%n  partition=%d%n  offset=%d%n  processorNodeId=%s%n  taskId=%s%n  timestamp=%d%n",
@@ -310,7 +315,7 @@ public class ErrorHandling {
                 if (produceHandler.log()) {
                     produceExceptionLogger.error("A record that can not be serialized can not be retried, stopping KSML");
                 }
-                yield SerializationDecision.STOP_WITHOUT_DEAD_LETTER;
+                yield SerializationDecision.STOP;
             }
         };
     }
