@@ -48,6 +48,10 @@
     "ErrorTypeHandlingConfig" : {
       "type" : "object",
       "properties" : {
+        "deadLetterTopic" : {
+          "type" : "string",
+          "description" : "The topic that gets the source record of a record that fails, with the error in its headers. Defaults to 'errors.dead.letter.queue.topic.name' in the kafka config, and an empty value turns it off. Not used for retryOnFail, or for records of KSML producers."
+        },
         "handler" : {
           "$ref" : "#/$defs/Handler",
           "description" : "Controls the behaviour of handling the error, which can be Stop KSML (stopOnFail), Continue KSML (continueOnFail) and, for 'produce' only, Retry (retryOnFail)"

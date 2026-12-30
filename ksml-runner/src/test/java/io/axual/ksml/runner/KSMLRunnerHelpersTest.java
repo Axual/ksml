@@ -543,13 +543,13 @@ class KSMLRunnerHelpersTest {
     @Test
     @DisplayName("A null error-handling config leaves the handlers untouched")
     void setupErrorHandlingToleratesNull() {
-        assertThatCode(() -> KSMLRunner.setupErrorHandling(null)).doesNotThrowAnyException();
+        assertThatCode(() -> KSMLRunner.setupErrorHandling(null, null)).doesNotThrowAnyException();
     }
 
     @Test
     @DisplayName("Error handling wires consume, produce and process handlers with their default loggers")
     void setupErrorHandlingWiresAllChannels() throws Exception {
-        KSMLRunner.setupErrorHandling(new ErrorHandlingConfig());
+        KSMLRunner.setupErrorHandling(new ErrorHandlingConfig(), null);
 
         // All three channels are wired from the config, each with its documented default logger name.
         assertThat(reflectHandler("consumeHandler").loggerName()).isEqualTo("ConsumeError");
@@ -565,7 +565,7 @@ class KSMLRunnerHelpersTest {
         final var config = new ErrorHandlingConfig();
         config.consume(consume);
 
-        assertThatThrownBy(() -> KSMLRunner.setupErrorHandling(config))
+        assertThatThrownBy(() -> KSMLRunner.setupErrorHandling(config, null))
                 .isInstanceOf(ConfigException.class)
                 .hasMessageContaining("retryOnFail")
                 .hasMessageContaining("consume");
@@ -579,7 +579,7 @@ class KSMLRunnerHelpersTest {
         final var config = new ErrorHandlingConfig();
         config.process(process);
 
-        assertThatThrownBy(() -> KSMLRunner.setupErrorHandling(config))
+        assertThatThrownBy(() -> KSMLRunner.setupErrorHandling(config, null))
                 .isInstanceOf(ConfigException.class)
                 .hasMessageContaining("retryOnFail")
                 .hasMessageContaining("process");
@@ -593,7 +593,22 @@ class KSMLRunnerHelpersTest {
         final var config = new ErrorHandlingConfig();
         config.produce(produce);
 
-        assertThatCode(() -> KSMLRunner.setupErrorHandling(config)).doesNotThrowAnyException();
+        assertThatCode(() -> KSMLRunner.setupErrorHandling(config, null)).doesNotThrowAnyException();
         assertThat(reflectHandler("produceHandler").handlerType()).isEqualTo(ErrorHandler.HandlerType.RETRY_ON_FAIL);
+    }
+
+    @Test
+    @DisplayName("setupErrorHandling gives every error type the dead letter topic of the kafka config, unless it sets its own")
+    void setupErrorHandlingUsesTheKafkaDeadLetterTopic() throws Exception {
+        final var process = new ErrorTypeHandlingConfig();
+        process.deadLetterTopic("process_errors");
+        final var config = new ErrorHandlingConfig();
+        config.process(process);
+
+        KSMLRunner.setupErrorHandling(config, "dlq");
+
+        assertThat(reflectHandler("consumeHandler").deadLetterTopic()).isEqualTo("dlq");
+        assertThat(reflectHandler("produceHandler").deadLetterTopic()).isEqualTo("dlq");
+        assertThat(reflectHandler("processHandler").deadLetterTopic()).isEqualTo("process_errors");
     }
 }

@@ -106,6 +106,9 @@ public class ErrorHandlingConfig {
         @JsonProperty(value = "handler", required = false)
         @JsonPropertyDescription("Controls the behaviour of handling the error, which can be Stop KSML (stopOnFail), Continue KSML (continueOnFail) and, for 'produce' only, Retry (retryOnFail)")
         private Handler handler = Handler.STOP;
+        @JsonProperty(value = "deadLetterTopic", required = false)
+        @JsonPropertyDescription("The topic that gets the source record of a record that fails, with the error in its headers. Defaults to 'errors.dead.letter.queue.topic.name' in the kafka config, and an empty value turns it off. Not used for retryOnFail, or for records of KSML producers.")
+        private String deadLetterTopic;
 
         @JsonClassDescription("Enumeration controlling error handling behaviour.")
         @Getter(onMethod_ = @JsonValue)

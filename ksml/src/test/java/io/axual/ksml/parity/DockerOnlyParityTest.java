@@ -71,8 +71,6 @@ class DockerOnlyParityTest {
     };
     private static final Serde<String> JSON = Serdes.serdeFrom(new StringSerializer(), JSON_DESERIALIZER);
     private static final String DEAD_LETTER_TOPIC = "dlq";
-    private static final String F20 = "KSML replaces the Kafka Streams exception handlers, so the dead letter topic"
-            + " of errors.dead.letter.queue.topic.name stays empty";
 
     private static void countReference(StreamsBuilder builder) {
         builder.stream("in", CONSUMED)
@@ -305,7 +303,6 @@ class DockerOnlyParityTest {
                 .ksmlErrorHandler("consume", "continueOnFail")
                 .reference(builder -> builder.stream("in", Consumed.with(Serdes.String(), JSON)).to("out", PRODUCED))
                 .ksml("parity/c61-dead-letter-consume.yaml")
-                .knownDifference("F20", F20)
                 .pipe("in", "k1", "{\"amount\":1}", 1000)
                 .pipe("in", "k2", "this is not json", 2000)
                 .pipe("in", null, "{\"amount\":3}", 3000)
@@ -326,7 +323,6 @@ class DockerOnlyParityTest {
                         })
                         .to("out", PRODUCED))
                 .ksml("parity/c61b-dead-letter-process.yaml")
-                .knownDifference("F20", F20)
                 .pipe("in", "k1", "{\"amount\":1}", 1000)
                 .pipe("in", "k2", "{\"amount\":-2}", 2000)
                 .pipe("in", "k3", "{\"amount\":3}", 3000)
@@ -339,7 +335,6 @@ class DockerOnlyParityTest {
         deadLetterCase("C61c", "a value that is not JSON goes to the dead letter topic with stopOnFail, then the app stops")
                 .reference(builder -> builder.stream("in", Consumed.with(Serdes.String(), JSON)).to("out", PRODUCED))
                 .ksml("parity/c61-dead-letter-consume.yaml")
-                .knownDifference("F20", F20)
                 .pipe("in", "k1", "{\"amount\":1}", 1000)
                 .pipe("in", "k2", "this is not json", 2000)
                 .pipe("in", "k3", "{\"amount\":3}", 3000)

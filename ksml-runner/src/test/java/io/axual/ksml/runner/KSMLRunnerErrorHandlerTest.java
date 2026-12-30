@@ -44,7 +44,7 @@ class KSMLRunnerErrorHandlerTest {
     void mapsEveryHandlerToItsHandlerTypeWhenRetryIsSupported(Handler handler, ErrorHandler.HandlerType expected) {
         final var cfg = new ErrorTypeHandlingConfig();
         cfg.handler(handler);
-        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.PRODUCE).handlerType()).isEqualTo(expected);
+        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.PRODUCE, null).handlerType()).isEqualTo(expected);
     }
 
     @ParameterizedTest(name = "handler {0} -> {1}, non-retry-capable")
@@ -55,14 +55,14 @@ class KSMLRunnerErrorHandlerTest {
     void mapsNonRetryHandlersEvenWhenRetryIsUnsupported(Handler handler, ErrorHandler.HandlerType expected) {
         final var cfg = new ErrorTypeHandlingConfig();
         cfg.handler(handler);
-        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME).handlerType()).isEqualTo(expected);
+        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME, null).handlerType()).isEqualTo(expected);
     }
 
     @Test
     void rejectsRetryOnFailWhenNotSupported() {
         final var cfg = new ErrorTypeHandlingConfig();
         cfg.handler(Handler.RETRY); // e.g. configured for consume or process, which cannot retry
-        assertThatThrownBy(() -> KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME))
+        assertThatThrownBy(() -> KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME, null))
                 .isInstanceOf(ConfigException.class)
                 .hasMessageContaining("retryOnFail")
                 .hasMessageContaining("consume");
@@ -72,8 +72,29 @@ class KSMLRunnerErrorHandlerTest {
     void nullHandlerFallsBackToStopWithoutThrowing() {
         final var cfg = new ErrorTypeHandlingConfig();
         cfg.handler(null); // mirrors an empty "handler:" entry in the YAML config
-        assertThatCode(() -> KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME)).doesNotThrowAnyException();
-        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME).handlerType())
+        assertThatCode(() -> KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME, null)).doesNotThrowAnyException();
+        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME, null).handlerType())
                 .isEqualTo(ErrorHandler.HandlerType.STOP_ON_FAIL);
+    }
+
+    @Test
+    void deadLetterTopicFallsBackToTheKafkaSetting() {
+        final var cfg = new ErrorTypeHandlingConfig();
+        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME, "dlq").deadLetterTopic()).isEqualTo("dlq");
+        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.CONSUME, null).deadLetterTopic()).isNull();
+    }
+
+    @Test
+    void deadLetterTopicOfTheErrorTypeWinsOverTheKafkaSetting() {
+        final var cfg = new ErrorTypeHandlingConfig();
+        cfg.deadLetterTopic("process_errors");
+        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.PROCESS, "dlq").deadLetterTopic()).isEqualTo("process_errors");
+    }
+
+    @Test
+    void blankDeadLetterTopicTurnsTheKafkaSettingOff() {
+        final var cfg = new ErrorTypeHandlingConfig();
+        cfg.deadLetterTopic(" ");
+        assertThat(KSMLRunner.getErrorHandler(cfg, ErrorChannel.PRODUCE, "dlq").deadLetterTopic()).isNull();
     }
 }
