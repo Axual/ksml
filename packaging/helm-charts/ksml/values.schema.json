@@ -424,6 +424,9 @@
                 "logger": {
                     "type": "string",
                     "minLength": 1
+                },
+                "deadLetterTopic": {
+                    "type": ["string", "null"]
                 }
             }
         }
