@@ -60,7 +60,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.TreeMap;
 import java.util.TreeSet;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -214,12 +213,8 @@ final class ParityRunner {
         final var result = new ArrayList<SideResult.Rec>();
         final var output = driver.createOutputTopic(topic, new ByteArrayDeserializer(), new ByteArrayDeserializer());
         for (final var rec : output.readRecordsToList()) {
-            final var headers = new TreeMap<String, String>();
-            for (final var header : rec.headers()) {
-                headers.put(header.key(), header.value() == null ? null : new String(header.value(), UTF_8));
-            }
             result.add(new SideResult.Rec(format.key().decode(rec.key()), format.value().decode(rec.value()),
-                    rec.timestamp(), headers, format.value().raw(rec.value()), -1));
+                    rec.timestamp(), Normalizer.headers(rec.headers()), format.value().raw(rec.value()), -1));
         }
         return result;
     }

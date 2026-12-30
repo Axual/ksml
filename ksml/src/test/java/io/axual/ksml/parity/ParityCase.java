@@ -82,6 +82,7 @@ public final class ParityCase {
     String ksmlPrintFile;
     final Map<String, Integer> partitions = new LinkedHashMap<>();
     final Map<String, String> config = new LinkedHashMap<>();
+    final Map<String, String> ksmlErrorHandlers = new LinkedHashMap<>();
     int restartAfterStep = -1;
     String ksmlAfterRestartResource;
     Consumer<StreamsBuilder> referenceAfterRestart;
@@ -226,6 +227,19 @@ public final class ParityCase {
      */
     public ParityCase config(String key, String value) {
         config.put(key, value);
+        return this;
+    }
+
+    /**
+     * Docker mode only: sets the handler of one error type in {@code ksml.errorHandling} of the KSML runner config,
+     * for example {@code ksmlErrorHandler("consume", "continueOnFail")}. Set the matching Kafka Streams exception
+     * handler for the reference with {@link #config(String, String)}; the KSML runner ignores that setting.
+     *
+     * @param errorType {@code consume}, {@code process} or {@code produce}
+     * @param handler   {@code stopOnFail}, {@code continueOnFail} or {@code retryOnFail}
+     */
+    public ParityCase ksmlErrorHandler(String errorType, String handler) {
+        ksmlErrorHandlers.put(errorType, handler);
         return this;
     }
 

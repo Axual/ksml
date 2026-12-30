@@ -1,0 +1,15 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: json
+
+pipelines:
+  main:
+    from: input
+    # A value that is not JSON fails in the deserializer, which is a consume error
+    to: output
