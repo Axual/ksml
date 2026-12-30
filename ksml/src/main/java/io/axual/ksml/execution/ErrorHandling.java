@@ -317,6 +317,15 @@ public class ErrorHandling {
 
     private static List<ProducerRecord<byte[], byte[]>> deadLetterRecords(ErrorHandler handler, Logger logger, ErrorHandlerContext context, Exception exception) {
         if (handler.deadLetterTopic() == null) return List.of();
+        // Kafka Streams can not write a dead letter record of a global table: it stops with a ClassCastException
+        // for a consume error, and drops the record for a process error. The global task has task id -1_-1.
+        if (context.taskId() != null && context.taskId().subtopology() < 0) {
+            if (handler.log()) {
+                logger.warn("No dead letter record for topic {}, partition {}, offset {}, because it is the topic of a global table",
+                        context.topic() != null ? context.topic() : FIELD_NULL, context.partition(), context.offset());
+            }
+            return List.of();
+        }
         if (handler.log()) {
             logger.info("Writing the source record of topic {}, partition {}, offset {} to dead letter topic {}",
                     context.topic() != null ? context.topic() : FIELD_NULL, context.partition(), context.offset(), handler.deadLetterTopic());

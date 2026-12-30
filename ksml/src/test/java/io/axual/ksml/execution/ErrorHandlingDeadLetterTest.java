@@ -175,6 +175,29 @@ class ErrorHandlingDeadLetterTest {
         assertThat(response.deadLetterQueueRecords()).isEmpty();
     }
 
+    @Test
+    @DisplayName("A record of a global table gets no dead letter record, because Kafka Streams can not write it")
+    void globalTableErrorWritesNothing() {
+        // The global task of Kafka Streams has task id -1_-1
+        final var global = new Context("customers", 0, 7L, new RecordHeaders(), "node", new TaskId(-1, -1), 1000L, RAW_KEY, RAW_VALUE);
+        final var exception = new RuntimeException("not json");
+
+        errorHandling.setConsumeHandler(handler(CONTINUE_ON_FAIL, DLQ));
+        final var resume = errorHandling.handle(global, consumerRecord(), exception);
+        assertThat(resume.result()).isEqualTo(DeserializationExceptionHandler.Result.RESUME);
+        assertThat(resume.deadLetterQueueRecords()).isEmpty();
+
+        errorHandling.setConsumeHandler(handler(STOP_ON_FAIL, DLQ));
+        final var fail = errorHandling.handle(global, consumerRecord(), exception);
+        assertThat(fail.result()).isEqualTo(DeserializationExceptionHandler.Result.FAIL);
+        assertThat(fail.deadLetterQueueRecords()).isEmpty();
+
+        errorHandling.setProcessHandler(handler(CONTINUE_ON_FAIL, DLQ));
+        final var process = errorHandling.handle(global, new Record<Object, Object>("key", "value", 1000L), exception);
+        assertThat(process.result()).isEqualTo(ProcessingExceptionHandler.Result.RESUME);
+        assertThat(process.deadLetterQueueRecords()).isEmpty();
+    }
+
     // --- process ---------------------------------------------------------------------------------
 
     @Test
@@ -223,17 +246,25 @@ class ErrorHandlingDeadLetterTest {
     // --- produce ---------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("A produce error writes the source record to the dead letter topic for continueOnFail and stopOnFail, not for retryOnFail")
+    @DisplayName("A produce error writes a dead letter record for continueOnFail and stopOnFail, not for retryOnFail; it has no key and value, because Kafka Streams freed them before the send")
     void produceErrorWritesDeadLetterRecordExceptForRetry() {
         final var exception = new RuntimeException("send failed");
-        errorHandling.setProduceHandler(handler(CONTINUE_ON_FAIL, DLQ));
-        assertDeadLetter(errorHandling.handle(context(), producerRecord(), exception).deadLetterQueueRecords(), exception);
-
-        errorHandling.setProduceHandler(handler(STOP_ON_FAIL, DLQ));
-        assertDeadLetter(errorHandling.handle(context(), producerRecord(), exception).deadLetterQueueRecords(), exception);
+        // Kafka Streams frees the raw key and value of the input record before it sends a record
+        final var freed = new Context("in", 3, 42L, new RecordHeaders(), "node", new TaskId(0, 3), 1000L, null, null);
+        for (final var type : List.of(CONTINUE_ON_FAIL, STOP_ON_FAIL)) {
+            errorHandling.setProduceHandler(handler(type, DLQ));
+            final var records = errorHandling.handle(freed, producerRecord(), exception).deadLetterQueueRecords();
+            assertThat(records).as(type.name()).hasSize(1);
+            final var rec = records.getFirst();
+            assertThat(rec.topic()).isEqualTo(DLQ);
+            assertThat(rec.key()).as(type.name()).isNull();
+            assertThat(rec.value()).as(type.name()).isNull();
+            assertThat(header(rec, HEADER_ERRORS_EXCEPTION)).isEqualTo(RuntimeException.class.getName());
+            assertThat(header(rec, HEADER_ERRORS_OFFSET)).isEqualTo("42");
+        }
 
         errorHandling.setProduceHandler(handler(RETRY_ON_FAIL, DLQ));
-        final var retry = errorHandling.handle(context(), producerRecord(), exception);
+        final var retry = errorHandling.handle(freed, producerRecord(), exception);
         assertThat(retry.result()).isEqualTo(ProductionExceptionHandler.Result.RETRY);
         assertThat(retry.deadLetterQueueRecords()).isEmpty();
     }
