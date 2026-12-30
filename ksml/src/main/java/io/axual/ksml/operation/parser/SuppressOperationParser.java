@@ -91,7 +91,7 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
     }
 
     // Without a strategy: emits early when limited, unbounded when not (Kafka Streams defaults)
-    static Suppressed<Object> untilTimeLimit(Duration duration, Long maxBytes, Long maxRecords, String bufferFullStrategy) {
+    private static Suppressed<Object> untilTimeLimit(Duration duration, Long maxBytes, Long maxRecords, String bufferFullStrategy) {
         if (Operations.Suppress.BUFFER_FULL_STRATEGY_SHUTDOWN.equals(bufferFullStrategy)) {
             return Suppressed.untilTimeLimit(duration, shutDownWhenFullBufferConfig(maxBytes, maxRecords));
         }
@@ -106,8 +106,8 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
         return Suppressed.untilTimeLimit(duration, limited);
     }
 
-    // Kafka Streams allows only this buffer with untilWindowCloses
-    static Suppressed.StrictBufferConfig shutDownWhenFullBufferConfig(Long maxBytes, Long maxRecords) {
+    // Shuts down when full; unbounded when no limit is set
+    private static Suppressed.StrictBufferConfig shutDownWhenFullBufferConfig(Long maxBytes, Long maxRecords) {
         final var limited = limitedBufferConfig(maxBytes, maxRecords);
         return limited != null ? limited.shutDownWhenFull() : Suppressed.BufferConfig.unbounded();
     }
