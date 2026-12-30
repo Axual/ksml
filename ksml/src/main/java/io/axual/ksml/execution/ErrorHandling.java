@@ -223,15 +223,20 @@ public class ErrorHandling {
             String value = produceHandler.logPayload() ? bytesToString(rec.value()) : DATA_MASK;
             logError(produceExceptionLogger, "Produce", context, key, value, exception);
         }
-        // No dead letter record for a failed dead letter record, to avoid a loop with continueOnFail
-        final var deadLetters = isDeadLetterTopic(rec.topic())
-                ? List.<ProducerRecord<byte[], byte[]>>of()
-                : deadLetterRecords(produceHandler, produceExceptionLogger, context, exception);
+        // Build the dead letter records only when they are written: building them logs that they are written
         return switch (produceHandler.handlerType()) {
-            case CONTINUE_ON_FAIL -> ProductionExceptionHandler.Response.resume(deadLetters);
-            case STOP_ON_FAIL -> ProductionExceptionHandler.Response.fail(deadLetters);
+            case CONTINUE_ON_FAIL ->
+                    ProductionExceptionHandler.Response.resume(produceDeadLetterRecords(context, rec, exception));
+            case STOP_ON_FAIL ->
+                    ProductionExceptionHandler.Response.fail(produceDeadLetterRecords(context, rec, exception));
             case RETRY_ON_FAIL -> ProductionExceptionHandler.Response.retry();
         };
+    }
+
+    private List<ProducerRecord<byte[], byte[]>> produceDeadLetterRecords(ErrorHandlerContext context, ProducerRecord<byte[], byte[]> rec, Exception exception) {
+        // No dead letter record for a failed dead letter record, to avoid a loop with continueOnFail
+        if (isDeadLetterTopic(rec.topic())) return List.of();
+        return deadLetterRecords(produceHandler, produceExceptionLogger, context, exception);
     }
 
     /**
