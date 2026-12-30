@@ -4266,12 +4266,20 @@
           "description" : "The duration for which messages are suppressed"
         },
         "maxBytes" : {
-          "description" : "*(optional)* The maximum number of bytes in the buffer",
-          "type" : "string"
+          "anyOf" : [ {
+            "type" : "integer"
+          }, {
+            "type" : "string"
+          } ],
+          "description" : "*(optional)* The maximum number of bytes in the buffer"
         },
         "maxRecords" : {
-          "description" : "*(optional)* The maximum number of records in the buffer",
-          "type" : "string"
+          "anyOf" : [ {
+            "type" : "integer"
+          }, {
+            "type" : "string"
+          } ],
+          "description" : "*(optional)* The maximum number of records in the buffer"
         },
         "name" : {
           "description" : "*(optional)* The name of the operation processor",
@@ -4295,16 +4303,24 @@
       "description" : "Operation to suppress messages in the source stream until a window limit is reached",
       "properties" : {
         "bufferFullStrategy" : {
-          "description" : "*(optional)* What to do when the buffer is full",
-          "enum" : [ "emitEarlyWhenFull", "shutdownWhenFull" ]
+          "description" : "*(optional)* What to do when the buffer is full. Only shutdownWhenFull is allowed",
+          "enum" : [ "shutdownWhenFull" ]
         },
         "maxBytes" : {
-          "description" : "*(optional)* The maximum number of bytes in the buffer",
-          "type" : "string"
+          "anyOf" : [ {
+            "type" : "integer"
+          }, {
+            "type" : "string"
+          } ],
+          "description" : "*(optional)* The maximum number of bytes in the buffer"
         },
         "maxRecords" : {
-          "description" : "*(optional)* The maximum number of records in the buffer",
-          "type" : "string"
+          "anyOf" : [ {
+            "type" : "integer"
+          }, {
+            "type" : "string"
+          } ],
+          "description" : "*(optional)* The maximum number of records in the buffer"
         },
         "name" : {
           "description" : "*(optional)* The name of the operation processor",

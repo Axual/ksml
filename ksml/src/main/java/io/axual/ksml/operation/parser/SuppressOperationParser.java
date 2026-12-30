@@ -47,6 +47,12 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
                 "BufferFullStrategy",
                 "What to do when the buffer is full",
                 List.of(new EnumSchema.Symbol(Operations.Suppress.BUFFER_FULL_STRATEGY_EMIT), new EnumSchema.Symbol(Operations.Suppress.BUFFER_FULL_STRATEGY_SHUTDOWN)));
+        // Kafka Streams allows only shutdownWhenFull with windowCloses
+        final var windowClosesBufferFullSchema = new EnumSchema(
+                FieldParsers.SCHEMA_NAMESPACE,
+                "WindowClosesBufferFullStrategy",
+                "What to do when the buffer is full. Only " + Operations.Suppress.BUFFER_FULL_STRATEGY_SHUTDOWN + " is allowed",
+                List.of(new EnumSchema.Symbol(Operations.Suppress.BUFFER_FULL_STRATEGY_SHUTDOWN)));
 
         untilTimeLimitParser = FieldParsers.structsParser(
                 SuppressOperation.class,
@@ -54,29 +60,23 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
                 "Operation to suppress messages in the source stream until a time limit is reached",
                 operationNameField(),
                 FieldParsers.durationField(Operations.Suppress.DURATION, "The duration for which messages are suppressed"),
-                FieldParsers.optional(FieldParsers.stringField(Operations.Suppress.BUFFER_MAXBYTES, "The maximum number of bytes in the buffer")),
-                FieldParsers.optional(FieldParsers.stringField(Operations.Suppress.BUFFER_MAXRECORDS, "The maximum number of records in the buffer")),
+                FieldParsers.optional(FieldParsers.longOrStringField(Operations.Suppress.BUFFER_MAXBYTES, "The maximum number of bytes in the buffer")),
+                FieldParsers.optional(FieldParsers.longOrStringField(Operations.Suppress.BUFFER_MAXRECORDS, "The maximum number of records in the buffer")),
                 FieldParsers.optional(FieldParsers.enumField(Operations.Suppress.BUFFER_FULL_STRATEGY, bufferFullSchema)),
-                (name, duration, maxBytes, maxRecords, strategy, tags) -> {
-                    final var bufferConfig = bufferConfig(maxBytes, maxRecords, strategy);
-                    return SuppressOperation.create(
-                            statefulOperationConfig(name, tags),
-                            Suppressed.untilTimeLimit(duration, bufferConfig));
-                });
+                (name, duration, maxBytes, maxRecords, strategy, tags) -> SuppressOperation.create(
+                        statefulOperationConfig(name, tags),
+                        Suppressed.untilTimeLimit(duration, timeLimitBufferConfig(maxBytes, maxRecords, strategy))));
         untilWindowClosesParser = FieldParsers.structsParser(
                 SuppressOperation.class,
                 "UntilWindowCloses",
                 "Operation to suppress messages in the source stream until a window limit is reached",
                 operationNameField(),
-                FieldParsers.optional(FieldParsers.stringField(Operations.Suppress.BUFFER_MAXBYTES, "The maximum number of bytes in the buffer")),
-                FieldParsers.optional(FieldParsers.stringField(Operations.Suppress.BUFFER_MAXRECORDS, "The maximum number of records in the buffer")),
-                FieldParsers.optional(FieldParsers.enumField(Operations.Suppress.BUFFER_FULL_STRATEGY, bufferFullSchema)),
-                (name, maxBytes, maxRecords, strategy, tags) -> {
-                    final var bufferConfig = strictBufferConfig(bufferConfig(maxBytes, maxRecords, strategy));
-                    return SuppressOperation.createWindowed(
-                            statefulOperationConfig(name, tags),
-                            Suppressed.untilWindowCloses(bufferConfig));
-                });
+                FieldParsers.optional(FieldParsers.longOrStringField(Operations.Suppress.BUFFER_MAXBYTES, "The maximum number of bytes in the buffer")),
+                FieldParsers.optional(FieldParsers.longOrStringField(Operations.Suppress.BUFFER_MAXRECORDS, "The maximum number of records in the buffer")),
+                FieldParsers.optional(FieldParsers.enumField(Operations.Suppress.BUFFER_FULL_STRATEGY, windowClosesBufferFullSchema)),
+                (name, maxBytes, maxRecords, _, tags) -> SuppressOperation.createWindowed(
+                        statefulOperationConfig(name, tags),
+                        Suppressed.untilWindowCloses(windowClosesBufferConfig(maxBytes, maxRecords))));
     }
 
     public StructsParser<SuppressOperation> parser() {
@@ -89,40 +89,45 @@ public class SuppressOperationParser extends OperationParser<SuppressOperation> 
                         Operations.Suppress.UNTIL_WINDOW_CLOSES, untilWindowClosesParser));
     }
 
-    private Suppressed.EagerBufferConfig bufferConfig(String maxBytes, String maxRecords, String bufferFullStrategy) {
-        Suppressed.EagerBufferConfig result = null;
-
-        // Check for a maxBytes setting
-        if (maxBytes != null) {
-            result = Suppressed.BufferConfig.maxBytes(Long.parseLong(maxBytes));
+    // Without a strategy: emits early when limited, unbounded when not (Kafka Streams defaults)
+    static Suppressed.BufferConfig<?> timeLimitBufferConfig(Long maxBytes, Long maxRecords, String bufferFullStrategy) {
+        final var limited = limitedBufferConfig(maxBytes, maxRecords);
+        if (Operations.Suppress.BUFFER_FULL_STRATEGY_SHUTDOWN.equals(bufferFullStrategy)) {
+            return limited != null ? limited.shutDownWhenFull() : Suppressed.BufferConfig.unbounded();
         }
-
-        // Check for a maxRecords setting
-        if (maxRecords != null) {
-            if (result == null) {
-                result = Suppressed.BufferConfig.maxRecords(Long.parseLong(maxRecords));
-            } else {
-                result = result.withMaxRecords(Long.parseLong(maxRecords));
-            }
-        }
-
-        // Check for a bufferFull strategy
         if (Operations.Suppress.BUFFER_FULL_STRATEGY_EMIT.equals(bufferFullStrategy)) {
-            if (result == null) {
-                throw new TopologyException("Can not instantiate BufferConfig without maxBytes and/or maxRecords setting");
+            if (limited == null) {
+                throw new TopologyException("Suppress bufferFullStrategy " + Operations.Suppress.BUFFER_FULL_STRATEGY_EMIT
+                        + " needs " + Operations.Suppress.BUFFER_MAXBYTES + " and/or " + Operations.Suppress.BUFFER_MAXRECORDS);
             }
-            result = result.emitEarlyWhenFull();
+            return limited.emitEarlyWhenFull();
         }
+        return limited;
+    }
 
+    // Kafka Streams allows only a buffer that shuts down when full here
+    static Suppressed.StrictBufferConfig windowClosesBufferConfig(Long maxBytes, Long maxRecords) {
+        final var limited = limitedBufferConfig(maxBytes, maxRecords);
+        return limited != null ? limited.shutDownWhenFull() : Suppressed.BufferConfig.unbounded();
+    }
+
+    // Returns a buffer config with the given limits, or null when no limit is set
+    private static Suppressed.EagerBufferConfig limitedBufferConfig(Long maxBytes, Long maxRecords) {
+        Suppressed.EagerBufferConfig result = null;
+        if (maxBytes != null) {
+            result = Suppressed.BufferConfig.maxBytes(checkLimit(Operations.Suppress.BUFFER_MAXBYTES, maxBytes));
+        }
+        if (maxRecords != null) {
+            final var records = checkLimit(Operations.Suppress.BUFFER_MAXRECORDS, maxRecords);
+            result = result == null ? Suppressed.BufferConfig.maxRecords(records) : result.withMaxRecords(records);
+        }
         return result;
     }
 
-    private Suppressed.StrictBufferConfig strictBufferConfig(Suppressed.EagerBufferConfig config) {
-        // Assume the BufferFullStrategy is SHUT_DOWN from here on
-        if (config == null) {
-            return Suppressed.BufferConfig.unbounded();
+    private static long checkLimit(String field, long value) {
+        if (value < 0) {
+            throw new TopologyException("Suppress " + field + " must not be negative: " + value);
         }
-
-        return config.shutDownWhenFull();
+        return value;
     }
 }

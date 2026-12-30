@@ -215,7 +215,6 @@ class KTableParityTest {
                 .pipe("t_in", "k1", "{\"v\":1}", 1000)
                 .pipe("t_in", "k2", "{\"v\":2}", 2000)
                 .pipe("t_in", "k9", "{\"v\":9}", 20000)
-                .knownDifference("F10", "bufferFullStrategy shutdownWhenFull is ignored for untilTimeLimit, KSML emits early", 8)
                 .check();
     }
 
