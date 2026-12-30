@@ -259,7 +259,7 @@ public class KSMLRunner {
             // Set up all notations (defaults, configured overrides and the AVRO fallback)
             registerNotations(ksmlConfig, kafkaConfig);
 
-            setupErrorHandling(ksmlConfig.errorHandlingConfig());
+            setupErrorHandling(ksmlConfig.errorHandlingConfig(), kafkaConfig.get(StreamsConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG));
             ExecutionContext.INSTANCE.serdeWrapper(serde -> wrapSerde(serde, kafkaConfig));
             final var topicResolver = new ResolvingClientConfig(kafkaConfig).topicResolver();
             ExecutionContext.INSTANCE.topicNameResolver(topicResolver::resolve);
@@ -739,13 +739,15 @@ public class KSMLRunner {
      * A {@code null} configuration leaves the existing handlers untouched. Extracted from {@code main}
      * for testability.
      *
-     * @param errorHandling the error handling configuration, or {@code null}
+     * @param errorHandling          the error handling configuration, or {@code null}
+     * @param defaultDeadLetterTopic the dead letter topic of an error type that sets none, from
+     *                               {@code errors.dead.letter.queue.topic.name} in the kafka config, or {@code null}
      */
-    static void setupErrorHandling(ErrorHandlingConfig errorHandling) {
+    static void setupErrorHandling(ErrorHandlingConfig errorHandling, String defaultDeadLetterTopic) {
         if (errorHandling != null) {
-            ExecutionContext.INSTANCE.errorHandling().setConsumeHandler(getErrorHandler(errorHandling.consumerErrorHandlingConfig(), ErrorChannel.CONSUME));
-            ExecutionContext.INSTANCE.errorHandling().setProduceHandler(getErrorHandler(errorHandling.producerErrorHandlingConfig(), ErrorChannel.PRODUCE));
-            ExecutionContext.INSTANCE.errorHandling().setProcessHandler(getErrorHandler(errorHandling.processErrorHandlingConfig(), ErrorChannel.PROCESS));
+            ExecutionContext.INSTANCE.errorHandling().setConsumeHandler(getErrorHandler(errorHandling.consumerErrorHandlingConfig(), ErrorChannel.CONSUME, defaultDeadLetterTopic));
+            ExecutionContext.INSTANCE.errorHandling().setProduceHandler(getErrorHandler(errorHandling.producerErrorHandlingConfig(), ErrorChannel.PRODUCE, defaultDeadLetterTopic));
+            ExecutionContext.INSTANCE.errorHandling().setProcessHandler(getErrorHandler(errorHandling.processErrorHandlingConfig(), ErrorChannel.PROCESS, defaultDeadLetterTopic));
         }
     }
 
@@ -981,7 +983,7 @@ public class KSMLRunner {
         throw new ConfigException("No configuration found in " + configFile);
     }
 
-    static ErrorHandler getErrorHandler(ErrorHandlingConfig.ErrorTypeHandlingConfig config, ErrorChannel channel) {
+    static ErrorHandler getErrorHandler(ErrorHandlingConfig.ErrorTypeHandlingConfig config, ErrorChannel channel, String defaultDeadLetterTopic) {
         final var handlerType = switch (config.handler()) {
             case CONTINUE -> ErrorHandler.HandlerType.CONTINUE_ON_FAIL;
             case STOP -> ErrorHandler.HandlerType.STOP_ON_FAIL;
@@ -999,6 +1001,13 @@ public class KSMLRunner {
                 config.log(),
                 config.loggerName(),
                 config.logPayload(),
-                handlerType);
+                handlerType,
+                deadLetterTopic(config.deadLetterTopic(), defaultDeadLetterTopic));
+    }
+
+    // A blank topic name turns the dead letter topic off, also when the kafka config sets one
+    private static String deadLetterTopic(String configured, String defaultTopic) {
+        final var topic = configured != null ? configured : defaultTopic;
+        return topic != null && !topic.isBlank() ? topic.strip() : null;
     }
 }

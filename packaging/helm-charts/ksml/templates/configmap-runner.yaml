@@ -20,16 +20,25 @@ data:
           logPayload: {{ .Values.ksmlRunnerConfig.errorHandling.consume.logPayload }}
           loggerName: {{ .Values.ksmlRunnerConfig.errorHandling.consume.loggerName }}
           handler: {{ ternary "stopOnFail" "continueOnFail" .Values.ksmlRunnerConfig.errorHandling.consume.stopOnError }}
+          {{- if hasKey .Values.ksmlRunnerConfig.errorHandling.consume "deadLetterTopic" }}
+          deadLetterTopic: {{ .Values.ksmlRunnerConfig.errorHandling.consume.deadLetterTopic | quote }}
+          {{- end }}
         produce:
           log: {{ .Values.ksmlRunnerConfig.errorHandling.produce.log }}
           logPayload: {{ .Values.ksmlRunnerConfig.errorHandling.produce.logPayload }}
           loggerName: {{ .Values.ksmlRunnerConfig.errorHandling.produce.loggerName }}
           handler: {{ ternary "stopOnFail" "continueOnFail" .Values.ksmlRunnerConfig.errorHandling.produce.stopOnError }}
+          {{- if hasKey .Values.ksmlRunnerConfig.errorHandling.produce "deadLetterTopic" }}
+          deadLetterTopic: {{ .Values.ksmlRunnerConfig.errorHandling.produce.deadLetterTopic | quote }}
+          {{- end }}
         process:
           log: {{ .Values.ksmlRunnerConfig.errorHandling.process.log }}
           logPayload: {{ .Values.ksmlRunnerConfig.errorHandling.process.logPayload }}
           loggerName: {{ .Values.ksmlRunnerConfig.errorHandling.process.loggerName }}
           handler: {{ ternary "stopOnFail" "continueOnFail" .Values.ksmlRunnerConfig.errorHandling.process.stopOnError }}
+          {{- if hasKey .Values.ksmlRunnerConfig.errorHandling.process "deadLetterTopic" }}
+          deadLetterTopic: {{ .Values.ksmlRunnerConfig.errorHandling.process.deadLetterTopic | quote }}
+          {{- end }}
       applicationServer:
         enabled: {{ .Values.applicationServer.enabled }}
         port: {{ .Values.applicationServer.port }}

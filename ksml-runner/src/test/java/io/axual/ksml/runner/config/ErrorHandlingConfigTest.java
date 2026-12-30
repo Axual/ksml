@@ -24,6 +24,7 @@ import io.axual.ksml.runner.config.ErrorHandlingConfig.ErrorTypeHandlingConfig;
 import io.axual.ksml.runner.config.ErrorHandlingConfig.ErrorTypeHandlingConfig.Handler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -93,5 +94,22 @@ class ErrorHandlingConfigTest {
         assertThat(presetProduce.loggerName()).isEqualTo("ProduceError");
         assertThat(config.processErrorHandlingConfig()).isSameAs(presetProcess);
         assertThat(presetProcess.loggerName()).isEqualTo("ProcessError");
+    }
+
+    @Test
+    @DisplayName("deadLetterTopic is read per error type and is not set by default")
+    void readsDeadLetterTopicPerErrorType() {
+        final ObjectMapper yaml = RunnerConfigMapper.INSTANCE;
+        final var config = yaml.readValue("""
+                consume:
+                  handler: continueOnFail
+                  deadLetterTopic: consume_errors
+                process:
+                  handler: stopOnFail
+                """, ErrorHandlingConfig.class);
+
+        assertThat(config.consumerErrorHandlingConfig().deadLetterTopic()).isEqualTo("consume_errors");
+        assertThat(config.processErrorHandlingConfig().deadLetterTopic()).isNull();
+        assertThat(config.producerErrorHandlingConfig().deadLetterTopic()).isNull();
     }
 }

@@ -170,6 +170,7 @@ Each error type (`consume`, `process`, `produce`) supports these properties:
 | `logPayload` | Boolean | false          | Whether to include message payload in error logs                        |
 | `loggerName` | String  | Auto-generated | Custom logger name for this error type                                  |
 | `handler`    | String  | stopOnFail     | Error handling strategy (`continueOnFail`, `stopOnFail`, and for `produce` only, `retryOnFail`) |
+| `deadLetterTopic` | String | `errors.dead.letter.queue.topic.name` | Topic that gets the records that fail. See [Dead letter topic](#dead-letter-topic) |
 
 ```yaml
 ksml:
@@ -219,6 +220,50 @@ The `produce` handler also decides what happens to a record that KSML can not se
 With `continueOnFail`, KSML still stops when the error comes from the schema registry or the network, for example when the registry can not be reached or refuses the login. The record itself is fine in that case, so KSML does not skip it, and writes it after a restart.
 
 The log line names the topic and the reason. It shows the key and the value only when `logPayload` is `true`.
+
+#### Dead letter topic
+
+KSML can write the records that fail to a dead letter topic, as Kafka Streams does. Set `errors.dead.letter.queue.topic.name` in the `kafka` section for all error types, or `deadLetterTopic` per error type. The `deadLetterTopic` of an error type wins over the `kafka` setting, and an empty `deadLetterTopic` (`""`) writes no dead letter records for that type.
+
+```yaml
+ksml:
+  errorHandling:
+    consume:
+      handler: continueOnFail
+      deadLetterTopic: orders_consume_errors
+    process:
+      handler: continueOnFail
+
+kafka:
+  # Used by process and produce, because they set no deadLetterTopic
+  errors.dead.letter.queue.topic.name: orders_errors
+```
+
+A dead letter record has the key and the value of the input record as KSML read them from the topic, as raw bytes, also for a process error or a serialization error. This is not true when Kafka refuses a record that KSML writes (for example, the record is too large, or a timeout): Kafka Streams has already freed the input record then, so the dead letter record can have no key and no value, or the key, the value and the `__streams.errors.*` headers of a later input record. Kafka Streams does the same. A dead letter record keeps the headers of the input record and gets these headers:
+
+| Header                        | Content                                         |
+|-------------------------------|-------------------------------------------------|
+| `__streams.errors.exception`  | The class of the error                          |
+| `__streams.errors.message`    | The message of the error                        |
+| `__streams.errors.stacktrace` | The stack trace of the error                    |
+| `__streams.errors.topic`      | The topic of the input record                   |
+| `__streams.errors.partition`  | The partition of the input record               |
+| `__streams.errors.offset`     | The offset of the input record                  |
+
+KSML writes a dead letter record with `continueOnFail` and with `stopOnFail`. With `stopOnFail`, KSML writes it and then stops, as Kafka Streams does. With `retryOnFail`, KSML retries an error that can be retried (for example, a timeout) and writes no dead letter record for it. For any other error, KSML writes the dead letter record and then stops, as the default handler of Kafka Streams does. KSML writes no dead letter record in these cases:
+
+* KSML stops because the error is not a problem of the record: the schema registry can not be reached, the error comes from the registry or the network, or KSML could not write a record and the `produce` handler chose to stop.
+* The record comes from a producer (`producers:`), because it has no input record.
+* The record that failed is a dead letter record itself.
+* The record comes from the topic of a global table (`globalTables:`), because Kafka Streams can not write a dead letter record for it.
+
+The dead letter topic must exist, and KSML must be allowed to write to it. If KSML has no rights on the topic, it stops. If the write fails for another reason, the `produce` handler decides. With `retryOnFail`, KSML tries the write again, as Kafka Streams does, so a missing topic makes KSML retry without end.
+
+!!! warning "Duplicates after a restart"
+    A dead letter record is written before KSML commits the offset of the input record. When KSML stops or crashes in between, it reads the input record again after a restart and writes another dead letter record for it. With `stopOnFail`, KSML stops at the same record after every restart, so every restart adds a dead letter record for that record until you fix the cause. Readers of the dead letter topic must handle duplicates.
+
+!!! note "Exactly once"
+    With `processing.guarantee: exactly_once_v2`, a dead letter record is part of the transaction. With `continueOnFail` it is committed with the other records. With `stopOnFail` the transaction is aborted when KSML stops, so a reader with `isolation.level: read_committed` does not see the dead letter record.
 
 #### Schema registry errors of Protobuf notations
 
@@ -469,6 +514,11 @@ ksml:
 The `kafka` section contains standard Kafka client configuration properties. All Kafka Streams and Kafka client
 properties are supported, except `state.dir`: KSML sets it from `storageDirectory` in the `ksml` section (see
 [Directory Configuration](#directory-configuration)), and logs a warning when the `kafka` section sets another value.
+
+KSML also replaces the exception handler classes (`deserialization.exception.handler`, `processing.exception.handler`
+and `production.exception.handler`) with its own, which follow [Error Handling Configuration](#error-handling-configuration),
+and logs a warning when the `kafka` section sets another class. `errors.dead.letter.queue.topic.name` works as in Kafka
+Streams, see [Dead letter topic](#dead-letter-topic).
 
 ### Essential Properties
 

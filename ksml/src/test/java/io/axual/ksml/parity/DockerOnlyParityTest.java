@@ -21,9 +21,16 @@ package io.axual.ksml.parity;
  */
 
 import io.axual.ksml.testutil.KSMLTestExtension;
+import org.apache.kafka.common.errors.SerializationException;
+import org.apache.kafka.common.serialization.Deserializer;
+import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.common.utils.Bytes;
 import org.apache.kafka.streams.StreamsBuilder;
+import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.errors.LogAndContinueExceptionHandler;
+import org.apache.kafka.streams.errors.LogAndContinueProcessingExceptionHandler;
 import org.apache.kafka.streams.kstream.Consumed;
 import org.apache.kafka.streams.kstream.Grouped;
 import org.apache.kafka.streams.kstream.Joined;
@@ -39,8 +46,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import java.util.Optional;
 import java.util.Set;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 /**
- * Parity cases that only make sense on real Kafka: restarts, several partitions and partitioners.
+ * Parity cases that only make sense on real Kafka: restarts, several partitions, partitioners, and the error
+ * handling of the KSML runner.
  */
 @ExtendWith(KSMLTestExtension.class)
 class DockerOnlyParityTest {
@@ -48,6 +58,19 @@ class DockerOnlyParityTest {
     private static final Produced<String, String> PRODUCED = Produced.with(Serdes.String(), Serdes.String());
     private static final Produced<String, Long> PRODUCED_LONG = Produced.with(Serdes.String(), Serdes.Long());
     private static final Grouped<String, String> GROUPED = Grouped.with(Serdes.String(), Serdes.String());
+    // Reads a JSON value as a string, and fails like the KSML JSON deserializer on a value that is not JSON
+    private static final Deserializer<String> JSON_DESERIALIZER = (topic, data) -> {
+        if (data == null) return null;
+        final var text = new String(data, UTF_8);
+        try {
+            Json.obj(text);
+        } catch (RuntimeException e) {
+            throw new SerializationException("Value is not JSON: " + text, e);
+        }
+        return text;
+    };
+    private static final Serde<String> JSON = Serdes.serdeFrom(new StringSerializer(), JSON_DESERIALIZER);
+    private static final String DEAD_LETTER_TOPIC = "dlq";
 
     private static void countReference(StreamsBuilder builder) {
         builder.stream("in", CONSUMED)
@@ -262,6 +285,59 @@ class DockerOnlyParityTest {
                 .pipe("pages", "home", "{\"n\":4}", 4000)
                 .pipe("in", "a", "{\"n\":5}", 5000)
                 .pipe("in", "b", "{\"n\":6}", 6000)
+                .check();
+    }
+
+    private static ParityCase deadLetterCase(String id, String title) {
+        return ParityCase.of(id, title)
+                .input("in").output("out").output(DEAD_LETTER_TOPIC, Format.STRING, Format.STRING)
+                .dockerOnly()
+                .compareHeaders()
+                .config(StreamsConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG, DEAD_LETTER_TOPIC);
+    }
+
+    @Test
+    void c61DeadLetterForConsumeErrorWithContinue() {
+        deadLetterCase("C61", "a value that is not JSON goes to the dead letter topic with continueOnFail, the next records are copied")
+                .config(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, LogAndContinueExceptionHandler.class.getName())
+                .ksmlErrorHandler("consume", "continueOnFail")
+                .reference(builder -> builder.stream("in", Consumed.with(Serdes.String(), JSON)).to("out", PRODUCED))
+                .ksml("parity/c61-dead-letter-consume.yaml")
+                .pipe("in", "k1", "{\"amount\":1}", 1000)
+                .pipe("in", "k2", "this is not json", 2000)
+                .pipe("in", null, "{\"amount\":3}", 3000)
+                .pipe("in", "k4", null, 4000)
+                .pipe("in", "k5", "{\"amount\":5}", 5000)
+                .check();
+    }
+
+    @Test
+    void c61bDeadLetterForProcessErrorWithContinue() {
+        deadLetterCase("C61b", "a record whose function fails goes to the dead letter topic with continueOnFail, the next records are processed")
+                .config(StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, LogAndContinueProcessingExceptionHandler.class.getName())
+                .ksmlErrorHandler("process", "continueOnFail")
+                .reference(builder -> builder.stream("in", CONSUMED)
+                        .mapValues(v -> {
+                            if (Json.num(v, "amount") < 0) throw new IllegalArgumentException("amount must not be negative");
+                            return v;
+                        })
+                        .to("out", PRODUCED))
+                .ksml("parity/c61b-dead-letter-process.yaml")
+                .pipe("in", "k1", "{\"amount\":1}", 1000)
+                .pipe("in", "k2", "{\"amount\":-2}", 2000)
+                .pipe("in", "k3", "{\"amount\":3}", 3000)
+                .check();
+    }
+
+    @Test
+    void c61cDeadLetterForConsumeErrorWithStop() {
+        // stopOnFail and LogAndFailExceptionHandler are the defaults of both sides
+        deadLetterCase("C61c", "a value that is not JSON goes to the dead letter topic with stopOnFail, then the app stops")
+                .reference(builder -> builder.stream("in", Consumed.with(Serdes.String(), JSON)).to("out", PRODUCED))
+                .ksml("parity/c61-dead-letter-consume.yaml")
+                .pipe("in", "k1", "{\"amount\":1}", 1000)
+                .pipe("in", "k2", "this is not json", 2000)
+                .pipe("in", "k3", "{\"amount\":3}", 3000)
                 .check();
     }
 }

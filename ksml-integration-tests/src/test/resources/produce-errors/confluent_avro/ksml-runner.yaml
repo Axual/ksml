@@ -16,6 +16,7 @@ ksml:
   errorHandling:
     produce:
       handler: continueOnFail
+      deadLetterTopic: produce_errors_dlq
   storageDirectory: /ksml/state
   createStorageDirectory: true
 

@@ -1,0 +1,23 @@
+streams:
+  input:
+    topic: in
+    keyType: string
+    valueType: json
+  output:
+    topic: out
+    keyType: string
+    valueType: json
+
+pipelines:
+  main:
+    from: input
+    via:
+      - type: mapValues
+        mapper:
+          # A negative amount fails in Python, which is a process error
+          code: |
+            if value["amount"] < 0:
+              raise ValueError("amount must not be negative")
+          expression: value
+          resultType: json
+    to: output

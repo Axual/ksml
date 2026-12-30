@@ -59,6 +59,9 @@ ksmlRunnerConfig:
       loggerName: ConsumeError
       # -- Should the KSML application stop when a consume error occurs.
       stopOnError: true
+      # Dead letter topic for records that fail. Not set: uses 'errors.dead.letter.queue.topic.name' of the kafka
+      # config. An empty value ("") writes no dead letter records for consume errors.
+      # deadLetterTopic: consume-dlq
     # -- Error handling settings for produce related errors.
     produce:
       # -- Log a message when produce errors occur.
@@ -69,6 +72,9 @@ ksmlRunnerConfig:
       loggerName: ProduceError
       # -- Should the KSML application stop when a consume error occurs.
       stopOnError: true
+      # Dead letter topic for records that fail. Not set: uses 'errors.dead.letter.queue.topic.name' of the kafka
+      # config. An empty value ("") writes no dead letter records for produce errors.
+      # deadLetterTopic: produce-dlq
     # -- Error handling settings for processing related errors.
     process:
       # -- Log a message when processing errors occur.
@@ -79,6 +85,9 @@ ksmlRunnerConfig:
       loggerName: ProcessError
       # -- Should the KSML application stop when a consume error occurs.
       stopOnError: true
+      # Dead letter topic for records that fail. Not set: uses 'errors.dead.letter.queue.topic.name' of the kafka
+      # config. An empty value ("") writes no dead letter records for process errors.
+      # deadLetterTopic: process-dlq
 
   # -- Data generation can be disabled for deployments to prevent accidental test data in non-test environments.
   producersEnabled: true

@@ -22,6 +22,7 @@ package io.axual.ksml.parity;
 
 import io.axual.ksml.data.mapper.NativeDataObjectMapper;
 import io.axual.ksml.data.object.DataObject;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.streams.kstream.Windowed;
 import org.apache.kafka.streams.state.ValueAndTimestamp;
 import tools.jackson.databind.ObjectMapper;
@@ -31,7 +32,10 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * Turns values from either side into plain, comparable Java values. Numbers become {@link BigDecimal} without
@@ -40,8 +44,25 @@ import java.util.TreeMap;
 final class Normalizer {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final NativeDataObjectMapper NATIVE_MAPPER = new NativeDataObjectMapper();
+    // Headers of a dead letter record that name the error. Their text always differs between the sides (other
+    // exception classes, other stack traces), so only whether they are set is compared
+    private static final Set<String> ERROR_TEXT_HEADERS = Set.of(
+            "__streams.errors.exception", "__streams.errors.message", "__streams.errors.stacktrace");
+    static final String HEADER_SET = "<set>";
 
     private Normalizer() {
+    }
+
+    /**
+     * Turns the headers of a record into a sorted map of strings, as both sides compare them.
+     */
+    static Map<String, String> headers(Iterable<Header> headers) {
+        final var result = new TreeMap<String, String>();
+        for (final var header : headers) {
+            final var value = header.value() == null ? null : new String(header.value(), UTF_8);
+            result.put(header.key(), value != null && ERROR_TEXT_HEADERS.contains(header.key()) ? HEADER_SET : value);
+        }
+        return result;
     }
 
     static Object parseJson(String text) {

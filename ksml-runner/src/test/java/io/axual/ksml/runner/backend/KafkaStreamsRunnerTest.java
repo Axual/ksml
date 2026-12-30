@@ -456,6 +456,40 @@ class KafkaStreamsRunnerTest {
                 .contains(StreamsConfig.PROCESSING_EXCEPTION_HANDLER_CLASS_CONFIG, "LogAndContinueProcessingExceptionHandler", "ksml.errorHandling");
     }
 
+    @Test
+    @DisplayName("The warning about a replaced exception handler says that the dead letter topic of the Kafka config still works")
+    void exceptionHandlerWarningMentionsDeadLetterTopic() {
+        final var config = KafkaStreamsRunner.Config.builder()
+                .definitions(Map.of())
+                .kafkaConfig(INPUT_CONFIG_WITHOUT_PATTERNS)
+                .storageDirectory("tmp")
+                .build();
+        final var runner = new KafkaStreamsRunner(config, (_, _) -> mock(KafkaStreams.class), mock(KsmlTagEnricher.class));
+        final var initialConfigs = new HashMap<>(INPUT_CONFIG_WITHOUT_PATTERNS);
+        initialConfigs.put(StreamsConfig.DESERIALIZATION_EXCEPTION_HANDLER_CLASS_CONFIG, "org.apache.kafka.streams.errors.LogAndContinueExceptionHandler");
+        initialConfigs.put(StreamsConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG, "dlq");
+
+        final var logger = (Logger) LoggerFactory.getLogger(KafkaStreamsRunner.class);
+        final var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        final Map<String, Object> result;
+        try {
+            result = runner.getStreamsConfig(initialConfigs, "/ksml/state", null);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        // Kafka Streams gets the setting too, the KSML handler reads it from the runner config
+        assertThat(result).containsEntry(StreamsConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG, "dlq");
+        final var warnings = appender.list.stream()
+                .filter(event -> event.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+        assertThat(warnings).singleElement().asString()
+                .contains("LogAndContinueExceptionHandler", StreamsConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG);
+    }
+
     static Stream<Arguments> stateDirConfigs() {
         return Stream.of(
                 Arguments.of(named("another state.dir", "/data/state"), true),

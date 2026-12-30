@@ -1,0 +1,18 @@
+ksml:
+  definitions:
+    processor: processor.yaml
+  errorHandling:
+    consume:
+      handler: continueOnFail
+    process:
+      handler: continueOnFail
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.dead.letter.kafka.setting.test
+  security.protocol: PLAINTEXT
+  acks: all
+  # The Kafka Streams setting, used for consume, process and produce errors
+  errors.dead.letter.queue.topic.name: dlq_errors

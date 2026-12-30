@@ -553,8 +553,12 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
                 StreamsConfig.PRODUCTION_EXCEPTION_HANDLER_CLASS_CONFIG)) {
             final var configured = result.put(handlerConfig, ExecutionErrorHandler.class);
             if (configured != null && !configured.equals(ExecutionErrorHandler.class) && !configured.equals(ExecutionErrorHandler.class.getName())) {
-                log.warn("Ignoring {} '{}' in the kafka config: KSML handles these errors as set in ksml.errorHandling",
-                        handlerConfig, configured);
+                // The dead letter topic of the kafka config still works, so say so when it is set
+                final var deadLetterNote = result.get(StreamsConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG) != null
+                        ? ", which still writes failed records to the topic of " + StreamsConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG
+                        : "";
+                log.warn("Ignoring {} '{}' in the kafka config: KSML handles these errors as set in ksml.errorHandling{}",
+                        handlerConfig, configured, deadLetterNote);
             }
         }
 

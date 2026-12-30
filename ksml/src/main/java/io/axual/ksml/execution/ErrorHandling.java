@@ -27,7 +27,9 @@ import io.axual.ksml.data.exception.SchemaRegistryUnreachableException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.streams.errors.DeserializationExceptionHandler;
 import org.apache.kafka.streams.errors.ErrorHandlerContext;
 import org.apache.kafka.streams.errors.ProcessingExceptionHandler;
@@ -40,6 +42,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -48,6 +52,9 @@ import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 @Slf4j
 public class ErrorHandling {
@@ -58,6 +65,28 @@ public class ErrorHandling {
     private static final String STRING_PREFIX = "(string)";
     private static final int MAX_CAUSE_DEPTH = 50;
     private static final String REGISTRY_UNREACHABLE_STOP = "The schema registry can not be reached, which is not a problem of the record, so KSML stops instead of skipping it";
+    private static final String STREAMS_ERROR_STOP = "The error comes from Kafka Streams, for example from writing a record, so KSML stops instead of skipping it";
+    private static final String REGISTRY_OR_NETWORK_STOP = "The error comes from the schema registry or the network, not from the record, so KSML stops instead of skipping it";
+
+    // The headers of a dead letter record, as Kafka Streams names them (ExceptionHandlerUtils, which is internal)
+    static final String HEADER_ERRORS_EXCEPTION = "__streams.errors.exception";
+    static final String HEADER_ERRORS_MESSAGE = "__streams.errors.message";
+    static final String HEADER_ERRORS_STACKTRACE = "__streams.errors.stacktrace";
+    static final String HEADER_ERRORS_TOPIC = "__streams.errors.topic";
+    static final String HEADER_ERRORS_PARTITION = "__streams.errors.partition";
+    static final String HEADER_ERRORS_OFFSET = "__streams.errors.offset";
+
+    /**
+     * What KSML does with a record that could not be serialized.
+     */
+    private enum SerializationDecision {
+        // Skip the record, and write it to the dead letter topic
+        SKIP,
+        // Stop, and write the record to the dead letter topic
+        STOP,
+        // Stop without a dead letter record, because the error is not a problem of the record
+        STOP_WITHOUT_DEAD_LETTER
+    }
     // Errors of the Confluent and the Apicurio (Kiota) schema registry clients
     private static final Set<String> REGISTRY_CLIENT_ERRORS = Set.of(
             "io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException",
@@ -136,8 +165,10 @@ public class ErrorHandling {
             return DeserializationExceptionHandler.Response.fail();
         }
         return switch (consumeHandler.handlerType()) {
-            case CONTINUE_ON_FAIL -> DeserializationExceptionHandler.Response.resume();
-            case STOP_ON_FAIL -> DeserializationExceptionHandler.Response.fail();
+            case CONTINUE_ON_FAIL ->
+                    DeserializationExceptionHandler.Response.resume(deadLetterRecords(consumeHandler, consumeExceptionLogger, context, exception));
+            case STOP_ON_FAIL ->
+                    DeserializationExceptionHandler.Response.fail(deadLetterRecords(consumeHandler, consumeExceptionLogger, context, exception));
             default ->
                     throw new UnsupportedOperationException("Unsupported deserialization error handler type. Only CONTINUE_ON_FAIL or STOP_ON_FAIL are allowed.");
         };
@@ -155,33 +186,35 @@ public class ErrorHandling {
             }
             logError(processExceptionLogger, "Processing", context, key, value, exception);
         }
-        return switch (processHandler.handlerType()) {
-            case CONTINUE_ON_FAIL -> {
-                // Kafka Streams also passes errors from writing a record here, after the produce handler chose to stop
-                if (hasCause(exception, StreamsException.class)) {
-                    if (processHandler.log()) {
-                        processExceptionLogger.error("The error comes from Kafka Streams, for example from writing a record, so KSML stops instead of skipping it");
-                    }
-                    yield ProcessingExceptionHandler.Response.fail();
-                }
-                if (isRegistryUnreachable(exception)) {
-                    if (processHandler.log()) processExceptionLogger.error(REGISTRY_UNREACHABLE_STOP);
-                    yield ProcessingExceptionHandler.Response.fail();
-                }
-                if (isRecordSchemaError(exception)) yield ProcessingExceptionHandler.Response.resume();
-                // The record may be fine, so skipping it could lose a good record
-                if (isRegistryOrNetworkError(exception)) {
-                    if (processHandler.log()) {
-                        processExceptionLogger.error("The error comes from the schema registry or the network, not from the record, so KSML stops instead of skipping it");
-                    }
-                    yield ProcessingExceptionHandler.Response.fail();
-                }
-                yield ProcessingExceptionHandler.Response.resume();
+        // An error that is not a problem of the record stops KSML, without a dead letter record
+        final var stopReason = processStopReason(exception);
+        if (stopReason != null) {
+            if (processHandler.log() && processHandler.handlerType() == ErrorHandler.HandlerType.CONTINUE_ON_FAIL) {
+                processExceptionLogger.error(stopReason);
             }
-            case STOP_ON_FAIL -> ProcessingExceptionHandler.Response.fail();
+            return ProcessingExceptionHandler.Response.fail();
+        }
+        return switch (processHandler.handlerType()) {
+            case CONTINUE_ON_FAIL ->
+                    ProcessingExceptionHandler.Response.resume(deadLetterRecords(processHandler, processExceptionLogger, context, exception));
+            case STOP_ON_FAIL ->
+                    ProcessingExceptionHandler.Response.fail(deadLetterRecords(processHandler, processExceptionLogger, context, exception));
             default ->
                     throw new UnsupportedOperationException("Unsupported processing error handler type. Only CONTINUE_ON_FAIL or STOP_ON_FAIL are allowed.");
         };
+    }
+
+    /**
+     * Returns why KSML stops at a process error whatever the handler says, or null when the handler decides.
+     */
+    private static String processStopReason(Exception exception) {
+        // Kafka Streams also passes errors from writing a record here, after the produce handler chose to stop
+        if (hasCause(exception, StreamsException.class)) return STREAMS_ERROR_STOP;
+        if (isRegistryUnreachable(exception)) return REGISTRY_UNREACHABLE_STOP;
+        if (isRecordSchemaError(exception)) return null;
+        // The record may be fine, so skipping it could lose a good record
+        if (isRegistryOrNetworkError(exception)) return REGISTRY_OR_NETWORK_STOP;
+        return null;
     }
 
     public ProductionExceptionHandler.Response handle(ErrorHandlerContext context, ProducerRecord<byte[], byte[]> rec, Exception exception) {
@@ -191,11 +224,23 @@ public class ErrorHandling {
             String value = produceHandler.logPayload() ? bytesToString(rec.value()) : DATA_MASK;
             logError(produceExceptionLogger, "Produce", context, key, value, exception);
         }
+        // Build the dead letter records only when they are written: building them logs that they are written
         return switch (produceHandler.handlerType()) {
-            case CONTINUE_ON_FAIL -> ProductionExceptionHandler.Response.resume();
-            case STOP_ON_FAIL -> ProductionExceptionHandler.Response.fail();
-            case RETRY_ON_FAIL -> ProductionExceptionHandler.Response.retry();
+            case CONTINUE_ON_FAIL ->
+                    ProductionExceptionHandler.Response.resume(produceDeadLetterRecords(context, rec, exception));
+            case STOP_ON_FAIL ->
+                    ProductionExceptionHandler.Response.fail(produceDeadLetterRecords(context, rec, exception));
+            // Kafka Streams fails an error that can not be retried, so write the dead letter record as its default handler does
+            case RETRY_ON_FAIL -> exception instanceof RetriableException
+                    ? ProductionExceptionHandler.Response.retry()
+                    : ProductionExceptionHandler.Response.fail(produceDeadLetterRecords(context, rec, exception));
         };
+    }
+
+    private List<ProducerRecord<byte[], byte[]>> produceDeadLetterRecords(ErrorHandlerContext context, ProducerRecord<byte[], byte[]> rec, Exception exception) {
+        // No dead letter record for a failed dead letter record, to avoid a loop with continueOnFail
+        if (isDeadLetterTopic(rec.topic())) return List.of();
+        return deadLetterRecords(produceHandler, produceExceptionLogger, context, exception);
     }
 
     /**
@@ -206,7 +251,9 @@ public class ErrorHandling {
      * @param exception the error of the serializer
      * @param origin    whether the key or the value could not be serialized
      * @return resume for {@code continueOnFail}, fail for {@code stopOnFail} and {@code retryOnFail}, and
-     * fail for an error of the schema registry or the network
+     * fail for an error of the schema registry or the network. With a dead letter topic, the response carries the
+     * source record, but not when the registry can not be reached, or for a registry or network error with
+     * {@code continueOnFail}
      */
     public ProductionExceptionHandler.Response handleSerializationError(ErrorHandlerContext context, ProducerRecord<?, ?> rec, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
         final var details = String.format("  sourceTopic=%s%n  partition=%d%n  offset=%d%n  processorNodeId=%s%n  taskId=%s%n  timestamp=%d%n",
@@ -216,13 +263,18 @@ public class ErrorHandling {
                 context.processorNodeId() != null ? context.processorNodeId() : FIELD_NULL,
                 context.taskId(),
                 context.timestamp());
-        return logAndDecideToSkip(rec.topic(), rec.key(), rec.value(), exception, origin, details)
-                ? ProductionExceptionHandler.Response.resume()
-                : ProductionExceptionHandler.Response.fail();
+        return switch (logAndDecide(rec.topic(), rec.key(), rec.value(), exception, origin, details)) {
+            case SKIP ->
+                    ProductionExceptionHandler.Response.resume(deadLetterRecords(produceHandler, produceExceptionLogger, context, exception));
+            case STOP ->
+                    ProductionExceptionHandler.Response.fail(deadLetterRecords(produceHandler, produceExceptionLogger, context, exception));
+            case STOP_WITHOUT_DEAD_LETTER -> ProductionExceptionHandler.Response.fail();
+        };
     }
 
     /**
-     * Handles a record that a KSML producer could not serialize.
+     * Handles a record that a KSML producer could not serialize. A producer has no source record, so it writes
+     * nothing to a dead letter topic.
      *
      * @param producerName the name of the producer
      * @param topic        the topic the record was meant for
@@ -233,10 +285,10 @@ public class ErrorHandling {
      * @return true when the record must be skipped, false when KSML must stop
      */
     public boolean skipUnserializableRecord(String producerName, String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin) {
-        return logAndDecideToSkip(topic, key, value, exception, origin, String.format("  producer=%s%n", producerName));
+        return logAndDecide(topic, key, value, exception, origin, String.format("  producer=%s%n", producerName)) == SerializationDecision.SKIP;
     }
 
-    private boolean logAndDecideToSkip(String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin, String details) {
+    private SerializationDecision logAndDecide(String topic, Object key, Object value, Exception exception, ProductionExceptionHandler.SerializationExceptionOrigin origin, String details) {
         if (produceHandler.log() && produceExceptionLogger.isErrorEnabled()) {
             produceExceptionLogger.error("Serialization error: could not serialize the record {} for topic {}: {}\n{}  key={}\n  value={}\n",
                     origin.name().toLowerCase(Locale.ROOT),
@@ -249,25 +301,79 @@ public class ErrorHandling {
         }
         if (isRegistryUnreachable(exception)) {
             if (produceHandler.log()) produceExceptionLogger.error(REGISTRY_UNREACHABLE_STOP);
-            return false;
+            return SerializationDecision.STOP_WITHOUT_DEAD_LETTER;
         }
         return switch (produceHandler.handlerType()) {
             case CONTINUE_ON_FAIL -> {
                 // The record may be fine, so skipping it could lose a good record
-                final var skip = isRecordSchemaError(exception) || !isRegistryOrNetworkError(exception);
-                if (!skip && produceHandler.log()) {
-                    produceExceptionLogger.error("The error comes from the schema registry or the network, not from the record, so KSML stops instead of skipping it");
-                }
-                yield skip;
+                if (isRecordSchemaError(exception) || !isRegistryOrNetworkError(exception)) yield SerializationDecision.SKIP;
+                if (produceHandler.log()) produceExceptionLogger.error(REGISTRY_OR_NETWORK_STOP);
+                yield SerializationDecision.STOP_WITHOUT_DEAD_LETTER;
             }
-            case STOP_ON_FAIL -> false;
+            case STOP_ON_FAIL -> SerializationDecision.STOP;
             case RETRY_ON_FAIL -> {
                 if (produceHandler.log()) {
                     produceExceptionLogger.error("A record that can not be serialized can not be retried, stopping KSML");
                 }
-                yield false;
+                yield SerializationDecision.STOP;
             }
         };
+    }
+
+    private boolean isDeadLetterTopic(String topic) {
+        return topic != null && Stream.of(consumeHandler, processHandler, produceHandler)
+                .anyMatch(handler -> handler != null && topic.equals(handler.deadLetterTopic()));
+    }
+
+    private static List<ProducerRecord<byte[], byte[]>> deadLetterRecords(ErrorHandler handler, Logger logger, ErrorHandlerContext context, Exception exception) {
+        if (handler.deadLetterTopic() == null) return List.of();
+        // Kafka Streams can not write a dead letter record of a global table: it stops with a ClassCastException
+        // for a consume error, and drops the record for a process error. The global task has task id -1_-1.
+        if (context.taskId() != null && context.taskId().subtopology() < 0) {
+            if (handler.log()) {
+                logger.warn("No dead letter record for topic {}, partition {}, offset {}, because it is the topic of a global table",
+                        context.topic() != null ? context.topic() : FIELD_NULL, context.partition(), context.offset());
+            }
+            return List.of();
+        }
+        if (handler.log()) {
+            logger.info("Writing the source record of topic {}, partition {}, offset {} to dead letter topic {}",
+                    context.topic() != null ? context.topic() : FIELD_NULL, context.partition(), context.offset(), handler.deadLetterTopic());
+        }
+        return List.of(deadLetterRecord(handler.deadLetterTopic(), context, exception));
+    }
+
+    /**
+     * Builds a dead letter record as the exception handlers of Kafka Streams do: the raw key and value of the
+     * source record, its headers, and headers that name the error and the place of the source record.
+     *
+     * @param topic     the dead letter topic
+     * @param context   the context of the record that caused the error
+     * @param exception the error
+     * @return the dead letter record
+     */
+    static ProducerRecord<byte[], byte[]> deadLetterRecord(String topic, ErrorHandlerContext context, Exception exception) {
+        // A ProducerRecord does not take a negative timestamp, so let the producer set the time then
+        final var timestamp = context.timestamp() >= 0 ? context.timestamp() : null;
+        final var result = new ProducerRecord<>(topic, null, timestamp, context.sourceRawKey(), context.sourceRawValue());
+        if (context.headers() != null) {
+            for (final Header header : context.headers()) {
+                result.headers().add(header);
+            }
+        }
+        final var stackTrace = new StringWriter();
+        exception.printStackTrace(new PrintWriter(stackTrace));
+        addHeader(result, HEADER_ERRORS_EXCEPTION, exception.getClass().getName());
+        addHeader(result, HEADER_ERRORS_MESSAGE, exception.getMessage());
+        addHeader(result, HEADER_ERRORS_STACKTRACE, stackTrace.toString());
+        addHeader(result, HEADER_ERRORS_TOPIC, context.topic());
+        addHeader(result, HEADER_ERRORS_PARTITION, String.valueOf(context.partition()));
+        addHeader(result, HEADER_ERRORS_OFFSET, String.valueOf(context.offset()));
+        return result;
+    }
+
+    private static void addHeader(ProducerRecord<byte[], byte[]> rec, String name, String value) {
+        rec.headers().add(name, value != null ? value.getBytes(UTF_8) : null);
     }
 
     /**

@@ -258,8 +258,13 @@ final class DockerParity {
                 .append("  definitions:\n")
                 .append("    parity: definition.yaml\n")
                 .append("  storageDirectory: /ksml/state\n")
-                .append("  createStorageDirectory: true\n")
-                .append("kafka:\n")
+                .append("  createStorageDirectory: true\n");
+        if (!parityCase.ksmlErrorHandlers.isEmpty()) {
+            config.append("  errorHandling:\n");
+            parityCase.ksmlErrorHandlers.forEach((type, handler) ->
+                    config.append("    ").append(type).append(":\n      handler: ").append(handler).append('\n'));
+        }
+        config.append("kafka:\n")
                 .append("  bootstrap.servers: broker-ksml:9093\n")
                 .append("  application.id: ").append(appId).append('\n');
         sharedStreamsConfig().forEach((k, v) -> config.append("  ").append(k).append(": \"").append(v).append("\"\n"));
@@ -481,12 +486,10 @@ final class DockerParity {
                 final var deadline = System.currentTimeMillis() + 30_000;
                 while (partitions.stream().anyMatch(p -> consumer.position(p) < ends.get(p)) && System.currentTimeMillis() < deadline) {
                     for (final var rec : consumer.poll(Duration.ofMillis(500))) {
-                        final var headers = new TreeMap<String, String>();
-                        rec.headers().forEach(h -> headers.put(h.key(), h.value() == null ? null : new String(h.value(), UTF_8)));
                         final var format = output.getValue();
                         byPartition.computeIfAbsent(rec.partition(), p -> new ArrayList<>()).add(new SideResult.Rec(
                                 format.key().decode(rec.key()), format.value().decode(rec.value()), rec.timestamp(),
-                                headers, format.value().raw(rec.value()), multiPartition ? rec.partition() : -1));
+                                Normalizer.headers(rec.headers()), format.value().raw(rec.value()), multiPartition ? rec.partition() : -1));
                     }
                 }
                 final var records = new ArrayList<SideResult.Rec>();

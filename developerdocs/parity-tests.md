@@ -16,7 +16,7 @@ Issues, pull requests and the reports name cases and findings by short codes:
 
 | Code | Meaning | List |
 |---|---|---|
-| `C01` to `C60` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
+| `C01` to `C61` | A parity case. The code is the first argument of `ParityCase.of("C12", ...)` in a `*ParityTest.java` file | [Cases](#cases) |
 | `F01` to `F29` | A finding: a difference between KSML and Kafka Streams that a case found | [Findings](#findings) |
 | `u01` to `u13` | A usability probe: a definition with a typical mistake, to see what KSML reports | `UsabilityProbeParityTest.java` |
 | Marker | `.knownDifference("Fxx", ...)` on a case: the case is known to differ because of finding `Fxx` | [Known differences](#known-differences) |
@@ -178,7 +178,7 @@ the cases or tests in the last column.
 | F17 | JSON fields are written in sorted order, not in the order of the Python dict | Open | No case |
 | F18 | No scheduled processing and no custom processors | Partly fixed: `punctuate` (#770) | No case |
 | F19 | Windows have no `emitStrategy` | Open | No case (C28 compares the `suppress` workaround) |
-| F20 | The Kafka Streams exception handlers and dead letter queue cannot be set | Open | No case |
+| F20 | The Kafka Streams exception handlers and dead letter queue cannot be set | Fixed (#864) for the dead letter queue. The handler classes are replaced on purpose by `errorHandling`, which covers the built-in Kafka Streams handlers | C61, C61b, C61c, `DeadLetterTopicIT`, `ProduceSerializationErrorIT` |
 | F21 | The foreign-key extractor could not read the key | Fixed (#787) | C38 |
 | F22 | Unknown fields in a definition were ignored without a message | Fixed (#766) | `UnknownFieldsTest` |
 | F23 | Gaps in the docs | Open | No case |
@@ -232,12 +232,17 @@ Useful options on `ParityCase`:
   `dsl.store.format` or `group.protocol`. With `axual.topic.pattern`, the KSML side gets the
   resolved topic names in its serdes and on the list of internal topics, as in the KSML runner
   (C36j). The test driver does not rename the topics themselves.
-- `compareHeaders()`, `compareShape()` (topology shape) and `compareChangelogs()`.
+- `compareHeaders()`, `compareShape()` (topology shape) and `compareChangelogs()`. The headers that name the
+  error of a dead letter record (`__streams.errors.exception`, `.message` and `.stacktrace`) are only compared
+  for being set, because their text always differs between the sides.
 - `partitions(topic, n)` and `restartAfter(step)` for Docker mode.
 - `pipeToPartition(topic, partition, ...)` writes an input record to a given partition in
   Docker mode, for input topics with their own partitioning.
 - `changeAtRestart(ksmlFile, reference)` for Docker mode: after the restart, both sides run a
   changed app with the same application id and state, as in a deploy (C48).
+- `ksmlErrorHandler(errorType, handler)` sets a handler in `ksml.errorHandling` of the KSML runner config in
+  Docker mode, for example `continueOnFail` for `consume`. Set the matching Kafka Streams exception handler for
+  the reference with `config(...)`; the KSML runner ignores that setting.
 - `dockerOnly()` and `skipInDocker(reason)`.
 - `global(topic)` for a global table topic.
 - `compareFinalValues()` for topics with several partitions.
@@ -351,3 +356,6 @@ Docker mode. Add a new case to this table.
 | C58 | `TopologyParityTest` | selectKey, then transformValue to another value type, then groupByKey + count: optimization 'all' keeps the value step before the repartition topic |
 | C59 | `TopologyParityTest` | selectKey, then filter, then groupByKey + count: optimization 'all' moves the filter behind the repartition topic |
 | C60 | `TopologyParityTest` | selectKey, then a key operation with a store, then two aggregations: optimization 'all' puts one repartition topic after the second key change. The reference adds a pass-through selectKey by hand, because Kafka Streams can not build this topology without it (KAFKA-19668) |
+| C61 | `DockerOnlyParityTest` | a value that is not JSON goes to the dead letter topic with continueOnFail, the next records are copied |
+| C61b | `DockerOnlyParityTest` | a record whose function fails goes to the dead letter topic with continueOnFail, the next records are processed |
+| C61c | `DockerOnlyParityTest` | a value that is not JSON goes to the dead letter topic with stopOnFail, then the app stops |

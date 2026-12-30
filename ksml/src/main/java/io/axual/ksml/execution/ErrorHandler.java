@@ -20,7 +20,20 @@ package io.axual.ksml.execution;
  * =========================LICENSE_END==================================
  */
 
-public record ErrorHandler(boolean log, String loggerName, boolean logPayload, HandlerType handlerType) {
+/**
+ * How KSML handles one type of error (consume, process or produce).
+ *
+ * @param log             whether the error is logged
+ * @param loggerName      the name of the logger for the error
+ * @param logPayload      whether the key and value of the record are logged
+ * @param handlerType     whether KSML continues, stops or retries
+ * @param deadLetterTopic the topic that gets the source record of a record that failed, or null for none
+ */
+public record ErrorHandler(boolean log, String loggerName, boolean logPayload, HandlerType handlerType, String deadLetterTopic) {
+    public ErrorHandler(boolean log, String loggerName, boolean logPayload, HandlerType handlerType) {
+        this(log, loggerName, logPayload, handlerType, null);
+    }
+
     public enum HandlerType {
         CONTINUE_ON_FAIL,
         STOP_ON_FAIL,

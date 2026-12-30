@@ -1,0 +1,13 @@
+ksml:
+  definitions:
+    processor: processor.yaml
+  # No errorHandling, so every error type uses the default handler stopOnFail
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.dead.letter.stop.on.fail.test
+  security.protocol: PLAINTEXT
+  acks: all
+  errors.dead.letter.queue.topic.name: dlq_sof_errors
