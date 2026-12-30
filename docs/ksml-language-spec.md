@@ -1478,15 +1478,27 @@
     - **Any of**
       - *integer*
       - *string*
-  - **`maxBytes`** *(string)*: *(optional)* The maximum number of bytes in the buffer.
-  - **`maxRecords`** *(string)*: *(optional)* The maximum number of records in the buffer.
+  - **`maxBytes`**: *(optional)* The maximum number of bytes in the buffer.
+    - **Any of**
+      - *integer*
+      - *string*
+  - **`maxRecords`**: *(optional)* The maximum number of records in the buffer.
+    - **Any of**
+      - *integer*
+      - *string*
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
   - **`type`**: The type of the operation. Must be one of: `["suppress"]`.
   - **`until`**: The until of the Operation to suppress messages in the source stream until a certain limit is reached. Must be one of: `["timeLimit"]`.
 - <a id="%24defs/SuppressOperationUntilWindowCloses"></a>**`SuppressOperationUntilWindowCloses`** *(object)*: Operation to suppress messages in the source stream until a window limit is reached. Cannot contain additional properties.
-  - **`bufferFullStrategy`**: *(optional)* What to do when the buffer is full. Must be one of: `["emitEarlyWhenFull", "shutdownWhenFull"]`.
-  - **`maxBytes`** *(string)*: *(optional)* The maximum number of bytes in the buffer.
-  - **`maxRecords`** *(string)*: *(optional)* The maximum number of records in the buffer.
+  - **`bufferFullStrategy`**: *(optional)* What to do when the buffer is full. Only shutdownWhenFull is allowed. Must be one of: `["shutdownWhenFull"]`.
+  - **`maxBytes`**: *(optional)* The maximum number of bytes in the buffer.
+    - **Any of**
+      - *integer*
+      - *string*
+  - **`maxRecords`**: *(optional)* The maximum number of records in the buffer.
+    - **Any of**
+      - *integer*
+      - *string*
   - **`name`** *(string)*: *(optional)* The name of the operation processor.
   - **`type`**: The type of the operation. Must be one of: `["suppress"]`.
   - **`until`**: The until of the Operation to suppress messages in the source stream until a certain limit is reached. Must be one of: `["windowCloses"]`.

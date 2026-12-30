@@ -37,6 +37,9 @@ Before you upgrade, check each item below:
 * If Python code calls a `streamPartitioner` function by position, pass `headers` before `numPartitions`, or call it by name.
 * Rename any `as` name that is also a name under `streams`, `tables` or `globalTables`.
 * Add `toTable` before any `join` or `leftJoin` with `foreignKeyExtractor` that has a stream as input.
+* Check every `suppress` with `until: timeLimit` and `bufferFullStrategy: shutdownWhenFull`: it now stops the application when the buffer is full. See [`bufferFullStrategy` of a `suppress` step works as in Kafka Streams](#bufferfullstrategy-of-a-suppress-step-works-as-in-kafka-streams).
+* Remove `bufferFullStrategy: emitEarlyWhenFull` from `suppress` steps with `until: windowCloses`, or KSML does not start. See [`bufferFullStrategy` of a `suppress` step works as in Kafka Streams](#bufferfullstrategy-of-a-suppress-step-works-as-in-kafka-streams).
+* Remove a negative `maxRecords` or `maxBytes` from `suppress` steps, or KSML does not start. See [`bufferFullStrategy` of a `suppress` step works as in Kafka Streams](#bufferfullstrategy-of-a-suppress-step-works-as-in-kafka-streams).
 * Do not keep a store iterator in a global variable for a later function call.
 * If Python code uses the `stores` variable, read each store by its own name, or pass it to helper functions as an argument.
 * If Python code reads `get(key)["value"]` or `["timestamp"]` on a store with `timestamped: true`, or on the store of a `count`, `aggregate`, `reduce` or non-versioned table, use `getWithTimestamp(key)` instead. The same applies to the results of `delete` and `putIfAbsent`, and to `fetch(key, time)` on the store of a windowed aggregation (use `fetchWithTimestamp`).
@@ -469,6 +472,22 @@ The result of the join is then a table that is updated when an order or its cust
 After `toStream`, a record can have a `null` value when the customer is deleted or the order gets another customer. Make the next steps accept `None`, or add a `filter` that drops these records.
 
 The new steps add Kafka topics to your application: `toTable` adds a state store with a changelog topic, and the foreign-key join adds a subscription store with a changelog topic and two internal topics for subscription registrations and responses. If topics are created by hand or need ACLs in your cluster, set them up before the upgrade.
+
+## `bufferFullStrategy` of a `suppress` step works as in Kafka Streams
+
+A `suppress` step with `until: timeLimit`, a `maxRecords` or `maxBytes` limit and `bufferFullStrategy: shutdownWhenFull` now stops the application when the buffer is full, as Kafka Streams does:
+
+```
+buffer exceeded its max capacity
+```
+
+On the 1.x line, KSML ignored `shutdownWhenFull` here and emitted the oldest records early, as with `emitEarlyWhenFull`, without a warning.
+
+What you need to do: if early results are what you want, set `bufferFullStrategy: emitEarlyWhenFull`, or leave it out, because emitting early is the default with `until: timeLimit`. If you need every result to wait for the full `duration`, keep `shutdownWhenFull` and raise `maxRecords` or `maxBytes` so the buffer does not fill up. To see how full the buffer gets, set `metrics.recording.level: DEBUG` in the `kafka` section and watch `suppression-buffer-count-max` and `suppression-buffer-size-max`.
+
+A `suppress` step with `until: windowCloses` now rejects `bufferFullStrategy: emitEarlyWhenFull` at startup. On the 1.x line it was silently changed to `shutdownWhenFull`, because Kafka Streams does not allow emitting early there. Remove the setting, or set it to `shutdownWhenFull`: the step works as before.
+
+A negative `maxRecords` or `maxBytes` is now rejected at startup. On the 1.x line, a `suppress` with `until: timeLimit` accepted it and emitted every record at once. Remove it, or set a limit of 0 or more.
 
 ## Store iterators are closed when the function returns
 

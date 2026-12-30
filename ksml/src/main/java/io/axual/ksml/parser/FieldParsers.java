@@ -228,6 +228,28 @@ public final class FieldParsers {
         }, DataSchema.LONG_SCHEMA));
     }
 
+    /**
+     * A field that holds a whole number, written as a YAML number or as a string, such as <code>100</code> or <code>"100"</code>.
+     */
+    public static StructsParser<Long> longOrStringField(String childName, String doc) {
+        final var stringParser = new StringValueParser();
+        return freeField(childName, doc, ParserWithSchemas.of(node -> {
+            final var value = stringParser.parse(node);
+            if (value == null) {
+                // An explicit null means no value; anything else that is not read (a map, a too big number) is an error
+                if (node.isNull()) return null;
+                throw new ParseException(node, "YAML value for '" + childName + "' is not a valid long integer");
+            }
+            try {
+                return Long.parseLong(value.trim());
+            } catch (NumberFormatException _) {
+                throw new ParseException(node, "YAML value for '" + childName + "' is not a valid long integer: " + value);
+            }
+        }, List.of(new UnionSchema(
+                new UnionSchema.Member(DataSchema.LONG_SCHEMA),
+                new UnionSchema.Member(DataSchema.STRING_SCHEMA)))));
+    }
+
     public static StructsParser<String> stringField(String childName, String doc) {
         return stringField(childName, false, doc);
     }
