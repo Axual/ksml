@@ -235,7 +235,11 @@ public final class FieldParsers {
         final var stringParser = new StringValueParser();
         return freeField(childName, doc, ParserWithSchemas.of(node -> {
             final var value = stringParser.parse(node);
-            if (value == null) return null;
+            if (value == null) {
+                // An explicit null means no value; anything else that is not read (a map, a too big number) is an error
+                if (node.isNull()) return null;
+                throw new ParseException(node, "YAML value for '" + childName + "' is not a valid long integer");
+            }
             try {
                 return Long.parseLong(value.trim());
             } catch (NumberFormatException _) {

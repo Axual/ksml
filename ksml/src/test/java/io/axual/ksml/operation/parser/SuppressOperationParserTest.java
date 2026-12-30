@@ -181,4 +181,22 @@ class SuppressOperationParserTest {
                 .isInstanceOf(ParseException.class)
                 .hasMessageContaining("maxRecords");
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"maxRecords: 99999999999999999999", "maxRecords: {a: 1}"})
+    @DisplayName("a maxRecords value that can not be read is rejected")
+    void rejectsUnreadableLimit(String limit) throws Exception {
+        final var parser = new SuppressOperationParser(resources).parser();
+        final var node = nodeOf("until: timeLimit\nduration: 10s\n" + limit);
+        assertThatThrownBy(() -> parser.parse(node))
+                .isInstanceOf(ParseException.class)
+                .hasMessageContaining("maxRecords");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"maxRecords: null", "maxRecords:"})
+    @DisplayName("a null maxRecords means no limit")
+    void nullLimitMeansNoLimit(String yaml) throws Exception {
+        assertThat(FieldParsers.longOrStringField("maxRecords", "doc").parse(nodeOf(yaml))).isNull();
+    }
 }
