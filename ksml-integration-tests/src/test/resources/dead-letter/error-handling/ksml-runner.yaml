@@ -1,0 +1,18 @@
+ksml:
+  definitions:
+    processor: processor.yaml
+  errorHandling:
+    consume:
+      handler: continueOnFail
+      deadLetterTopic: dlq_eh_consume_errors
+    process:
+      handler: continueOnFail
+      deadLetterTopic: dlq_eh_process_errors
+  storageDirectory: /ksml/state
+  createStorageDirectory: true
+
+kafka:
+  bootstrap.servers: broker:9093
+  application.id: io.ksml.dead.letter.error.handling.test
+  security.protocol: PLAINTEXT
+  acks: all

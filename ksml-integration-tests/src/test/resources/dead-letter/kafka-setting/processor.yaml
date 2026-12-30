@@ -1,0 +1,23 @@
+streams:
+  dlq_in:
+    topic: dlq_in
+    keyType: string
+    valueType: json
+    offsetResetPolicy: earliest
+
+pipelines:
+  copy:
+    from: dlq_in
+    via:
+      - type: mapValues
+        mapper:
+          # A negative amount fails in Python, which is a process error
+          code: |
+            if value["amount"] < 0:
+              raise ValueError("amount must not be negative")
+          expression: value
+          resultType: json
+    to:
+      topic: dlq_out
+      keyType: string
+      valueType: json
