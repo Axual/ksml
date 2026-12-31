@@ -1,0 +1,19 @@
+functions:
+  generate_cart:
+    type: generator
+    globalCode: |
+      import random
+    code: |
+      customer = random.choice(["alice", "bob", "charlie"])
+      products = random.sample(["laptop", "mouse", "keyboard", "monitor"], 2)
+    expression: '(customer, {"products": products})'
+    resultType: (string, json)
+
+producers:
+  cart_producer:
+    generator: generate_cart
+    interval: 3s
+    to:
+      topic: shopping_carts
+      keyType: string
+      valueType: json

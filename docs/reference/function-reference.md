@@ -299,7 +299,7 @@ Below is a table with all 22 function types in KSML.
 | [keyTransformer](#keytransformer)                                       | Convert a key to another type or value           | mapKey, selectKey, toStream, transformKey   |
 | [keyValueToKeyValueListTransformer](#keyvaluetokeyvaluelisttransformer) | Convert key and value to a list of key/values    | flatMap, transformKeyValueToKeyValueList    |
 | [keyValueToValueListTransformer](#keyvaluetovaluelisttransformer)       | Convert key and value to a list of values        | flatMapValues, transformKeyValueToValueList |
-| [keyValueTransformer](#keyvaluetransformer)                             | Convert key and value to another key and value   | flatMapValues, transformKeyValueToValueList |
+| [keyValueTransformer](#keyvaluetransformer)                             | Convert key and value to another key and value   | map, transformKeyValue                      |
 | [predicate](#predicate)                                                 | Return true/false based on message content       | filter, branch                              |
 | [valueTransformer](#valuetransformer)                                   | Convert value to another type or value           | mapValue, mapValues, transformValue         |
 |                                                                         |                                                  |                                             |
@@ -342,13 +342,15 @@ Processes each message for side effects like logging, without changing the messa
 
 None (the function is called for its side effects)
 
+#### Example
+
 ```yaml
---8<-- "docs-examples/reference/functions/keytransformer-processor.yaml:11:17"
+--8<-- "docs-examples/beginner-tutorial/filtering-transforming/processor-complex-filtering-multiple-filters.yaml:15:18"
 ```
 
 **Full example for `forEach`**:
 
-- [Tutorial: Filtering and Transforming Example](../tutorials/beginner/filtering-transforming.md#complex-filtering-techniques)
+- [Tutorial: Filtering and Transforming](../tutorials/beginner/filtering-transforming.md#using-multiple-filters)
 
 ### keyTransformer
 

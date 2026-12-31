@@ -181,7 +181,7 @@ the cases or tests in the last column.
 | F20 | The Kafka Streams exception handlers and dead letter queue cannot be set | Open | No case |
 | F21 | The foreign-key extractor could not read the key | Fixed (#787) | C38 |
 | F22 | Unknown fields in a definition were ignored without a message | Fixed (#766) | `UnknownFieldsTest` |
-| F23 | Gaps in the docs | Open | No case |
+| F23 | Gaps in the docs: missing operations, aliases and `store` parameters in the operation reference, wrong `windowByTime` parameters, examples that showed the wrong lines | Fixed | `OperationReferenceCompletenessTest` |
 | F24 | A Python error points at a line of generated code, not at the definition | Fixed (#803) for errors while loading a function; errors while running still have no user line | u04 |
 | F25 | The runner kept running after Kafka Streams failed | Fixed (#750) | `RunnerFailureIT` (no parity case: Docker mode counts a failed app that keeps running as failed too) |
 | F26 | Stores declared in KSML ignored `dsl.store.format: HEADERS` | Fixed (#767) | C49 |

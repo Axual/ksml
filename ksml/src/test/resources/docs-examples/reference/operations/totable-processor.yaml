@@ -1,0 +1,42 @@
+streams:
+  price_updates:
+    topic: price_updates
+    keyType: string
+    valueType: json
+
+  order_lines:
+    topic: order_lines
+    keyType: string
+    valueType: json
+
+functions:
+  add_price:
+    type: valueJoiner
+    expression: '{"product": key, "quantity": value1["quantity"], "price": value2["price"], "total": value1["quantity"] * value2["price"]}'
+    resultType: json
+
+pipelines:
+  # Keep the latest price of every product in a table
+  latest_prices:
+    from: price_updates
+    via:
+      - type: toTable
+        store:
+          name: latest_prices
+          type: keyValue
+    as: product_prices
+
+  # Look up the latest price for every order line
+  price_orders:
+    from: order_lines
+    via:
+      - type: join
+        table: product_prices
+        valueJoiner: add_price
+      - type: peek
+        forEach:
+          code: log.info("PRICED ORDER - product={}, total={}", key, value["total"])
+    to:
+      topic: priced_order_lines
+      keyType: string
+      valueType: json

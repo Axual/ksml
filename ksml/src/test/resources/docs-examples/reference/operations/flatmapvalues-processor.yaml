@@ -1,0 +1,21 @@
+streams:
+  shopping_carts:
+    topic: shopping_carts
+    keyType: string
+    valueType: json
+
+pipelines:
+  split_carts:
+    from: shopping_carts
+    via:
+      - type: flatMapValues
+        mapper:
+          resultType: list(json)
+          expression: '[{"customer": key, "product": p} for p in value["products"]]'
+      - type: peek
+        forEach:
+          code: log.info("CART ITEM - customer={}, product={}", key, value["product"])
+    to:
+      topic: cart_items
+      keyType: string
+      valueType: json
