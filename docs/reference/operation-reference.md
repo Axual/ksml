@@ -10,7 +10,7 @@ Understanding the different types of operations and when to use them is crucial 
 
 ## Operations Overview
 
-KSML supports 31 operations for stream processing. Each operation serves a specific purpose in transforming, filtering, aggregating, or routing data:
+KSML supports 32 operations for stream processing. Each operation serves a specific purpose in transforming, filtering, aggregating, or routing data:
 
 | Operation | Purpose | Common Use Cases |
 |-----------|---------|------------------|
@@ -30,6 +30,9 @@ KSML supports 31 operations for stream processing. Each operation serves a speci
 | **Format Conversion Operations** | | |
 | [convertKey](#convertkey) | Convert key format (e.g., JSON to Avro) | Change serialization format |
 | [convertValue](#convertvalue) | Convert value format (e.g., JSON to Avro) | Change serialization format |
+| | | |
+| **Table Conversion Operations** | | |
+| [toStream](#tostream) | Convert a table into a stream | Write aggregation results to a topic |
 | | | |
 | **Grouping & Partitioning Operations** | | |
 | [groupBy](#groupby) | Group by a new key | Prepare for aggregation with new key |
@@ -382,6 +385,72 @@ Converts the value to a different data format.
 **Full example for `convertValue`**:
 
 - [Tutorial: Data Formats](../tutorials/beginner/data-formats.md#working-with-avro-data)
+
+## Table Conversion Operations
+
+Table conversion operations switch between a table, which holds the latest value per key, and a stream of records.
+
+### `toStream`
+
+Converts a table into a stream, in which every update of the table is a record. Use it after an operation that returns
+a table, such as `count` or `aggregate`, when the next operation needs a stream. With a `mapper`, it also changes the
+key of each record.
+
+#### Parameters
+
+| Parameter | Type   | Required | Description                                                  |
+|-----------|--------|----------|--------------------------------------------------------------|
+| `mapper`  | Object | No       | Specifies how to derive the new key from the key and value   |
+| `name`    | String | No       | The name of the operation                                    |
+
+The `mapper` is a [keyTransformer](function-reference.md#keytransformer) function. It needs a `resultType` and can be
+defined using:
+
+- `expression`: A simple expression returning the new key (can use both `key` and `value`)
+- `code`: A Python code block returning the new key (can use both `key` and `value`)
+
+Without a `mapper`, the key stays the same.
+
+#### Windowed tables
+
+After a windowed aggregation, the key of the table is a window key. The `mapper` gets it as a struct with these fields:
+
+| Field       | Description                                 |
+|-------------|---------------------------------------------|
+| `key`       | The key of the group, such as a user id     |
+| `start`     | The start of the window in milliseconds     |
+| `end`       | The end of the window in milliseconds       |
+| `startTime` | The start of the window as a UTC time string |
+| `endTime`   | The end of the window as a UTC time string  |
+
+Include the start of the window in the new key when you want to keep the results of different windows apart.
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/operations/tostream-processor.yaml:21:24"
+```
+
+This example counts clicks per user and minute, and writes the counts with a plain string key:
+
+??? info "Producer - `toStream` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/tostream-producer.yaml" %}
+    ```
+
+??? info "Processor - `toStream` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/tostream-processor.yaml" %}
+    ```
+
+**What this example does:**
+
+- The producer generates a click every second, keyed by user
+- The processor counts the clicks of each user in windows of one minute
+- The `mapper` of `toStream` turns the window key into a string such as `alice@1767182400000`, so other applications can
+  read the output topic without knowing about windows
 
 ## Grouping & Partitioning Operations
 
@@ -1276,6 +1345,11 @@ With `topology.optimization: all`, a key operation with stores also gets a pass-
 |---|---|---|
 | convertKey | `KStream.selectKey()` | Convert key data format |
 | convertValue | `KStream.mapValues()` | Convert value data format |
+
+#### Table Conversion Operations
+| KSML Operation | Kafka Streams Method | Purpose |
+|---|---|---|
+| toStream | `KTable.toStream()`, followed by `KStream.selectKey()` with a `mapper` | Convert a table into a stream |
 
 #### Grouping & Partitioning Operations
 | KSML Operation | Kafka Streams Method | Purpose |

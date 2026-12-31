@@ -1,0 +1,22 @@
+streams:
+  user_clicks:
+    topic: user_clicks
+    keyType: string
+    valueType: json
+
+functions:
+  generate_click:
+    type: generator
+    resultType: (string,json)
+    code: |
+      import random
+      user = random.choice(["alice", "bob", "carol"])
+      page = random.choice(["home", "products", "checkout"])
+      return (user, {"page": page})
+
+producers:
+  # Produce a click every second, keyed by user
+  click_producer:
+    generator: generate_click
+    interval: 1s
+    to: user_clicks

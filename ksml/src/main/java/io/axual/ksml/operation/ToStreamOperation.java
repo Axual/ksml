@@ -42,8 +42,10 @@ public class ToStreamOperation extends BaseOperation {
     public StreamWrapper apply(KTableWrapper input, TopologyBuildContext context) {
         final var k = input.keyType();
         final var v = input.valueType();
-        final var kr = mapper != null ? streamDataTypeOf(firstSpecificType(mapper, k), true) : k;
-        final var map = mapper != null ? userFunctionOf(context, MAPPER_NAME, mapper, kr, superOf(k), superOf(v)) : null;
+        // The mapper gets a windowed key as a struct. Without a mapper the key stays windowed.
+        final var mapperKey = k.flatten();
+        final var kr = mapper != null ? streamDataTypeOf(firstSpecificType(mapper, mapperKey), true) : k;
+        final var map = mapper != null ? userFunctionOf(context, MAPPER_NAME, mapper, kr, superOf(mapperKey), superOf(v)) : null;
         final var userMap = map != null ? new UserKeyTransformer(map, tags) : null;
         final var named = namedOf();
         final KStream<Object, Object> stream = named != null

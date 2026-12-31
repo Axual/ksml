@@ -86,7 +86,6 @@ class WindowParityTest {
                 .ksml("parity/c24b-tumbling-count-tostream-mapper.yaml")
                 .pipe("in", "a", "{\"n\":1}", 1000)
                 .pipe("in", "b", "{\"n\":2}", 2000)
-                .knownDifference("F09", "toStream with a mapper on a windowed table fails: the key is a struct, not a Window", 8)
                 .check();
     }
 
