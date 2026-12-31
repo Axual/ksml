@@ -24,7 +24,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import io.axual.ksml.exception.ExecutionException;
 import io.axual.ksml.generator.ProtobufInternalTopics.Topic;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.MockConsumer;
@@ -39,12 +38,11 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -81,13 +79,12 @@ class ProtobufKsml1StateCheckTest {
         addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, KSML1_DATA, OTHER_DATA));
         final var topics = List.of(new Topic(CHANGELOG, true, false));
 
-        assertThatThrownBy(() -> check(topics))
-                .isInstanceOf(ExecutionException.class)
-                .hasMessageContaining("Internal topic " + CHANGELOG + " holds Protobuf data that KSML 1.x wrote")
-                .hasMessageContaining("KSML 2.0 can not read this data")
-                .hasMessageContaining("kafka-streams-application-reset.sh")
-                .hasMessageContaining("delete the local state")
-                .hasMessageContaining("'Upgrading to 2.0.0'");
+        assertThat(check(topics)).get().asString()
+                .contains("Internal topic " + CHANGELOG + " holds Protobuf data that KSML 1.x wrote")
+                .contains("KSML 2.0 can not read this data")
+                .contains("kafka-streams-application-reset.sh")
+                .contains("delete the local state")
+                .contains("'Upgrading to 2.0.0'");
     }
 
     @Test
@@ -95,14 +92,14 @@ class ProtobufKsml1StateCheckTest {
         addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, "key".getBytes(), KSML1_DATA_LONG_ID));
         final var topics = List.of(new Topic(CHANGELOG, false, true));
 
-        assertThatThrownBy(() -> check(topics)).hasMessageContaining(CHANGELOG);
+        assertThat(check(topics)).get().asString().contains(CHANGELOG);
     }
 
     @Test
     void startsWithDataOfThisVersion() {
         addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, KSML2_DATA, KSML2_DATA));
 
-        assertThatCode(() -> check(List.of(new Topic(CHANGELOG, true, true)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(CHANGELOG, true, true)))).isEmpty();
         assertThat(warnings()).isEmpty();
     }
 
@@ -110,14 +107,14 @@ class ProtobufKsml1StateCheckTest {
     void startsWithAnEmptyTopic() {
         addTopic(CHANGELOG);
 
-        assertThatCode(() -> check(List.of(new Topic(CHANGELOG, true, true)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(CHANGELOG, true, true)))).isEmpty();
         assertThat(warnings()).isEmpty();
         verify(consumer, never()).poll(any(Duration.class));
     }
 
     @Test
     void startsWhenTheTopicDoesNotExist() {
-        assertThatCode(() -> check(List.of(new Topic(CHANGELOG, true, true)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(CHANGELOG, true, true)))).isEmpty();
         assertThat(warnings()).isEmpty();
     }
 
@@ -127,14 +124,14 @@ class ProtobufKsml1StateCheckTest {
                 consumerRecord(CHANGELOG, 2, "c".getBytes(), KSML1_DATA));
         final var topics = List.of(new Topic(CHANGELOG, false, true));
 
-        assertThatThrownBy(() -> check(topics)).hasMessageContaining(CHANGELOG);
+        assertThat(check(topics)).get().asString().contains(CHANGELOG);
     }
 
     @Test
     void startsWhenTheTopicHasOnlyTombstones() {
         addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, "a".getBytes(), null), consumerRecord(CHANGELOG, 1, "b".getBytes(), null));
 
-        assertThatCode(() -> check(List.of(new Topic(CHANGELOG, false, true)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(CHANGELOG, false, true)))).isEmpty();
         assertThat(warnings()).isEmpty();
     }
 
@@ -143,7 +140,7 @@ class ProtobufKsml1StateCheckTest {
         // A long or registry Avro value starts with 0 too, so the side that is not Protobuf must not count
         addTopic(REPARTITION, consumerRecord(REPARTITION, 0, KSML2_DATA, OTHER_DATA));
 
-        assertThatCode(() -> check(List.of(new Topic(REPARTITION, true, false)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(REPARTITION, true, false)))).isEmpty();
     }
 
     @Test
@@ -152,8 +149,8 @@ class ProtobufKsml1StateCheckTest {
         addTopic(REPARTITION, consumerRecord(REPARTITION, 0, KSML1_DATA, KSML1_DATA));
         final var topics = List.of(new Topic(CHANGELOG, true, true), new Topic(REPARTITION, true, false));
 
-        assertThatThrownBy(() -> check(topics))
-                .hasMessageContaining("Internal topics " + CHANGELOG + ", " + REPARTITION + " hold Protobuf data that KSML 1.x wrote");
+        assertThat(check(topics)).get().asString()
+                .contains("Internal topics " + CHANGELOG + ", " + REPARTITION + " hold Protobuf data that KSML 1.x wrote");
     }
 
     @Test
@@ -161,7 +158,7 @@ class ProtobufKsml1StateCheckTest {
         addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, KSML1_DATA, KSML1_DATA));
         consumer.setPollException(new TopicAuthorizationException(Set.of(CHANGELOG)));
 
-        assertThatCode(() -> check(List.of(new Topic(CHANGELOG, true, true)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(CHANGELOG, true, true)))).isEmpty();
         assertThat(warnings()).singleElement().asString()
                 .contains(CHANGELOG, "starting anyway", "Not authorized to access topics: [" + CHANGELOG + "]");
     }
@@ -173,7 +170,7 @@ class ProtobufKsml1StateCheckTest {
         consumer.updateBeginningOffsets(Map.of(new TopicPartition(CHANGELOG, 0), 0L));
         consumer.updateEndOffsets(Map.of(new TopicPartition(CHANGELOG, 0), 1L));
 
-        assertThatCode(() -> check(List.of(new Topic(CHANGELOG, true, true)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(CHANGELOG, true, true)))).isEmpty();
         assertThat(warnings()).singleElement().asString().contains(CHANGELOG, "no record was read within");
     }
 
@@ -181,9 +178,9 @@ class ProtobufKsml1StateCheckTest {
     void onlyWarnsWhenTheConsumerCanNotBeCreated() {
         final var topics = List.of(new Topic(CHANGELOG, true, true));
 
-        assertThatCode(() -> ProtobufKsml1StateCheck.check(topics, () -> {
+        assertThat(ProtobufKsml1StateCheck.check(topics, () -> {
             throw new IllegalStateException("no bootstrap servers");
-        }, TIME_LIMIT)).doesNotThrowAnyException();
+        }, deadline(), TIME_LIMIT)).isEmpty();
         assertThat(warnings()).singleElement().asString().contains(CHANGELOG, "no bootstrap servers");
     }
 
@@ -192,7 +189,7 @@ class ProtobufKsml1StateCheckTest {
         addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, KSML2_DATA, KSML2_DATA));
         addTopic(REPARTITION, consumerRecord(REPARTITION, 0, KSML1_DATA, KSML1_DATA));
 
-        assertThatCode(() -> check(List.of(new Topic(CHANGELOG, true, true)))).doesNotThrowAnyException();
+        assertThat(check(List.of(new Topic(CHANGELOG, true, true)))).isEmpty();
         verify(consumer, never()).partitionsFor(eq(REPARTITION), any(Duration.class));
     }
 
@@ -203,7 +200,7 @@ class ProtobufKsml1StateCheckTest {
         ProtobufKsml1StateCheck.check(List.of(), () -> {
             created.incrementAndGet();
             return consumer;
-        }, TIME_LIMIT);
+        }, deadline(), TIME_LIMIT);
 
         assertThat(created).hasValue(0);
     }
@@ -213,12 +210,41 @@ class ProtobufKsml1StateCheckTest {
         addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, KSML1_DATA, KSML1_DATA));
         final var topics = List.of(new Topic(CHANGELOG, true, true));
 
-        assertThatThrownBy(() -> check(topics)).isInstanceOf(ExecutionException.class);
+        assertThat(check(topics)).isPresent();
         assertThat(consumer.closed()).isTrue();
     }
 
-    private void check(List<Topic> topics) {
-        ProtobufKsml1StateCheck.check(topics, () -> consumer, TIME_LIMIT);
+    @Test
+    void onlyWarnsForTheTopicsLeftWhenTheStartupChecksUsedTheirTime() {
+        addTopic(CHANGELOG, consumerRecord(CHANGELOG, 0, KSML1_DATA, KSML1_DATA));
+        addTopic(REPARTITION, consumerRecord(REPARTITION, 0, KSML1_DATA, KSML1_DATA));
+        final var topics = List.of(new Topic(CHANGELOG, true, true), new Topic(REPARTITION, true, false));
+
+        assertThat(ProtobufKsml1StateCheck.check(topics, () -> consumer, StartupDeadline.in(Duration.ZERO), TIME_LIMIT)).isEmpty();
+        assertThat(warnings()).hasSize(2).allSatisfy(warning -> assertThat(warning).asString().contains("starting anyway", "startup checks used up"));
+        verify(consumer, never()).poll(any(Duration.class));
+    }
+
+    @Test
+    void takesNoMoreThanTheTimeLeftOfTheStartupChecks() {
+        // The end offset says there is a record, but the poll never gives it
+        consumer.updatePartitions(CHANGELOG, List.of(new PartitionInfo(CHANGELOG, 0, null, null, null)));
+        consumer.updateBeginningOffsets(Map.of(new TopicPartition(CHANGELOG, 0), 0L));
+        consumer.updateEndOffsets(Map.of(new TopicPartition(CHANGELOG, 0), 1L));
+        final var started = System.nanoTime();
+
+        assertThat(ProtobufKsml1StateCheck.check(List.of(new Topic(CHANGELOG, true, true)), () -> consumer,
+                StartupDeadline.in(Duration.ofMillis(100)), Duration.ofSeconds(30))).isEmpty();
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+        assertThat(warnings()).singleElement().asString().contains(CHANGELOG, "starting anyway");
+    }
+
+    private Optional<String> check(List<Topic> topics) {
+        return ProtobufKsml1StateCheck.check(topics, () -> consumer, deadline(), TIME_LIMIT);
+    }
+
+    private static StartupDeadline deadline() {
+        return StartupDeadline.in(Duration.ofMinutes(1));
     }
 
     // A topic with one partition. MockConsumer only takes records of assigned partitions, so they are added at the first poll

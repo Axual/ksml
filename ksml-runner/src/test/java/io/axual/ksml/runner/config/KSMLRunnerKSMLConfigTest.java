@@ -32,6 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -286,5 +287,34 @@ class KSMLRunnerKSMLConfigTest {
         final var appServer = ksmlConfig.applicationServerConfig();
         assertThat(appServer).as("a fresh application server config should be returned").isNotNull();
         assertThat(appServer.enabled()).as("the recreated application server should be disabled by default").isFalse();
+    }
+
+    @Test
+    @DisplayName("startupChecksTimeout() is 90 seconds by default, and reads startupChecksTimeoutSeconds")
+    void startupChecksTimeout() throws Exception {
+        assertThat(new KSMLConfig().startupChecksTimeout()).isEqualTo(Duration.ofSeconds(90));
+
+        final var ksmlConfig = objectMapper.readValue("startupChecksTimeoutSeconds: 150", KSMLConfig.class);
+        assertThat(ksmlConfig.startupChecksTimeout()).isEqualTo(Duration.ofSeconds(150));
+    }
+
+    @Test
+    @DisplayName("skipMigrationChecks is false by default, and reads skipMigrationChecks")
+    void skipMigrationChecks() throws Exception {
+        assertThat(new KSMLConfig().skipMigrationChecks()).isFalse();
+
+        final var ksmlConfig = objectMapper.readValue("skipMigrationChecks: true", KSMLConfig.class);
+        assertThat(ksmlConfig.skipMigrationChecks()).isTrue();
+    }
+
+    @Test
+    @DisplayName("startupChecksTimeout() stops on a value that is not more than 0")
+    void startupChecksTimeoutMustBePositive() {
+        final var ksmlConfig = new KSMLConfig();
+        ksmlConfig.startupChecksTimeoutSeconds(0);
+
+        assertThatThrownBy(ksmlConfig::startupChecksTimeout)
+                .isInstanceOf(ConfigException.class)
+                .hasMessageContaining("startupChecksTimeoutSeconds");
     }
 }

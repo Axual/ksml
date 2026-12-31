@@ -48,6 +48,7 @@ import org.apache.kafka.common.internals.KafkaFutureImpl;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -59,10 +60,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -77,7 +80,7 @@ class KafkaDescriptorTopicTest {
     private final MockConsumer<byte[], byte[]> consumer = new MockConsumer<>("earliest");
     private final MockProducer<byte[], byte[]> producer = new MockProducer<>(true, null, new ByteArraySerializer(), new ByteArraySerializer());
     private final KafkaDescriptorTopic topic = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> producer,
-            new KafkaDescriptorTopic.TopicSettings(Optional.of((short) 3), Map.of("min.insync.replicas", "2")), Duration.ofMillis(500));
+            new KafkaDescriptorTopic.TopicSettings(Optional.of((short) 3), Map.of("min.insync.replicas", "2")), StartupDeadline.in(Duration.ofSeconds(1)));
     private final Logger logger = (Logger) LoggerFactory.getLogger(KafkaDescriptorTopic.class);
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 
@@ -248,6 +251,17 @@ class KafkaDescriptorTopicTest {
     }
 
     @Test
+    void takesOnlyTheTimeThatIsLeftOfTheStartupChecks() {
+        givenRecords(consumerRecord(0, "a", "1"));
+        final var late = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> producer,
+                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), StartupDeadline.in(Duration.ZERO));
+
+        assertThatThrownBy(() -> late.read(TOPIC))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("KSML could not read topic app-ksml-descriptors");
+    }
+
+    @Test
     void stopsWhenTheTopicMayNotBeRead() {
         givenRecords(consumerRecord(0, "a", "1"));
         consumer.setPollException(new TopicAuthorizationException("not allowed"));
@@ -285,13 +299,45 @@ class KafkaDescriptorTopicTest {
     void stopsWhenTheRecordsCanNotBeWritten() {
         final var failing = new MockProducer<byte[], byte[]>(false, null, new ByteArraySerializer(), new ByteArraySerializer());
         final var writer = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> failing,
-                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), Duration.ofMillis(500));
+                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), StartupDeadline.in(Duration.ofSeconds(1)));
         failing.sendException = new TopicAuthorizationException("not allowed");
 
         final var records = Map.of("a", new byte[]{1});
         assertThatThrownBy(() -> writer.write(TOPIC, records))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("KSML could not write to topic app-ksml-descriptors");
+    }
+
+    @Test
+    @DisplayName("waits at least the write time for an ack when the checks used up the deadline, without a flush, and closes the producer without a wait")
+    void waitsAtLeastTheWriteTimeForAnAck() {
+        final var closeTimeout = new AtomicReference<Duration>();
+        // No autoComplete, so the send gets no ack until the test completes it
+        final var lateAck = new MockProducer<byte[], byte[]>(false, null, new ByteArraySerializer(), new ByteArraySerializer()) {
+            @Override
+            public synchronized void flush() {
+                // flush() has no time limit; with exactly_once_v2 it can wait without end
+                throw new AssertionError("flush() must not be called");
+            }
+
+            @Override
+            public void close(Duration timeout) {
+                closeTimeout.set(timeout);
+                super.close(timeout);
+            }
+        };
+        final var writer = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> lateAck,
+                new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), StartupDeadline.in(Duration.ZERO));
+        // Acks the send only after the write started to wait for it
+        final var acker = new Thread(() -> await().pollDelay(Duration.ofMillis(100)).pollInterval(Duration.ofMillis(100))
+                .atMost(Duration.ofSeconds(10)).until(lateAck::completeNext));
+        acker.start();
+
+        assertThatCode(() -> writer.write(TOPIC, Map.of("a", new byte[]{1}))).doesNotThrowAnyException();
+        writer.close();
+
+        assertThat(lateAck.history()).hasSize(1);
+        assertThat(closeTimeout).hasValue(Duration.ZERO);
     }
 
     @Test

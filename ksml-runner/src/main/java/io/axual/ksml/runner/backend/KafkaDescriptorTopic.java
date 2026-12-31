@@ -49,11 +49,11 @@ import java.util.function.Supplier;
 
 /**
  * The Kafka side of {@link ProtobufDescriptorTopicCheck}, with the clients of the client supplier of Kafka Streams, so
- * it has the same security settings and topic pattern. Every failure stops the start with the reason.
+ * it has the same security settings and topic pattern. Every failure stops the start with the reason. Each call takes
+ * the time that is left of the startup checks.
  */
 @Slf4j
 final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.DescriptorTopic {
-    static final Duration TIME_LIMIT = Duration.ofSeconds(30);
     private static final String CREATE = "create";
     private static final String READ = "read";
     private static final String WRITE = "write to";
@@ -71,18 +71,18 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     private final Supplier<Consumer<byte[], byte[]>> consumerFactory;
     private final Supplier<Producer<byte[], byte[]>> producerFactory;
     private final TopicSettings settings;
-    private final Duration timeLimit;
+    private final StartupDeadline deadline;
     private Admin admin;
     private Consumer<byte[], byte[]> consumer;
     private Producer<byte[], byte[]> producer;
 
     KafkaDescriptorTopic(Supplier<Admin> adminFactory, Supplier<Consumer<byte[], byte[]>> consumerFactory,
-                         Supplier<Producer<byte[], byte[]>> producerFactory, TopicSettings settings, Duration timeLimit) {
+                         Supplier<Producer<byte[], byte[]>> producerFactory, TopicSettings settings, StartupDeadline deadline) {
         this.adminFactory = adminFactory;
         this.consumerFactory = consumerFactory;
         this.producerFactory = producerFactory;
         this.settings = settings;
-        this.timeLimit = timeLimit;
+        this.deadline = deadline;
     }
 
     @Override
@@ -95,7 +95,7 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
             final var configs = new HashMap<>(settings.configs());
             configs.put(TopicConfig.CLEANUP_POLICY_CONFIG, TopicConfig.CLEANUP_POLICY_COMPACT);
             final var newTopic = new NewTopic(topic, Optional.of(1), settings.replicationFactor()).configs(configs);
-            admin().createTopics(List.of(newTopic)).all().get(timeLimit.toMillis(), TimeUnit.MILLISECONDS);
+            admin().createTopics(List.of(newTopic)).all().get(timeLeft(), TimeUnit.MILLISECONDS);
             log.info("Created the topic {}, where KSML keeps the Protobuf descriptors of its state", topic);
         } catch (java.util.concurrent.ExecutionException e) {
             if (e.getCause() instanceof TopicExistsException) return;
@@ -113,7 +113,7 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     private void warnWhenNotCompacted(String topic) throws InterruptedException {
         final var resource = new ConfigResource(ConfigResource.Type.TOPIC, topic);
         try {
-            final var policy = admin().describeConfigs(List.of(resource)).all().get(timeLimit.toMillis(), TimeUnit.MILLISECONDS)
+            final var policy = admin().describeConfigs(List.of(resource)).all().get(timeLeft(), TimeUnit.MILLISECONDS)
                     .get(resource).get(TopicConfig.CLEANUP_POLICY_CONFIG);
             if (policy != null && !policy.value().contains(TopicConfig.CLEANUP_POLICY_COMPACT)) {
                 log.warn("The topic {} has cleanup.policy={}. KSML needs cleanup.policy=compact there, otherwise it loses the"
@@ -126,7 +126,7 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
 
     private boolean exists(String topic) throws InterruptedException, java.util.concurrent.ExecutionException, java.util.concurrent.TimeoutException {
         try {
-            admin().describeTopics(List.of(topic)).allTopicNames().get(timeLimit.toMillis(), TimeUnit.MILLISECONDS);
+            admin().describeTopics(List.of(topic)).allTopicNames().get(timeLeft(), TimeUnit.MILLISECONDS);
             return true;
         } catch (java.util.concurrent.ExecutionException e) {
             if (e.getCause() instanceof UnknownTopicOrPartitionException) return false;
@@ -137,23 +137,23 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     @Override
     public Map<String, byte[]> read(String topic) {
         try {
-            final var deadline = System.nanoTime() + timeLimit.toNanos();
-            final var partitions = partitions(topic, deadline);
+            final var until = deadline.endNanos();
+            final var partitions = partitions(topic, until);
             final var result = new HashMap<String, byte[]>();
             if (partitions.isEmpty()) return result;
             final var unread = new HashMap<TopicPartition, Long>();
-            consumer().endOffsets(partitions, remaining(deadline)).forEach((partition, end) -> {
+            consumer().endOffsets(partitions, remaining(until)).forEach((partition, end) -> {
                 if (end != null && end > 0) unread.put(partition, end);
             });
             consumer().assign(partitions);
             consumer().seekToBeginning(partitions);
             // Ask the position, so a partition whose records are all removed by compaction is read too
             for (final var partition : List.copyOf(unread.keySet())) {
-                if (consumer().position(partition, remaining(deadline)) >= unread.get(partition)) unread.remove(partition);
+                if (consumer().position(partition, remaining(until)) >= unread.get(partition)) unread.remove(partition);
             }
             while (!unread.isEmpty()) {
-                final var left = remaining(deadline);
-                if (left.isZero()) throw new TimeoutException("the topic was not read within " + timeLimit.toMillis() + " ms");
+                final var left = remaining(until);
+                if (left.isZero()) throw new TimeoutException("the topic was not read within " + deadline.describe());
                 for (final var consumerRecord : consumer().poll(left)) {
                     if (consumerRecord.key() == null) continue;
                     final var key = new String(consumerRecord.key(), StandardCharsets.UTF_8);
@@ -164,7 +164,7 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
                     }
                 }
                 for (final var partition : List.copyOf(unread.keySet())) {
-                    if (consumer().position(partition, remaining(deadline)) >= unread.get(partition)) unread.remove(partition);
+                    if (consumer().position(partition, remaining(until)) >= unread.get(partition)) unread.remove(partition);
                 }
             }
             return result;
@@ -176,11 +176,11 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     @Override
     public boolean hasRecords(String topic) {
         try {
-            final var deadline = System.nanoTime() + timeLimit.toNanos();
-            final var partitions = partitions(topic, deadline);
+            final var until = deadline.endNanos();
+            final var partitions = partitions(topic, until);
             if (partitions.isEmpty()) return false;
-            final var beginnings = consumer().beginningOffsets(partitions, remaining(deadline));
-            final var ends = consumer().endOffsets(partitions, remaining(deadline));
+            final var beginnings = consumer().beginningOffsets(partitions, remaining(until));
+            final var ends = consumer().endOffsets(partitions, remaining(until));
             return partitions.stream().anyMatch(partition -> {
                 final var beginning = beginnings.get(partition);
                 final var end = ends.get(partition);
@@ -195,9 +195,9 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     public void write(String topic, Map<String, byte[]> records) {
         final var sent = new ArrayList<Future<RecordMetadata>>();
         try {
+            // No flush(): it has no time limit, and with exactly_once_v2 it waits without end for an ack
             records.forEach((key, value) -> sent.add(producer().send(new ProducerRecord<>(topic, key.getBytes(StandardCharsets.UTF_8), value))));
-            producer().flush();
-            for (final var future : sent) future.get(timeLimit.toMillis(), TimeUnit.MILLISECONDS);
+            for (final var future : sent) future.get(writeTime(), TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.ExecutionException e) {
             throw failed(WRITE, topic, e.getCause() != null ? e.getCause() : e);
         } catch (InterruptedException e) {
@@ -212,11 +212,12 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
     public void close() {
         close(admin);
         close(consumer);
-        close(producer);
+        // write() already waited for the acks, so don't wait again for a record that didn't get one
+        if (producer != null) close(() -> producer.close(Duration.ZERO));
     }
 
-    private List<TopicPartition> partitions(String topic, long deadline) {
-        final var infos = consumer().partitionsFor(topic, remaining(deadline));
+    private List<TopicPartition> partitions(String topic, long end) {
+        final var infos = consumer().partitionsFor(topic, remaining(end));
         if (infos == null) return List.of();
         return infos.stream().map(info -> new TopicPartition(topic, info.partition())).toList();
     }
@@ -236,8 +237,18 @@ final class KafkaDescriptorTopic implements ProtobufDescriptorTopicCheck.Descrip
         return producer;
     }
 
-    private static Duration remaining(long deadline) {
-        return Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
+    private static Duration remaining(long end) {
+        return Duration.ofNanos(Math.max(0, end - System.nanoTime()));
+    }
+
+    // The time left of the startup checks, in ms, for a Kafka future
+    private long timeLeft() {
+        return deadline.remaining().toMillis();
+    }
+
+    // The time for an ack, in ms: like the marker write, at least WRITE_TIME, also when the checks used up the deadline
+    private long writeTime() {
+        return Math.max(KafkaStateTopic.WRITE_TIME.toMillis(), timeLeft());
     }
 
     private static void close(AutoCloseable client) {

@@ -107,7 +107,7 @@ class KafkaStreamsRunnerMetricLabelsTest {
         try (final var runner = new KafkaStreamsRunner(config, (_, properties) -> {
             streamsProperties.set(properties);
             return mock(KafkaStreams.class);
-        }, TestAdmins.withoutTopics())) {
+        }, TestAdmins.setup(TestAdmins.withoutTopics()))) {
             final var audit = new Labels("test", "audit");
             assertThat(runner.processorNodeLabels().get("test_log-order")).isEqualTo(audit);
             assertThat(runner.processorNodeLabels().get("orders")).isEqualTo(audit);

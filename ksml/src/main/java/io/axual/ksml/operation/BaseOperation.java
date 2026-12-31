@@ -116,6 +116,11 @@ public abstract class BaseOperation implements StreamOperation {
         tags = config.tags().append("operation-name", name);
     }
 
+    /** The name of the operation, which is also the name of its processor and of the stores and topics named after it. */
+    public String name() {
+        return name;
+    }
+
     /** The name as written in the definition, or null when the definition gives none. */
     public String definedName() {
         return definedName;

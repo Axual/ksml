@@ -58,6 +58,9 @@ import org.apache.kafka.clients.admin.DescribeClientQuotasResult;
 import org.apache.kafka.clients.admin.DescribeConfigsOptions;
 import org.apache.kafka.clients.admin.DescribeConfigsResult;
 import org.apache.kafka.clients.admin.DescribeConsumerGroupsOptions;
+import org.apache.kafka.clients.admin.DescribeStreamsGroupsOptions;
+import org.apache.kafka.clients.admin.DescribeStreamsGroupsResult;
+import org.apache.kafka.clients.admin.StreamsGroupDescription;
 import org.apache.kafka.clients.admin.DescribeConsumerGroupsResult;
 import org.apache.kafka.clients.admin.DescribeLogDirsOptions;
 import org.apache.kafka.clients.admin.DescribeLogDirsResult;
@@ -212,6 +215,21 @@ public class ResolvingAdmin extends ForwardingAdmin {
     }
 
     /**
+     * Describes streams groups (KIP-1071) with the resolved group ids, and gives the descriptions under the group ids
+     * of the application.
+     */
+    @Override
+    public DescribeStreamsGroupsResult describeStreamsGroups(Collection<String> groupIds, DescribeStreamsGroupsOptions options) {
+        final var described = super.describeStreamsGroups(groupResolver.resolve(groupIds), options).describedGroups();
+        final var result = new HashMap<String, KafkaFuture<StreamsGroupDescription>>();
+        described.forEach((groupId, future) -> result.put(groupResolver.unresolve(groupId), future.thenApply(description -> new StreamsGroupDescription(
+                groupResolver.unresolve(description.groupId()), description.groupEpoch(), description.targetAssignmentEpoch(), description.topologyEpoch(),
+                description.subtopologies(), description.members(), description.groupState(), description.coordinator(), description.authorizedOperations(),
+                description.topologyDescription(), description.topologyDescriptionStatus(), description.assignorName()))));
+        return new DescribeStreamsGroupsResult(result);
+    }
+
+    /**
      * @deprecated Kafka's {@link ListConsumerGroupsResult} and its {@code ConsumerGroupListing}
      * are themselves deprecated for removal since Kafka 4.1 in favor of {@code Admin#listGroups}.
      * {@link ResolvingAdmin} does not support this legacy operation.
@@ -228,7 +246,11 @@ public class ResolvingAdmin extends ForwardingAdmin {
     public ListConsumerGroupOffsetsResult listConsumerGroupOffsets(Map<String, ListConsumerGroupOffsetsSpec> groupSpecs, ListConsumerGroupOffsetsOptions options) {
         // Resolve the groupSpecs
         final var newGroupSpecs = new HashMap<String, ListConsumerGroupOffsetsSpec>();
-        groupSpecs.forEach((groupId, spec) -> newGroupSpecs.put(groupResolver.resolve(groupId), new ListConsumerGroupOffsetsSpec().topicPartitions(topicResolver.resolveTopicPartitions(spec.topicPartitions()))));
+        groupSpecs.forEach((groupId, spec) -> {
+            // No partitions (null) means all partitions of the group: resolveTopicPartitions would make it an empty set, which means none
+            final var partitions = spec.topicPartitions() != null ? topicResolver.resolveTopicPartitions(spec.topicPartitions()) : null;
+            newGroupSpecs.put(groupResolver.resolve(groupId), new ListConsumerGroupOffsetsSpec().topicPartitions(partitions));
+        });
 
         // Call the original API
         final var result = super.listConsumerGroupOffsets(newGroupSpecs, options);

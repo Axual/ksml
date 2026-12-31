@@ -342,6 +342,8 @@ public class KSMLRunner {
                 .kafkaConfig(kafkaConfig)
                 .pythonContextConfig(ksmlConfig.pythonContextConfig())
                 .allowUnusedKsml1State(ksmlConfig.allowUnusedKsml1State())
+                .skipMigrationChecks(ksmlConfig.skipMigrationChecks())
+                .startupChecksTimeout(ksmlConfig.startupChecksTimeout())
                 .build());
     }
 

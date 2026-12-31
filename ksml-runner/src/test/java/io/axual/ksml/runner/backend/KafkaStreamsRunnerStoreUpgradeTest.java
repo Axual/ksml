@@ -146,7 +146,8 @@ class KafkaStreamsRunnerStoreUpgradeTest {
 
         assertThatThrownBy(() -> start(COUNT.formatted(""), topologies))
                 .isInstanceOf(ExecutionException.class)
-                .hasMessageContaining("Store '" + KSML1_STORE + "' has local state in task 0_0, but no step uses it.");
+                .hasMessageContaining("Store '" + KSML1_STORE + "' has local state in task 0_0, but no step uses it.")
+                .hasMessageContaining("The local state of this instance is in " + stateDirectory.resolve(APPLICATION_ID) + ".");
         assertThat(topologies).as("Kafka Streams is not created").isEmpty();
         assertThat(store).exists();
         assertThat(marker()).doesNotExist();
@@ -273,8 +274,8 @@ class KafkaStreamsRunnerStoreUpgradeTest {
     }
 
     @Test
-    @DisplayName("stops the first start when it can't list the topics, and starts when the state directory is marked")
-    void stopsFirstStartWhenTopicsCantBeListed() throws Exception {
+    @DisplayName("stops every start when it can't list the topics, also when the state directory is marked")
+    void stopsEveryStartWhenTopicsCantBeListed() throws Exception {
         final var topologies = new ArrayList<Topology>();
         final Function<StreamsConfig, Admin> failingAdmin = _ -> {
             throw new KafkaException("Failed to create new KafkaAdminClient");
@@ -282,15 +283,16 @@ class KafkaStreamsRunnerStoreUpgradeTest {
 
         assertThatThrownBy(() -> start(COUNT.formatted(""), topologies, false, failingAdmin))
                 .isInstanceOf(ExecutionException.class)
-                .hasMessageContaining("Could not list the topics to check for the changelog topics of KSML 1.x stores that no step uses.")
-                .hasMessageContaining("set 'allowUnusedKsml1State: true'");
+                .hasMessageContaining("Could not list the topics of the cluster: Failed to create new KafkaAdminClient")
+                .hasMessageNotContaining("allowUnusedKsml1State");
         assertThat(topologies).as("Kafka Streams is not created").isEmpty();
 
         Files.createDirectories(marker().getParent());
         Files.writeString(marker(), "checked");
-        start(COUNT.formatted(""), topologies, false, failingAdmin);
-
-        assertThat(topologies).as("Kafka Streams is created").hasSize(1);
+        assertThatThrownBy(() -> start(COUNT.formatted(""), topologies, false, failingAdmin))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Could not list the topics of the cluster: Failed to create new KafkaAdminClient");
+        assertThat(topologies).as("Kafka Streams is not created").isEmpty();
     }
 
     // Creates a runner for the definition in a cluster without topics, and collects the topologies that Kafka Streams gets
@@ -319,7 +321,7 @@ class KafkaStreamsRunnerStoreUpgradeTest {
         new KafkaStreamsRunner(config, (topology, _) -> {
             topologies.add(topology);
             return mock(KafkaStreams.class);
-        }, adminFactory);
+        }, TestAdmins.setup(adminFactory));
     }
 
     private static Map<String, String> kafkaConfigWith(Map<String, String> kafkaConfig) {

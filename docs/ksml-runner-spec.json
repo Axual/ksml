@@ -138,6 +138,16 @@
         "schemaRegistries" : {
           "$ref" : "#/$defs/SchemaRegistryMap"
         },
+        "skipMigrationChecks" : {
+          "type" : "boolean",
+          "description" : "Skip the checks of the first start on KSML 2.0 for KSML 1.x state and records that the upgrade would lose, and write the marker of the migration. Only for an application whose 1.x state and records were drained or deleted by hand. Default value is false",
+          "default" : false
+        },
+        "startupChecksTimeoutSeconds" : {
+          "type" : "integer",
+          "description" : "The time in seconds from the start of KSML to the end of the startup checks. The checks always get at least 30 seconds, also after a slow start. Keep it about 35 seconds below the time of the startup probe, and raise both together. Default value is 90",
+          "default" : 90
+        },
         "storageDirectory" : {
           "type" : "string",
           "description" : "Directory for Kafka Streams state stores. Defaults to the working directory",

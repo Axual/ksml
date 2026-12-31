@@ -1,0 +1,54 @@
+# Guide case 1 of AXPD-13074, which KSML 1.x and this version both run: a key operation, a filter and a step with a
+# store before groupByKey. KSML 1.x runs the filter and the store step in front of the repartition topic; this version
+# runs them behind it, so the store last_click moved and its 1.x changelog is in the wrong partitions.
+streams:
+  clicks:
+    topic: migration_checks_clicks
+    keyType: string
+    valueType: string
+  counts:
+    topic: migration_checks_counts
+    keyType: string
+    valueType: long
+
+stores:
+  last_click:
+    type: keyValue
+    keyType: string
+    valueType: string
+    persistent: true
+    logging: true
+
+pipelines:
+  count_by_value:
+    from: clicks
+    via:
+      - type: transformKey
+        name: by_value
+        mapper:
+          resultType: string
+          expression: value
+      - type: filter
+        name: keep_all
+        if:
+          expression: True
+      - type: transformValue
+        name: remember
+        mapper:
+          resultType: string
+          code: last_click.put(key, value)
+          expression: value
+          stores:
+            - last_click
+      - type: groupByKey
+        name: group_by_value
+      - type: count
+        name: count_by_value
+        store:
+          name: click_counts
+          type: keyValue
+          persistent: true
+          logging: true
+      - type: toStream
+        name: to_counts
+    to: counts

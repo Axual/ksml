@@ -14,6 +14,8 @@ data:
       enableProducers: {{ .Values.ksmlRunnerConfig.producersEnabled }}
       enablePipelines: {{ .Values.ksmlRunnerConfig.pipelinesEnabled }}
       allowUnusedKsml1State: {{ .Values.ksmlRunnerConfig.allowUnusedKsml1State | default false }}
+      startupChecksTimeoutSeconds: {{ .Values.ksmlRunnerConfig.startupChecksTimeoutSeconds | default 90 }}
+      skipMigrationChecks: {{ .Values.ksmlRunnerConfig.skipMigrationChecks | default false }}
       errorHandling:
         consume:
           log: {{ .Values.ksmlRunnerConfig.errorHandling.consume.log }}

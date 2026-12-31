@@ -40,6 +40,11 @@ public class TransformKeyValueToKeyValueListOperation extends BaseOperation {
     private static final String MAPPER_NAME = "Mapper";
     private final FunctionDefinition mapper;
 
+    /** Whether the function of the step uses stores, which changes how KSML builds the step (AXPD-13074). */
+    public boolean usesStores() {
+        return !mapper.storeNames().isEmpty();
+    }
+
     public TransformKeyValueToKeyValueListOperation(OperationConfig config, FunctionDefinition mapper) {
         super(config);
         this.mapper = mapper;
