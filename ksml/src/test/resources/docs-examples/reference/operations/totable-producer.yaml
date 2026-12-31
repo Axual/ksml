@@ -1,0 +1,36 @@
+functions:
+  generate_price_update:
+    type: generator
+    globalCode: |
+      import random
+    code: |
+      product = random.choice(["laptop", "mouse", "keyboard"])
+      price = round(random.uniform(10, 1000), 2)
+    expression: '(product, {"price": price})'
+    resultType: (string, json)
+
+  generate_order_line:
+    type: generator
+    globalCode: |
+      import random
+    code: |
+      product = random.choice(["laptop", "mouse", "keyboard"])
+    expression: '(product, {"quantity": random.randint(1, 3)})'
+    resultType: (string, json)
+
+producers:
+  price_producer:
+    generator: generate_price_update
+    interval: 5s
+    to:
+      topic: price_updates
+      keyType: string
+      valueType: json
+
+  order_line_producer:
+    generator: generate_order_line
+    interval: 2s
+    to:
+      topic: order_lines
+      keyType: string
+      valueType: json

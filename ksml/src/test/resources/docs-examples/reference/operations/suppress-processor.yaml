@@ -1,0 +1,29 @@
+streams:
+  page_clicks:
+    topic: page_clicks
+    keyType: string
+    valueType: json
+
+pipelines:
+  final_click_counts:
+    from: page_clicks
+    via:
+      - type: groupByKey
+      - type: windowByTime
+        windowType: tumbling
+        duration: 1m
+        grace: 10s
+      - type: count
+      # Send one final count per window, when the window closes
+      - type: suppress
+        until: windowCloses
+      - type: toStream
+      - type: convertKey
+        into: json:windowed(string)
+      - type: peek
+        forEach:
+          code: log.info("FINAL COUNT - user={}, window={}, clicks={}", key["key"], key["startTime"], value)
+    to:
+      topic: final_click_counts
+      keyType: json:windowed(string)
+      valueType: long

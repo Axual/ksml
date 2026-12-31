@@ -1,0 +1,18 @@
+functions:
+  generate_login_failure:
+    type: generator
+    globalCode: |
+      import random
+    code: |
+      user = random.choice(["alice", "bob"])
+    expression: '(user, {"reason": "wrong password"})'
+    resultType: (string, json)
+
+producers:
+  login_failure_producer:
+    generator: generate_login_failure
+    interval: 4s
+    to:
+      topic: login_failures
+      keyType: string
+      valueType: json

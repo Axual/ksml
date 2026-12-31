@@ -1,0 +1,19 @@
+streams:
+  sensor_readings:
+    topic: sensor_readings_json
+    keyType: json
+    valueType: json
+
+pipelines:
+  readings_as_text:
+    from: sensor_readings
+    via:
+      - type: convertKeyValue
+        into: (string, string)
+      - type: peek
+        forEach:
+          code: log.info("TEXT READING - key={}, value={}", key, value)
+    to:
+      topic: sensor_readings_text
+      keyType: string
+      valueType: string

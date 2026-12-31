@@ -477,7 +477,7 @@ Durations are commonly used in windowing operations:
 - type: windowByTime
   windowType: hopping
   duration: 5m        # 5-minute windows
-  advanceBy: 1m       # Advancing every minute (sliding window)
+  advanceBy: 1m       # A new window starts every minute
 ```
 
 **Full examples for `duration`**

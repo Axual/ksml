@@ -10,17 +10,19 @@ Understanding the different types of operations and when to use them is crucial 
 
 ## Operations Overview
 
-KSML supports 31 operations for stream processing. Each operation serves a specific purpose in transforming, filtering, aggregating, or routing data:
+KSML supports 37 operations for stream processing. Each operation serves a specific purpose in transforming, filtering, aggregating, or routing data:
 
 | Operation | Purpose | Common Use Cases |
 |-----------|---------|------------------|
 | **Stateless Transformation Operations** | | |
 | [flatMap](#flatmap) | Transform one record into multiple records | Split batch messages, expand arrays |
+| [flatMapValues](#flatmapvalues) | Transform one value into multiple values (preserves key) | Split a list in the value into records |
 | [map](#map) | Transform both key and value | Change message format, enrich data |
 | [mapKey](#mapkey) | Transform only the key | Change partitioning key |
 | [mapValues](#mapvalues) | Transform only the value (preserves key) | Modify payload without affecting partitioning |
 | [selectKey](#selectkey) | Select a new key from the value | Extract key from message content |
 | [transformKey](#transformkey) | Transform key using custom function | Complex key transformations |
+| [transformMetadata](#transformmetadata) | Change the headers or timestamp of a record | Add tracing headers, correct timestamps |
 | [transformValue](#transformvalue) | Transform value using custom function | Complex value transformations |
 | | | |
 | **Filtering Operations** | | |
@@ -29,6 +31,7 @@ KSML supports 31 operations for stream processing. Each operation serves a speci
 | | | |
 | **Format Conversion Operations** | | |
 | [convertKey](#convertkey) | Convert key format (e.g., JSON to Avro) | Change serialization format |
+| [convertKeyValue](#convertkeyvalue) | Convert key and value format in one step | Change serialization format of both |
 | [convertValue](#convertvalue) | Convert value format (e.g., JSON to Avro) | Change serialization format |
 | | | |
 | **Grouping & Partitioning Operations** | | |
@@ -41,6 +44,7 @@ KSML supports 31 operations for stream processing. Each operation serves a speci
 | [cogroup](#cogroup) | Combine several grouped streams into one aggregation | Totals from orders, refunds and bonuses |
 | [count](#count) | Count records per key | Track occurrences |
 | [reduce](#reduce) | Combine records with same key | Accumulate values |
+| [suppress](#suppress) | Hold back table updates | Send one final result per window |
 | | | |
 | **Join Operations** | | |
 | [join](#join) | Inner join two streams | Correlate related events |
@@ -48,13 +52,17 @@ KSML supports 31 operations for stream processing. Each operation serves a speci
 | [merge](#merge) | Combine multiple streams into one | Stream unification |
 | [outerJoin](#outerjoin) | Full outer join two streams | Include all records from both sides |
 | | | |
+| **Stream and Table Conversion Operations** | | |
+| [toStream](#tostream) | Turn a table into a stream | Send table updates to a topic |
+| [toTable](#totable) | Turn a stream into a table | Keep the latest value per key |
+| | | |
 | **Windowing Operations** | | |
 | [windowBySession](#windowbysession) | Group into session windows | User session analysis |
-| [windowByTime](#windowbytime) | Group into fixed time windows | Time-based aggregations |
+| [windowByTime](#windowbytime) | Group into tumbling, hopping or sliding time windows | Time-based aggregations |
 | | | |
 | **Output Operations** | | |
 | [forEach](#foreach) | Process without producing output | Side effects, external calls |
-| [print](#print) | Print to console | Debugging, monitoring |
+| [print](#print) | Print to the console or a file | Debugging, monitoring |
 | [to](#to) | Send to a specific topic | Write results to Kafka |
 | [toTopicNameExtractor](#totopicnameextractor) | Send to dynamically determined topic | Route to different topics |
 | | | |
@@ -63,6 +71,32 @@ KSML supports 31 operations for stream processing. Each operation serves a speci
 | [peek](#peek) | Observe records without modification | Logging, debugging |
 | [punctuate](#punctuate) | Run a function on a schedule | Emit or clean up state periodically |
 
+### Aliases
+
+Some operations have a second name. Both names do the same.
+
+| Alias | Same as |
+|-------|---------|
+| `mapValue` | [`mapValues`](#mapvalues) |
+| `transformKeyValue` | [`map`](#map) |
+| `transformKeyValueToKeyValueList` | [`flatMap`](#flatmap) |
+| `transformKeyValueToValueList` | [`flatMapValues`](#flatmapvalues) |
+
+`mapKey`, `selectKey` and `transformKey` are one operation with three names, and so are `mapValues` and `transformValue`.
+They have their own sections below, because they are often used in different ways.
+
+### Common parameters
+
+Every operation in the `via` list of a pipeline has these parameters. The tables of the operations below do not
+repeat them. `to`, `toTopicNameExtractor`, `forEach`, `print`, `branch` and `as` end a pipeline and are not in `via`,
+so they have no `type`. The sections below list all their parameters, and `as` is in the
+[Pipeline Reference](pipeline-reference.md#pipeline-properties).
+
+| Parameter | Type   | Required | Description |
+|-----------|--------|----------|-------------|
+| `type`    | String | Yes      | The operation, for example `filter` |
+| `name`    | String | No       | The name of the step. It also names the stores and internal topics of the step, see [Store Names](state-store-reference.md#store-names) |
+
 ## Choosing the Right Operation
 
 When designing your KSML application, consider these factors:
@@ -70,7 +104,7 @@ When designing your KSML application, consider these factors:
 - **State Requirements**: Stateful operations (aggregations, joins) require state stores and more resources
 - **Partitioning**: Operations like `groupBy` may trigger data redistribution
 - **Performance**: Some operations are more computationally expensive than others
-- **Error Handling**: Use `try` operations to handle potential failures gracefully
+- **Error Handling**: Handle errors in your Python code, see [Error Handling](../tutorials/intermediate/error-handling.md)
 
 ## Stateless Transformation Operations
 
@@ -91,6 +125,8 @@ The `mapper` can be defined using:
 - `expression`: A simple expression returning a tuple (key, value)
 - `code`: A Python code block returning a tuple (key, value)
 
+`transformKeyValue` is another name for `map`.
+
 #### Example
 
 ```yaml
@@ -103,13 +139,14 @@ The `mapper` can be defined using:
 
 ### `mapValues`
 
-Transforms the value of each record without changing the key.
+Transforms the value of each record without changing the key. `mapValue` is another name for `mapValues`.
 
 #### Parameters
 
 | Parameter | Type   | Required | Description                          |
 |-----------|--------|----------|--------------------------------------|
 | `mapper`  | Object | Yes      | Specifies how to transform the value |
+| `store`   | Object | No       | Only on a table: the key-value store that keeps the transformed table. Ignored on a stream |
 
 The `mapper` can be defined using:
 
@@ -137,6 +174,7 @@ Transforms the key of each record without modifying the value.
 | `mapper`  | Object | Yes      | Specifies how to transform the key |
 
 The `mapper` can be defined using:
+
 - `expression`: A simple expression returning the new key
 - `code`: A Python code block returning the new key
 
@@ -153,6 +191,7 @@ The `mapper` can be defined using:
 ### `flatMap`
 
 Transforms each record into zero or more records, useful for splitting batch messages into individual records.
+`transformKeyValueToKeyValueList` is another name for `flatMap`.
 
 #### Parameters
 
@@ -190,6 +229,47 @@ This example splits order batches containing multiple items into individual item
 - The producer generates order batches containing multiple items.
 - The processor uses `flatMap` to split each order batch into individual item records - transforming 1 input record into 3 output records (one per item).
 - Each output record has a unique key combining order ID and item ID, with calculated total prices per item.
+
+### `flatMapValues`
+
+Transforms the value of each record into zero or more values. Every new record keeps the key of the original record.
+Because the key does not change, a later `groupByKey` or join needs no repartition topic, which `flatMap` can cause.
+`transformKeyValueToValueList` is another name for `flatMapValues`.
+
+#### Parameters
+
+| Parameter | Type   | Required | Description                                            |
+|-----------|--------|----------|--------------------------------------------------------|
+| `mapper`  | Object | Yes      | Specifies how to transform each value into a list of values |
+
+The `mapper` must specify:
+
+- `resultType`: Format `"list(valueType)"`, for example `list(json)`
+- `expression` or `code`: Python code returning a list of values
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/operations/flatmapvalues-processor.yaml:11:14"
+```
+
+??? info "Producer - `flatMapValues` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/flatmapvalues-producer.yaml" %}
+    ```
+
+??? info "Processor - `flatMapValues` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/flatmapvalues-processor.yaml" %}
+    ```
+
+**What this example does:**
+
+- The producer generates shopping carts with two products, keyed by customer.
+- The processor uses `flatMapValues` to turn each cart into one record per product.
+- Every product record keeps the customer as its key, so the records stay in the partition of the customer.
 
 ### `selectKey`
 
@@ -261,6 +341,7 @@ Transforms the value using a custom transformer function.
 | Parameter | Type   | Required | Description                          |
 |-----------|--------|----------|--------------------------------------|
 | `mapper`  | String | Yes      | Name of the value transformer function |
+| `store`   | Object | No       | Only on a table: the key-value store that keeps the transformed table. Ignored on a stream |
 
 #### Example
 
@@ -271,6 +352,29 @@ Transforms the value using a custom transformer function.
 **Full example for `transformValue`**:
 
 - [Tutorial: Filtering and Transforming](../tutorials/beginner/filtering-transforming.md#applying-multiple-transformations)
+
+### `transformMetadata`
+
+Changes the metadata of each record: its Kafka headers and its timestamp. The key and the value stay the same.
+
+#### Parameters
+
+| Parameter | Type   | Required | Description                                  |
+|-----------|--------|----------|----------------------------------------------|
+| `mapper`  | Object | Yes      | A [`metadataTransformer`](function-reference.md#metadatatransformer) function that returns the new metadata |
+
+The function gets `key`, `value` and `metadata`. The `metadata` is a dict with `timestamp` and `headers`, a list of
+dicts with a `key` and a `value`. The function returns the changed `metadata`.
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/functions/metadatatransformer-processor.yaml:38:39"
+```
+
+**Full example for `transformMetadata`**:
+
+- [Function Reference: metadataTransformer](function-reference.md#metadatatransformer) - Adds processing headers to API events
 
 ## Filtering Operations
 
@@ -285,11 +389,15 @@ Keeps only records that satisfy a condition.
 | Parameter | Type   | Required | Description             |
 |-----------|--------|----------|-------------------------|
 | `if`      | Object | Yes      | Specifies the condition |
+| `store`   | Object | No       | Only on a table: the key-value store that keeps the filtered table. Ignored on a stream |
 
 The `if` can be defined using:
 
 - `expression`: A simple boolean expression
 - `code`: A Python code block returning a boolean
+
+On a table, `filter` sends a tombstone for a record that does not match. A store before the step, or on the
+step itself, gives fewer tombstones, see [Tables without a store](state-store-reference.md#tables-without-a-store).
 
 #### Example
 
@@ -310,8 +418,12 @@ Excludes records that satisfy a condition (opposite of filter). Records are kept
 | Parameter | Type   | Required | Description             |
 |-----------|--------|----------|-------------------------|
 | `if`      | Object | Yes      | Specifies the condition |
+| `store`   | Object | No       | Only on a table: the key-value store that keeps the filtered table. Ignored on a stream |
 
 The `if` parameter must reference a predicate function that returns a boolean.
+
+On a table, `filterNot` sends a tombstone for a record that matches the condition. A store before the step, or on
+the step itself, gives fewer tombstones, see [Tables without a store](state-store-reference.md#tables-without-a-store).
 
 #### Example
 
@@ -356,12 +468,48 @@ Converts the key to a different data format.
 #### Example
 
 ```yaml
---8<-- "docs-examples/intermediate-tutorial/windowing/processor-tumbling-count-working.yaml:31:32"
+--8<-- "docs-examples/intermediate-tutorial/windowing/processor-tumbling-count-working.yaml:29:30"
 ```
 
 **Full example for `convertKey`**:
 
 - [Tutorial: Windowing](../tutorials/intermediate/windowing.md#tumbling-window-click-counting)
+
+### `convertKeyValue`
+
+Converts the key and the value to different data formats in one step.
+
+#### Parameters
+
+| Parameter | Type   | Required | Description                                                         |
+|-----------|--------|----------|---------------------------------------------------------------------|
+| `into`    | String | Yes      | Target formats for the key and the value, as a tuple `(keyType, valueType)` |
+
+Like `convertKey`, `convertKeyValue` counts as a key change: a later `groupByKey` or join gets a repartition topic.
+When only the value needs a new format, use `convertValue`.
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/operations/convertkeyvalue-processor.yaml:11:12"
+```
+
+??? info "Producer - `convertKeyValue` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/convertkeyvalue-producer.yaml" %}
+    ```
+
+??? info "Processor - `convertKeyValue` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/convertkeyvalue-processor.yaml" %}
+    ```
+
+**What this example does:**
+
+- The producer generates sensor readings with a JSON key (building and sensor) and a JSON value.
+- The processor uses `convertKeyValue` to turn both into strings, for an application that reads plain text.
 
 ### `convertValue`
 
@@ -409,8 +557,10 @@ Groups records by a new key derived from the record. On a stream, KSML first rem
 | Parameter | Type   | Required | Description                         |
 |-----------|--------|----------|-------------------------------------|
 | `mapper`  | Object | Yes      | Specifies how to select the new key |
+| `store`   | Object | No       | Only the `name` of the store is used: it names the repartition topic. No store is created |
 
 The `mapper` can be defined using:
+
 - `expression`: A simple expression returning the grouping key
 - `code`: A Python code block returning the grouping key
 
@@ -433,7 +583,11 @@ Groups records by their existing key for subsequent aggregation operations. KSML
 
 #### Parameters
 
-None. This operation is typically followed by an aggregation operation.
+| Parameter | Type   | Required | Description |
+|-----------|--------|----------|-------------|
+| `store`   | Object | No       | Only the `name` of the store is used: it names the repartition topic, when one is needed. No store is created |
+
+This operation is typically followed by an aggregation operation.
 
 A record with a `null` key is skipped by the next `count`, `reduce` or `aggregate`, like in Kafka Streams.
 
@@ -609,7 +763,9 @@ Counts the number of records for each key.
 
 #### Parameters
 
-None.
+| Parameter | Type   | Required | Description |
+|-----------|--------|----------|-------------|
+| `store`   | Object | No       | The store that keeps the counts: a key-value store, or a window or session store after `windowByTime` or `windowBySession`. Without it, Kafka Streams builds the store, named after the operation |
 
 A record with a `null` key or a `null` value (a tombstone) is not counted, like in Kafka Streams.
 
@@ -634,6 +790,7 @@ Combines records with the same key using a reducer function.
 | `reducer`    | Object | Yes, except after `groupBy` on a table | Specifies how to combine two values            |
 | `adder`      | Object | Only after `groupBy` on a table | Specifies how to add the new value of a record to the result |
 | `subtractor` | Object | Only after `groupBy` on a table | Specifies how to remove the old value of a record from the result |
+| `store`      | Object | No                              | The store that keeps the result: a key-value store, or a window or session store after `windowByTime` or `windowBySession`. Without it, Kafka Streams builds the store, named after the operation |
 
 The `reducer`, `adder` and `subtractor` can be defined using:
 
@@ -656,6 +813,63 @@ Streams: the `reducer` is not called for it. A `reducer` that returns `None` del
 **Full example for `reduce`**:
 
 - [Tutorial: Aggregations](../tutorials/intermediate/aggregations.md#simple-reduce-binary-format)
+
+### `suppress`
+
+Holds back the updates of a table and sends only the latest update per key later. It works on tables, for example
+the result of `count`, `aggregate` or `reduce`. Without `suppress`, the result of a key can be sent many times. With `caching: false` on the store, every record
+sends an update.
+
+#### Parameters
+
+| Parameter            | Type     | Required                  | Description                                                                 |
+|----------------------|----------|---------------------------|-----------------------------------------------------------------------------|
+| `until`              | String   | Yes                       | `windowCloses` or `timeLimit`                                               |
+| `duration`           | Duration | Only with `timeLimit`     | How long after the first held-back update of a key its latest update is sent |
+| `maxRecords`         | String   | No                        | The maximum number of records in the buffer                                 |
+| `maxBytes`           | String   | No                        | The maximum number of bytes in the buffer                                   |
+| `bufferFullStrategy` | String   | No                        | What to do when the buffer is full: `emitEarlyWhenFull` or `shutdownWhenFull` |
+
+With `until: windowCloses`, the table must be windowed. The result of a window is sent once, when the window and its
+`grace` period are over. A window closes when a later record moves the stream time past it, so without new records
+the result is not sent.
+
+With `until: timeLimit`, the latest update of a key is sent when `duration` has passed since the first update that
+`suppress` held back for that key. A newer update replaces the held-back value, but does not restart the time. So a
+key that changes all the time still sends its latest value once per `duration`. Only stream time counts, as with
+`windowCloses`: when no new records arrive, the held-back updates are not sent.
+
+Without `maxRecords` and `maxBytes`, the buffer has no limit. Some combinations of the buffer settings work
+differently from what their names say:
+
+- With `windowCloses`, a full buffer always stops the application, because an early result would not be final.
+  `emitEarlyWhenFull` is ignored.
+- With `timeLimit`, a full buffer always sends its oldest records early. `shutdownWhenFull` has no effect yet.
+- `emitEarlyWhenFull` needs `maxRecords` or `maxBytes`.
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/operations/suppress-processor.yaml:12:20"
+```
+
+??? info "Producer - `suppress` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/suppress-producer.yaml" %}
+    ```
+
+??? info "Processor - `suppress` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/suppress-processor.yaml" %}
+    ```
+
+**What this example does:**
+
+- The producer generates page clicks, keyed by user.
+- The processor counts the clicks per user in windows of one minute, with a grace period of 10 seconds.
+- `suppress` holds back the counts until a window closes, so each user gets one final count per window instead of several updates.
 
 ## Join Operations
 
@@ -698,15 +912,19 @@ Performs an inner join with a stream, table or global table. When the input is a
 | `globalTable`    | String   | No*      | The global table to join with, defined under `globalTables`           |
 | `mapper`         | Object   | No       | Maps a record to the global table key. Required with `globalTable`    |
 | `valueJoiner`    | Object   | Yes      | Function that defines how to combine values from both sides          |
-| `timeDifference` | Duration | No       | The time difference for the join window (for stream-stream joins)    |
-| `grace`          | Duration | No       | Grace period for late-arriving data (for stream-stream joins)        |
+| `timeDifference` | Duration | Only with `stream` | The maximum time between two records that are joined (for stream-stream joins) |
+| `grace`          | Duration | No       | How long late records are still joined (for stream-stream joins). For a stream-table join, see below. Ignored when the input is a table |
 | `thisStore`      | Object   | No       | Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
 | `otherStore`     | Object   | No       | Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after `thisStore` when that is declared, or else after the operation |
 | `foreignKeyExtractor` | Object | No  | Gets the key of `table` from a record (value, optionally key) of the input. Only when the input is a table |
 | `partitioner`    | String   | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the input table. Gets no value |
 | `otherPartitioner` | String | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the join table. Gets no value |
+| `store`          | Object   | No       | Key-value store that keeps the result table. Only when the input is a table and `table` is given (table-table joins) |
 
 *Use exactly one of `stream`, `table` or `globalTable`.
+
+In a stream-table join, `grace` needs a `table` with a versioned store, otherwise KSML does not start. Each stream
+record then waits for the `grace` time before it is joined, so results come only after newer records arrive.
 
 #### Example
 
@@ -731,15 +949,19 @@ Performs a left join with a stream, table or global table. When the input is a s
 | `globalTable`    | String   | No*      | The global table to join with, defined under `globalTables`           |
 | `mapper`         | Object   | No       | Maps a record to the global table key. Required with `globalTable`    |
 | `valueJoiner`    | Object   | Yes      | Function that defines how to combine values from both sides          |
-| `timeDifference` | Duration | No       | The time difference for the join window (for stream-stream joins)    |
-| `grace`          | Duration | No       | Grace period for late-arriving data (for stream-stream joins)        |
+| `timeDifference` | Duration | Only with `stream` | The maximum time between two records that are joined (for stream-stream joins) |
+| `grace`          | Duration | No       | How long late records are still joined (for stream-stream joins). For a stream-table join, see below. Ignored when the input is a table |
 | `thisStore`      | Object   | No       | Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
 | `otherStore`     | Object   | No       | Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after `thisStore` when that is declared, or else after the operation |
 | `foreignKeyExtractor` | Object | No  | Gets the key of `table` from a record (value, optionally key) of the input. Only when the input is a table |
 | `partitioner`    | String   | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the input table. Gets no value |
 | `otherPartitioner` | String | No       | Only with `foreignKeyExtractor`, ignored in other joins: partitions by the key of the join table. Gets no value, and can get `None` as key, for example when a record of the input table is deleted |
+| `store`          | Object   | No       | Key-value store that keeps the result table. Only when the input is a table and `table` is given (table-table joins) |
 
 *Use exactly one of `stream`, `table` or `globalTable`.
+
+In a stream-table join, `grace` needs a `table` with a versioned store, otherwise KSML does not start. Each stream
+record then waits for the `grace` time before it is joined, so results come only after newer records arrive.
 
 #### Example
 
@@ -764,7 +986,7 @@ Merges multiple streams with identical key and value types into a single unified
 #### Example
 
 ```yaml
---8<-- "docs-examples/reference/operations/merge-example-processor.yaml:36:37"
+--8<-- "docs-examples/reference/operations/merge-example-processor.yaml:24:25"
 ```
 
 ??? info "Producer - `merge` example (click to expand)"
@@ -819,10 +1041,11 @@ Performs an outer join with a stream or table. When the input is a stream, KSML 
 | `stream`         | String   | No*      | The stream to join with, defined or saved with `as`                   |
 | `table`          | String   | No*      | The table to join with, defined or saved with `as`                    |
 | `valueJoiner`    | Object   | Yes      | Function that defines how to combine values from both sides          |
-| `timeDifference` | Duration | No       | The time difference for the join window (for stream-stream joins)    |
+| `timeDifference` | Duration | Only with `stream` | The maximum time between two records that are joined (for stream-stream joins) |
 | `grace`          | Duration | No       | Grace period for late-arriving data (for stream-stream joins)        |
 | `thisStore`      | Object   | No       | Window store for the records of this stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after the operation |
 | `otherStore`     | Object   | No       | Window store for the records of the other stream (for stream-stream joins). Without it, Kafka Streams builds the store, named after `thisStore` when that is declared, or else after the operation |
+| `store`          | Object   | No       | Key-value store that keeps the result table. Only when the input is a table and `table` is given (table-table joins) |
 
 *Use exactly one of `stream` or `table`.
 
@@ -836,32 +1059,146 @@ Performs an outer join with a stream or table. When the input is a stream, KSML 
 
 - [Tutorial: Joins](../tutorials/intermediate/joins.md#stream-stream-outer-join)
 
+## Stream and Table Conversion Operations
+
+These operations turn a table into a stream, or a stream into a table. A stream holds every record as a separate
+event. A table holds the latest value per key.
+
+### `toStream`
+
+Turns a table into a stream. Every update that the table sends becomes a record in the stream, and a deleted key
+becomes a tombstone. With caching, the default for the stores of operations, the table does not send every update. Use it to send the result of an aggregation to a topic, or to use stream operations on it.
+
+#### Parameters
+
+| Parameter | Type   | Required | Description                                              |
+|-----------|--------|----------|----------------------------------------------------------|
+| `mapper`  | Object | No       | A [`keyTransformer`](function-reference.md#keytransformer) function that computes a new key for every record |
+
+A `mapper` changes the key, so a later `groupByKey` or join gets a repartition topic.
+
+On a windowed table, a `mapper` does not work yet. Use `toStream` without a `mapper`, followed by `mapKey` or
+`convertKey`.
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/operations/suppress-processor.yaml:20:22"
+```
+
+This example turns the windowed counts of the [`suppress`](#suppress) example into a stream, and converts the window
+key to JSON, so that it can be written to a topic.
+
+**Full examples for `toStream`**:
+
+- [`suppress`](#suppress) - Final counts per window, sent to a topic
+- [Tutorial: Windowing](../tutorials/intermediate/windowing.md#tumbling-window-click-counting)
+
+### `toTable`
+
+Turns a stream into a table that keeps the latest value per key. A tombstone deletes the key from the table. Use it
+when the records of a stream are updates, for example price changes, and other steps need the current value.
+
+#### Parameters
+
+| Parameter | Type   | Required | Description                                 |
+|-----------|--------|----------|---------------------------------------------|
+| `store`   | Object | No       | The key-value store that keeps the table |
+
+Without a `store`, KSML makes one only when the next step reads the table, for example a join, `groupBy` or
+`suppress`. When another later step reads it, also in another pipeline through `as:`, add a `store`. Otherwise the
+definition does not start. See [Store Names](state-store-reference.md#store-names).
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/operations/totable-processor.yaml:23:27"
+```
+
+??? info "Producer - `toTable` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/totable-producer.yaml" %}
+    ```
+
+??? info "Processor - `toTable` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/totable-processor.yaml" %}
+    ```
+
+**What this example does:**
+
+- The producer generates price updates and order lines, both keyed by product.
+- The first pipeline uses `toTable` to keep the latest price of every product, and saves the table with `as:`.
+- The second pipeline joins every order line with that table, so each order line gets the current price.
+
 ## Windowing Operations
 
 Windowing operations group records into time-based windows, enabling temporal aggregations and time-bounded processing.
 
 ### `windowByTime`
 
-Groups records into time windows.
+Groups records into time windows. The `windowType` decides which other parameters the operation takes.
 
 #### Parameters
 
-| Parameter        | Type     | Required | Description                                                          |
-|------------------|----------|----------|----------------------------------------------------------------------|
-| `windowType`     | String   | No       | The type of window (`tumbling`, `hopping`, or `sliding`)             |
-| `timeDifference` | Duration | Yes      | The duration of the window                                           |
-| `advanceBy`      | Long     | No       | Only required for `hopping` windows, how often to advance the window |
-| `grace`          | Long     | No       | Grace period for late-arriving data                                  |
+| Parameter        | Type     | Required                | Description                                                     |
+|------------------|----------|-------------------------|-----------------------------------------------------------------|
+| `windowType`     | String   | Yes                     | The type of window: `tumbling`, `hopping` or `sliding`          |
+| `duration`       | Duration | Only with `tumbling` and `hopping` | The size of each window                             |
+| `advanceBy`      | Duration | Only with `hopping`     | How far each window starts after the previous one. Not more than `duration` |
+| `timeDifference` | Duration | Only with `sliding`     | The maximum time between two records in the same window        |
+| `grace`          | Duration | No                      | How long after the end of a window late records are still added. Default: 0, so a window accepts late records only until it ends |
+
+- A `tumbling` window takes `duration`. The windows follow each other without overlap, so every record is in exactly one window.
+- A `hopping` window takes `duration` and `advanceBy`. `advanceBy` can not be more than `duration`. When it is smaller, the windows overlap and a record can be in more than one window.
+- A `sliding` window takes `timeDifference`. The windows follow the records: two records are in the same window when they are at most `timeDifference` apart.
+
+A duration is a number of milliseconds, or a number with a unit, such as `30s`, `5m` or `1h`.
 
 #### Example
 
+Tumbling window:
+
 ```yaml
---8<-- "docs-examples/intermediate-tutorial/windowing/processor-tumbling-count-working.yaml:19:22"
+--8<-- "docs-examples/intermediate-tutorial/windowing/processor-tumbling-count-working.yaml:17:20"
 ```
 
-**Full example for `windowByTime`**:
+Hopping window:
 
-- [Tutorial: Windowing](../tutorials/intermediate/windowing.md#tumbling-window-click-counting)
+```yaml
+--8<-- "docs-examples/intermediate-tutorial/windowing/processor-hopping-average-working.yaml:57:61"
+```
+
+Sliding window:
+
+```yaml
+--8<-- "docs-examples/reference/operations/windowbytime-sliding-processor.yaml:13:16"
+```
+
+??? info "Producer - sliding `windowByTime` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/windowbytime-sliding-producer.yaml" %}
+    ```
+
+??? info "Processor - sliding `windowByTime` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/windowbytime-sliding-processor.yaml" %}
+    ```
+
+**What the sliding example does:**
+
+- The producer generates failed logins, keyed by user.
+- The processor counts the failed logins of a user that are at most 30 seconds apart.
+- A high count means many failures in a short time, which can be a sign of a password guessing attack.
+
+**Full examples for `windowByTime`**:
+
+- [Tutorial: Windowing](../tutorials/intermediate/windowing.md#tumbling-window-click-counting) - Tumbling window
+- [Tutorial: Windowing](../tutorials/intermediate/windowing.md#hopping-window-moving-averages) - Hopping window
 
 ### `windowBySession`
 
@@ -873,12 +1210,12 @@ to the same session.
 | Parameter       | Type     | Required | Description                                                                                  |
 |-----------------|----------|----------|----------------------------------------------------------------------------------------------|
 | `inactivityGap` | Duration | Yes      | The maximum duration between events before they are seen as belonging to a different session |
-| `grace`         | Long     | No       | Grace period for late-arriving data                                                          |
+| `grace`         | Duration | No       | Extra time to accept late records, after `inactivityGap` has passed since the end of the session. Default: 0 |
 
 #### Example
 
 ```yaml
---8<-- "docs-examples/intermediate-tutorial/windowing/processor-session-activity.yaml:19:21"
+--8<-- "docs-examples/intermediate-tutorial/windowing/processor-session-activity.yaml:17:19"
 ```
 
 **Full example for `windowBySession`**:
@@ -971,28 +1308,33 @@ Processes each record with a side effect, typically used for logging or external
 | `forEach` | Object | Yes      | Specifies the action to perform on each record |
 
 The `forEach` can be defined using:
+
 - `code`: A Python code block performing the side effect
 
 #### Example
 
 ```yaml
---8<-- "docs-examples/beginner-tutorial/filtering-transforming/processor-complex-filtering-multiple-filters.yaml:27:29"
+--8<-- "docs-examples/use-cases/event-driven-applications/inventory-event-processors.yaml:273:277"
 ```
+
+The same Python code can also run as a step inside a pipeline, in a [`peek`](#peek), which passes the records on.
 
 **Full example for `forEach`**:
 
-- [Tutorial: Filtering and Transforming](../tutorials/beginner/filtering-transforming.md#using-multiple-filters)
+- [Use case: Event-Driven Applications](../use-cases/event-driven-applications.md#creating-the-ksml-definition) - The `inventory_monitor` pipeline ends with `forEach`
 
 ### `print`
 
-Prints each record to stdout for debugging purposes. This operation can use a custom mapper function to format the output, providing colored indicators and structured logging.
+Prints each record to stdout or to a file, for debugging purposes. This operation can use a custom mapper function to format the output, providing colored indicators and structured logging.
 
 #### Parameters
 
-| Parameter | Type   | Required | Description                                  |
-|-----------|--------|----------|----------------------------------------------|
-| `mapper`  | String | No       | Name of keyValuePrinter function to format output |
-| `prefix`  | String | No       | Optional prefix for the printed output       |
+| Parameter  | Type   | Required | Description                                                       |
+|------------|--------|----------|-------------------------------------------------------------------|
+| `mapper`   | Object | No       | A [keyValuePrinter](function-reference.md#keyvalueprinter) function, inline or by name, that formats each record |
+| `label`    | String | No       | A label that is printed before each record                        |
+| `filename` | String | No       | The file to write the records to. Without it, they go to stdout   |
+| `name`     | String | No       | The name of the step                                              |
 
 #### Example
 
@@ -1028,19 +1370,24 @@ Control flow operations manage the flow of data through your processing pipeline
 
 Splits a stream into multiple substreams based on conditions.
 
+`branch` is a list. Each item is a pipeline without `from`, with an optional condition. A record goes to the first
+branch whose condition matches, and KSML checks the branches from top to bottom. A branch can have at most one sink.
+
 #### Parameters
 
-| Parameter  | Type  | Required | Description                                              |
-|------------|-------|----------|----------------------------------------------------------|
-| `branches` | Array | Yes      | List of conditions and handling pipeline for each branch |
+Each item of the list has these parameters:
 
-The tag `branches` does not exist in the KSML language, but is meant to represent a composite object here that consists of two elements:
-
-
-| Parameter  | Type      | Required | Description                                                                                                |
-|------------|-----------|----------|------------------------------------------------------------------------------------------------------------|
-| `if`       | Predicate | Yes      | A condition which can evaluate to True or False. When True, the message is sent down the branch's pipeline |
-| `pipeline` | Pipeline  | Yes      | A pipeline that contains a list of processing steps to send the message through                            |
+| Parameter              | Type   | Required | Description                                                                 |
+|------------------------|--------|----------|-----------------------------------------------------------------------------|
+| `if`                   | Object | No       | A [predicate](function-reference.md#predicate) function. Without it, the branch takes all records that matched no branch before it |
+| `via`                  | Array  | No       | The steps of the branch                                                     |
+| `to`                   | Object | No       | Sink, see [`to`](#to)                                                       |
+| `toTopicNameExtractor` | Object | No       | Sink, see [`toTopicNameExtractor`](#totopicnameextractor)                   |
+| `forEach`              | Object | No       | Sink, see [`forEach`](#foreach)                                             |
+| `print`                | Object | No       | Sink, see [`print`](#print)                                                 |
+| `branch`               | Array  | No       | Sink, splits the branch again                                               |
+| `as`                   | String | No       | Sink, saves the result for a later pipeline                                 |
+| `name`                 | String | No       | The name of the branch                                                      |
 
 #### Example
 
@@ -1090,7 +1437,6 @@ punctuator can send new records down the pipeline with `context.forward`.
 | `interval`        | Duration | Yes      | The time between two punctuations, at least 1 millisecond, for example `30s` or `1m`               |
 | `punctuationType` | String   | Yes      | `wallClockTime` or `streamTime`, see below                                                          |
 | `punctuator`      | Object   | Yes      | A [punctuator](function-reference.md#punctuator) function, inline or by name                        |
-| `name`            | String   | No       | The name of the operation                                                                           |
 
 `punctuate` needs a stream as input. After a table, use `toStream` first; it can not follow a grouped or windowed
 stream.
@@ -1196,14 +1542,16 @@ pipelines:
         if:
           expression: value.get("amount") > 0
       - type: transformValue
-        mapper:
-          code: enrich_transaction(value)
+        mapper: enrich_transaction
       - type: peek
         forEach:
           code: |
             log.info("Processed transaction: {}", value)
     to: output_stream
 ```
+
+The functions `enrich_transaction`, `process_type_a` and `process_type_b` in these examples are defined under
+`functions`, see the [Function Reference](function-reference.md).
 
 ### Branching and Merging
 
@@ -1225,16 +1573,14 @@ pipelines:
     from: type_a_stream
     via:
       - type: mapValues
-        mapper:
-          code: process_type_a(value)
+        mapper: process_type_a
     to: merged_stream
 
   process_b_pipeline:
     from: type_b_stream
     via:
       - type: mapValues
-        mapper:
-          code: process_type_b(value)
+        mapper: process_type_b
     to: merged_stream
 ```
 
@@ -1243,7 +1589,7 @@ pipelines:
 - **Chain operations thoughtfully**: Consider the performance implications of chaining multiple operations.
 - **Use stateless operations when possible**: Stateless operations are generally more efficient than stateful ones.
 - **Be careful with window sizes**: Large windows can consume significant memory.
-- **Handle errors gracefully**: Use error handling operations to prevent pipeline failures.
+- **Handle errors gracefully**: Handle errors in your Python code, so that one bad record does not stop the pipeline. See [Error Handling](../tutorials/intermediate/error-handling.md).
 - **Monitor performance**: Keep an eye on throughput and latency, especially for stateful operations.
 
 ## How KSML Operations Relate to Kafka Streams
@@ -1267,6 +1613,7 @@ The Kafka Streams method depends on whether the function of the step uses state 
 | mapValues | `KStream.mapValues()` / `KTable.transformValues()` | `KStream.processValues()` / `KTable.transformValues()` | Transform only the value |
 | selectKey | `KStream.selectKey()` | `KStream.process()` | Select new key from record content |
 | transformKey | `KStream.selectKey()` | `KStream.process()` | Transform key using custom function |
+| transformMetadata | `KStream.processValues()` | `KStream.processValues()` | Change headers or timestamp |
 | transformValue | `KStream.mapValues()` / `KTable.transformValues()` | `KStream.processValues()` / `KTable.transformValues()` | Transform value using custom function |
 
 With `topology.optimization: all`, a key operation with stores also gets a pass-through `KStream.selectKey()` step named `<step>-key`, so that Kafka Streams sees the key change. See [Repartition topics after a key change](#repartition-topics-after-a-key-change).
@@ -1275,6 +1622,7 @@ With `topology.optimization: all`, a key operation with stores also gets a pass-
 | KSML Operation | Kafka Streams Method | Purpose |
 |---|---|---|
 | convertKey | `KStream.selectKey()` | Convert key data format |
+| convertKeyValue | `KStream.map()` | Convert key and value data format |
 | convertValue | `KStream.mapValues()` | Convert value data format |
 
 #### Grouping & Partitioning Operations
@@ -1291,6 +1639,13 @@ With `topology.optimization: all`, a key operation with stores also gets a pass-
 | cogroup | `KGroupedStream.cogroup()` / `CogroupedKStream.cogroup()` | Combine grouped streams into one aggregation |
 | count | `KGroupedStream.count()` / `KGroupedTable.count()` | Count records per key |
 | reduce | `KGroupedStream.reduce()` / `KGroupedTable.reduce()` | Reduce to single value per key |
+| suppress | `KTable.suppress()` | Hold back table updates |
+
+#### Stream and Table Conversion Operations
+| KSML Operation | Kafka Streams Method | Purpose |
+|---|---|---|
+| toStream | `KTable.toStream()` | Turn a table into a stream |
+| toTable | `KStream.toTable()` | Turn a stream into a table |
 
 #### Join Operations
 | KSML Operation | Kafka Streams Method | Purpose |
@@ -1304,13 +1659,13 @@ With `topology.optimization: all`, a key operation with stores also gets a pass-
 | KSML Operation | Kafka Streams Method | Purpose |
 |---|---|---|
 | windowBySession | `KGroupedStream.windowedBy(SessionWindows)` | Session-based windowing |
-| windowByTime | `KGroupedStream.windowedBy(TimeWindows)` | Time-based windowing |
+| windowByTime | `KGroupedStream.windowedBy(TimeWindows)` / `KGroupedStream.windowedBy(SlidingWindows)` | Time-based windowing |
 
 #### Output Operations
 | KSML Operation | Kafka Streams Method | Purpose |
 |---|---|---|
 | forEach | `KStream.processValues()` | Side effects without output |
-| print | `KStream.processValues()` | Print to stdout/file |
+| print | `KStream.print()` | Print to stdout/file |
 | to | `KStream.to()` | Send to Kafka topic |
 | toTopicNameExtractor | `KStream.to(TopicNameExtractor)` | Dynamic topic routing |
 

@@ -1,0 +1,19 @@
+functions:
+  generate_click:
+    type: generator
+    globalCode: |
+      import random
+    code: |
+      user = random.choice(["alice", "bob", "charlie"])
+      page = random.choice(["home", "products", "cart"])
+    expression: '(user, {"page": page})'
+    resultType: (string, json)
+
+producers:
+  click_producer:
+    generator: generate_click
+    interval: 2s
+    to:
+      topic: page_clicks
+      keyType: string
+      valueType: json

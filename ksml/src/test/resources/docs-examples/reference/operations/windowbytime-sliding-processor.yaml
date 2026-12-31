@@ -1,0 +1,27 @@
+streams:
+  login_failures:
+    topic: login_failures
+    keyType: string
+    valueType: json
+
+pipelines:
+  failures_close_together:
+    from: login_failures
+    via:
+      - type: groupByKey
+      # Count the failures that are at most 30 seconds apart
+      - type: windowByTime
+        windowType: sliding
+        timeDifference: 30s
+        grace: 5s
+      - type: count
+      - type: toStream
+      - type: convertKey
+        into: json:windowed(string)
+      - type: peek
+        forEach:
+          code: log.info("FAILURES - user={}, window={}, count={}", key["key"], key["startTime"], value)
+    to:
+      topic: login_failure_counts
+      keyType: json:windowed(string)
+      valueType: long

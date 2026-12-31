@@ -1,0 +1,20 @@
+functions:
+  generate_reading:
+    type: generator
+    globalCode: |
+      import random
+    code: |
+      sensor = random.choice(["s1", "s2", "s3"])
+      key = {"building": "hq", "sensor": sensor}
+      value = {"temperature": round(random.uniform(18, 25), 1)}
+    expression: (key, value)
+    resultType: (json, json)
+
+producers:
+  reading_producer:
+    generator: generate_reading
+    interval: 3s
+    to:
+      topic: sensor_readings_json
+      keyType: json
+      valueType: json

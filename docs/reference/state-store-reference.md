@@ -19,6 +19,28 @@ State stores allow KSML applications to:
 
     A `table` is materialized in a KSML state store only when it has a `store` field. Without one, Kafka Streams materializes it only where an operation (such as a join) needs it, and `ksml-query` can not read the table. A `globalTable` is always materialized. See [Upgrading to 2.0.0](../migration-to-2.0.0.md#source-tables-are-only-materialized-when-they-have-a-store).
 
+### Tables without a store
+
+Whether there is a store before a [`filter`](operation-reference.md#filter) or
+[`filterNot`](operation-reference.md#filternot) on a table changes what it sends. Both send a tombstone, a record with
+a `null` value, for a record that they remove:
+
+- Without a store, the step can't look up the previous value of the key. It sends a tombstone for every record that it
+  removes, also for keys that were never in the result.
+- With a store, the step can look up the previous value. It sends a tombstone only when the previous value was in the
+  result, so only for keys that really leave the result.
+
+The store can be on the table that the step reads, or on a table before it. For example, in a pipeline with a source
+table, then `mapValues` without a store, then `filter`, a store on the source table is enough.
+
+A `store` on the `filter` or `filterNot` step itself also gives fewer tombstones, but only with caching, which is on by
+default for it: the cache does not send a tombstone for a key that is not in the filtered table. With `caching: false`
+on that store, it does not change what the step sends.
+
+Both ways give the same table, as in Kafka Streams. In both cases, Python code after `toStream` gets `None` for a
+tombstone, so it must accept `None`. Without a store this happens more often, and a `mapValues` or `toStream` on such
+a table also sends more records. See [Upgrading to 2.0.0](../migration-to-2.0.0.md#source-tables-are-only-materialized-when-they-have-a-store).
+
 ## State Store Types
 
 KSML supports three types of state stores, each optimized for specific use cases:
