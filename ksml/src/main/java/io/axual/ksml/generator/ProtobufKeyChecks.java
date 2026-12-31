@@ -60,7 +60,7 @@ import java.util.Map;
  * join or aggregation. A merge with such a stream is repartitioned as a whole there, so KSML writes all its keys.</p>
  */
 public final class ProtobufKeyChecks {
-    // After these steps, Kafka Streams repartitions the stream at the next join or aggregation
+    // After these steps, and after a toStream with a mapper, Kafka Streams repartitions the stream at the next join or aggregation
     private static final List<Class<? extends StreamOperation>> REPARTITION_LATER_OPERATIONS = List.of(
             TransformKeyOperation.class, TransformKeyValueOperation.class, TransformKeyValueToKeyValueListOperation.class,
             ConvertKeyOperation.class, ConvertKeyValueOperation.class, PunctuateOperation.class);
@@ -92,7 +92,8 @@ public final class ProtobufKeyChecks {
         if (result == null || origins.containsKey(result)) return;
         final var inputOrigins = origins.get(input);
         if (inputOrigins == null) return;
-        final var repartitionLater = REPARTITION_LATER_OPERATIONS.stream().anyMatch(type -> type.isInstance(operation));
+        final var repartitionLater = REPARTITION_LATER_OPERATIONS.stream().anyMatch(type -> type.isInstance(operation))
+                || (operation instanceof ToStreamOperation toStream && toStream.changesKey());
         final var repartitionNow = REPARTITION_NOW_OPERATIONS.stream().anyMatch(type -> type.isInstance(operation));
         // A join repartitions its input, and a table or a grouped stream is repartitioned when it is built
         final var staysPending = result instanceof KStreamWrapper && !(operation instanceof JoinOperation<?>);

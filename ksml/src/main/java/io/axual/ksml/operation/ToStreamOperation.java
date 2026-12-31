@@ -38,6 +38,11 @@ public class ToStreamOperation extends BaseOperation {
         this.mapper = mapper;
     }
 
+    /** Whether this step changes the key with a mapper. */
+    public boolean changesKey() {
+        return mapper != null;
+    }
+
     @Override
     public StreamWrapper apply(KTableWrapper input, TopologyBuildContext context) {
         final var k = input.keyType();

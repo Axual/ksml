@@ -404,10 +404,10 @@ key of each record.
 | `name`    | String | No       | The name of the operation                                    |
 
 The `mapper` is a [keyTransformer](function-reference.md#keytransformer) function. It needs a `resultType` and can be
-defined using:
+defined in two ways, which can both use `key` and `value`:
 
-- `expression`: A simple expression returning the new key (can use both `key` and `value`)
-- `code`: A Python code block returning the new key (can use both `key` and `value`)
+- A simple `expression` that returns the new key
+- A Python `code` block that returns the new key
 
 Without a `mapper`, the key stays the same.
 
