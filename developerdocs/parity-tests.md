@@ -306,6 +306,7 @@ Docker mode. Add a new case to this table.
 | C27b | `WindowParityTest` | session window aggregate, KSML store retention set to gap + grace (the Kafka Streams default) |
 | C27c | `WindowParityTest` | session window aggregate, KSML store with only name and type: retention of the session windows |
 | C27d | `WindowParityTest` | session window aggregate without a KSML store: Kafka Streams builds the store |
+| C27e | `WindowParityTest` | session window aggregate, the windowed key is mapped in toStream, also for the deletes of merged sessions |
 | C28 | `WindowParityTest` | Kafka Streams emitStrategy(onWindowClose) against the KSML workaround with suppress |
 | C29 | `WindowParityTest` | cogroup, then a tumbling window, then aggregate |
 | C30 | `StreamJoinParityTest` | stream-stream join and leftJoin: window edges, a late record, the left-only result comes when the window closes |

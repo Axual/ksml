@@ -388,13 +388,16 @@ Converts the value to a different data format.
 
 ## Table Conversion Operations
 
-Table conversion operations switch between a table, which holds the latest value per key, and a stream of records.
+A table holds the latest value per key. This operation turns it into a stream of records.
 
 ### `toStream`
 
-Converts a table into a stream, in which every update of the table is a record. Use it after an operation that returns
-a table, such as `count` or `aggregate`, when the next operation needs a stream. With a `mapper`, it also changes the
-key of each record.
+Converts a table into a stream of its updates. Use it after an operation that returns a table, such as `count` or
+`aggregate`, when the next operation needs a stream. With a `mapper`, it also changes the key of each record.
+
+When the store of the table is cached, which is the default for these operations, the stream may only get the latest
+update of each key. Set `caching: false` on the store to get every update. See
+[State Store Reference](state-store-reference.md).
 
 #### Parameters
 
@@ -428,6 +431,13 @@ After a windowed aggregation, the key of the table is a window key. The `mapper`
 
 Include the start of the window in the new key when you want to keep the results of different windows apart.
 
+The `value` is `None` when a row is deleted. This also happens with session windows: when a session grows, Kafka Streams
+first sends a delete for the old session. So check for `None` before you use `value` in the `mapper`. See
+[Tombstones and `None`](function-reference.md#tombstones-and-none).
+
+The `resultType` can not be a windowed type. To write the whole window key, use `toStream` without a `mapper`, followed
+by [`convertKey`](#convertkey) with `into: json:windowed(string)`.
+
 #### Example
 
 ```yaml
@@ -454,6 +464,8 @@ This example counts clicks per user and minute, and writes the counts with a pla
 - The processor counts the clicks of each user in windows of one minute
 - The `mapper` of `toStream` turns the window key into a string such as `alice@1767182400000`, so other applications can
   read the output topic without knowing about windows
+- The store of `count` is cached, so the counts come with a delay (30 seconds by default), and there can be fewer
+  records than clicks
 
 ## Grouping & Partitioning Operations
 

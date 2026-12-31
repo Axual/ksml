@@ -4550,7 +4550,7 @@
             "$ref" : "#/$defs/KeyTransformerDefinitionWithImplicitStoreType",
             "type" : "object"
           } ],
-          "description" : "*(optional)* A function that computes the output key for every record"
+          "description" : "*(optional)* A function that computes the output key for every record. It can not use state stores"
         },
         "name" : {
           "description" : "*(optional)* The name of the operation processor",

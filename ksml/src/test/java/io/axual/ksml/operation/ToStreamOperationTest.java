@@ -131,7 +131,7 @@ class ToStreamOperationTest extends OperationTestBase {
 
         assertThatThrownBy(() -> operation.apply(input, context))
                 .isInstanceOf(TopologyException.class)
-                .hasMessageContaining("The mapper of toStream can not use state stores, but it uses seen. "
+                .hasMessageContaining("The mapper of toStream step 'toStream' can not use state stores, but it uses seen. "
                         + "Use toStream without a mapper, followed by mapKey with the stores");
     }
 }
