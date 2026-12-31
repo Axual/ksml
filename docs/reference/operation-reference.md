@@ -411,6 +411,9 @@ defined in two ways, which can both use `key` and `value`:
 
 Without a `mapper`, the key stays the same.
 
+The `mapper` can not use state stores, as in Kafka Streams. When you need a store to make the new key, use `toStream`
+without a `mapper`, followed by [`mapKey`](#mapkey) with the stores.
+
 #### Windowed tables
 
 After a windowed aggregation, the key of the table is a window key. The `mapper` gets it as a struct with these fields:

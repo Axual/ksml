@@ -45,6 +45,12 @@ public class ToStreamOperation extends BaseOperation {
 
     @Override
     public StreamWrapper apply(KTableWrapper input, TopologyBuildContext context) {
+        // As in Kafka Streams, where the mapper of toStream has no access to stores
+        if (mapper != null && !mapper.storeNames().isEmpty()) {
+            throw topologyError("The mapper of toStream can not use state stores, but it uses " + String.join(", ", mapper.storeNames())
+                    + ". Use toStream without a mapper, followed by mapKey with the stores");
+        }
+
         final var k = input.keyType();
         final var v = input.valueType();
         // The mapper gets a windowed key as a struct. Without a mapper the key stays windowed.

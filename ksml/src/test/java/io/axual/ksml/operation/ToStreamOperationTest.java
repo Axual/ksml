@@ -24,6 +24,7 @@ import io.axual.ksml.data.object.DataString;
 import io.axual.ksml.data.type.StructType;
 import io.axual.ksml.data.type.WindowedType;
 import io.axual.ksml.definition.FunctionDefinition;
+import io.axual.ksml.exception.TopologyException;
 import io.axual.ksml.stream.KStreamWrapper;
 import io.axual.ksml.stream.KTableWrapper;
 import io.axual.ksml.type.UserType;
@@ -35,6 +36,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
+
+import static io.axual.ksml.operation.OperationTestSupport.genericFunction;
 import static io.axual.ksml.operation.OperationTestSupport.key;
 import static io.axual.ksml.operation.OperationTestSupport.keyValueMapper;
 import static io.axual.ksml.operation.OperationTestSupport.mockContext;
@@ -42,6 +46,7 @@ import static io.axual.ksml.operation.OperationTestSupport.operationConfig;
 import static io.axual.ksml.operation.OperationTestSupport.value;
 import static io.axual.ksml.operation.OperationTestSupport.windowedKey;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -113,5 +118,20 @@ class ToStreamOperationTest extends OperationTestBase {
                 .apply(new KTableWrapper(table, windowedKey(), value()), mockContext());
 
         assertThat(((KStreamWrapper) result).keyType().userType().dataType()).isInstanceOf(WindowedType.class);
+    }
+
+    @Test
+    @DisplayName("toStream rejects a mapper with state stores when the topology is built, and names the way out")
+    @SuppressWarnings("unchecked")
+    void applyWithStoresInMapperThrows() {
+        final var mapper = genericFunction(new UserType(DataString.DATATYPE), List.of("seen"));
+        final var operation = new ToStreamOperation(operationConfig("toStream"), mapper);
+        final var input = new KTableWrapper(mock(KTable.class), key(), value());
+        final var context = mockContext();
+
+        assertThatThrownBy(() -> operation.apply(input, context))
+                .isInstanceOf(TopologyException.class)
+                .hasMessageContaining("The mapper of toStream can not use state stores, but it uses seen. "
+                        + "Use toStream without a mapper, followed by mapKey with the stores");
     }
 }
