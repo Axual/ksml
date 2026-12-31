@@ -33,14 +33,14 @@ public class ToStreamOperation extends BaseOperation {
     private static final String MAPPER_NAME = "Mapper";
     private final FunctionDefinition mapper;
 
+    /** Whether the step has a mapper, so it changes the key (AXPD-13074). */
+    public boolean changesKey() {
+        return mapper != null;
+    }
+
     public ToStreamOperation(OperationConfig config, FunctionDefinition mapper) {
         super(config);
         this.mapper = mapper;
-    }
-
-    /** Whether this step changes the key with a mapper. */
-    public boolean changesKey() {
-        return mapper != null;
     }
 
     @Override
