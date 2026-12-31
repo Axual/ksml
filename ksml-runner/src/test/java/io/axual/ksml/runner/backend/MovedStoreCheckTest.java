@@ -46,7 +46,7 @@ class MovedStoreCheckTest {
     @Test
     @DisplayName("stops for a record with a value, and says that the step now runs in front of the topic")
     void stopsForRecordWithValue() {
-        final var kafka = new FakeKafka().record(CHANGELOG, 0, "k", null).record(CHANGELOG, 0, "k", "v");
+        final var kafka = new FakeKafka().withRecord(CHANGELOG, 0, "k", null).withRecord(CHANGELOG, 0, "k", "v");
 
         assertThat(check(kafka, List.of(CHANGELOG))).singleElement().asString()
                 .isEqualTo("- Store 'running_total' has records in the changelog topic 'acme-" + CHANGELOG + "', written by KSML 1.x before its step"
@@ -57,14 +57,14 @@ class MovedStoreCheckTest {
     @Test
     @DisplayName("passes for only tombstones, only markers, and a changelog that the listing doesn't have")
     void passesWithoutValues() {
-        assertThat(check(new FakeKafka().record(CHANGELOG, 0, "k", null).markers(CHANGELOG, 0, 2), List.of(CHANGELOG))).isEmpty();
-        assertThat(check(new FakeKafka().record(CHANGELOG, 0, "k", "v"), List.of())).isEmpty();
+        assertThat(check(new FakeKafka().withRecord(CHANGELOG, 0, "k", null).markers(CHANGELOG, 0, 2), List.of(CHANGELOG))).isEmpty();
+        assertThat(check(new FakeKafka().withRecord(CHANGELOG, 0, "k", "v"), List.of())).isEmpty();
     }
 
     @Test
     @DisplayName("stops on a transaction of KSML 1.x that is still open")
     void stopsForOpenTransaction() {
-        final var kafka = new FakeKafka().record(CHANGELOG, 0, "k", null).openTransaction(CHANGELOG, 0, 1);
+        final var kafka = new FakeKafka().withRecord(CHANGELOG, 0, "k", null).openTransaction(CHANGELOG, 0, 1);
 
         assertThat(check(kafka, List.of(CHANGELOG))).singleElement().asString()
                 .contains("'acme-" + CHANGELOG + "' of store 'running_total' has a transaction of KSML 1.x that is still open", "(10000 ms)");

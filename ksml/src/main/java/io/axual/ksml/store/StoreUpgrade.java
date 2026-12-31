@@ -200,8 +200,9 @@ public final class StoreUpgrade {
         // the only place that still has the 1.x state
         final var checksChangelogs = firstStart && !settings.allowUnusedKsml1State() && !topology.stores().isEmpty();
         final var topics = settings.topics();
+        final Collection<String> checkedTopics = checksChangelogs ? topics : List.of();
         final var result = firstStart
-                ? check(applicationDirectory, stores, pythonStores, sharedJoinStores, topology, settings, checksChangelogs ? topics : List.of())
+                ? check(applicationDirectory, stores, pythonStores, sharedJoinStores, topology, settings, checkedTopics)
                 : new Result(List.of(), Plan.nothing(applicationDirectory));
         if (result.problems().isEmpty()) warnUnusedTopics(applicationId, topology, topics);
         return result;

@@ -154,31 +154,14 @@ final class StartupChecks {
 
         // Step 1: the checks that can stop the start, C3 first
         final var problems = new StartupProblems();
-        // Whether a check on Kafka state found a problem: C1, C2 on the topics that 2.0 reads, and C3
-        var kafkaStateProblem = false;
-        if (!migrated) {
-            final GroupCheck.Result group;
-            try {
-                group = new GroupCheck(admin).check(applicationId, sessionTimeout(), () -> readMarker(stateTopic));
-            } catch (KafkaException e) {
-                throw new ExecutionException("KSML could not describe the consumer group '" + applicationId + "' to check that KSML 1.x stopped: "
-                        + e.getMessage() + ". KSML needs the right Describe on the group; the next start tries again.", e);
-            }
-            switch (group.outcome()) {
-                case EMPTY -> log.info("The consumer group {} has no members, so KSML 1.x doesn't run", applicationId);
-                case MIGRATED -> {
-                    migrated = true;
-                    writeMarker = false;
-                    log.info("Another instance wrote the marker of the migration to KSML 2.0 while the consumer group {} had members, so the checks of"
-                            + " KSML 1.x state in Kafka are skipped", applicationId);
-                }
-                case MEMBERS -> {
-                    kafkaStateProblem = true;
-                    problems.add(groupProblem(applicationId, group.waited()));
-                }
-            }
+        final var groupOutcome = migrated ? null : checkGroup(admin, stateTopic, problems);
+        if (groupOutcome == GroupCheck.Outcome.MIGRATED) {
+            migrated = true;
+            writeMarker = false;
         }
-        final var groupHasMembers = kafkaStateProblem;
+        final var groupHasMembers = groupOutcome == GroupCheck.Outcome.MEMBERS;
+        // Whether a check on Kafka state found a problem: C1, C2 on the topics that 2.0 reads, and C3
+        var kafkaStateProblem = groupHasMembers;
         final var placement = topology.migrationPlacement();
         final var movedStores = distinctStores(placement.movedStores());
         final var movedTopics = migrated ? List.<String>of() : placement.movedTopics().stream().sorted().toList();
@@ -241,6 +224,29 @@ final class StartupChecks {
             if (!stateTopicListed) stateTopic.prepare(false);
             writeMarker(stateTopic);
         }
+    }
+
+    /**
+     * C3: waits until KSML 1.x stopped, that is until the consumer group is empty, or until another instance wrote the
+     * marker. Adds the problem when the group still has members.
+     *
+     * @return what C3 found
+     */
+    private GroupCheck.Outcome checkGroup(StartupAdmin admin, KafkaStateTopic stateTopic, StartupProblems problems) {
+        final GroupCheck.Result group;
+        try {
+            group = new GroupCheck(admin).check(applicationId, sessionTimeout(), () -> readMarker(stateTopic));
+        } catch (KafkaException e) {
+            throw new ExecutionException("KSML could not describe the consumer group '" + applicationId + "' to check that KSML 1.x stopped: "
+                    + e.getMessage() + ". KSML needs the right Describe on the group; the next start tries again.", e);
+        }
+        switch (group.outcome()) {
+            case EMPTY -> log.info("The consumer group {} has no members, so KSML 1.x doesn't run", applicationId);
+            case MIGRATED -> log.info("Another instance wrote the marker of the migration to KSML 2.0 while the consumer group {} had members, so the checks of"
+                    + " KSML 1.x state in Kafka are skipped", applicationId);
+            case MEMBERS -> problems.add(groupProblem(applicationId, group.waited()));
+        }
+        return group.outcome();
     }
 
     /**

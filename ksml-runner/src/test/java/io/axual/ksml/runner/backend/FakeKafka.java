@@ -132,7 +132,7 @@ final class FakeKafka {
     }
 
     /** Adds a record at the end of the partition, and adds the topic with one partition when it is missing. */
-    FakeKafka record(String topic, int partition, String key, String value) {
+    FakeKafka withRecord(String topic, int partition, String key, String value) {
         addRecord(topic, partition, bytes(key), bytes(value));
         return this;
     }
@@ -424,7 +424,8 @@ final class FakeKafka {
     private static List<MemberDescription> memberDescriptions(int count) {
         final var result = new ArrayList<MemberDescription>();
         for (var i = 0; i < count; i++) {
-            result.add(new MemberDescription("member-" + i, Optional.of("ksml-" + i), "client-" + i, "host-" + i, new MemberAssignment(Set.of())));
+            result.add(new MemberDescription("member-" + i, Optional.of("ksml-" + i), Optional.empty(), "client-" + i, "host-" + i,
+                    new MemberAssignment(Set.of()), Optional.empty(), Optional.empty(), Optional.empty()));
         }
         return result;
     }

@@ -41,12 +41,12 @@ final class StartupDeadline {
             + "ksmlRunnerConfig.startupChecksTimeoutSeconds and startupProbe.failureThreshold), and start again.";
 
     private final long endNanos;
-    private final Duration limit;
+    private final Duration totalTime;
     private final boolean fromJvmStart;
 
     private StartupDeadline(long endNanos, Duration limit, boolean fromJvmStart) {
         this.endNanos = endNanos;
-        this.limit = limit;
+        this.totalTime = limit;
         this.fromJvmStart = fromJvmStart;
     }
 
@@ -92,7 +92,7 @@ final class StartupDeadline {
     /** For messages: how the deadline is counted. */
     String describe() {
         return fromJvmStart
-                ? "the " + limit.toSeconds() + " seconds after the start of KSML that all startup checks share (" + SETTING + ")"
-                : "the " + limit.toMillis() + " ms that all startup checks share";
+                ? "the " + totalTime.toSeconds() + " seconds after the start of KSML that all startup checks share (" + SETTING + ")"
+                : "the " + totalTime.toMillis() + " ms that all startup checks share";
     }
 }

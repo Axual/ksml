@@ -58,6 +58,7 @@ import org.apache.kafka.clients.admin.RecordsToDelete;
 import org.apache.kafka.clients.admin.RemoveMembersFromConsumerGroupOptions;
 import org.apache.kafka.clients.admin.RemoveMembersFromConsumerGroupResult;
 import org.apache.kafka.clients.admin.StreamsGroupDescription;
+import org.apache.kafka.clients.admin.StreamsGroupTopologyDescriptionStatus;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.admin.TopicListing;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -277,7 +278,8 @@ class ResolvingAdminTest {
     @DisplayName("describeStreamsGroups resolves the group ids and unresolves the result")
     void describeStreamsGroupsResolves() {
         withAdmin((admin, delegate) -> {
-            final var description = new StreamsGroupDescription(RESOLVED_GROUP, 1, 1, 1, List.of(), List.of(), GroupState.EMPTY, Node.noNode(), Set.of());
+            final var description = new StreamsGroupDescription(RESOLVED_GROUP, 1, 1, 1, List.of(), List.of(), GroupState.EMPTY, Node.noNode(), Set.of(),
+                    Optional.empty(), StreamsGroupTopologyDescriptionStatus.NOT_REQUESTED, Optional.empty());
             when(delegate.describeStreamsGroups(any(), any())).thenReturn(new DescribeStreamsGroupsResult(Map.of(RESOLVED_GROUP, KafkaFuture.completedFuture(description))));
 
             final var result = admin.describeStreamsGroups(List.of(UNRESOLVED_GROUP), new DescribeStreamsGroupsOptions());

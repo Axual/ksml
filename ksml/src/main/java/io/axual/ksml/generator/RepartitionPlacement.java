@@ -227,9 +227,9 @@ public final class RepartitionPlacement {
         if (!state.stream()) {
             // A table becomes a stream again with toStream; with a mapper, toStream changes the key
             if (step instanceof ToStreamOperation toStream) {
-                final var steps = new ArrayList<StreamOperation>();
-                if (toStream.changesKey()) steps.add(step);
-                return new State(true, steps, toStream.changesKey(), state.pipeline());
+                final var keySteps = new ArrayList<StreamOperation>();
+                if (toStream.changesKey()) keySteps.add(step);
+                return new State(true, keySteps, toStream.changesKey(), state.pipeline());
             }
             return state;
         }
@@ -244,10 +244,10 @@ public final class RepartitionPlacement {
                 return new State(stillStream, new ArrayList<>(), false, state.pipeline());
             }
             default -> {
-                final var steps = new ArrayList<>(state.steps());
-                steps.add(step);
+                final var stateSteps = new ArrayList<>(state.steps());
+                stateSteps.add(step);
                 final var keyChange = shape == Shape.KEY || shapeOf(step, Version.V1) == Shape.HIDDEN_KEY || shapeOf(step, Version.V1) == Shape.KEY;
-                return new State(true, steps, state.repartitionNeeded() || keyChange, state.pipeline());
+                return new State(true, stateSteps, state.repartitionNeeded() || keyChange, state.pipeline());
             }
         }
     }
@@ -302,17 +302,18 @@ public final class RepartitionPlacement {
 
     // Finds the joins of a stream with a stream that a pipeline saved with as:
     private void collectJoins(PipelineDefinition pipeline) {
-        final var steps = new ArrayList<>(pipeline.chain());
-        if (pipeline.sink() != null) steps.add(pipeline.sink());
-        for (final var step : steps) {
+        final var operations = new ArrayList<>(pipeline.chain());
+        if (pipeline.sink() != null) operations.add(pipeline.sink());
+        for (final var step : operations) {
             if (step instanceof BranchOperation branch) {
                 branch.branches().forEach(definition -> collectJoins(definition.pipeline()));
             }
-            final String other;
-            if (step instanceof JoinWithStreamOperation join) other = join.joinInput().name();
-            else if (step instanceof LeftJoinWithStreamOperation join) other = join.joinInput().name();
-            else if (step instanceof OuterJoinWithStreamOperation join) other = join.joinInput().name();
-            else other = null;
+            final String other = switch (step) {
+                case JoinWithStreamOperation join -> join.joinInput().name();
+                case LeftJoinWithStreamOperation join -> join.joinInput().name();
+                case OuterJoinWithStreamOperation join -> join.joinInput().name();
+                default -> null;
+            };
             if (other != null) {
                 joinsByStream.computeIfAbsent(other, _ -> new ArrayList<>()).add((BaseOperation) step);
             }

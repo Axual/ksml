@@ -271,7 +271,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("stops on a marker written by hand with a typo, and doesn't overwrite it")
     void stopsOnUnreadableMarker() {
-        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, "{version: 1}");
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, "{version: 1}");
 
         assertThatThrownBy(() -> start(COPY, kafka, new ArrayList<>()))
                 .isInstanceOf(ExecutionException.class)
@@ -311,7 +311,7 @@ class KafkaStreamsRunnerMigrationTest {
     void startsWhenMarkerIsWrittenWhileWaiting() throws Exception {
         final var kafka = new FakeKafka();
         kafka.members(() -> {
-            kafka.record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
+            kafka.withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
             return 1;
         });
         final var topologies = new ArrayList<Topology>();
@@ -328,7 +328,7 @@ class KafkaStreamsRunnerMigrationTest {
         // Reads of the state topic: the read in C3 and the read before the stop. The topic isn't listed at the start,
         // so there is no first read
         final var kafka = new FakeKafka().members(1);
-        kafka.onDescribe(STATE_TOPIC, 2, () -> kafka.record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER));
+        kafka.onDescribe(STATE_TOPIC, 2, () -> kafka.withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER));
 
         assertThatThrownBy(() -> start(COPY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
                 .isInstanceOf(ExecutionException.class)
@@ -340,7 +340,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("skips C3 when the marker exists, also while the group has members, as in a rolling upgrade of 2.0")
     void skipsGroupCheckWithMarker() throws Exception {
-        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER).members(3);
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER).members(3);
         final var topologies = new ArrayList<Topology>();
 
         start(COPY, kafka, topologies, Map.of(), NO_WAIT);
@@ -374,7 +374,7 @@ class KafkaStreamsRunnerMigrationTest {
     @DisplayName("C2 stops for records that KSML 1.x left in a topic that no step reads")
     void stopsForLagInUnusedTopic() {
         final var kafka = new FakeKafka()
-                .record(UNUSED_TOPIC, 0, "k", "a").record(UNUSED_TOPIC, 0, "k", "b")
+                .withRecord(UNUSED_TOPIC, 0, "k", "a").withRecord(UNUSED_TOPIC, 0, "k", "b")
                 .committed(UNUSED_TOPIC, 0, 1);
         final var topologies = new ArrayList<Topology>();
 
@@ -388,8 +388,8 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("C2 doesn't read a topic that no step reads when the marker exists, as in a rolling upgrade of 2.x")
     void skipsUnusedTopicWithMarker() throws Exception {
-        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
-                .record(UNUSED_TOPIC, 0, "k", "a").record(UNUSED_TOPIC, 0, "k", "b")
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
+                .withRecord(UNUSED_TOPIC, 0, "k", "a").withRecord(UNUSED_TOPIC, 0, "k", "b")
                 .committed(UNUSED_TOPIC, 0, 1);
         final var topologies = new ArrayList<Topology>();
 
@@ -402,7 +402,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("C2 passes for a topic that no step reads when KSML 1.x read all its records, and writes the marker")
     void passesForUnusedTopicWithoutLag() throws Exception {
-        final var kafka = new FakeKafka().record(UNUSED_TOPIC, 0, "k", "a").committed(UNUSED_TOPIC, 0, 1);
+        final var kafka = new FakeKafka().withRecord(UNUSED_TOPIC, 0, "k", "a").committed(UNUSED_TOPIC, 0, 1);
         final var topologies = new ArrayList<Topology>();
 
         start(GROUP_BY, kafka, topologies);
@@ -414,7 +414,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("C2 stops when the group has no committed offsets at all and a topic that no step reads has records")
     void stopsWithoutAnyOffsets() {
-        final var kafka = new FakeKafka().record(UNUSED_TOPIC, 0, "k", "a");
+        final var kafka = new FakeKafka().withRecord(UNUSED_TOPIC, 0, "k", "a");
 
         assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>()))
                 .isInstanceOf(ExecutionException.class)
@@ -424,7 +424,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("when C3 stops, C2 doesn't read the topics but names the topics to drain before KSML 1.x stops")
     void namesTopicsToDrainWhenGroupHasMembers() {
-        final var kafka = new FakeKafka().members(1).record(UNUSED_TOPIC, 0, "k", "a").committed(UNUSED_TOPIC, 0, 0);
+        final var kafka = new FakeKafka().members(1).withRecord(UNUSED_TOPIC, 0, "k", "a").committed(UNUSED_TOPIC, 0, 0);
 
         assertThatThrownBy(() -> start(GROUP_BY, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
                 .isInstanceOf(ExecutionException.class)
@@ -459,7 +459,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("C1 stops for records with a value in the changelog of a store whose step moved, and names the step and the topic")
     void stopsForChangelogOfMovedStore() {
-        final var kafka = new FakeKafka().record(MOVED_CHANGELOG, 0, "k", null).record(MOVED_CHANGELOG, 0, "k", "v");
+        final var kafka = new FakeKafka().withRecord(MOVED_CHANGELOG, 0, "k", null).withRecord(MOVED_CHANGELOG, 0, "k", "v");
 
         assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>()))
                 .isInstanceOf(ExecutionException.class)
@@ -472,7 +472,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("C1 passes for a changelog of a moved store with only tombstones")
     void passesForTombstonesInChangelogOfMovedStore() throws Exception {
-        final var kafka = new FakeKafka().topic(MOVED_CHANGELOG, 2).record(MOVED_CHANGELOG, 0, "k", null).record(MOVED_CHANGELOG, 1, "j", null);
+        final var kafka = new FakeKafka().topic(MOVED_CHANGELOG, 2).withRecord(MOVED_CHANGELOG, 0, "k", null).withRecord(MOVED_CHANGELOG, 1, "j", null);
         final var topologies = new ArrayList<Topology>();
 
         start(MOVED, kafka, topologies);
@@ -484,8 +484,8 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("C1 skips the changelog of a moved store when the marker exists")
     void skipsChangelogOfMovedStoreWithMarker() throws Exception {
-        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
-                .record(MOVED_CHANGELOG, 0, "k", "v");
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER)
+                .withRecord(MOVED_CHANGELOG, 0, "k", "v");
         final var topologies = new ArrayList<Topology>();
 
         start(MOVED, kafka, topologies);
@@ -500,8 +500,8 @@ class KafkaStreamsRunnerMigrationTest {
         Files.createDirectories(store);
         Files.writeString(store.resolve("000010.sst"), "data");
         final var kafka = new FakeKafka().members(1)
-                .record(MOVED_CHANGELOG, 0, "k", "v")
-                .record(MOVED_TOPIC, 0, "k", "a").record(MOVED_TOPIC, 0, "k", "b").committed(MOVED_TOPIC, 0, 1);
+                .withRecord(MOVED_CHANGELOG, 0, "k", "v")
+                .withRecord(MOVED_TOPIC, 0, "k", "a").withRecord(MOVED_TOPIC, 0, "k", "b").committed(MOVED_TOPIC, 0, 1);
         final var topologies = new ArrayList<Topology>();
 
         // logging set, so the check of 1.x state that no step uses, which still runs, accepts the local files
@@ -523,7 +523,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("skipMigrationChecks doesn't write the marker again when it exists")
     void skipMigrationChecksWithMarker() throws Exception {
-        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
         final var topologies = new ArrayList<Topology>();
 
         start(COPY, kafka, topologies, Map.of(), NO_WAIT, true);
@@ -539,7 +539,7 @@ class KafkaStreamsRunnerMigrationTest {
         final var store = stateDirectory.resolve(APPLICATION_ID).resolve("0_0").resolve("rocksdb").resolve("s1");
         Files.createDirectories(store);
         Files.writeString(store.resolve("000010.sst"), "data");
-        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").record(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
+        final var kafka = new FakeKafka().policy(STATE_TOPIC, "compact").withRecord(STATE_TOPIC, 0, StateRecords.MARKER_KEY, MARKER);
 
         assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>()))
                 .isInstanceOf(ExecutionException.class)
@@ -556,7 +556,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("C2 stops for records that KSML 1.x left in a repartition topic whose steps moved")
     void stopsForLagInRepartitionTopicWithMovedSteps() {
-        final var kafka = new FakeKafka().record(MOVED_TOPIC, 0, "k", "a").record(MOVED_TOPIC, 0, "k", "b").committed(MOVED_TOPIC, 0, 1);
+        final var kafka = new FakeKafka().withRecord(MOVED_TOPIC, 0, "k", "a").withRecord(MOVED_TOPIC, 0, "k", "b").committed(MOVED_TOPIC, 0, 1);
 
         assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>()))
                 .isInstanceOf(ExecutionException.class)
@@ -568,7 +568,7 @@ class KafkaStreamsRunnerMigrationTest {
     @Test
     @DisplayName("when C3 stops, C1 doesn't read the changelog, and the topics to drain include the repartition topic with moved steps")
     void namesRepartitionTopicWithMovedStepsWhenGroupHasMembers() {
-        final var kafka = new FakeKafka().members(1).record(MOVED_CHANGELOG, 0, "k", "v");
+        final var kafka = new FakeKafka().members(1).withRecord(MOVED_CHANGELOG, 0, "k", "v");
 
         assertThatThrownBy(() -> start(MOVED, kafka, new ArrayList<>(), Map.of(), NO_WAIT))
                 .isInstanceOf(ExecutionException.class)

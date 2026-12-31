@@ -70,7 +70,7 @@ final class StartupAdmin implements AutoCloseable {
             final var description = get(admin().describeTopics(List.of(topic)).allTopicNames()).get(topic);
             if (description == null) return List.of();
             return description.partitions().stream().map(info -> new TopicPartition(topic, info.partition())).toList();
-        } catch (UnknownTopicOrPartitionException e) {
+        } catch (UnknownTopicOrPartitionException _) {
             return List.of();
         }
     }

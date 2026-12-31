@@ -56,7 +56,7 @@ class GroupCheckTest {
         return new GroupCheck(new StartupAdmin(() -> admin, StartupDeadline.in(deadline)), Duration.ofMillis(50), Duration.ofMillis(100),
                 Duration.ZERO, time -> {
             sleeps.add(time);
-            Thread.sleep(time.toMillis());
+            GroupCheck.Sleeper.THREAD.sleep(time);
         });
     }
 
@@ -111,7 +111,7 @@ class GroupCheckTest {
     void waitsNoLongerThanDeadline() {
         final var kafka = new FakeKafka().members(1);
         final var check = new GroupCheck(new StartupAdmin(kafka::admin, StartupDeadline.in(Duration.ofMillis(1300))), Duration.ofMillis(50),
-                Duration.ofMillis(100), Duration.ofSeconds(1), time -> Thread.sleep(time.toMillis()));
+                Duration.ofMillis(100), Duration.ofSeconds(1), GroupCheck.Sleeper.THREAD);
         final var started = System.nanoTime();
 
         final var result = check.check(GROUP, Duration.ofSeconds(45), () -> false);
@@ -125,7 +125,7 @@ class GroupCheckTest {
     void checksOnceWithoutTimeLeft() {
         final var kafka = new FakeKafka().members(1);
         final var check = new GroupCheck(new StartupAdmin(kafka::admin, StartupDeadline.in(Duration.ofSeconds(2))), Duration.ofMillis(50),
-                Duration.ofMillis(100), Duration.ofSeconds(5), time -> sleeps.add(time));
+                Duration.ofMillis(100), Duration.ofSeconds(5), sleeps::add);
 
         final var result = check.check(GROUP, SESSION_TIMEOUT, () -> false);
 
@@ -210,7 +210,8 @@ class GroupCheckTest {
         denied.completeExceptionally(new GroupAuthorizationException("Not authorized to access group: " + GROUP));
         when(admin.describeStreamsGroups(anyCollection())).thenReturn(new DescribeStreamsGroupsResult(Map.of(GROUP, denied)));
 
-        assertThatThrownBy(() -> groupCheck(admin, Duration.ofSeconds(30)).check(GROUP, SESSION_TIMEOUT, () -> false))
+        final var check = groupCheck(admin, Duration.ofSeconds(30));
+        assertThatThrownBy(() -> check.check(GROUP, SESSION_TIMEOUT, () -> false))
                 .isInstanceOf(KafkaException.class)
                 .hasMessageContaining("Not authorized");
     }
@@ -223,7 +224,8 @@ class GroupCheckTest {
         denied.completeExceptionally(new GroupAuthorizationException("Not authorized to access group: " + GROUP));
         when(admin.describeConsumerGroups(anyCollection())).thenReturn(new DescribeConsumerGroupsResult(Map.of(GROUP, denied)));
 
-        assertThatThrownBy(() -> groupCheck(admin, Duration.ofSeconds(30)).check(GROUP, SESSION_TIMEOUT, () -> false))
+        final var check = groupCheck(admin, Duration.ofSeconds(30));
+        assertThatThrownBy(() -> check.check(GROUP, SESSION_TIMEOUT, () -> false))
                 .isInstanceOf(KafkaException.class)
                 .hasMessageContaining("Not authorized");
         verify(admin, never()).describeStreamsGroups(anyCollection());

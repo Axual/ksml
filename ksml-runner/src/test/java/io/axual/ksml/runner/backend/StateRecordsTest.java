@@ -53,7 +53,7 @@ class StateRecordsTest {
         assertThat(new String(written, StandardCharsets.UTF_8)).isEqualTo("{\"version\":1,\"ksml\":\"2.0.0\",\"time\":\"2026-12-18T10:00:00Z\"}");
 
         assertThat(StateRecords.of(Map.of(StateRecords.MARKER_KEY, written), TOPIC).migrated()).isTrue();
-        assertThat(StateRecords.of(Map.of(StateRecords.MARKER_KEY, bytes(StateRecords.markerExample())), TOPIC).migrated()).isTrue();
+        assertThat(StateRecords.of(Map.of(StateRecords.MARKER_KEY, bytes(StateRecords.MARKER_EXAMPLE)), TOPIC).migrated()).isTrue();
     }
 
     @Test
@@ -72,7 +72,7 @@ class StateRecordsTest {
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("KSML can't read the record 'migration/2.0-repartition' in topic 'acme-app-ksml-state'")
                 .hasMessageContaining("KSML doesn't overwrite the record")
-                .hasMessageContaining(StateRecords.markerExample());
+                .hasMessageContaining(StateRecords.MARKER_EXAMPLE);
     }
 
     @Test

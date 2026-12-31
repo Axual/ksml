@@ -66,24 +66,27 @@ final class GroupCheck {
     /** Sleeps between the checks; tests replace it. */
     @FunctionalInterface
     interface Sleeper {
+        /** Sleeps on the thread, as the check does outside tests. */
+        Sleeper THREAD = time -> Thread.sleep(time.toMillis());
+
         void sleep(Duration time) throws InterruptedException;
     }
 
     private final StartupAdmin admin;
-    private final Duration interval;
+    private final Duration checkInterval;
     private final Duration extraWait;
-    private final Duration reserve;
+    private final Duration timeReserve;
     private final Sleeper sleeper;
 
     GroupCheck(StartupAdmin admin) {
-        this(admin, INTERVAL, EXTRA_WAIT, RESERVE, time -> Thread.sleep(time.toMillis()));
+        this(admin, INTERVAL, EXTRA_WAIT, RESERVE, Sleeper.THREAD);
     }
 
     GroupCheck(StartupAdmin admin, Duration interval, Duration extraWait, Duration reserve, Sleeper sleeper) {
         this.admin = admin;
-        this.interval = interval;
+        this.checkInterval = interval;
         this.extraWait = extraWait;
-        this.reserve = reserve;
+        this.timeReserve = reserve;
         this.sleeper = sleeper;
     }
 
@@ -98,7 +101,7 @@ final class GroupCheck {
      */
     Result check(String group, Duration sessionTimeout, BooleanSupplier markerWritten) {
         final var started = System.nanoTime();
-        final var left = admin.deadline().remaining().minus(reserve);
+        final var left = admin.deadline().remaining().minus(timeReserve);
         final var wait = left.isNegative() ? Duration.ZERO : min(left, sessionTimeout.plus(extraWait));
         final var end = started + wait.toNanos();
         while (true) {
@@ -110,7 +113,7 @@ final class GroupCheck {
             if (waitLeft <= 0) return new Result(Outcome.MEMBERS, members, waited);
             log.info("The consumer group {} still has {} {}, waiting until it is empty", group, members, members == 1 ? "member" : "members");
             try {
-                sleeper.sleep(Duration.ofNanos(Math.min(waitLeft, interval.toNanos())));
+                sleeper.sleep(Duration.ofNanos(Math.min(waitLeft, checkInterval.toNanos())));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new org.apache.kafka.common.errors.InterruptException(e);
@@ -133,7 +136,7 @@ final class GroupCheck {
         try {
             final var description = admin.get(admin.admin().describeStreamsGroups(List.of(group)).all()).get(group);
             return description != null ? description.members().size() : 0;
-        } catch (GroupIdNotFoundException | UnsupportedVersionException e) {
+        } catch (GroupIdNotFoundException | UnsupportedVersionException _) {
             // The group doesn't exist, or the broker has no streams groups, so no streams group has members
             return 0;
         }

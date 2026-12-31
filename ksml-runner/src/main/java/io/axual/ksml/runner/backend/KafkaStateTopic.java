@@ -119,7 +119,7 @@ final class KafkaStateTopic implements AutoCloseable {
             admin.get(admin.admin().createTopics(List.of(newTopic)).all());
             log.info("Created the topic {}, where KSML keeps its own records, such as the marker of the migration to KSML 2.0", fullName);
             return true;
-        } catch (TopicExistsException e) {
+        } catch (TopicExistsException _) {
             return false;
         } catch (KafkaException e) {
             throw new ExecutionException("KSML could not create the topic '" + fullName + "', where it keeps the marker of the migration"

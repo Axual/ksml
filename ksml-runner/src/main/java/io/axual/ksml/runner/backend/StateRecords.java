@@ -47,6 +47,8 @@ final class StateRecords {
     static final int SUPPORTED_LEVEL = 1;
     /** The format version of the values that this release writes and reads. */
     static final int FORMAT_VERSION = 1;
+    /** A valid value of the marker, as the guide gives it for a marker written by hand. */
+    static final String MARKER_EXAMPLE = "{\"version\": 1, \"ksml\": \"2.0.0\", \"time\": \"2026-12-18T10:00:00Z\"}";
     private static final String VERSION = "version";
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -93,7 +95,7 @@ final class StateRecords {
         final JsonNode value;
         try {
             value = MAPPER.readTree(new String(bytes, StandardCharsets.UTF_8));
-        } catch (JacksonException e) {
+        } catch (JacksonException _) {
             throw unreadable(key, topic, "it is not valid JSON");
         }
         if (!(value instanceof ObjectNode)) throw unreadable(key, topic, "it is not a JSON object");
@@ -108,7 +110,7 @@ final class StateRecords {
     }
 
     private static ExecutionException unreadable(String key, String topic, String reason) {
-        final var example = MARKER_KEY.equals(key) ? " A valid value is for example: " + markerExample() + "." : "";
+        final var example = MARKER_KEY.equals(key) ? " A valid value is for example: " + MARKER_EXAMPLE + "." : "";
         return new ExecutionException("KSML can't read the record '" + key + "' in topic '" + topic + "': " + reason + "."
                 + " KSML doesn't overwrite the record. Write it again with a valid value, see the guide 'Upgrading to 2.0.0'." + example);
     }
@@ -128,8 +130,4 @@ final class StateRecords {
         return MAPPER.writeValueAsString(value).getBytes(StandardCharsets.UTF_8);
     }
 
-    /** A valid value of the marker, as the guide gives it for a marker written by hand. */
-    static String markerExample() {
-        return "{\"version\": 1, \"ksml\": \"2.0.0\", \"time\": \"2026-12-18T10:00:00Z\"}";
-    }
 }

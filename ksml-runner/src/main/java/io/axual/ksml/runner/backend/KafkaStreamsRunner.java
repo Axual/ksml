@@ -347,6 +347,11 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
         return new ExecutionException("Could not list the topics of the cluster: " + message, cause);
     }
 
+    // The client id of the clients of the startup checks
+    private static String checkClientId(StreamsConfig streamsConfig) {
+        return streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
+    }
+
     /**
      * Creates the admin client of the startup checks, with the client supplier and the admin configuration that
      * Kafka Streams uses, so it has the same security settings and topic pattern.
@@ -355,7 +360,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @return the admin client
      */
     static Admin createAdmin(StreamsConfig streamsConfig) {
-        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
+        final var clientId = checkClientId(streamsConfig);
         return streamsConfig.getKafkaClientSupplier().getAdmin(streamsConfig.getAdminConfigs(clientId));
     }
 
@@ -367,7 +372,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @return the consumer
      */
     static Consumer<byte[], byte[]> createConsumer(StreamsConfig streamsConfig) {
-        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
+        final var clientId = checkClientId(streamsConfig);
         final var configs = streamsConfig.getRestoreConsumerConfigs(clientId);
         configs.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, IsolationLevel.READ_COMMITTED.toString());
         configs.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, false);
@@ -382,7 +387,7 @@ public class KafkaStreamsRunner implements Runner, AutoCloseable {
      * @return the producer
      */
     static Producer<byte[], byte[]> createProducer(StreamsConfig streamsConfig) {
-        final var clientId = streamsConfig.getString(StreamsConfig.APPLICATION_ID_CONFIG) + "-ksml-upgrade-check";
+        final var clientId = checkClientId(streamsConfig);
         final var configs = checkProducerConfigs(streamsConfig, clientId);
         configs.put(ProducerConfig.ACKS_CONFIG, "all");
         return streamsConfig.getKafkaClientSupplier().getProducer(configs);

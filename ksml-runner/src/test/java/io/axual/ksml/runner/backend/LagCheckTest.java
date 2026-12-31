@@ -105,7 +105,7 @@ class LagCheckTest {
     @DisplayName("stops for records after the committed offset, with the full topic name and the partitions with lag")
     void stopsForLag() {
         final var kafka = new FakeKafka().topic(UNUSED, 2)
-                .record(UNUSED, 0, "k", "a").record(UNUSED, 1, "k", "b").record(UNUSED, 1, "k", "c").record(UNUSED, 1, "k", "d");
+                .withRecord(UNUSED, 0, "k", "a").withRecord(UNUSED, 1, "k", "b").withRecord(UNUSED, 1, "k", "c").withRecord(UNUSED, 1, "k", "d");
 
         assertThat(check(kafka, offsets(1, 1))).singleElement().asString()
                 .startsWith("- Repartition topic 'acme-" + UNUSED + "' has a lag of 2 (partition 1), and no step reads it anymore.")
@@ -116,7 +116,7 @@ class LagCheckTest {
     @DisplayName("starts at the first offset when Kafka removed records after the committed offset, and warns about them")
     void startsAtTheFirstOffsetAfterRetention() {
         final var kafka = new FakeKafka().topic(UNUSED, 2);
-        for (var i = 0; i < 10; i++) kafka.record(UNUSED, 1, "k", "v" + i);
+        for (var i = 0; i < 10; i++) kafka.withRecord(UNUSED, 1, "k", "v" + i);
         kafka.deleteBefore(UNUSED, 1, 8);
 
         assertThat(check(kafka, offsets(0, 2))).singleElement().asString()
@@ -128,7 +128,7 @@ class LagCheckTest {
     @DisplayName("passes when Kafka removed all records after the committed offset")
     void passesWhenRetentionRemovedAllRecords() {
         final var kafka = new FakeKafka().topic(UNUSED, 2);
-        for (var i = 0; i < 5; i++) kafka.record(UNUSED, 1, "k", "v" + i);
+        for (var i = 0; i < 5; i++) kafka.withRecord(UNUSED, 1, "k", "v" + i);
         kafka.deleteBefore(UNUSED, 1, 5);
 
         assertThat(check(kafka, offsets(0, 2))).isEmpty();
@@ -138,7 +138,7 @@ class LagCheckTest {
     @Test
     @DisplayName("passes when the lag is only transaction markers and aborted records")
     void passesForMarkersOnly() {
-        final var kafka = new FakeKafka().topic(UNUSED, 2).record(UNUSED, 0, "k", "a").markers(UNUSED, 0, 3);
+        final var kafka = new FakeKafka().topic(UNUSED, 2).withRecord(UNUSED, 0, "k", "a").markers(UNUSED, 0, 3);
 
         assertThat(check(kafka, offsets(1, 0))).isEmpty();
     }
@@ -146,14 +146,14 @@ class LagCheckTest {
     @Test
     @DisplayName("passes without lag, and for a topic that is gone")
     void passesWithoutLag() {
-        assertThat(check(new FakeKafka().topic(UNUSED, 2).record(UNUSED, 0, "k", "a"), offsets(1, 0))).isEmpty();
+        assertThat(check(new FakeKafka().topic(UNUSED, 2).withRecord(UNUSED, 0, "k", "a"), offsets(1, 0))).isEmpty();
         assertThat(check(new FakeKafka(), offsets(1, 0))).isEmpty();
     }
 
     @Test
     @DisplayName("stops when the group has no committed offsets at all and the topic has records")
     void stopsWithoutAnyOffsets() {
-        final var kafka = new FakeKafka().topic(UNUSED, 2).record(UNUSED, 1, "k", "a");
+        final var kafka = new FakeKafka().topic(UNUSED, 2).withRecord(UNUSED, 1, "k", "a");
 
         assertThat(check(kafka, Map.of())).singleElement().asString()
                 .contains("'acme-" + UNUSED + "' has records", "has no committed offsets at all", "7 days", "or reset the application");
@@ -170,7 +170,7 @@ class LagCheckTest {
     @Test
     @DisplayName("warns for a partition without a committed offset when the group has offsets on other topics")
     void warnsForMissingOffset() {
-        final var kafka = new FakeKafka().topic(UNUSED, 2).record(UNUSED, 0, "k", "a").record(UNUSED, 1, "k", "b");
+        final var kafka = new FakeKafka().topic(UNUSED, 2).withRecord(UNUSED, 0, "k", "a").withRecord(UNUSED, 1, "k", "b");
 
         assertThat(check(kafka, Map.of(new TopicPartition(UNUSED, 0), 1L, new TopicPartition("myapp-other-repartition", 0), 5L))).isEmpty();
         assertThat(warnings()).singleElement().asString().contains("no committed offset for partition [1] of the topic acme-" + UNUSED);
@@ -188,7 +188,7 @@ class LagCheckTest {
     @Test
     @DisplayName("stops when it can't read the topic to the end, and gives the ways out")
     void stopsWhenReadFails() {
-        final var kafka = new FakeKafka().topic(UNUSED, 1).record(UNUSED, 0, "k", "a");
+        final var kafka = new FakeKafka().topic(UNUSED, 1).withRecord(UNUSED, 0, "k", "a");
         final var consumer = kafka.consumer();
         consumer.setPollException(new TopicAuthorizationException("Not authorized to access topics: [" + UNUSED + "]"));
 
@@ -204,7 +204,7 @@ class LagCheckTest {
     @DisplayName("gives a problem line with the topic when an admin call fails, and still checks the other topics")
     void givesProblemWhenAdminCallFails() {
         final var other = "myapp-orders_main_step3-repartition";
-        final var kafka = new FakeKafka().topic(UNUSED, 1).record(UNUSED, 0, "k", "a").topic(other, 1).record(other, 0, "k", "a")
+        final var kafka = new FakeKafka().topic(UNUSED, 1).withRecord(UNUSED, 0, "k", "a").topic(other, 1).withRecord(other, 0, "k", "a")
                 .describeError(UNUSED, new TopicAuthorizationException("Not authorized to access topics: [" + UNUSED + "]"));
 
         try (final var lagCheck = new LagCheck(new StartupAdmin(kafka::admin, StartupDeadline.in(Duration.ofSeconds(30))), kafka::consumer, APP,

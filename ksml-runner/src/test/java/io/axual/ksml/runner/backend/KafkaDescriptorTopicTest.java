@@ -65,6 +65,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -327,13 +328,9 @@ class KafkaDescriptorTopicTest {
         };
         final var writer = new KafkaDescriptorTopic(() -> admin, () -> consumer, () -> lateAck,
                 new KafkaDescriptorTopic.TopicSettings(Optional.empty(), Map.of()), StartupDeadline.in(Duration.ZERO));
-        final var acker = new Thread(() -> {
-            try {
-                do Thread.sleep(100); while (!lateAck.completeNext());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        });
+        // Acks the send only after the write started to wait for it
+        final var acker = new Thread(() -> await().pollDelay(Duration.ofMillis(100)).pollInterval(Duration.ofMillis(100))
+                .atMost(Duration.ofSeconds(10)).until(lateAck::completeNext));
         acker.start();
 
         assertThatCode(() -> writer.write(TOPIC, Map.of("a", new byte[]{1}))).doesNotThrowAnyException();

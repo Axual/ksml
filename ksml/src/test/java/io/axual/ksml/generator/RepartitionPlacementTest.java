@@ -82,6 +82,13 @@ class RepartitionPlacementTest {
             pipelines:
             """;
 
+    // The short name without the trailing store "s" and number
+    private static String baseName(String name) {
+        var end = name.endsWith("s") ? name.length() - 1 : name.length();
+        while (end > 0 && Character.isDigit(name.charAt(end - 1))) end--;
+        return name.substring(0, end);
+    }
+
     // The steps, by short name: k = key operation, ck = convertKey, cv = convertValue, tv = transformValue, f = filter.
     // A trailing "s" gives the step a store
     private static String step(String name) {
@@ -89,7 +96,7 @@ class RepartitionPlacementTest {
                           stores:
                             - %s
                 """.formatted(STORES.get(name)) : "";
-        final var base = name.replaceAll("\\d*s?$", "");
+        final var base = baseName(name);
         return switch (base) {
             case "k" -> """
                       - type: transformKey
@@ -183,7 +190,7 @@ class RepartitionPlacementTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("scenarios")
     @DisplayName("gives the side of the repartition topic of the built topology for 2.0, and the steps that moved")
-    void matchesBuiltTopology(String scenario, String pipelines, Set<String> moved) throws Exception {
+    void matchesBuiltTopology(String scenario, String pipelines, Set<String> moved) {
         final var definition = parse(HEADER + pipelines);
         final var description = build(definition);
         final var placement = RepartitionPlacement.of(List.of(definition));
@@ -200,7 +207,7 @@ class RepartitionPlacementTest {
 
     @org.junit.jupiter.api.Test
     @DisplayName("doesn't place the topic after a merge, and names the steps of the pipeline")
-    void doesNotPlaceAfterMerge() throws Exception {
+    void doesNotPlaceAfterMerge() {
         final var pipelines = """
                   p:
                     from: input
@@ -240,7 +247,7 @@ class RepartitionPlacementTest {
 
     @org.junit.jupiter.api.Test
     @DisplayName("moves nothing for groupBy, which has its own key change, and for repartition")
-    void movesNothingForOwnTopics() throws Exception {
+    void movesNothingForOwnTopics() {
         final var pipelines = """
                   p:
                     from: input
@@ -283,7 +290,7 @@ class RepartitionPlacementTest {
 
     @org.junit.jupiter.api.Test
     @DisplayName("gives the stores of the moved steps, the side they moved to, and the repartition topic in 2.0")
-    void givesMovedStoresAndTopics() throws Exception {
+    void givesMovedStoresAndTopics() {
         // case 1: the store step moved behind the topic after the key operation
         final var behind = placementOf(pipeline("p", "input", "k", "f", "tvs"));
         assertThat(behind.movedStores()).singleElement().satisfies(store -> {
@@ -330,7 +337,7 @@ class RepartitionPlacementTest {
 
     @org.junit.jupiter.api.Test
     @DisplayName("moves nothing without merge.repartition.topics")
-    void movesNothingWithoutOptimization() throws Exception {
+    void movesNothingWithoutOptimization() {
         final var definition = parse(HEADER + pipeline("p", "input", "k", "f", "tvs"));
         try (final var generator = new TopologyGenerator("app", StreamsConfig.NO_OPTIMIZATION, PythonContextConfig.builder().build())) {
             generator.create(TestStreamsBuilder.create(new Properties()), Map.of("definition", definition));
