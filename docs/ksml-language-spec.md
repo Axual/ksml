@@ -1567,7 +1567,7 @@
     - **Items** *(object)*: Refer to *[#/$defs/ParameterDefinition](#%24defs/ParameterDefinition)*.
   - **`resultType`** *(string)*: *(optional)* The data type returned by the timestamp extractor. Only required for function types, which are not pre-defined.
 - <a id="%24defs/ToStreamOperation"></a>**`ToStreamOperation`** *(object)*: Convert a Table into a Stream, optionally through a custom key transformer. Cannot contain additional properties.
-  - **`mapper`**: *(optional)* A function that computes the output key for every record.
+  - **`mapper`**: *(optional)* A function that computes the output key for every record. It can not use state stores.
     - **Any of**
       - *string*
       - *object*: Refer to *[#/$defs/KeyTransformerDefinitionWithImplicitStoreType](#%24defs/KeyTransformerDefinitionWithImplicitStoreType)*.

@@ -167,7 +167,7 @@ the cases or tests in the last column.
 | F06 | A store with default options lost its state on a restart | Fixed (#767) | C44a (Docker) |
 | F07 | A global table join threw when the key mapper returned `None` | Fixed (#751) | C34 |
 | F08 | The stream-stream `outerJoin` passes no key to the joiner | Open | C32, C42 |
-| F09 | `toStream` with a `mapper` fails on a windowed table | Open | C24b |
+| F09 | `toStream` with a `mapper` failed on a windowed table | Fixed | C24b |
 | F10 | `shutdownWhenFull` is ignored for `suppress` with `until: timeLimit` | Open | C22b |
 | F11 | `cogroup` took only one grouped stream | Fixed (#733) | C17 |
 | F12 | `optimization: all` did not merge repartition topics after a KSML `selectKey`, `map` or `flatMap`, because KSML built them with `process()`, which Kafka Streams does not mark as key-changing | Fixed | C41, C56, C57, C58, C59, C60, `KeyChangeOptimizationTest` |
@@ -306,6 +306,7 @@ Docker mode. Add a new case to this table.
 | C27b | `WindowParityTest` | session window aggregate, KSML store retention set to gap + grace (the Kafka Streams default) |
 | C27c | `WindowParityTest` | session window aggregate, KSML store with only name and type: retention of the session windows |
 | C27d | `WindowParityTest` | session window aggregate without a KSML store: Kafka Streams builds the store |
+| C27e | `WindowParityTest` | session window aggregate, the windowed key is mapped in toStream, also for the deletes of merged sessions |
 | C28 | `WindowParityTest` | Kafka Streams emitStrategy(onWindowClose) against the KSML workaround with suppress |
 | C29 | `WindowParityTest` | cogroup, then a tumbling window, then aggregate |
 | C30 | `StreamJoinParityTest` | stream-stream join and leftJoin: window edges, a late record, the left-only result comes when the window closes |

@@ -40,7 +40,7 @@ public class ToStreamOperationParser extends OperationParser<ToStreamOperation> 
                 "",
                 "Convert a Table into a Stream, optionally through a custom key transformer",
                 operationNameField(),
-                FieldParsers.optional(functionField(KSMLDSL.Operations.ToStream.MAPPER, "A function that computes the output key for every record", new KeyTransformerDefinitionParser(false))),
+                FieldParsers.optional(functionField(KSMLDSL.Operations.ToStream.MAPPER, "A function that computes the output key for every record. It can not use state stores", new KeyTransformerDefinitionParser(false))),
                 (name, mapper, tags) -> new ToStreamOperation(operationConfig(name, tags), mapper));
     }
 }

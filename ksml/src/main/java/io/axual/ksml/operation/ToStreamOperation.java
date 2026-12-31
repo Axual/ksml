@@ -33,6 +33,11 @@ public class ToStreamOperation extends BaseOperation {
     private static final String MAPPER_NAME = "Mapper";
     private final FunctionDefinition mapper;
 
+    /** Whether the step has a mapper, so it changes the key (AXPD-13074). */
+    public boolean changesKey() {
+        return mapper != null;
+    }
+
     public ToStreamOperation(OperationConfig config, FunctionDefinition mapper) {
         super(config);
         this.mapper = mapper;
@@ -40,10 +45,18 @@ public class ToStreamOperation extends BaseOperation {
 
     @Override
     public StreamWrapper apply(KTableWrapper input, TopologyBuildContext context) {
+        // As in Kafka Streams, where the mapper of toStream has no access to stores
+        if (mapper != null && !mapper.storeNames().isEmpty()) {
+            throw topologyError("The mapper of toStream step '" + stepName() + "' can not use state stores, but it uses " + String.join(", ", mapper.storeNames())
+                    + ". Use toStream without a mapper, followed by mapKey with the stores");
+        }
+
         final var k = input.keyType();
         final var v = input.valueType();
-        final var kr = mapper != null ? streamDataTypeOf(firstSpecificType(mapper, k), true) : k;
-        final var map = mapper != null ? userFunctionOf(context, MAPPER_NAME, mapper, kr, superOf(k), superOf(v)) : null;
+        // The mapper gets a windowed key as a struct. Without a mapper the key stays windowed.
+        final var mapperKey = k.flatten();
+        final var kr = mapper != null ? streamDataTypeOf(firstSpecificType(mapper, mapperKey), true) : k;
+        final var map = mapper != null ? userFunctionOf(context, MAPPER_NAME, mapper, kr, superOf(mapperKey), superOf(v)) : null;
         final var userMap = map != null ? new UserKeyTransformer(map, tags) : null;
         final var named = namedOf();
         final KStream<Object, Object> stream = named != null

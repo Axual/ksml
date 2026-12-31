@@ -455,6 +455,56 @@ class ProtobufKeyChecksTest {
                 forEach: add_customer_name
             """;
 
+    // A join with a stream made from a table by toStream: the key type of the clicks, the steps before toStream, the
+    // mapper of toStream, and the steps of the orders before the join
+    private static final String TO_STREAM_JOIN = """
+            streams:
+              orders:
+                topic: orders
+                keyType: protobuf:ShopKey
+                valueType: json
+              clicks:
+                topic: clicks
+                keyType: %1$s
+                valueType: json
+              out:
+                topic: out
+                keyType: protobuf:ShopKey
+                valueType: json
+            tables:
+              customers:
+                topic: customers
+                keyType: %1$s
+                valueType: json
+            pipelines:
+              rekey:
+                from: %2$s
+                  - type: toStream
+                    name: rekey%3$s
+                as: other_by_key
+              enrich_orders:
+                from: orders
+                via:%4$s
+                  - type: join
+                    name: enrich
+                    stream: other_by_key
+                    valueJoiner:
+                      resultType: json
+                      expression: value1
+                    timeDifference: 1m
+                to: out
+            """;
+    private static final String FROM_TABLE = "customers\n    via:";
+    private static final String FROM_WINDOWED_COUNT = """
+            clicks
+                via:
+                  - type: groupByKey
+                  - type: windowByTime
+                    windowType: tumbling
+                    duration: 1m
+                  - type: count""";
+    private static final String TO_STREAM_MAPPER = "\n        mapper:\n          resultType: protobuf:ShopKey\n          expression: '{\"id\": %s}'";
+
     private static final String REPARTITION = "\n      - type: repartition";
     private static final String NAMED = "\n        name: enrich";
 
@@ -496,6 +546,39 @@ class ProtobufKeyChecksTest {
     @Test
     void startsAStreamJoinWithARepartitionOnBothSides() {
         assertThatCode(() -> create(STREAM_JOIN.formatted(REPARTITION))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void stopsAStreamJoinOfSourceKeysWithKeysFromAToStreamMapper() {
+        assertThatThrownBy(() -> create(TO_STREAM_JOIN.formatted("string", FROM_TABLE, TO_STREAM_MAPPER.formatted("key"), "")))
+                .hasMessageContaining("Join 'enrich' can not start: input 'orders' reads Protobuf keys (shop.ShopKey) as another app wrote them, "
+                        + "and input 'customers' gets its keys through the repartition topic of step 'rekey', which KSML writes.");
+    }
+
+    @Test
+    void startsAStreamJoinOfRepartitionedKeysWithKeysFromAToStreamMapper() {
+        final var yaml = TO_STREAM_JOIN.formatted("string", FROM_TABLE, TO_STREAM_MAPPER.formatted("key"), REPARTITION);
+
+        assertThatCode(() -> create(yaml)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void stopsAStreamJoinOfSourceKeysWithWindowKeysFromAToStreamMapper() {
+        assertThatThrownBy(() -> create(TO_STREAM_JOIN.formatted("string", FROM_WINDOWED_COUNT, TO_STREAM_MAPPER.formatted("key[\"key\"]"), "")))
+                .hasMessageContaining("input 'clicks' gets its keys through the repartition topic of step 'rekey', which KSML writes.");
+    }
+
+    @Test
+    void startsAStreamJoinOfRepartitionedKeysWithWindowKeysFromAToStreamMapper() {
+        final var yaml = TO_STREAM_JOIN.formatted("string", FROM_WINDOWED_COUNT, TO_STREAM_MAPPER.formatted("key[\"key\"]"), REPARTITION);
+
+        assertThatCode(() -> create(yaml)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void startsAStreamJoinOfSourceKeysWithAToStreamThatKeepsSourceKeys() {
+        // Without a mapper, toStream keeps the key bytes of the other app on both sides
+        assertThatCode(() -> create(TO_STREAM_JOIN.formatted("protobuf:ShopKey", FROM_TABLE, "", ""))).doesNotThrowAnyException();
     }
 
     @Test

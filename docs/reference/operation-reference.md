@@ -10,7 +10,7 @@ Understanding the different types of operations and when to use them is crucial 
 
 ## Operations Overview
 
-KSML supports 31 operations for stream processing. Each operation serves a specific purpose in transforming, filtering, aggregating, or routing data:
+KSML supports 32 operations for stream processing. Each operation serves a specific purpose in transforming, filtering, aggregating, or routing data:
 
 | Operation | Purpose | Common Use Cases |
 |-----------|---------|------------------|
@@ -30,6 +30,9 @@ KSML supports 31 operations for stream processing. Each operation serves a speci
 | **Format Conversion Operations** | | |
 | [convertKey](#convertkey) | Convert key format (e.g., JSON to Avro) | Change serialization format |
 | [convertValue](#convertvalue) | Convert value format (e.g., JSON to Avro) | Change serialization format |
+| | | |
+| **Table Conversion Operations** | | |
+| [toStream](#tostream) | Convert a table into a stream | Write aggregation results to a topic |
 | | | |
 | **Grouping & Partitioning Operations** | | |
 | [groupBy](#groupby) | Group by a new key | Prepare for aggregation with new key |
@@ -382,6 +385,87 @@ Converts the value to a different data format.
 **Full example for `convertValue`**:
 
 - [Tutorial: Data Formats](../tutorials/beginner/data-formats.md#working-with-avro-data)
+
+## Table Conversion Operations
+
+A table holds the latest value per key. This operation turns it into a stream of records.
+
+### `toStream`
+
+Converts a table into a stream of its updates. Use it after an operation that returns a table, such as `count` or
+`aggregate`, when the next operation needs a stream. With a `mapper`, it also changes the key of each record.
+
+When the store of the table is cached, which is the default for these operations, the stream may only get the latest
+update of each key. Set `caching: false` on the store to get every update. See
+[State Store Reference](state-store-reference.md).
+
+#### Parameters
+
+| Parameter | Type   | Required | Description                                                  |
+|-----------|--------|----------|--------------------------------------------------------------|
+| `mapper`  | Object | No       | Specifies how to derive the new key from the key and value   |
+| `name`    | String | No       | The name of the operation                                    |
+
+The `mapper` is a [keyTransformer](function-reference.md#keytransformer) function. It needs a `resultType` and can be
+defined in two ways, which can both use `key` and `value`:
+
+- A simple `expression` that returns the new key
+- A Python `code` block that returns the new key
+
+Without a `mapper`, the key stays the same.
+
+The `mapper` can not use state stores, as in Kafka Streams. When you need a store to make the new key, use `toStream`
+without a `mapper`, followed by [`mapKey`](#mapkey) with the stores.
+
+#### Windowed tables
+
+After a windowed aggregation, the key of the table is a window key. The `mapper` gets it as a struct with these fields:
+
+| Field       | Description                                 |
+|-------------|---------------------------------------------|
+| `key`       | The key of the group, such as a user id     |
+| `start`     | The start of the window in milliseconds     |
+| `end`       | The end of the window in milliseconds       |
+| `startTime` | The start of the window as a UTC time string |
+| `endTime`   | The end of the window as a UTC time string  |
+
+Include the start of the window in the new key when you want to keep the results of different windows apart.
+
+The `value` is `None` when a row is deleted. This also happens with session windows: when a session grows, Kafka Streams
+first sends a delete for the old session. So check for `None` before you use `value` in the `mapper`. See
+[Tombstones and `None`](function-reference.md#tombstones-and-none).
+
+The `resultType` can not be a windowed type. To write the whole window key, use `toStream` without a `mapper`, followed
+by [`convertKey`](#convertkey) with `into: json:windowed(string)`.
+
+#### Example
+
+```yaml
+--8<-- "docs-examples/reference/operations/tostream-processor.yaml:21:24"
+```
+
+This example counts clicks per user and minute, and writes the counts with a plain string key:
+
+??? info "Producer - `toStream` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/tostream-producer.yaml" %}
+    ```
+
+??? info "Processor - `toStream` example (click to expand)"
+
+    ```yaml
+    {% include "../../ksml/src/test/resources/docs-examples/reference/operations/tostream-processor.yaml" %}
+    ```
+
+**What this example does:**
+
+- The producer generates a click every second, keyed by user
+- The processor counts the clicks of each user in windows of one minute
+- The `mapper` of `toStream` turns the window key into a string such as `alice@1767182400000`, so other applications can
+  read the output topic without knowing about windows
+- The store of `count` is cached, so the counts come with a delay (30 seconds by default), and there can be fewer
+  records than clicks
 
 ## Grouping & Partitioning Operations
 
@@ -1276,6 +1360,11 @@ With `topology.optimization: all`, a key operation with stores also gets a pass-
 |---|---|---|
 | convertKey | `KStream.selectKey()` | Convert key data format |
 | convertValue | `KStream.mapValues()` | Convert value data format |
+
+#### Table Conversion Operations
+| KSML Operation | Kafka Streams Method | Purpose |
+|---|---|---|
+| toStream | `KTable.toStream()`, followed by `KStream.selectKey()` with a `mapper` | Convert a table into a stream |
 
 #### Grouping & Partitioning Operations
 | KSML Operation | Kafka Streams Method | Purpose |

@@ -1,0 +1,28 @@
+streams:
+  user_clicks:
+    topic: user_clicks
+    keyType: string
+    valueType: json
+
+  clicks_per_minute:
+    topic: clicks_per_minute
+    keyType: string
+    valueType: long
+
+pipelines:
+  count_clicks_per_minute:
+    from: user_clicks
+    via:
+      - type: groupByKey
+      - type: windowByTime
+        windowType: tumbling
+        duration: 1m
+      - type: count
+      - type: toStream
+        mapper:
+          expression: key["key"] + "@" + str(key["start"])
+          resultType: string
+      - type: peek
+        forEach:
+          code: log.info("Clicks key={} count={}", key, value)
+    to: clicks_per_minute
